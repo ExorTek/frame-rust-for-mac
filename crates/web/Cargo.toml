@@ -12,6 +12,8 @@ workspace = true
 frame-scene = { path = "../scene" }
 raw-window-handle = "0.6.2"
 serde_json = "1.0.157"
+wry = { version = "0.58.2", default-features = false, features = ["os-webview", "devtools"] }
+
+[target.'cfg(windows)'.dependencies]
 tracing = "0.1.44"
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
-wry = { version = "0.58.2", default-features = false, features = ["os-webview", "devtools"] }

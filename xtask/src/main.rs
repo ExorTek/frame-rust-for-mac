@@ -64,6 +64,8 @@ fn append_package_selection(args: &mut Vec<&str>) {
         ] {
             args.extend(["-p", package]);
         }
+    } else if cfg!(target_os = "macos") {
+        args.extend(["--locked", "--workspace"]);
     } else {
         args.push("--workspace");
     }
@@ -83,6 +85,11 @@ fn print_help() {
         (
             "Run strict Clippy on Linux-supported packages (--locked)",
             "Run tests for Linux-supported packages (--locked)",
+        )
+    } else if cfg!(target_os = "macos") {
+        (
+            "Run strict Clippy on the workspace (--locked)",
+            "Run tests for the workspace (--locked)",
         )
     } else {
         (

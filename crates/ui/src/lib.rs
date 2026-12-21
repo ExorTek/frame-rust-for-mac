@@ -3,6 +3,9 @@
 //! property inspector, multi-monitor display map, system tray integration, and an
 //! isolated background wallpaper worker supervisor.
 
+// The manager UI is Windows-only for now; macOS modules arrive in Phase 3.
+#![cfg(windows)]
+
 pub mod app;
 pub mod archive;
 pub mod autostart;

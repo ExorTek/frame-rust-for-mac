@@ -2,6 +2,8 @@
 //! benchmarks, Phase 1 animated color runner, Phase 2 video runner, and future format tools).
 
 mod live2d;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod phase3;
 mod phase4a;
@@ -76,6 +78,8 @@ fn main() -> ExitCode {
         }
         #[cfg(windows)]
         "bench-wgpu-24h2" => cmd_bench_wgpu_24h2(),
+        #[cfg(target_os = "macos")]
+        "run-image" => macos::cmd_run_image(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-color" => cmd_run_color(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
@@ -155,7 +159,7 @@ pub(crate) fn parse_u64_flag(args: &[String], flag: &str, default_val: u64) -> u
     default_val
 }
 
-#[cfg(any(windows, target_os = "linux", test))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos", test))]
 pub(crate) fn parse_opt_u64_flag(args: &[String], flag: &str) -> Option<u64> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -1464,6 +1468,8 @@ fn print_help() {
           compare <ref> <cand> [--diff-out <png>]
           list-library [--extra-dir <path>] [--type <kind>] [--we-assets <path>]
           show-config [--config <path>]
+        Desktop commands (macOS):
+          run-image <file> [--scale fill|fit|stretch] [--seconds N] [--monitor ID]
         Unsupported commands:
           probe-desktop, test-gdi-embed, bench-wgpu-24h2, run-color, run-video,
           bench-video, run-scene, run-live2d, run-web, test-web-shim, probe-audio,

@@ -377,3 +377,26 @@ cargo build --release -p frame-tools -p frame-ui
 - [ ] **Systemic Fixes Verification (`3293156956` & `884307090`)**:
   - `3293156956` (*Moonlight*): confirm radial cyan light shafts stream softly from the moon (`Light shafts - radial`, `"shape": "quad"`), with zero giant squares even if tested with WE `assets/` disabled.
   - `884307090` (*Perfect Wallpaper*): confirm background image, clock, and sakura WebGL petals render cleanly on first load (no `file:///null` / broken slideshow) and Task Manager shows low WebView2 + `dwm.exe` GPU% (throttled to your configured FPS and dropping to ~0% when paused).
+
+---
+
+## macOS Phase 1: image wallpaper
+
+Use any PNG, JPEG or WebP image. Add `--scale fit` or `--scale stretch` to check the other modes.
+
+```sh
+cargo run --release -p frame-tools -- run-image /path/to/image.png
+```
+
+### Checklist
+- [ ] **Behind icons**: desktop icons are in front of the image and can be clicked, dragged and right-clicked.
+- [ ] **No Dock icon**: the process does not appear in the Dock or in Cmd+Tab.
+- [ ] **All displays**: every display shows the image at full size, including one left of or above the primary.
+- [ ] **Spaces**: the image stays in place when switching Spaces.
+- [ ] **Mission Control and Show Desktop**: the image does not move or appear as a window.
+- [ ] **Stage Manager**: with Stage Manager on, the image stays behind everything.
+- [ ] **Fullscreen**: enter and leave a fullscreen app; the image is still there. Also start the command from a fullscreen Space.
+- [ ] **Hotplug and resolution**: plug and unplug a display and change the resolution; the windows follow.
+- [ ] **Sleep and lock**: after wake and unlock the image is still shown.
+- [ ] **Idle cost**: Activity Monitor shows about 0% CPU and GPU while nothing changes.
+- [ ] **Exit**: Ctrl-C restores the system wallpaper.

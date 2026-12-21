@@ -5,11 +5,13 @@
 //! Launches the Wallpaper Engine–inspired library browser, property inspector, display map,
 //! settings panel, and persistent Windows system tray supervisor.
 
+#[cfg(windows)]
 use std::path::PathBuf;
 
+#[cfg(windows)]
 use frame_ui::{UiApp, UiAppConfig};
 
-#[cfg(not(debug_assertions))]
+#[cfg(all(windows, not(debug_assertions)))]
 fn attach_parent_console_if_cli(args: &[String]) {
     if args
         .iter()
@@ -25,6 +27,7 @@ fn attach_parent_console_if_cli(args: &[String]) {
     }
 }
 
+#[cfg(windows)]
 fn init_logging() {
     let dir = frame_ui::logs_dir();
     let _ = std::fs::create_dir_all(&dir);
@@ -57,6 +60,13 @@ fn init_logging() {
     }
 }
 
+#[cfg(not(windows))]
+fn main() -> std::process::ExitCode {
+    eprintln!("frame-ui is not supported on this platform yet.");
+    std::process::ExitCode::FAILURE
+}
+
+#[cfg(windows)]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(not(debug_assertions))]
@@ -198,7 +208,7 @@ fn main() {
     }
 }
 
-#[cfg(not(debug_assertions))]
+#[cfg(all(windows, not(debug_assertions)))]
 fn show_fatal_error_dialog(err: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     use windows::core::PCWSTR;
@@ -219,12 +229,14 @@ fn show_fatal_error_dialog(err: &str) {
     }
 }
 
+#[cfg(windows)]
 fn parse_str_flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2)
         .find(|w| w[0] == name)
         .map(|w| w[1].as_str())
 }
 
+#[cfg(windows)]
 fn parse_u64_flag(args: &[String], name: &str) -> Option<u64> {
     parse_str_flag(args, name).and_then(|v| v.parse::<u64>().ok())
 }

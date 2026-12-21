@@ -36,3 +36,7 @@ desktop.ini
 /AGENTS.md
 /DECISIONS.md
 /target_*/
+/CLAUDE.md
+/PLAN.md
+.agents
+.claude

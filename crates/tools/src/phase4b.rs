@@ -1065,6 +1065,7 @@ pub(crate) fn resolve_dx12_presentation(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(windows, target_os = "linux"))]
     use super::*;
 
     #[cfg(windows)]
