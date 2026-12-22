@@ -19,13 +19,14 @@ use frame_scene::{
     AppSettings, YouTubeQuality, ensure_music_wallpaper_dir, is_single_wallpaper_project_dir,
     normalize_wallpaper_key, scan_wallpaper_library,
 };
+#[cfg(windows)]
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
+#[cfg(windows)]
 use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use wry::dpi::{PhysicalPosition, PhysicalSize};
-use wry::{
-    DragDropEvent, MemoryUsageLevel, Rect, Theme, WebContext, WebView, WebViewBuilder,
-    WebViewBuilderExtWindows, WebViewExtWindows,
-};
+use wry::{DragDropEvent, Rect, WebContext, WebView, WebViewBuilder};
+#[cfg(windows)]
+use wry::{MemoryUsageLevel, Theme, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::catalog::{install_catalog_wallpaper, list_free_catalog};
 use crate::hotkeys::{GlobalHotkeys, HotkeyAction};
@@ -62,6 +63,18 @@ use crate::youtube::{
     probe_youtube_url, save_youtube_stream_wallpaper,
 };
 
+#[cfg(windows)]
+fn show_folder(dir: &std::path::Path) {
+    let _ = Command::new("explorer.exe").arg(dir).spawn();
+}
+
+/// Selects the folder in Finder. Plain `open` would launch a folder named like a bundle.
+#[cfg(not(windows))]
+fn show_folder(dir: &std::path::Path) {
+    // `status` also reaps the child; `open` returns at once.
+    let _ = Command::new("/usr/bin/open").arg("-R").arg(dir).status();
+}
+
 /// Startup configuration for [`UiApp`].
 #[derive(Debug, Clone)]
 pub struct UiAppConfig {
@@ -93,9 +106,18 @@ impl Default for UiAppConfig {
 /// (`RegisterDragDrop` inside `wry`'s `with_drag_drop_handler` requires `OleInitialize`,
 /// not plain `CoInitializeEx`, or drag-and-drop silently fails with `E_OUTOFMEMORY`).
 struct ComApartmentGuard {
+    #[cfg(windows)]
     uninit: bool,
 }
 
+#[cfg(not(windows))]
+impl ComApartmentGuard {
+    fn init_sta() -> Self {
+        Self {}
+    }
+}
+
+#[cfg(windows)]
 impl ComApartmentGuard {
     fn init_sta() -> Self {
         // SAFETY: Initializing single-threaded OLE/COM apartment on the UI thread.
@@ -104,6 +126,7 @@ impl ComApartmentGuard {
     }
 }
 
+#[cfg(windows)]
 impl Drop for ComApartmentGuard {
     fn drop(&mut self) {
         if self.uninit {
@@ -133,9 +156,7 @@ struct UiSession {
 }
 
 fn ui_webview_data_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("webview-ui")
 }
 
@@ -148,6 +169,7 @@ impl Drop for UiSession {
 
 /// Compact, memory-hardened WebView2 browser arguments kept strictly under 520 characters to stay
 /// well below WebView2 Runtime 159+'s ~600-character `AdditionalBrowserArguments` limit (`0x80070490`).
+#[cfg_attr(not(windows), allow(dead_code))]
 const UI_BROWSER_ARGS: &str = "\
 --disable-features=msWebOOUI,msPdfOOUI,BackForwardCache,Prerender2,PaintHolding,SpareRendererForSitePerProcess,msEdgeSidebarV2,msEdgeMiniMenu \
 --disable-component-update \
@@ -177,23 +199,16 @@ impl UiSession {
         let _ = std::fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));
 
-        let ui_browser_args = UI_BROWSER_ARGS;
-
         let drag_active = Arc::new(AtomicBool::new(false));
         let drag_dirty = Arc::new(AtomicBool::new(false));
         let drag_active_cb = Arc::clone(&drag_active);
         let drag_dirty_cb = Arc::clone(&drag_dirty);
         let ipc_for_drop = Arc::clone(&ipc_inbox);
 
-        let webview = WebViewBuilder::new_with_web_context(&mut web_context)
+        let builder = WebViewBuilder::new_with_web_context(&mut web_context)
             .with_bounds(bounds)
             .with_background_color((28, 31, 36, 255))
             .with_devtools(devtools)
-            .with_default_context_menus(devtools)
-            .with_browser_accelerator_keys(devtools)
-            .with_theme(Theme::Dark)
-            .with_https_scheme(true)
-            .with_additional_browser_args(ui_browser_args)
             .with_custom_protocol(UI_PROTOCOL_SCHEME.to_string(), move |_id, req| {
                 let language_guard = language.read().ok();
                 let language_code = language_guard.as_ref().map_or("en", |guard| guard.as_str());
@@ -238,7 +253,15 @@ impl UiSession {
                     }
                 },
             )
-            .with_url(UI_ENTRY_URL)
+            .with_url(UI_ENTRY_URL);
+        #[cfg(windows)]
+        let builder = builder
+            .with_default_context_menus(devtools)
+            .with_browser_accelerator_keys(devtools)
+            .with_theme(Theme::Dark)
+            .with_https_scheme(true)
+            .with_additional_browser_args(UI_BROWSER_ARGS);
+        let webview = builder
             .build_as_child(&window)
             .map_err(|e| format!("failed to initialize WebView2 UI: {e}"))?;
 
@@ -274,6 +297,7 @@ impl UiSession {
             WindowSyncEvent::Minimized => {
                 if self.webview_visible {
                     let _ = self.webview.set_visible(false);
+                    #[cfg(windows)]
                     let _ = self.webview.set_memory_usage_level(MemoryUsageLevel::Low);
                     frame_desktop_host::trim_webview_children_working_sets();
                     self.webview_visible = false;
@@ -283,6 +307,7 @@ impl UiSession {
                 let became_visible = !self.webview_visible;
                 let size_changed = self.last_bounds != (width, height);
                 if became_visible {
+                    #[cfg(windows)]
                     let _ = self
                         .webview
                         .set_memory_usage_level(MemoryUsageLevel::Normal);
@@ -485,6 +510,7 @@ pub struct UiApp {
     _com: ComApartmentGuard,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
     match lang_id & 0x03ff {
         0x0004 => "zh-CN",
@@ -493,6 +519,20 @@ fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn detect_system_language() -> &'static str {
+    let preferred = objc2_foundation::NSLocale::preferredLanguages()
+        .firstObject()
+        .map(|l| l.to_string())
+        .unwrap_or_default();
+    match preferred.split('-').next() {
+        Some("zh") => "zh-CN",
+        Some("tr") => "tr",
+        _ => "en",
+    }
+}
+
+#[cfg(windows)]
 fn detect_system_language() -> &'static str {
     // SAFETY: `GetUserDefaultUILanguage` reads the current user's configured UI language.
     let lang_id = unsafe { GetUserDefaultUILanguage() };
@@ -693,6 +733,9 @@ impl UiApp {
         let mut last_playlist_cycle = Instant::now();
 
         while self.running {
+            #[cfg(target_os = "macos")]
+            let _pool = crate::platform::LoopPool::new();
+
             if let Some(limit) = self.config.max_seconds
                 && started.elapsed() >= Duration::from_secs(limit)
             {
@@ -2860,11 +2903,11 @@ impl UiApp {
             UiRequest::OpenLogsFolder => {
                 let dir = crate::logs_dir();
                 let _ = std::fs::create_dir_all(&dir);
-                let _ = Command::new("explorer.exe").arg(&dir).spawn();
+                show_folder(&dir);
             }
             UiRequest::OpenFolder { path } => {
                 if let Some(dir) = resolve_existing_dir(&path) {
-                    let _ = Command::new("explorer.exe").arg(dir).spawn();
+                    show_folder(&dir);
                 } else {
                     self.push_state_to_ui(Some(UiToast {
                         kind: "error".into(),

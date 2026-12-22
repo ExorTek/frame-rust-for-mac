@@ -129,14 +129,14 @@ type FnErrorString = unsafe extern "C" fn(c_int) -> *const c_char;
 type FnFree = unsafe extern "C" fn(*mut c_void);
 
 /// Opaque `mpv_render_context` C struct (`include/mpv/render.h`).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[repr(C)]
 pub struct RawRenderContext {
     _private: [u8; 0],
 }
 
 /// `enum mpv_render_param_type` values from `render.h` (only those used here).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod render_param {
     use std::ffi::c_int;
 
@@ -155,15 +155,15 @@ pub mod render_param {
 }
 
 /// `MPV_RENDER_API_TYPE_OPENGL` (`"opengl"`), NUL-terminated for C.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub const RENDER_API_TYPE_OPENGL: &[u8] = b"opengl\0";
 
 /// `MPV_RENDER_UPDATE_FRAME`: a new video frame must be rendered.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub const MPV_RENDER_UPDATE_FRAME: u64 = 1;
 
 /// `struct mpv_render_param`: one `(type, data)` entry of a parameter array.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct MpvRenderParam {
@@ -174,11 +174,11 @@ pub struct MpvRenderParam {
 }
 
 /// Callback type of `mpv_opengl_init_params::get_proc_address`.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub type GetProcAddressFn = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
 
 /// `struct mpv_opengl_init_params`.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct MpvOpenglInitParams {
@@ -189,7 +189,7 @@ pub struct MpvOpenglInitParams {
 }
 
 /// `struct mpv_opengl_fbo`.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct MpvOpenglFbo {
@@ -205,11 +205,11 @@ pub struct MpvOpenglFbo {
 
 /// Update callback of `mpv_render_context_set_update_callback`. It may be called from any mpv
 /// thread and must only signal; calling back into mpv from it is forbidden.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub type RenderUpdateFn = unsafe extern "C" fn(*mut c_void);
 
 /// Names of the render-API symbols resolved (optionally) from `libmpv`, in resolution order.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub const RENDER_API_SYMBOLS: [&str; 5] = [
     "mpv_render_context_create",
     "mpv_render_context_set_update_callback",
@@ -219,7 +219,7 @@ pub const RENDER_API_SYMBOLS: [&str; 5] = [
 ];
 
 /// Resolved `mpv_render_context_*` entry points (`include/mpv/render.h`).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[derive(Clone, Copy)]
 pub struct RenderApi {
     /// `mpv_render_context_create`.
@@ -260,7 +260,7 @@ pub struct MpvLibrary {
     fn_error_string: FnErrorString,
     fn_free: FnFree,
     /// Render API entry points; `None` when this `libmpv` build does not export all of them.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     render_api: Option<RenderApi>,
 }
 
@@ -279,6 +279,7 @@ impl std::fmt::Debug for MpvLibrary {
 /// Builds the deterministic DLL search list for `libmpv-2.dll` / `mpv-2.dll`.
 ///
 /// On Linux the list ends with the bare names `libmpv.so.2` then `libmpv.so`, which `dlopen` resolves via the system library path.
+#[cfg(not(target_os = "macos"))]
 #[must_use]
 pub fn candidate_mpv_dll_paths(explicit_override: Option<&Path>) -> Vec<PathBuf> {
     let mut paths = Vec::new();
@@ -317,6 +318,44 @@ pub fn candidate_mpv_dll_paths(explicit_override: Option<&Path>) -> Vec<PathBuf>
     {
         paths.push(PathBuf::from("libmpv.so.2"));
         paths.push(PathBuf::from("libmpv.so"));
+    }
+    paths
+}
+
+/// Builds the search list for `libmpv.2.dylib`: the override, `FRAME_MPV_DLL`, next to the
+/// executable, the app bundle's `Frameworks`, and the output of `scripts/build-libmpv-macos.sh`
+/// for binaries run from `target/`.
+///
+/// No bare names and no working-directory paths: `dlopen` would otherwise pick up a planted file
+/// or a Homebrew (GPL) build.
+#[cfg(target_os = "macos")]
+#[must_use]
+pub fn candidate_mpv_dll_paths(explicit_override: Option<&Path>) -> Vec<PathBuf> {
+    const NAME: &str = "libmpv.2.dylib";
+    let mut paths = Vec::new();
+    if let Some(p) = explicit_override {
+        paths.push(p.to_path_buf());
+    }
+    if let Ok(env_path) = std::env::var("FRAME_MPV_DLL")
+        && !env_path.trim().is_empty()
+    {
+        paths.push(PathBuf::from(env_path));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        paths.push(dir.join(NAME));
+        if let Some(contents) = dir.parent() {
+            paths.push(contents.join("Frameworks").join(NAME));
+        }
+        // `target/<profile>/<exe>` or `target/<profile>/deps/<exe>`.
+        if let Some(root) = dir
+            .ancestors()
+            .find(|a| a.file_name().is_some_and(|n| n == "target"))
+            .and_then(Path::parent)
+        {
+            paths.push(root.join("third_party/mpv/macos").join(NAME));
+        }
     }
     paths
 }
@@ -381,7 +420,7 @@ impl MpvLibrary {
             let fn_error_string: FnErrorString = load_sym(&lib, b"mpv_error_string\0")?;
             let fn_free: FnFree = load_sym(&lib, b"mpv_free\0")?;
 
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             let render_api = load_render_api(&lib);
 
             tracing::info!(
@@ -408,7 +447,7 @@ impl MpvLibrary {
                 fn_wait_event,
                 fn_error_string,
                 fn_free,
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
                 render_api,
             })
         }
@@ -440,7 +479,7 @@ impl MpvLibrary {
     }
 
     /// Returns the render-API entry points, or `None` if this `libmpv` lacks them.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[must_use]
     pub const fn render_api(&self) -> Option<&RenderApi> {
         self.render_api.as_ref()
@@ -460,7 +499,7 @@ impl MpvLibrary {
 }
 
 /// Resolves the five render-API symbols; all must be present or the API counts as absent.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn load_render_api(lib: &Library) -> Option<RenderApi> {
     // SAFETY: Each signature matches the corresponding declaration in `include/mpv/render.h`;
     // the pointers stay valid because `lib` is retained inside `MpvLibrary`.
@@ -500,7 +539,7 @@ pub struct MpvHandle {
 
 impl MpvHandle {
     /// Returns the raw `mpv_handle*` (valid while `self` lives) for the render API.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(crate) const fn as_raw(&self) -> *mut RawMpvHandle {
         self.raw
     }
@@ -761,7 +800,24 @@ mod tests {
         );
         #[cfg(not(windows))]
         assert!(!list.iter().any(|p| p.starts_with("third_party")));
+        #[cfg(not(target_os = "macos"))]
         assert!(list.iter().any(|p| p == Path::new("mpv-2.dll")));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_candidates_are_absolute_dylib_paths() {
+        let list = candidate_mpv_dll_paths(None);
+        if std::env::var_os("FRAME_MPV_DLL").is_none() {
+            assert!(
+                list.iter()
+                    .all(|p| p.is_absolute() && p.ends_with("libmpv.2.dylib"))
+            );
+            assert!(
+                list.iter()
+                    .any(|p| p.ends_with("third_party/mpv/macos/libmpv.2.dylib"))
+            );
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -773,7 +829,7 @@ mod tests {
         assert_eq!(list[n - 1], Path::new("libmpv.so"));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn render_api_symbol_names_match_the_documented_functions() {
         assert_eq!(
@@ -788,7 +844,7 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn render_param_layouts_match_the_c_structs() {
         use std::mem::size_of;

@@ -161,6 +161,8 @@ pub struct VideoPlayer {
     // thread, freeing the mpv render context) happens before the mpv core is destroyed.
     #[cfg(target_os = "linux")]
     render: Option<crate::linux::RenderThread>,
+    #[cfg(target_os = "macos")]
+    render: Option<crate::macos::RenderThread>,
     handle: MpvHandle,
     paused: bool,
     muted: bool,
@@ -185,6 +187,9 @@ impl VideoPlayer {
     ///
     /// [`VideoError::Unsupported`] for window handle kinds the platform cannot use, and the usual
     /// mpv and render-backend errors otherwise.
+    ///
+    /// On macOS the render API draws through `NSOpenGL` into the window's `NSView`; call this on
+    /// the main thread, with the same window lifetime contract.
     pub fn attach_to_window<W>(
         lib: &Arc<MpvLibrary>,
         window: &W,
@@ -227,7 +232,23 @@ impl VideoPlayer {
                 backend: config.backend,
             })
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: The documented contract of this function requires `window` to outlive the
+            // player; `render` is dropped before `handle` (field order).
+            let (handle, render) =
+                unsafe { crate::macos::attach(lib, window, width, height, &config) }?;
+            Ok(Self {
+                render: Some(render),
+                handle,
+                paused: false,
+                muted: config.muted,
+                volume: config.volume.clamp(0.0, 100.0),
+                scale_mode: config.scale_mode,
+                backend: config.backend,
+            })
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             let _ = (lib, window, width, height, config);
             Err(VideoError::Unsupported("video playback"))
@@ -236,14 +257,14 @@ impl VideoPlayer {
 
     /// Resizes the drawing surface to `width` x `height` physical pixels.
     ///
-    /// No-op on Windows (mpv follows its window); on Linux the render thread resizes the
-    /// `wl_egl_window`.
+    /// No-op on Windows (mpv follows its window). On Linux the render thread resizes the
+    /// `wl_egl_window`; on macOS the GL context is updated (main thread only).
     pub fn resize(&self, width: u32, height: u32) {
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(render) = &self.render {
             render.resize(width, height);
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let _ = (width, height);
     }
 

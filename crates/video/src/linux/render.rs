@@ -6,96 +6,17 @@
 //! thread; the update callback only sets a flag and notifies. Shutdown order: stop flag, wake,
 //! join, then the caller destroys the mpv core (after the render context was freed here).
 
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, c_char, c_void};
 use std::sync::mpsc;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use super::egl::EglWindow;
 use crate::error::{Result, VideoError};
 use crate::mpv_ffi::{
-    MPV_RENDER_UPDATE_FRAME, MpvLibrary, MpvOpenglFbo, MpvOpenglInitParams, MpvRenderParam,
-    RENDER_API_TYPE_OPENGL, RawMpvHandle, RawRenderContext, RenderApi, render_param,
+    MPV_RENDER_UPDATE_FRAME, MpvLibrary, MpvRenderParam, RawMpvHandle, render_param,
 };
-
-/// After this long without the render thread stopping, a warning is logged (the wait continues).
-const SHUTDOWN_WARN_AFTER: Duration = Duration::from_secs(3);
-
-/// How long [`RenderThread::start`] waits for EGL and the render context to come up.
-const START_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// Pending work for the render thread, protected by [`RenderShared`]'s mutex.
-#[derive(Debug, Default)]
-struct RenderSignal {
-    /// mpv reported that `mpv_render_context_update` should be called.
-    dirty: bool,
-    /// The player is shutting down.
-    stop: bool,
-    /// A new `(width, height)` for the native window.
-    resize: Option<(u32, u32)>,
-}
-
-/// What the render thread should do after waking up.
-#[derive(Debug, PartialEq, Eq)]
-struct Wake {
-    stop: bool,
-    resize: Option<(u32, u32)>,
-    update: bool,
-}
-
-impl RenderSignal {
-    /// Takes the pending work (clearing `dirty` and `resize`; `stop` stays set), or `None`.
-    fn take(&mut self) -> Option<Wake> {
-        if !(self.dirty || self.stop || self.resize.is_some()) {
-            return None;
-        }
-        Some(Wake {
-            stop: self.stop,
-            resize: self.resize.take(),
-            update: std::mem::take(&mut self.dirty),
-        })
-    }
-}
-
-/// Signalling state shared by the player, the render thread and mpv's update callback.
-struct RenderShared {
-    signal: Mutex<RenderSignal>,
-    wake: Condvar,
-}
-
-impl RenderShared {
-    fn lock(&self) -> MutexGuard<'_, RenderSignal> {
-        self.signal.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn post(&self, edit: impl FnOnce(&mut RenderSignal)) {
-        edit(&mut self.lock());
-        self.wake.notify_one();
-    }
-
-    /// Blocks until there is work.
-    fn wait(&self) -> Wake {
-        let mut guard = self.lock();
-        loop {
-            if let Some(wake) = guard.take() {
-                return wake;
-            }
-            guard = self
-                .wake
-                .wait(guard)
-                .unwrap_or_else(PoisonError::into_inner);
-        }
-    }
-}
-
-/// mpv's update callback: only signals the render thread (calling mpv here is forbidden).
-unsafe extern "C" fn on_mpv_update(ctx: *mut c_void) {
-    // SAFETY: `ctx` is `Arc::as_ptr` of a `RenderShared` that outlives the render context; the
-    // callback is cleared before the context is freed.
-    let shared = unsafe { &*(ctx as *const RenderShared) };
-    shared.post(|signal| signal.dirty = true);
-}
+use crate::render_api::{RenderContext, RenderShared, RenderSignal, START_TIMEOUT, stop_and_join};
 
 /// `mpv_opengl_init_params::get_proc_address`: resolves GL symbols through EGL.
 unsafe extern "C" fn get_proc_address(ctx: *mut c_void, name: *const c_char) -> *mut c_void {
@@ -104,127 +25,6 @@ unsafe extern "C" fn get_proc_address(ctx: *mut c_void, name: *const c_char) -> 
     let (egl, name) = unsafe { (&*(ctx as *const EglWindow), CStr::from_ptr(name)) };
     name.to_str()
         .map_or(std::ptr::null_mut(), |name| egl.proc_address(name))
-}
-
-/// A created `mpv_render_context`; freed on drop (with the GL context current).
-struct RenderContext {
-    api: RenderApi,
-    raw: *mut RawRenderContext,
-}
-
-impl RenderContext {
-    /// Creates the render context for the initialized mpv core `mpv`.
-    ///
-    /// # Safety
-    ///
-    /// `mpv` must be a live, initialized handle; `egl` must be current on this thread and must
-    /// outlive the returned context; `wl_display` must be the connection's `wl_display*`.
-    unsafe fn create(
-        lib: &MpvLibrary,
-        mpv: *mut RawMpvHandle,
-        egl: &EglWindow,
-        wl_display: *mut c_void,
-    ) -> Result<Self> {
-        let api = *lib
-            .render_api()
-            .ok_or(VideoError::Unsupported("libmpv render API"))?;
-        let mut init = MpvOpenglInitParams {
-            get_proc_address,
-            get_proc_address_ctx: std::ptr::from_ref(egl).cast_mut().cast(),
-        };
-        let mut params = [
-            MpvRenderParam {
-                kind: render_param::API_TYPE,
-                data: RENDER_API_TYPE_OPENGL.as_ptr().cast_mut().cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::OPENGL_INIT_PARAMS,
-                data: std::ptr::from_mut(&mut init).cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::WL_DISPLAY,
-                data: wl_display,
-            },
-            MpvRenderParam {
-                kind: render_param::INVALID,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        let mut raw = std::ptr::null_mut();
-        // SAFETY: `params` is an INVALID-terminated array whose payloads outlive the call.
-        let code = unsafe { (api.create)(&mut raw, mpv, params.as_mut_ptr()) };
-        if code < 0 || raw.is_null() {
-            return Err(VideoError::Render(format!(
-                "mpv_render_context_create failed (code {code}): {}",
-                lib.error_string(code)
-            )));
-        }
-        Ok(Self { api, raw })
-    }
-
-    /// Registers [`on_mpv_update`] with `shared` as its context.
-    fn set_update_callback(&self, shared: &Arc<RenderShared>) {
-        // SAFETY: The callback only touches `RenderShared`, which the caller keeps alive until
-        // the callback is cleared in `drop`.
-        unsafe {
-            (self.api.set_update_callback)(
-                self.raw,
-                Some(on_mpv_update),
-                Arc::as_ptr(shared).cast_mut().cast(),
-            );
-        }
-    }
-
-    /// Returns the `mpv_render_update_flag` bits.
-    fn update(&self) -> u64 {
-        // SAFETY: `raw` is a live render context used from its owning thread.
-        unsafe { (self.api.update)(self.raw) }
-    }
-
-    /// Renders the current frame into the default framebuffer of size `(width, height)`.
-    fn render(&self, width: u32, height: u32) -> Result<()> {
-        let mut fbo = MpvOpenglFbo {
-            fbo: 0,
-            w: width as c_int,
-            h: height as c_int,
-            internal_format: 0,
-        };
-        let mut flip_y: c_int = 1;
-        let mut params = [
-            MpvRenderParam {
-                kind: render_param::OPENGL_FBO,
-                data: std::ptr::from_mut(&mut fbo).cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::FLIP_Y,
-                data: std::ptr::from_mut(&mut flip_y).cast(),
-            },
-            MpvRenderParam {
-                kind: render_param::INVALID,
-                data: std::ptr::null_mut(),
-            },
-        ];
-        // SAFETY: `params` is an INVALID-terminated array with payloads alive for the call; the
-        // GL context is current on this thread.
-        let code = unsafe { (self.api.render)(self.raw, params.as_mut_ptr()) };
-        if code < 0 {
-            return Err(VideoError::Render(format!(
-                "mpv_render_context_render failed (code {code})"
-            )));
-        }
-        Ok(())
-    }
-}
-
-impl Drop for RenderContext {
-    fn drop(&mut self) {
-        // SAFETY: Clearing the callback first guarantees no further signalling; `free` runs on the
-        // owning thread with the GL context still current (the caller drops `EglWindow` after).
-        unsafe {
-            (self.api.set_update_callback)(self.raw, None, std::ptr::null_mut());
-            (self.api.free)(self.raw);
-        }
-    }
 }
 
 /// Raw pointers handed to the render thread; all of them outlive it (see [`RenderThread::start`]).
@@ -299,27 +99,10 @@ impl RenderThread {
     }
 
     /// Stops the thread and waits for it to finish (render context freed, EGL torn down).
-    ///
-    /// The wait is unbounded on purpose: a thread that outlived this call could still touch the
-    /// window's surface or the mpv core after the caller destroyed them. A warning is logged
-    /// when the thread takes longer than [`SHUTDOWN_WARN_AFTER`] (for example a hung driver).
     /// Idempotent.
     fn stop_and_join(&mut self) {
-        let Some(worker) = self.worker.take() else {
-            return;
-        };
-        self.shared.post(|signal| signal.stop = true);
-        let started = Instant::now();
-        let mut warned = false;
-        while !worker.is_finished() {
-            if !warned && started.elapsed() >= SHUTDOWN_WARN_AFTER {
-                warned = true;
-                tracing::warn!("the video render thread is slow to stop; still waiting");
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        if worker.join().is_err() {
-            tracing::warn!("the video render thread panicked");
+        if let Some(worker) = self.worker.take() {
+            stop_and_join(&self.shared, worker);
         }
     }
 }
@@ -357,7 +140,16 @@ fn render_main(input: ThreadInput, shared: Arc<RenderShared>, ready: mpsc::Sende
     // SAFETY: `mpv` is initialized and outlives the thread (start's contract); `egl` is current
     // and boxed (stable address), and is declared before `context`, so it drops after it.
     let context = match unsafe {
-        RenderContext::create(&input.lib, input.mpv as *mut RawMpvHandle, &egl, wl_display)
+        RenderContext::create(
+            &input.lib,
+            input.mpv as *mut RawMpvHandle,
+            get_proc_address,
+            std::ptr::from_ref::<EglWindow>(&egl).cast_mut().cast(),
+            Some(MpvRenderParam {
+                kind: render_param::WL_DISPLAY,
+                data: wl_display,
+            }),
+        )
     } {
         Ok(context) => context,
         Err(err) => {
@@ -390,62 +182,4 @@ fn render_main(input: ThreadInput, shared: Arc<RenderShared>, ready: mpsc::Sende
     // `context` drops first (callback cleared, render context freed with GL current), then `egl`.
     drop(context);
     drop(egl);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn idle_signal_has_no_work() {
-        assert_eq!(RenderSignal::default().take(), None);
-    }
-
-    #[test]
-    fn dirty_and_resize_are_taken_once() {
-        let mut signal = RenderSignal {
-            dirty: true,
-            resize: Some((1280, 720)),
-            ..RenderSignal::default()
-        };
-        assert_eq!(
-            signal.take(),
-            Some(Wake {
-                stop: false,
-                resize: Some((1280, 720)),
-                update: true
-            })
-        );
-        assert_eq!(signal.take(), None);
-    }
-
-    #[test]
-    fn stop_stays_set_and_is_reported_with_pending_work() {
-        let mut signal = RenderSignal {
-            stop: true,
-            dirty: true,
-            ..RenderSignal::default()
-        };
-        assert_eq!(
-            signal.take().map(|w| (w.stop, w.update)),
-            Some((true, true))
-        );
-        assert_eq!(signal.take().map(|w| w.stop), Some(true));
-    }
-
-    #[test]
-    fn posted_work_wakes_a_waiting_thread() {
-        let shared = Arc::new(RenderShared {
-            signal: Mutex::new(RenderSignal::default()),
-            wake: Condvar::new(),
-        });
-        let waiter = {
-            let shared = Arc::clone(&shared);
-            std::thread::spawn(move || shared.wait())
-        };
-        std::thread::sleep(Duration::from_millis(20));
-        shared.post(|signal| signal.resize = Some((640, 360)));
-        let wake = waiter.join().expect("waiter");
-        assert_eq!(wake.resize, Some((640, 360)));
-    }
 }

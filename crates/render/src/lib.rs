@@ -7,6 +7,7 @@ pub mod compare;
 pub mod context;
 pub mod error;
 mod hlsl_implicit;
+pub mod image_wallpaper;
 pub mod live2d;
 pub mod music;
 pub mod music_palette;
@@ -30,6 +31,7 @@ pub use context::{
     GraphicsBackendPreference,
 };
 pub use error::{RenderError, Result, SurfaceAcquireFailure};
+pub use image_wallpaper::{ImageFit, ImageSurface, ImageWallpaper};
 pub use live2d::{Live2DLoadReport, Live2DRenderer, parse_live2d_bg_color};
 pub use music::{
     MusicBackdropStyle, MusicControlButton, MusicRenderConfig, MusicRenderer, MusicVisualizerStyle,
@@ -44,6 +46,8 @@ pub use we_shader::{
     ReflectedSampler, ReflectedUniform, SamplerAnnotation, ShaderTranslateError, TranslatedShader,
     WeShaderStage, extract_sampler_annotations, translate_we_shader, translate_we_shader_pair,
 };
+/// Re-exported so callers can name surface and instance types without their own dependency.
+pub use wgpu;
 
 /// Returns the crate identifier for smoke testing the workspace layout.
 #[must_use]

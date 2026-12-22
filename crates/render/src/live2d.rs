@@ -13,10 +13,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use mocari::ModelRuntime;
 use mocari::animation::{Breath, BreathParameter, EyeBlink, LookAt, ModelAnimator};
-use mocari::assets::{RuntimeModel, load_model_runtime};
+use mocari::assets::{RuntimeModel, load_model_runtime_from_source};
 use mocari::json::{Motion3, Pose3};
 use mocari::moc3::{Moc3DrawableBlendMode, Moc3DrawableMesh};
 use mocari::motion::{MotionPlayer, MotionPriority, load_motion};
@@ -458,7 +459,18 @@ impl Live2DRenderer {
         clear_color: [f32; 3],
         bg_image_path: Option<&Path>,
     ) -> Result<Self> {
-        let model = load_model_runtime(model3_path).map_err(|e| {
+        // Model data is untrusted: every file it references must stay inside the model folder.
+        let model_root = model_root_of(model3_path);
+        // wgpu treats an oversized texture as a fatal error. Sizes are checked from the PNG
+        // header, before mocari decodes anything.
+        let max_size = gpu.device().limits().max_texture_dimension_2d;
+        let texture_bytes = AtomicU64::new(0);
+        let read_confined = |path: &Path| {
+            let bytes = read_capped(&model_root, path)?;
+            check_texture_budget(&bytes, max_size, &texture_bytes)?;
+            Ok(bytes)
+        };
+        let model = load_model_runtime_from_source(model3_path, &read_confined).map_err(|e| {
             RenderError::ShaderCompile(format!(
                 "Failed to load Live2D model `{}`: {e}",
                 model3_path.display()
@@ -571,7 +583,7 @@ impl Live2DRenderer {
             ],
         });
         let (bg_tex_w, bg_tex_h, bg_pixels, bg_image_size) = match bg_image_path
-            .and_then(|p| image::open(p).ok())
+            .and_then(|p| open_bounded_image(p, max_size))
             .map(|img| img.to_rgba8())
         {
             Some(rgba) => {
@@ -1660,6 +1672,89 @@ impl Live2DRenderer {
     }
 }
 
+/// The folder a model's references must stay in.
+fn model_root_of(model3_path: &Path) -> PathBuf {
+    match model3_path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
+/// Resolves `path` (symlinks and `..` included) and refuses it when it is outside `root`.
+fn confined_path(root: &Path, path: &Path) -> std::io::Result<PathBuf> {
+    let root = if root.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        root
+    };
+    let resolved = path.canonicalize()?;
+    if resolved.starts_with(root.canonicalize()?) {
+        Ok(resolved)
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "file is outside the model folder",
+        ))
+    }
+}
+
+/// Largest single file a model may reference.
+const MAX_MODEL_FILE_BYTES: u64 = 128 * 1024 * 1024;
+/// Most memory all decoded textures of one model may take.
+const MAX_TEXTURE_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// A [`confined_path`] whose file is also within the size cap.
+fn capped_path(root: &Path, path: &Path) -> std::io::Result<PathBuf> {
+    let resolved = confined_path(root, path)?;
+    if resolved.metadata()?.len() > MAX_MODEL_FILE_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "model file is too large",
+        ));
+    }
+    Ok(resolved)
+}
+
+fn read_capped(root: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(capped_path(root, path)?)
+}
+
+/// Refuses a PNG over `max_size` or one that takes the model past [`MAX_TEXTURE_BYTES`].
+/// Other files pass through.
+fn check_texture_budget(bytes: &[u8], max_size: u32, used: &AtomicU64) -> std::io::Result<()> {
+    if !bytes.starts_with(b"\x89PNG") {
+        return Ok(());
+    }
+    let reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+    let (w, h) = reader.into_dimensions().map_err(std::io::Error::other)?;
+    let size = u64::from(w) * u64::from(h) * 4;
+    let total = used.fetch_add(size, Ordering::Relaxed).saturating_add(size);
+    if w > max_size || h > max_size || total > MAX_TEXTURE_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "model textures are too large",
+        ));
+    }
+    Ok(())
+}
+
+/// Decodes an image no larger than `max_size` on either side.
+fn open_bounded_image(path: &Path, max_size: u32) -> Option<image::DynamicImage> {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(max_size);
+    limits.max_image_height = Some(max_size);
+    let mut reader = image::ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(limits);
+    reader
+        .decode()
+        .map_err(|e| tracing::warn!("background image `{}` skipped: {e}", path.display()))
+        .ok()
+}
+
 /// Finds a parameter ID in `runtime` matching any candidate name case-insensitively.
 fn find_param_id(runtime: &mocari::ModelRuntime, candidates: &[&str]) -> Option<String> {
     for &cand in candidates {
@@ -1717,7 +1812,9 @@ fn collect_pose_part_indices(model: &RuntimeModel) -> Vec<usize> {
     else {
         return indices;
     };
-    let Ok(src) = std::fs::read_to_string(model_dir.join(pose_file)) else {
+    let Ok(src) =
+        capped_path(model_dir, &model_dir.join(pose_file)).and_then(std::fs::read_to_string)
+    else {
         return indices;
     };
     let Ok(pose) = Pose3::from_json_str(&src) else {
@@ -1753,7 +1850,9 @@ fn preload_model_motions(model: &RuntimeModel) -> (Vec<PreloadedMotion>, Vec<Pre
     for (group, refs) in model.runtime().model().motions() {
         let is_idle = group.eq_ignore_ascii_case("idle");
         for mref in refs {
-            let path = model_dir.join(mref.file());
+            let Ok(path) = capped_path(model_dir, &model_dir.join(mref.file())) else {
+                continue;
+            };
             let Ok(motion) = load_motion(&path) else {
                 continue;
             };
@@ -2279,6 +2378,38 @@ fn pack_f32_32(floats: &[f32; 32]) -> [u8; 128] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_textures_are_refused_before_decoding() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(8, 8)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let png = png.into_inner();
+        let used = AtomicU64::new(0);
+        assert!(check_texture_budget(&png, 16, &used).is_ok());
+        assert!(check_texture_budget(&png, 4, &used).is_err());
+        let full = AtomicU64::new(MAX_TEXTURE_BYTES);
+        assert!(check_texture_budget(&png, 16, &full).is_err());
+    }
+
+    #[test]
+    fn model_references_cannot_leave_the_model_folder() {
+        let root = std::env::temp_dir().join(format!("frame-l2d-confine-{}", std::process::id()));
+        let dir = root.join("model");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.moc3"), "x").unwrap();
+        std::fs::write(root.join("secret"), "x").unwrap();
+        assert!(confined_path(&dir, &dir.join("m.moc3")).is_ok());
+        assert!(confined_path(&dir, &dir.join("../secret")).is_err());
+        assert!(confined_path(&dir, &dir.join(root.join("secret"))).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("secret"), dir.join("link")).unwrap();
+            assert!(confined_path(&dir, &dir.join("link")).is_err());
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn parse_bg_color_handles_valid_and_invalid_strings() {

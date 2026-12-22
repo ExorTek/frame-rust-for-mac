@@ -1,0 +1,23 @@
+/* Controls hidden on macOS until their feature exists there. */
+
+/* Online sources, YouTube import and updates. */
+.folder-tab[data-view="discover"],
+.folder-tab[data-view="youtube"],
+#ob-btn-discover,
+#ob-sources-note,
+#btn-header-update,
+.win-setting-card:has(#set-check-updates),
+
+/* Scene memory release (Phase 5), per-application rules, other-app audio (Phase 7). */
+.win-setting-card:has(#set-pause-free-mem),
+.win-setting-card:has(#set-mute-other-audio),
+.win-setting-card:has(#app-rule-exe),
+.settings-group-label[data-i18n="settings.group.appRules"],
+
+/* Span mode is not supported by the macOS desktop host. */
+#display-mode-pivot .win-seg[data-display-mode="span"],
+
+/* Windows-only hardware and Wallpaper Engine settings. */
+.win-setting-card:has(#set-gpu) {
+  display: none !important;
+}

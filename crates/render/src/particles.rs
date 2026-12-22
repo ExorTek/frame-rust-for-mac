@@ -1093,6 +1093,9 @@ pub struct ParticleLayer {
     children: Vec<ChildParticleLayer>,
 }
 
+/// Most particle systems one root system may create, itself and all descendants included.
+const MAX_SYSTEMS_PER_TREE: u32 = 64;
+
 impl ParticleLayer {
     /// Loads a `particles/*.json` preset (and its material/texture) and prepares its GPU resources.
     #[allow(clippy::too_many_arguments)]
@@ -1151,6 +1154,7 @@ impl ParticleLayer {
             density_scale,
             seed,
             0,
+            &mut MAX_SYSTEMS_PER_TREE.clone(),
         )
     }
 
@@ -1183,10 +1187,13 @@ impl ParticleLayer {
         density_scale: f32,
         seed: u64,
         depth: u8,
+        budget: &mut u32,
     ) -> Option<(Self, bool)> {
-        if depth > 4 {
+        // Children come from the scene file: bound the whole tree, not only its depth.
+        if depth > 4 || *budget == 0 {
             return None;
         }
+        *budget -= 1;
         let json = assets.read_text(particle_path)?;
         let def = ParticleDefinition::parse_str(&json).ok()?;
         let mut ov = ParticleInstanceOverride::from_json(instance_override, user_props);
@@ -1652,6 +1659,7 @@ impl ParticleLayer {
                     density_scale,
                     c_seed,
                     depth + 1,
+                    budget,
                 ) {
                     children.push(ChildParticleLayer {
                         layer: child_layer,

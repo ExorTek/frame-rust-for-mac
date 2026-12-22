@@ -1,24 +1,31 @@
 //! Hardware-accelerated video wallpaper playback backed by dynamically loaded
-//! LGPL-2.1 `libmpv` (`libmpv-2.dll` / `mpv-2.dll`) over native D3D11VA zero-copy.
+//! LGPL-2.1 `libmpv`: D3D11VA zero-copy on Windows, the OpenGL render API on Linux and macOS.
 
 pub mod error;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg_attr(not(any(windows, target_os = "linux")), path = "mpv_unsupported.rs")]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    path = "mpv_unsupported.rs"
+)]
 pub mod mpv_ffi;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod player;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod render_api;
 pub mod scaling;
 
 pub use error::{Result, VideoError};
 pub use mpv_ffi::MpvLibrary;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use mpv_ffi::{
     MPV_END_FILE_REASON_EOF, MPV_END_FILE_REASON_ERROR, MPV_END_FILE_REASON_QUIT,
     MPV_END_FILE_REASON_REDIRECT, MPV_END_FILE_REASON_STOP, MpvEventEndFile, MpvEventKind,
     MpvHandle, candidate_mpv_dll_paths,
 };
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use player::{
     MpvRenderBackend, StreamLoadOptions, VideoPlaybackStats, VideoPlayer, VideoPlayerConfig,
 };

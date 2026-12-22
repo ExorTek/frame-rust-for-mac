@@ -44,6 +44,8 @@ pub enum GraphicsBackendPreference {
     Vulkan,
     /// Prefer DX12, allow Vulkan fallback if DX12 is unavailable.
     Dx12WithVulkanFallback,
+    /// Metal only (macOS).
+    Metal,
 }
 
 /// Configuration for creating a `GpuContext`.
@@ -64,7 +66,9 @@ impl Default for GpuContextConfig {
         Self {
             #[cfg(windows)]
             backend: GraphicsBackendPreference::Dx12,
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            backend: GraphicsBackendPreference::Metal,
+            #[cfg(not(any(windows, target_os = "macos")))]
             backend: GraphicsBackendPreference::Vulkan,
             dx12_presentation: Dx12PresentationMode::DirectCompositionVisual,
             power_profile: GpuPowerProfile::LowPower,
@@ -118,6 +122,7 @@ impl GpuContext {
             GraphicsBackendPreference::Dx12WithVulkanFallback => {
                 wgpu::Backends::DX12 | wgpu::Backends::VULKAN
             }
+            GraphicsBackendPreference::Metal => wgpu::Backends::METAL,
         };
 
         let desc = wgpu::InstanceDescriptor {

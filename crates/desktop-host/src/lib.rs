@@ -6,21 +6,18 @@ pub mod app_embed;
 #[cfg(windows)]
 pub mod embed;
 #[cfg_attr(
-    all(not(windows), not(target_os = "linux")),
+    not(any(windows, target_os = "linux", target_os = "macos")),
     path = "error_unsupported.rs"
 )]
 pub mod error;
-#[cfg_attr(
-    all(not(windows), not(target_os = "linux")),
-    path = "host_unsupported.rs"
-)]
-#[cfg(not(target_os = "linux"))]
+#[cfg_attr(not(windows), path = "host_unsupported.rs")]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub mod host;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod input;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod monitor;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod pause;
 #[cfg(windows)]
 pub mod raii;
@@ -31,6 +28,8 @@ pub mod window;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 
 #[cfg(windows)]
 pub use app_embed::{EmbeddedAppWallpaper, KillOnCloseJob, reparent_window_into_host};
@@ -43,19 +42,19 @@ pub use embed::{
 pub use error::{DesktopHostError, Result};
 #[cfg(windows)]
 pub use host::DesktopHost;
-#[cfg(all(not(windows), not(target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use host::{DesktopHost, DesktopHostConfig};
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use input::{CursorSnapshot, project_cursor_to_monitors};
 #[cfg(windows)]
 pub use input::{poll_left_mouse_button, register_raw_mouse_input, sample_cursor_snapshot};
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use monitor::{DEFAULT_DPI, MonitorInfo, MonitorTopologyDiff, PixelRect};
 #[cfg(windows)]
 pub use monitor::{
     enable_per_monitor_dpi_awareness, enumerate_monitors, map_screen_rect_to_parent,
 };
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use pause::{
     AppPauseRule, AppRuleBehavior, FullscreenPauseScope, PausePolicy, PauseReason, PauseSignals,
     evaluate_app_rule_mute, evaluate_pause_states,
@@ -66,6 +65,12 @@ pub use pause::{query_battery_saver_active, query_on_battery_power, sample_live_
 pub use tray::{SystemTrayIcon, TrayLabels};
 #[cfg(windows)]
 pub use window::{Synthetic24h2Host, WallpaperWindow};
+
+#[cfg(target_os = "macos")]
+pub use macos::{
+    DesktopHost, SystemTrayIcon, TrayLabels, WallpaperWindow, enable_per_monitor_dpi_awareness,
+    enumerate_monitors, trim_process_working_set, trim_webview_children_working_sets,
+};
 
 #[cfg(target_os = "linux")]
 pub use linux::{
@@ -78,16 +83,16 @@ pub use linux::{
     trim_process_working_set,
 };
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::collections::HashMap;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::path::{Path, PathBuf};
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::sync::Arc;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::time::Duration;
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 /// High-level events produced by [`DesktopHost::poll_events`].
 #[derive(Debug, Default)]
 pub struct HostFrameEvents {
@@ -106,7 +111,7 @@ pub struct HostFrameEvents {
     pub quit_requested: bool,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 impl HostFrameEvents {
     /// Returns `true` if every monitor in `pause_states` is currently paused.
     #[must_use]
@@ -115,7 +120,7 @@ impl HostFrameEvents {
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 /// Configuration for [`DesktopHost`].
 #[derive(Debug, Clone)]
 pub struct DesktopHostConfig {
@@ -137,7 +142,7 @@ pub struct DesktopHostConfig {
     pub span_all_monitors: bool,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 impl Default for DesktopHostConfig {
     fn default() -> Self {
         Self {
@@ -152,7 +157,7 @@ impl Default for DesktopHostConfig {
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 /// Presentation surface hint controlling extended styles when embedding a child HWND.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceCompositionHint {
@@ -163,7 +168,7 @@ pub enum SurfaceCompositionHint {
     DirectCompositionChild,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 /// User action triggered from the Windows system tray icon menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayCommand {
@@ -181,7 +186,7 @@ pub enum TrayCommand {
     Exit,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 /// Live Win32 verification state of an embedded `WallpaperWindow`.
 #[derive(Debug, Clone)]
 pub struct EmbeddedWindowInspection {
@@ -195,7 +200,7 @@ pub struct EmbeddedWindowInspection {
     pub screen_rect: Option<PixelRect>,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 /// Configuration for launching and embedding an Application wallpaper executable.
 #[derive(Debug, Clone)]
 pub struct AppWallpaperConfig {
@@ -209,7 +214,7 @@ pub struct AppWallpaperConfig {
     pub window_discover_timeout: Duration,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 impl AppWallpaperConfig {
     /// Creates a config targeting `executable` with a 5-second window discovery timeout.
     #[must_use]

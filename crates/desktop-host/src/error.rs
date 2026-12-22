@@ -27,6 +27,9 @@ pub enum DesktopHostError {
     Unsupported(&'static str),
     /// The GNOME Shell extension that places wallpaper windows is not installed or not enabled.
     GnomeExtensionMissing,
+    /// AppKit was used from a thread other than the main thread.
+    #[cfg(target_os = "macos")]
+    NotMainThread,
     /// A Wayland connection, protocol or dispatch step failed.
     Wayland(String),
 }
@@ -48,7 +51,12 @@ impl fmt::Display for DesktopHostError {
             Self::NoMonitorsFound => write!(f, "No active display monitors found"),
             Self::InvalidWindowHandle(ctx) => write!(f, "Invalid window handle: {ctx}"),
             Self::AppEmbed(msg) => write!(f, "Application wallpaper error: {msg}"),
+            #[cfg(not(target_os = "macos"))]
             Self::Unsupported(feature) => write!(f, "{feature} is not supported on Linux yet"),
+            #[cfg(target_os = "macos")]
+            Self::Unsupported(feature) => write!(f, "{feature} is not supported on macOS yet"),
+            #[cfg(target_os = "macos")]
+            Self::NotMainThread => write!(f, "the desktop host must run on the main thread"),
             Self::GnomeExtensionMissing => write!(
                 f,
                 "frame-rust GNOME Shell extension is not installed or not enabled: see docs/linux/GNOME.md"
@@ -88,6 +96,7 @@ pub(crate) fn last_win32_err(operation: &'static str) -> DesktopHostError {
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn unsupported_displays_linux_message() {
         assert_eq!(

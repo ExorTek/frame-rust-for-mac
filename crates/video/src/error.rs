@@ -77,7 +77,23 @@ impl fmt::Display for VideoError {
                 }
                 write!(f, "Last loader error: {last_error}")
             }
-            #[cfg(not(windows))]
+            #[cfg(target_os = "macos")]
+            Self::LibraryNotFound {
+                searched,
+                last_error,
+            } => {
+                writeln!(f, "Could not load libmpv (`libmpv.2.dylib`).")?;
+                writeln!(
+                    f,
+                    "Build it with `scripts/build-libmpv-macos.sh`, or point `FRAME_MPV_DLL` at an LGPL libmpv."
+                )?;
+                writeln!(f, "Searched locations:")?;
+                for p in searched {
+                    writeln!(f, "  - {}", p.display())?;
+                }
+                write!(f, "Last loader error: {last_error}")
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
             Self::LibraryNotFound {
                 searched,
                 last_error,
@@ -118,7 +134,10 @@ impl fmt::Display for VideoError {
             Self::MediaFileNotFound(path) => {
                 write!(f, "Video media file not found: `{}`", path.display())
             }
+            #[cfg(not(target_os = "macos"))]
             Self::Unsupported(feature) => write!(f, "{feature} is not supported on Linux yet"),
+            #[cfg(target_os = "macos")]
+            Self::Unsupported(feature) => write!(f, "{feature} is not supported on macOS yet"),
             Self::Render(reason) => write!(f, "Video render backend error: {reason}"),
         }
     }
@@ -133,6 +152,7 @@ pub type Result<T> = std::result::Result<T, VideoError>;
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn unsupported_displays_linux_message() {
         assert_eq!(
@@ -141,7 +161,7 @@ mod tests {
         );
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     #[test]
     fn missing_library_message_uses_linux_wording() {
         let text = VideoError::LibraryNotFound {

@@ -1,13 +1,21 @@
 //! WebView2 wallpaper host (`wry`) and Wallpaper Engine Web API compatibility layer.
 
 pub mod error;
+#[cfg(windows)]
 pub mod host;
+#[cfg(target_os = "macos")]
+pub mod macos_host;
+#[cfg(windows)]
 pub mod media_host;
 pub mod protocol;
 pub mod shim;
 
 pub use error::{Result, WebError};
+#[cfg(windows)]
 pub use host::{WebIpcMessage, WebWallpaperConfig, WebWallpaperView, resolve_web_wallpaper_input};
+#[cfg(target_os = "macos")]
+pub use macos_host::{WebWallpaperConfig, WebWallpaperView};
+#[cfg(windows)]
 pub use media_host::{
     MEDIA_PROTOCOL_SCHEME, MediaWallpaperConfig, MediaWallpaperView, is_image_media_path,
 };

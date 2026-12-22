@@ -9,8 +9,11 @@
 //!   PyInstaller's child Python process never outlives cancellation, timeout, or app exit.
 //! - Raw user URLs are discarded after extracting the 11-character video ID.
 
+#[cfg(not(windows))]
+use crate::process::CommandExt;
 use std::fs;
 use std::io::{BufRead, BufReader, Cursor, Read};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

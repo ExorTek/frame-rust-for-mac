@@ -30,7 +30,9 @@ use crate::{has_flag, install_ctrlc_flag, parse_opt_u64_flag};
 use crate::{parse_str_flag, parse_u64_flag};
 
 /// Resolves a `.model3.json` file path from either a direct file path or a wallpaper directory.
-fn resolve_model3_path(input: &Path) -> Result<(PathBuf, Option<WallpaperProject>), String> {
+pub(crate) fn resolve_model3_path(
+    input: &Path,
+) -> Result<(PathBuf, Option<WallpaperProject>), String> {
     if input.is_file() {
         let project = input
             .parent()
@@ -46,15 +48,19 @@ fn resolve_model3_path(input: &Path) -> Result<(PathBuf, Option<WallpaperProject
             return Ok((entry, Some(proj)));
         }
         if let Ok(entries) = std::fs::read_dir(input) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file()
-                    && p.file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".model3.json"))
-                {
-                    return Ok((p, None));
-                }
+            // The first name in sort order, so the choice does not depend on `read_dir`.
+            let first = entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|p| {
+                    p.is_file()
+                        && p.file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|n| n.to_ascii_lowercase().ends_with(".model3.json"))
+                })
+                .min();
+            if let Some(p) = first {
+                return Ok((p, None));
             }
         }
     }
@@ -64,7 +70,7 @@ fn resolve_model3_path(input: &Path) -> Result<(PathBuf, Option<WallpaperProject
     ))
 }
 
-fn resolve_clear_color(
+pub(crate) fn resolve_clear_color(
     input: &Path,
     project: Option<&WallpaperProject>,
     settings: &AppSettings,
@@ -91,34 +97,40 @@ fn resolve_clear_color(
     [0.09, 0.11, 0.14]
 }
 
-fn resolve_bg_image(
+pub(crate) fn resolve_bg_image(
     input: &Path,
     project: Option<&WallpaperProject>,
     settings: &AppSettings,
 ) -> Option<PathBuf> {
     let overrides = settings.property_overrides_for_path(input);
-    let raw = overrides
-        .get("backgroundimage")
-        .and_then(|v| v.as_str())
-        .or_else(|| {
-            project
-                .and_then(|p| p.all_properties().get("backgroundimage"))
-                .and_then(|pr| pr.value.as_str())
-        })?;
+    let chosen_by_user = overrides.get("backgroundimage").and_then(|v| v.as_str());
+    let raw = chosen_by_user.or_else(|| {
+        project
+            .and_then(|p| p.all_properties().get("backgroundimage"))
+            .and_then(|pr| pr.value.as_str())
+    })?;
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
-    let p = PathBuf::from(trimmed);
-    if p.is_file() {
-        return Some(p);
-    }
-    let rel = if input.is_dir() {
-        input.join(trimmed)
+    let dir = if input.is_dir() {
+        input
     } else {
-        input.parent().map(|d| d.join(trimmed)).unwrap_or(p)
+        input
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
     };
-    rel.is_file().then_some(rel)
+    // The user may pick any file. A path from the wallpaper itself must stay in its folder.
+    if chosen_by_user.is_some() {
+        let p = PathBuf::from(trimmed);
+        if p.is_file() {
+            return Some(p);
+        }
+        return Some(dir.join(trimmed)).filter(|p| p.is_file());
+    }
+    let resolved = dir.join(trimmed).canonicalize().ok()?;
+    (resolved.starts_with(dir.canonicalize().ok()?) && resolved.is_file()).then_some(resolved)
 }
 
 /// `frame-tools render-live2d <model3-or-dir> --out <out.png> [--width 1920] [--height 1080] [--time 0.0]`
@@ -614,4 +626,40 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
         start.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn model_choice_and_background_stay_predictable() {
+        let root = std::env::temp_dir().join(format!("frame-l2d-paths-{}", std::process::id()));
+        let dir = root.join("model");
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["b.model3.json", "a.model3.json", "bg.png"] {
+            std::fs::write(dir.join(name), "{}").unwrap();
+        }
+        std::fs::write(root.join("secret.png"), "x").unwrap();
+
+        assert_eq!(
+            resolve_model3_path(&dir).unwrap().0,
+            dir.join("a.model3.json")
+        );
+
+        let background = |value: &str| {
+            let json = format!(
+                r#"{{"title":"t","type":"live2d","file":"a.model3.json",
+                   "general":{{"properties":{{"backgroundimage":{{"value":{}}}}}}}}}"#,
+                serde_json::Value::from(value)
+            );
+            std::fs::write(dir.join("project.json"), json).unwrap();
+            let project = WallpaperProject::load_from_dir(&dir).unwrap();
+            resolve_bg_image(&dir, Some(&project), &AppSettings::default())
+        };
+        assert!(background("bg.png").is_some());
+        assert_eq!(background("../secret.png"), None);
+        assert_eq!(background(&root.join("secret.png").to_string_lossy()), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

@@ -5,23 +5,36 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Cursor;
+#[cfg(windows)]
 use std::mem::size_of;
+#[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::{Command, Stdio};
+#[cfg(windows)]
+use std::sync::Mutex;
+#[cfg(windows)]
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
+#[cfg(windows)]
 use std::thread;
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
+#[cfg(windows)]
+use std::time::{Duration, Instant};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageReader, Rgb, RgbImage};
+#[cfg(windows)]
 use windows::Win32::Foundation::SIZE;
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
     DeleteObject, GetDIBits, GetObjectW, HBITMAP, HDC, HGDIOBJ,
 };
+#[cfg(windows)]
 use windows::Win32::Media::MediaFoundation::{
     IMF2DBuffer, IMFAttributes, IMFSourceReader, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE,
     MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,
@@ -30,11 +43,15 @@ use windows::Win32::Media::MediaFoundation::{
     MFCreateSourceReaderFromURL, MFMediaType_Video, MFSTARTUP_LITE, MFShutdown, MFStartup,
     MFVideoFormat_RGB32,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
+#[cfg(windows)]
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+#[cfg(windows)]
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK, SIIGBF_THUMBNAILONLY,
 };
+#[cfg(windows)]
 use windows::core::{GUID, Interface, PCWSTR};
 use wry::http::{Request, Response, StatusCode, header};
 
@@ -42,7 +59,33 @@ use wry::http::{Request, Response, StatusCode, header};
 pub const UI_PROTOCOL_SCHEME: &str = "frameui";
 
 /// Root URL loaded by the desktop UI WebView2 instance.
+#[cfg(windows)]
 pub const UI_ENTRY_URL: &str = "https://frameui.localhost/index.html";
+
+/// Root URL loaded by the desktop UI web view. WKWebView serves custom schemes directly.
+#[cfg(not(windows))]
+pub const UI_ENTRY_URL: &str = "frameui://localhost/index.html";
+
+/// Origin of every UI asset and preview URL.
+#[cfg(windows)]
+pub(crate) const UI_ORIGIN: &str = "https://frameui.localhost/";
+
+/// Origin of every UI asset and preview URL.
+#[cfg(not(windows))]
+pub(crate) const UI_ORIGIN: &str = "frameui://localhost/";
+
+/// The embedded assets are written for Windows; elsewhere their origin is rewritten and the page
+/// is tagged with the platform.
+fn platform_asset(body: &'static str) -> Cow<'static, [u8]> {
+    #[cfg(windows)]
+    {
+        Cow::Borrowed(body.as_bytes())
+    }
+    #[cfg(not(windows))]
+    {
+        Cow::Owned(crate::platform::adapt_asset(body, UI_ORIGIN).into_bytes())
+    }
+}
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const STYLES_CSS: &str = include_str!("../assets/styles.css");
@@ -98,6 +141,12 @@ pub fn serve_ui_request(
     match trimmed {
         "" | "index.html" => text_response(StatusCode::OK, "text/html; charset=utf-8", INDEX_HTML),
         "styles.css" => text_response(StatusCode::OK, "text/css; charset=utf-8", STYLES_CSS),
+        #[cfg(target_os = "macos")]
+        "macos.css" => text_response(
+            StatusCode::OK,
+            "text/css; charset=utf-8",
+            crate::platform::CSS,
+        ),
         "app.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
@@ -139,9 +188,7 @@ pub fn serve_ui_request(
 
 /// Directory storing on-disk static JPEG grid thumbnails (`%LOCALAPPDATA%\frame-rust\thumbs`).
 fn thumbnail_cache_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("thumbs")
 }
 
@@ -170,11 +217,13 @@ pub fn is_video_preview_path(path: &Path) -> bool {
         })
 }
 
+#[cfg(windows)]
 /// RAII guard for per-call COM initialization on the protocol handler thread.
 struct ComInitGuard {
     initialized: bool,
 }
 
+#[cfg(windows)]
 impl ComInitGuard {
     fn init() -> Self {
         // SAFETY: `CoInitializeEx` is safe to call on any thread; `RPC_E_CHANGED_MODE` returns
@@ -186,6 +235,7 @@ impl ComInitGuard {
     }
 }
 
+#[cfg(windows)]
 impl Drop for ComInitGuard {
     fn drop(&mut self) {
         if self.initialized {
@@ -197,9 +247,11 @@ impl Drop for ComInitGuard {
     }
 }
 
+#[cfg(windows)]
 /// RAII guard ensuring a GDI `HBITMAP` is released with `DeleteObject`.
 struct OwnedBitmap(HBITMAP);
 
+#[cfg(windows)]
 impl Drop for OwnedBitmap {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
@@ -211,9 +263,11 @@ impl Drop for OwnedBitmap {
     }
 }
 
+#[cfg(windows)]
 /// RAII guard ensuring a memory `HDC` is released with `DeleteDC`.
 struct OwnedDc(HDC);
 
+#[cfg(windows)]
 impl Drop for OwnedDc {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
@@ -225,9 +279,11 @@ impl Drop for OwnedDc {
     }
 }
 
+#[cfg(windows)]
 /// RAII guard pairing `MFStartup` with `MFShutdown`.
 struct MfInitGuard;
 
+#[cfg(windows)]
 impl MfInitGuard {
     fn start() -> Option<Self> {
         // SAFETY: `MFStartup(MF_VERSION, MFSTARTUP_LITE)` initializes Media Foundation ref-counted.
@@ -237,6 +293,7 @@ impl MfInitGuard {
     }
 }
 
+#[cfg(windows)]
 impl Drop for MfInitGuard {
     fn drop(&mut self) {
         // SAFETY: Paired with a successful `MFStartup` above.
@@ -246,6 +303,7 @@ impl Drop for MfInitGuard {
     }
 }
 
+#[cfg(windows)]
 fn to_wide_null(path: &Path) -> Vec<u16> {
     path.as_os_str()
         .encode_wide()
@@ -253,6 +311,7 @@ fn to_wide_null(path: &Path) -> Vec<u16> {
         .collect()
 }
 
+#[cfg(windows)]
 /// Extracts a video cover frame via Windows Shell (`IShellItemImageFactory::GetImage`),
 /// leveraging OS codecs and Explorer's thumbnail pipeline with zero external DLLs.
 fn extract_video_frame_shell(path: &Path) -> Option<RgbImage> {
@@ -337,6 +396,7 @@ fn extract_video_frame_shell(path: &Path) -> Option<RgbImage> {
     Some(rgb)
 }
 
+#[cfg(windows)]
 /// Fallback native video cover frame extractor via Windows Media Foundation (`IMFSourceReader`),
 /// ensuring local `.mp4`/`.mov`/`.wmv` covers still generate even when Explorer thumbnails are
 /// disabled or when open-GOP MP4s have an empty `stss` sync-sample table (`stss count=0`).
@@ -348,6 +408,7 @@ fn extract_video_frame_mf(path: &Path) -> Option<RgbImage> {
         .or_else(|| extract_video_frame_mf_at(path, None))
 }
 
+#[cfg(windows)]
 fn extract_video_frame_mf_at(path: &Path, seek_hns: Option<i64>) -> Option<RgbImage> {
     let _com = ComInitGuard::init();
     let _mf = MfInitGuard::start()?;
@@ -522,6 +583,7 @@ fn extract_video_frame_mf_at(path: &Path, seek_hns: Option<i64>) -> Option<RgbIm
     None
 }
 
+#[cfg(windows)]
 /// Final fallback video cover extractor via short-lived `frame-tools video-thumb` (`libmpv`).
 ///
 /// Handles containers and codecs that Windows Shell and Media Foundation reject — notably open-GOP
@@ -595,9 +657,17 @@ fn extract_video_frame_worker(path: &Path) -> Option<RgbImage> {
 }
 
 fn build_video_thumbnail_jpeg(path: &Path) -> Option<Vec<u8>> {
-    let rgb = extract_video_frame_shell(path)
+    #[cfg(windows)]
+    let frame = extract_video_frame_shell(path)
         .or_else(|| extract_video_frame_mf(path))
-        .or_else(|| extract_video_frame_worker(path))?;
+        .or_else(|| extract_video_frame_worker(path));
+    // No frame grabber on macOS yet: the tile keeps its placeholder.
+    #[cfg(not(windows))]
+    let frame: Option<RgbImage> = {
+        let _ = path;
+        None
+    };
+    let rgb = frame?;
     let dyn_img = DynamicImage::ImageRgb8(rgb);
     let resized = if dyn_img.width() > 480 || dyn_img.height() > 270 {
         dyn_img.thumbnail(480, 270).to_rgb8()
@@ -741,7 +811,7 @@ fn text_response(
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, "no-store")
-        .body(Cow::Borrowed(body.as_bytes()))
+        .body(platform_asset(body))
         .unwrap_or_else(|_| Response::new(Cow::Borrowed(b"".as_slice())))
 }
 

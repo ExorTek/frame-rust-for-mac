@@ -8,19 +8,24 @@
 //! automatically in `Installed`.
 
 use std::collections::BTreeSet;
+#[cfg(windows)]
 use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(windows)]
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WinHttpCloseHandle, WinHttpConnect,
     WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpReadData,
     WinHttpReceiveResponse, WinHttpSendRequest,
 };
+#[cfg(windows)]
 use windows::Win32::UI::Shell::ShellExecuteW;
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
 const STEAM_HOST: &str = "steamcommunity.com";
@@ -109,15 +114,18 @@ pub struct WorkshopPageResult {
     pub error: Option<String>,
 }
 
+#[cfg(windows)]
 /// RAII wrapper around a WinHTTP `HINTERNET` (`*mut c_void`) handle.
 struct OwnedWinHttp(*mut c_void);
 
+#[cfg(windows)]
 impl OwnedWinHttp {
     fn new(ptr: *mut c_void) -> Option<Self> {
         if ptr.is_null() { None } else { Some(Self(ptr)) }
     }
 }
 
+#[cfg(windows)]
 impl Drop for OwnedWinHttp {
     fn drop(&mut self) {
         if !self.0.is_null() {
@@ -207,6 +215,11 @@ pub fn open_external_uri(uri: &str) -> Result<(), String> {
     if !(trimmed.starts_with("steam://") || trimmed.starts_with("https://")) {
         return Err(format!("refusing unsupported URI scheme `{trimmed}`"));
     }
+    open_with_system(trimmed)
+}
+
+#[cfg(windows)]
+fn open_with_system(trimmed: &str) -> Result<(), String> {
     let verb = encode_wide("open");
     let target = encode_wide(trimmed);
     // SAFETY: Valid NUL-terminated UTF-16 strings passed to `ShellExecuteW`.
@@ -431,6 +444,7 @@ impl WorkshopFolderWatcher {
     }
 }
 
+#[cfg(windows)]
 fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
     let ua = encode_wide(concat!(
         "frame-rust/",
@@ -767,6 +781,7 @@ fn percent_encode(input: &str) -> String {
     out
 }
 
+#[cfg(windows)]
 fn encode_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -793,6 +808,25 @@ pub fn detect_workshop_dir(we_assets_override: Option<&Path>) -> Option<PathBuf>
         }
     }
     None
+}
+
+#[cfg(not(windows))]
+fn open_with_system(uri: &str) -> Result<(), String> {
+    // `uri` was checked to start with `steam://` or `https://`, so it is never read as an option.
+    std::process::Command::new("/usr/bin/open")
+        .arg(uri)
+        .status()
+        .map_err(|e| format!("cannot open `{uri}`: {e}"))
+        .and_then(|s| {
+            s.success()
+                .then_some(())
+                .ok_or_else(|| format!("cannot open `{uri}`"))
+        })
+}
+
+#[cfg(not(windows))]
+fn winhttp_https_get(_host: &str, _path: &str) -> Result<String, String> {
+    Err("Steam Workshop browsing is not supported on macOS yet".to_string())
 }
 
 #[cfg(test)]

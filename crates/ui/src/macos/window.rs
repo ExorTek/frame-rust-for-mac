@@ -1,0 +1,332 @@
+//! The manager window: a titled `NSWindow` hosting the `wry` web view, with the same API as the
+//! Win32 window module.
+
+use std::cell::Cell;
+use std::os::unix::net::UnixDatagram;
+use std::path::PathBuf;
+use std::ptr::NonNull;
+use std::sync::Arc;
+use std::time::Duration;
+
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::Sel;
+use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSBackingStoreType,
+    NSEventMask, NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponseOK, NSOpenPanel, NSView,
+    NSWindow, NSWindowStyleMask,
+};
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
+use raw_window_handle::{
+    AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
+};
+use serde::Serialize;
+
+const MIN_WINDOW_WIDTH: f64 = 960.0;
+const MIN_WINDOW_HEIGHT: f64 = 600.0;
+/// Web view messages arrive without an `NSEvent`, so waits stay short while it is open.
+const MAX_OPEN_WAIT_MS: u32 = 50;
+const MAX_CLOSED_WAIT_MS: u32 = 250;
+
+thread_local! {
+    static WINDOW_OPEN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Accent palette applied to the web UI.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowsAccentPalette {
+    /// Primary dark-mode accent hex.
+    pub base: String,
+    /// Hover / pressed accent hex.
+    pub hover: String,
+    /// Subtle translucent background tint (`rgba(...)`).
+    pub subtle: String,
+    /// High-contrast foreground text color on filled accent buttons.
+    pub text_on_accent: String,
+}
+
+/// Lifecycle sync event emitted by [`UiWindow`] for the hosted web view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowSyncEvent {
+    /// The window is in the Dock or hidden.
+    Minimized,
+    /// The window is visible and `(width, height)` physical pixels large.
+    VisibleSized(u32, u32),
+}
+
+/// Signaled by a second launch of the app.
+pub type WakeHandle = Arc<UnixDatagram>;
+
+/// The dialog owner; `NSOpenPanel` runs app-modal and needs none.
+#[derive(Debug, Clone, Copy)]
+pub struct DialogOwner;
+
+fn main_thread() -> Result<MainThreadMarker, String> {
+    MainThreadMarker::new().ok_or_else(|| "the UI must run on the main thread".to_string())
+}
+
+/// The manager window. Main thread only.
+pub struct UiWindow {
+    mtm: MainThreadMarker,
+    window: Retained<NSWindow>,
+    view: Retained<NSView>,
+}
+
+impl UiWindow {
+    /// Creates, shows and focuses the window, and puts the app in the Dock.
+    pub fn new(title: &str, width: i32, height: i32) -> Result<Self, String> {
+        let mtm = main_thread()?;
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        app.setMainMenu(Some(&main_menu(mtm)));
+        let size = NSSize::new(
+            f64::from(width).max(MIN_WINDOW_WIDTH),
+            f64::from(height).max(MIN_WINDOW_HEIGHT),
+        );
+        // SAFETY: a plain designated initializer on a freshly allocated window.
+        let window = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                NSWindow::alloc(mtm),
+                NSRect::new(NSPoint::new(0.0, 0.0), size),
+                NSWindowStyleMask::Titled
+                    | NSWindowStyleMask::Closable
+                    | NSWindowStyleMask::Miniaturizable
+                    | NSWindowStyleMask::Resizable,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        // SAFETY: `Retained` owns the window, so AppKit must not release it again on close.
+        unsafe { window.setReleasedWhenClosed(false) };
+        window.setTitle(&NSString::from_str(title));
+        window.setContentMinSize(NSSize::new(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT));
+        window.center();
+        let view = window.contentView().ok_or("window has no content view")?;
+        let this = Self { mtm, window, view };
+        WINDOW_OPEN.set(true);
+        this.focus();
+        Ok(this)
+    }
+
+    /// Makes the web view follow the window, also while AppKit tracks a live resize. The callback
+    /// used on Windows is not needed.
+    pub fn set_live_resize_handler(&self, _cb: Box<dyn Fn(u32, u32)>) {
+        for child in self.view.subviews().iter() {
+            child.setAutoresizingMask(
+                NSAutoresizingMaskOptions::ViewWidthSizable
+                    | NSAutoresizingMaskOptions::ViewHeightSizable,
+            );
+        }
+    }
+
+    /// Nothing to clear; see [`Self::set_live_resize_handler`].
+    pub fn clear_live_resize_handler(&self) {}
+
+    /// Returns the dialog owner.
+    #[must_use]
+    pub fn raw_hwnd(&self) -> DialogOwner {
+        DialogOwner
+    }
+
+    /// Returns the content size in physical pixels.
+    #[must_use]
+    pub fn client_size(&self) -> (u32, u32) {
+        let size = self.view.bounds().size;
+        let scale = self.window.backingScaleFactor();
+        (
+            (size.width * scale).round().max(1.0) as u32,
+            (size.height * scale).round().max(1.0) as u32,
+        )
+    }
+
+    /// Returns `true` while the window is in the Dock.
+    #[must_use]
+    pub fn is_minimized(&self) -> bool {
+        self.window.isMiniaturized()
+    }
+
+    /// Restores and brings the window to the front.
+    pub fn focus(&self) {
+        let app = NSApplication::sharedApplication(self.mtm);
+        if self.window.isMiniaturized() {
+            self.window.deminiaturize(None);
+        }
+        #[allow(deprecated, reason = "`activate` does not take focus from another app")]
+        app.activateIgnoringOtherApps(true);
+        self.window.makeKeyAndOrderFront(None);
+    }
+
+    /// Dispatches all pending events.
+    pub fn pump_messages(&self) {
+        pump_thread_messages();
+    }
+
+    /// Returns `true` once the window has been closed.
+    #[must_use]
+    pub fn take_close_requested(&self) -> bool {
+        // A closed window is neither visible, nor in the Dock, nor hidden with the whole app.
+        !self.window.isVisible()
+            && !self.window.isMiniaturized()
+            && !NSApplication::sharedApplication(self.mtm).isHidden()
+    }
+
+    /// Returns the current visibility and size.
+    #[must_use]
+    pub fn current_sync_state(&self) -> WindowSyncEvent {
+        if self.window.isVisible() {
+            let (w, h) = self.client_size();
+            WindowSyncEvent::VisibleSized(w, h)
+        } else {
+            WindowSyncEvent::Minimized
+        }
+    }
+}
+
+impl Drop for UiWindow {
+    fn drop(&mut self) {
+        WINDOW_OPEN.set(false);
+        self.window.close();
+        // Back to a menu-bar-only app.
+        NSApplication::sharedApplication(self.mtm)
+            .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+}
+
+impl HasWindowHandle for UiWindow {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        let view = NonNull::from(&*self.view).cast();
+        let raw = RawWindowHandle::AppKit(AppKitWindowHandle::new(view));
+        // SAFETY: `self.view` is retained for as long as the returned handle borrows `self`.
+        Ok(unsafe { WindowHandle::borrow_raw(raw) })
+    }
+}
+
+/// Without a main menu, Cmd+C/V/X/A/Z do nothing in the web view.
+fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
+    let item = |menu: &NSMenu, title: &str, action: Sel, key: &str| {
+        // SAFETY: every action is a standard responder-chain selector.
+        let entry = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                mtm.alloc(),
+                &NSString::from_str(title),
+                Some(action),
+                &NSString::from_str(key),
+            )
+        };
+        menu.addItem(&entry);
+        entry
+    };
+    let bar = NSMenu::new(mtm);
+    let submenu = |title: &str| {
+        let menu = NSMenu::initWithTitle(mtm.alloc(), &NSString::from_str(title));
+        let holder = NSMenuItem::new(mtm);
+        holder.setSubmenu(Some(&menu));
+        bar.addItem(&holder);
+        menu
+    };
+    let app = submenu("frame-rust");
+    item(&app, "Hide frame-rust", sel!(hide:), "h");
+    // Cmd+Q closes the window like the red button; the menu bar icon has Exit.
+    item(&app, "Close Window", sel!(performClose:), "q");
+    let edit = submenu("Edit");
+    item(&edit, "Undo", sel!(undo:), "z");
+    item(&edit, "Redo", sel!(redo:), "z")
+        .setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Shift);
+    item(&edit, "Cut", sel!(cut:), "x");
+    item(&edit, "Copy", sel!(copy:), "c");
+    item(&edit, "Paste", sel!(paste:), "v");
+    item(&edit, "Select All", sel!(selectAll:), "a");
+    let window = submenu("Window");
+    item(&window, "Minimize", sel!(performMiniaturize:), "m");
+    item(&window, "Close", sel!(performClose:), "w");
+    bar
+}
+
+/// Waits up to `timeout` for one event, then dispatches everything queued.
+fn pump(timeout: Duration) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    autoreleasepool(|_| {
+        // SAFETY: `NSDefaultRunLoopMode` is an immutable constant exported by Foundation.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        let mut until = (!timeout.is_zero())
+            .then(|| NSDate::dateWithTimeIntervalSinceNow(timeout.as_secs_f64()));
+        while let Some(event) = app.nextEventMatchingMask_untilDate_inMode_dequeue(
+            NSEventMask::Any,
+            until.as_deref(),
+            mode,
+            true,
+        ) {
+            app.sendEvent(&event);
+            // Only the first wait blocks.
+            until = None;
+        }
+    });
+}
+
+/// Dispatches all pending events, with or without a window.
+pub fn pump_thread_messages() {
+    pump(Duration::ZERO);
+}
+
+/// Sleeps until an event arrives or `timeout_ms` elapses. Returns `true` when a second launch
+/// asked for the window.
+pub fn wait_for_ui_messages_or_event(timeout_ms: u32, wake_event: Option<WakeHandle>) -> bool {
+    let cap = if WINDOW_OPEN.get() {
+        MAX_OPEN_WAIT_MS
+    } else {
+        MAX_CLOSED_WAIT_MS
+    };
+    pump(Duration::from_millis(u64::from(timeout_ms.min(cap))));
+    // The socket is non-blocking; drain it so one wake is reported once.
+    let mut woken = false;
+    if let Some(socket) = wake_event {
+        let mut buf = [0_u8; 8];
+        while socket.recv(&mut buf).is_ok() {
+            woken = true;
+        }
+    }
+    woken
+}
+
+fn open_panel(folders: bool, title: &str) -> Option<PathBuf> {
+    let mtm = main_thread().ok()?;
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseDirectories(folders);
+    panel.setCanChooseFiles(!folders);
+    panel.setAllowsMultipleSelection(false);
+    panel.setMessage(Some(&NSString::from_str(title)));
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    panel.URL()?.path().map(|p| PathBuf::from(p.to_string()))
+}
+
+/// Asks for a wallpaper file.
+#[must_use]
+pub fn pick_wallpaper_file_dialog(_owner: Option<DialogOwner>, language: &str) -> Option<PathBuf> {
+    open_panel(
+        false,
+        crate::i18n::tr_or(language, "dialog.pickWallpaper", "Choose a wallpaper file"),
+    )
+}
+
+/// Asks for a folder.
+#[must_use]
+pub fn pick_folder_dialog(_owner: Option<DialogOwner>, title: &str) -> Option<PathBuf> {
+    open_panel(true, title)
+}
+
+/// The default accent of the web UI.
+#[must_use]
+pub fn read_windows_accent_palette() -> WindowsAccentPalette {
+    WindowsAccentPalette {
+        base: "#60cdff".to_string(),
+        hover: "#7ad6ff".to_string(),
+        subtle: "rgba(96, 205, 255, 0.14)".to_string(),
+        text_on_accent: "#081018".to_string(),
+    }
+}

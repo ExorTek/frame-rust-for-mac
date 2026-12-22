@@ -950,7 +950,7 @@ pub(crate) fn load_system_font_candidates(candidates: &[&str]) -> Option<Vec<u8>
     None
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
     if let Some(rel) = font_path {
         if let Some(bytes) = assets.read_bytes(rel) {
@@ -972,6 +972,34 @@ fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result
     }
     Err(format!(
         "could not locate requested font `{}` or Windows system fallback font",
+        font_path.unwrap_or("<default>")
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
+    if let Some(rel) = font_path
+        && let Some(bytes) = assets.read_bytes(rel)
+    {
+        return Ok(bytes);
+    }
+
+    let font_dirs = [
+        Path::new("/System/Library/Fonts/Supplemental"),
+        Path::new("/System/Library/Fonts"),
+        Path::new("/Library/Fonts"),
+    ];
+    let requested = font_path.and_then(|p| Path::new(p).file_name());
+    let fallbacks = ["Arial.ttf", "Geneva.ttf"].map(std::ffi::OsStr::new);
+    for name in requested.into_iter().chain(fallbacks) {
+        for dir in font_dirs {
+            if let Ok(bytes) = std::fs::read(dir.join(name)) {
+                return Ok(bytes);
+            }
+        }
+    }
+    Err(format!(
+        "could not locate requested font `{}` or macOS system fallback font",
         font_path.unwrap_or("<default>")
     ))
 }

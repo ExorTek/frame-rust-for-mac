@@ -598,5 +598,8 @@
   "yt.upToRes": "En fazla {height}p",
   "yt.urlLabel": "YouTube Video Bağlantısı",
   "yt.urlPlaceholder": "https://www.youtube.com/watch?v=...  veya  https://youtu.be/...",
-  "yt.working": "Çalışıyor…"
+  "yt.working": "Çalışıyor…",
+  "mac.settings.startAtLogin": "Oturum açılışında başlat",
+  "mac.settings.startAtLoginDesc": "Giriş yapınca menü çubuğunda küçültülmüş olarak başlat",
+  "mac.inspector.showInFinder": "Finder'da Göster"
 }

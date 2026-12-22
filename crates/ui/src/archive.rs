@@ -120,9 +120,7 @@ pub fn extract_wallpaper_archive_into(
 }
 
 fn downloads_root_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
+    let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("downloads")
 }
 
@@ -468,6 +466,9 @@ fn fnv1a_hash_str(s: &str) -> u32 {
 /// Renders an offscreen `640×360` preview PNG for an imported Live2D model using the
 /// companion `frame-tools.exe` binary (windowless). Returns `true` if `out_png` was created.
 fn render_live2d_preview_thumbnail(model3_path: &Path, out_png: &Path) -> bool {
+    #[cfg(not(windows))]
+    use crate::process::CommandExt;
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -496,8 +497,9 @@ fn locate_frame_tools_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     [
-        dir.join("frame-tools.exe"),
-        dir.join("bin").join("frame-tools.exe"),
+        dir.join(format!("frame-tools{}", std::env::consts::EXE_SUFFIX)),
+        dir.join("bin")
+            .join(format!("frame-tools{}", std::env::consts::EXE_SUFFIX)),
     ]
     .into_iter()
     .find(|cand| cand.is_file())

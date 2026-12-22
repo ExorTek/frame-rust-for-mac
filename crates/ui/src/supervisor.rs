@@ -5,10 +5,15 @@
 //! Scene, Video, Web, or Application wallpapers on each display simultaneously with 100%
 //! crash isolation and zero leaked processes.
 
+#[cfg(not(windows))]
+use crate::process::CommandExt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader};
+#[cfg(windows)]
 use std::mem::size_of;
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -20,18 +25,29 @@ use frame_scene::{AppSettings, StreamTelemetry};
 use serde::Serialize;
 
 use crate::i18n::{tr_fmt, tr_or};
+#[cfg(target_os = "macos")]
+pub(crate) use crate::macos_worker::{OwnedJobObject, OwnedNamedEvent};
+#[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+#[cfg(windows)]
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject,
 };
+#[cfg(windows)]
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+#[cfg(windows)]
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const RETIRING_WORKER_MAX_WAIT: Duration = Duration::from_secs(12);
+#[cfg(windows)]
+const WORKER_BIN: &str = "frame-tools.exe";
+#[cfg(not(windows))]
+const WORKER_BIN: &str = "frame-tools";
 
 /// Serializable playback status pushed to the desktop UI.
 #[derive(Debug, Clone, Serialize)]
@@ -73,10 +89,12 @@ struct WorkerSlot {
     telemetry: SharedTelemetry,
 }
 
+#[cfg(windows)]
 /// RAII Win32 manual-reset named event used to detect when a newly spawned wallpaper worker
 /// has painted its first frame so the previous worker can be retired with zero blank gap.
 struct OwnedNamedEvent(HANDLE);
 
+#[cfg(windows)]
 impl OwnedNamedEvent {
     fn create(name: &str) -> Option<Self> {
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
@@ -92,6 +110,7 @@ impl OwnedNamedEvent {
     }
 }
 
+#[cfg(windows)]
 impl Drop for OwnedNamedEvent {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
@@ -110,9 +129,11 @@ struct RetiringWorker {
     started_at: Instant,
 }
 
+#[cfg(windows)]
 /// RAII Win32 Job Object ensuring all spawned child processes terminate on drop.
 pub(crate) struct OwnedJobObject(HANDLE);
 
+#[cfg(windows)]
 impl OwnedJobObject {
     pub(crate) fn new_kill_on_close() -> Result<Self, String> {
         // SAFETY: `CreateJobObjectW(None, None)` creates an anonymous Job Object handle.
@@ -148,6 +169,7 @@ impl OwnedJobObject {
     }
 }
 
+#[cfg(windows)]
 impl Drop for OwnedJobObject {
     fn drop(&mut self) {
         if !self.0.is_invalid() {
@@ -526,6 +548,7 @@ impl WallpaperSupervisor {
         }
     }
 
+    #[cfg(windows)]
     /// Queries total live Working Set memory across all running workers in MiB.
     #[must_use]
     pub fn worker_memory_mb(&self) -> Option<f32> {
@@ -555,6 +578,13 @@ impl WallpaperSupervisor {
             }
         }
         any.then(|| (total_bytes as f32) / (1024.0 * 1024.0))
+    }
+
+    /// Worker memory is not reported on macOS yet.
+    #[cfg(not(windows))]
+    #[must_use]
+    pub fn worker_memory_mb(&self) -> Option<f32> {
+        None
     }
 
     /// Builds a serializable snapshot of the supervisor state for the UI.
@@ -714,8 +744,12 @@ impl WallpaperSupervisor {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.eq_ignore_ascii_case(frame_scene::STREAM_MANIFEST_FILE));
-        cmd.stdin(Stdio::null())
-            .stdout(if is_stream {
+        // macOS workers report readiness on stdout and exit when their stdin pipe closes.
+        let pipes = cfg!(target_os = "macos");
+        #[cfg(target_os = "macos")]
+        cmd.arg("--exit-on-stdin-eof");
+        cmd.stdin(if pipes { Stdio::piped() } else { Stdio::null() })
+            .stdout(if is_stream || pipes {
                 Stdio::piped()
             } else {
                 Stdio::null()
@@ -729,11 +763,21 @@ impl WallpaperSupervisor {
             msg
         })?;
         let telemetry: SharedTelemetry = Arc::new(Mutex::new(None));
-        if is_stream && let Some(stdout) = child.stdout.take() {
+        if (is_stream || pipes)
+            && let Some(stdout) = child.stdout.take()
+        {
             let sink = Arc::clone(&telemetry);
+            #[cfg(target_os = "macos")]
+            let ready_name = ready_event_name.map(str::to_string);
             thread::spawn(move || {
                 let reader = BufReader::new(stdout);
                 for line in reader.lines().map_while(Result::ok) {
+                    #[cfg(target_os = "macos")]
+                    if line == crate::macos_worker::READY_LINE
+                        && let Some(name) = &ready_name
+                    {
+                        crate::macos_worker::signal(name);
+                    }
                     if let Some(tel) = StreamTelemetry::parse_line(&line)
                         && let Ok(mut guard) = sink.lock()
                     {
@@ -801,7 +845,13 @@ fn read_last_worker_error_line() -> Option<String> {
         .map(|line| {
             let trimmed = line.strip_prefix("Error:").unwrap_or(line).trim();
             if trimmed.len() > 160 {
-                format!("{}…", &trimmed[..157])
+                // Windows keeps its byte cut; elsewhere it must not split a character.
+                let cut = if cfg!(windows) {
+                    157
+                } else {
+                    trimmed.floor_char_boundary(157)
+                };
+                format!("{}…", &trimmed[..cut])
             } else {
                 trimmed.to_string()
             }
@@ -833,17 +883,17 @@ pub fn resolve_worker_executable() -> PathBuf {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        let nested = dir.join("bin").join("frame-tools.exe");
+        let nested = dir.join("bin").join(WORKER_BIN);
         if nested.is_file() {
             return nested;
         }
-        let sibling = dir.join("frame-tools.exe");
+        let sibling = dir.join(WORKER_BIN);
         if sibling.is_file() {
             return sibling;
         }
         // Handle `target/<profile>/deps/` and `target/<profile>/build/<crate>/<hash>/out/` test binaries.
         for ancestor in dir.ancestors().skip(1).take(5) {
-            let candidate = ancestor.join("frame-tools.exe");
+            let candidate = ancestor.join(WORKER_BIN);
             if candidate.is_file() {
                 return candidate;
             }
@@ -851,19 +901,19 @@ pub fn resolve_worker_executable() -> PathBuf {
     }
     #[cfg(debug_assertions)]
     {
-        let debug = PathBuf::from("target/debug/frame-tools.exe");
+        let debug = PathBuf::from("target/debug").join(WORKER_BIN);
         if debug.is_file() {
             return debug;
         }
     }
-    let release = PathBuf::from("target/release/frame-tools.exe");
+    let release = PathBuf::from("target/release").join(WORKER_BIN);
     if release.is_file() {
         return release;
     }
-    PathBuf::from("target/debug/frame-tools.exe")
+    PathBuf::from("target/debug").join(WORKER_BIN)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

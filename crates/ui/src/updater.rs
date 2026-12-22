@@ -1,6 +1,7 @@
 //! Zero-dependency native Windows (`WinHttp`) auto-update checker & `.msi` installer launcher
 //! backed by GitHub Releases (`aliumutidiz/frame-rust`).
 
+#[cfg(windows)]
 use std::ffi::c_void;
 use std::fs;
 #[cfg(windows)]
@@ -10,6 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY,
     WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER,
@@ -18,6 +20,7 @@ use windows::Win32::Networking::WinHttp::{
     WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
     WinHttpSetOption,
 };
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
 /// GitHub repository queried for official releases.
@@ -783,14 +786,17 @@ fn sha256_hex(data: &[u8]) -> String {
     out
 }
 
+#[cfg(windows)]
 struct OwnedWinHttp(*mut c_void);
 
+#[cfg(windows)]
 impl OwnedWinHttp {
     fn new(ptr: *mut c_void) -> Option<Self> {
         if ptr.is_null() { None } else { Some(Self(ptr)) }
     }
 }
 
+#[cfg(windows)]
 impl Drop for OwnedWinHttp {
     fn drop(&mut self) {
         if !self.0.is_null() {
@@ -802,6 +808,7 @@ impl Drop for OwnedWinHttp {
     }
 }
 
+#[cfg(windows)]
 fn encode_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -810,6 +817,7 @@ fn winhttp_https_get_bytes(host: &str, path: &str, github_api: bool) -> Result<V
     winhttp_https_get_bytes_streaming(host, path, github_api, 0, |_, _| {})
 }
 
+#[cfg(windows)]
 fn winhttp_https_get_bytes_streaming<F>(
     host: &str,
     path: &str,
@@ -990,6 +998,7 @@ where
     Err("HTTPS download failed after redirects".to_string())
 }
 
+#[cfg(windows)]
 fn query_winhttp_header_string(request: *mut c_void, query_flag: u32) -> Option<String> {
     let mut byte_len: u32 = 0;
     // SAFETY: Probing required buffer length by passing `None` buffer.
@@ -1021,6 +1030,20 @@ fn query_winhttp_header_string(request: *mut c_void, query_flag: u32) -> Option<
     }
     let u16_len = (byte_len as usize / 2).min(wide.len());
     Some(String::from_utf16_lossy(&wide[..u16_len]))
+}
+
+#[cfg(not(windows))]
+fn winhttp_https_get_bytes_streaming<F>(
+    _host: &str,
+    _path: &str,
+    _github_api: bool,
+    _fallback_total: u64,
+    _on_chunk: F,
+) -> Result<Vec<u8>, String>
+where
+    F: FnMut(u64, u64),
+{
+    Err("update checks are not supported on macOS yet".to_string())
 }
 
 #[cfg(test)]
@@ -1117,6 +1140,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)] // Windows path semantics.
     #[test]
     fn detects_portable_zip_install_outside_msi_directory() {
         let local = std::ffi::OsStr::new(r"C:\Users\Alice\AppData\Local");
