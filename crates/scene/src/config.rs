@@ -252,7 +252,7 @@ impl Default for AppSettings {
 impl AppSettings {
     /// Returns the default per-user configuration path.
     #[must_use]
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub fn default_path() -> PathBuf {
         if let Ok(appdata) = std::env::var("APPDATA")
             && !appdata.trim().is_empty()
@@ -262,6 +262,14 @@ impl AppSettings {
                 .join("settings.json");
         }
         PathBuf::from("frame-rust-settings.json")
+    }
+
+    #[cfg(target_os = "macos")]
+    #[must_use]
+    pub fn default_path() -> PathBuf {
+        crate::macos_paths::app_support()
+            .map(|p| p.join("frame-rust/settings.json"))
+            .unwrap_or_else(|| PathBuf::from("frame-rust-settings.json"))
     }
 
     #[cfg(target_os = "linux")]

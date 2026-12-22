@@ -67,13 +67,17 @@ impl WallpaperWindow {
             view,
             monitor: screen.info.clone(),
         };
-        if visible {
-            this.show();
+        // A hidden window stays ordered in but transparent, so a renderer can draw its first
+        // frame before `show` makes it opaque.
+        if !visible {
+            this.window.setAlphaValue(0.0);
         }
+        this.window.orderFrontRegardless();
         Ok(this)
     }
 
     pub(crate) fn show(&self) {
+        self.window.setAlphaValue(1.0);
         self.window.orderFrontRegardless();
     }
 

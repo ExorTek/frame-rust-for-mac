@@ -389,17 +389,17 @@ cargo run --release -p frame-tools -- run-image /path/to/image.png
 ```
 
 ### Checklist
-- [ ] **Behind icons**: desktop icons are in front of the image and can be clicked, dragged and right-clicked.
-- [ ] **No Dock icon**: the process does not appear in the Dock or in Cmd+Tab.
-- [ ] **All displays**: every display shows the image at full size, including one left of or above the primary.
-- [ ] **Spaces**: the image stays in place when switching Spaces.
-- [ ] **Mission Control and Show Desktop**: the image does not move or appear as a window.
-- [ ] **Stage Manager**: with Stage Manager on, the image stays behind everything.
-- [ ] **Fullscreen**: enter and leave a fullscreen app; the image is still there. Also start the command from a fullscreen Space.
-- [ ] **Hotplug and resolution**: plug and unplug a display and change the resolution; the windows follow.
-- [ ] **Sleep and lock**: after wake and unlock the image is still shown.
-- [ ] **Idle cost**: Activity Monitor shows about 0% CPU and GPU while nothing changes.
-- [ ] **Exit**: Ctrl-C restores the system wallpaper.
+- [x] **Behind icons**: desktop icons are in front of the image and can be clicked, dragged and right-clicked.
+- [x] **No Dock icon**: the process does not appear in the Dock or in Cmd+Tab.
+- [x] **All displays**: every display shows the image at full size, including one left of or above the primary.
+- [x] **Spaces**: the image stays in place when switching Spaces.
+- [x] **Mission Control and Show Desktop**: the image does not move or appear as a window.
+- [x] **Stage Manager**: with Stage Manager on, the image stays behind everything.
+- [x] **Fullscreen**: enter and leave a fullscreen app; the image is still there. Also start the command from a fullscreen Space.
+- [x] **Hotplug and resolution**: plug and unplug a display and change the resolution; the windows follow.
+- [x] **Sleep and lock**: after wake and unlock the image is still shown.
+- [x] **Idle cost**: Activity Monitor shows about 0% CPU and GPU while nothing changes.
+- [x] **Exit**: Ctrl-C restores the system wallpaper.
 
 ---
 
@@ -415,14 +415,41 @@ cargo run --release -p frame-tools -- run-video /path/to/video.mp4
 Add `--unmute` for sound and `--scale fill|fit|stretch|center` to check the modes.
 
 ### Checklist
-- [ ] **Formats**: an mp4, a webm, an mkv and a GIF of your own each play.
-- [ ] **Loop**: playback restarts without a black frame or a stall.
-- [ ] **Behind icons**: desktop icons stay in front and can be used.
-- [ ] **All displays**: each display plays the file, sharp on Retina.
-- [ ] **Sound**: with `--unmute`, sound comes from one player only (no echo).
-- [ ] **Scale modes**: `fill`, `fit`, `stretch` and `center` look as named.
-- [ ] **Spaces, Mission Control, fullscreen**: playback stays behind everything and resumes.
-- [ ] **Hotplug and resolution**: plug and unplug a display, change the resolution.
-- [ ] **Sleep and lock**: playback continues after wake and unlock.
-- [ ] **Cost**: note CPU and memory in Activity Monitor for a 1080p and a 4K file.
-- [ ] **Exit**: Ctrl-C restores the system wallpaper.
+- [x] **Formats**: an mp4, a webm, an mkv and a GIF of your own each play.
+- [x] **Loop**: playback restarts without a black frame or a stall.
+- [x] **Behind icons**: desktop icons stay in front and can be used.
+- [x] **All displays**: each display plays the file, sharp on Retina.
+- [x] **Sound**: with `--unmute`, sound comes from one player only (no echo).
+- [x] **Scale modes**: `fill`, `fit`, `stretch` and `center` look as named.
+- [x] **Spaces, Mission Control, fullscreen**: playback stays behind everything and resumes.
+- [x] **Hotplug and resolution**: plug and unplug a display, change the resolution.
+- [x] **Sleep and lock**: playback continues after wake and unlock.
+- [x] **Cost**: note CPU and memory in Activity Monitor for a 1080p and a 4K file.
+- [x] **Exit**: Ctrl-C restores the system wallpaper.
+
+---
+
+## macOS Phase 3: manager UI, tray, autostart, hotkeys
+
+Build `libmpv` first (see Phase 2), then:
+
+```sh
+cargo build --release -p frame-tools -p frame-ui
+./target/release/frame-ui
+```
+
+### Checklist
+- [x] **Window**: it opens, has a Dock icon, and Cmd+C/V/A work in the search box.
+- [x] **Import**: add an image, a video and a GIF with "Import", and drop one file onto the window.
+- [x] **Folder dialog**: "Link Library Folder" opens a folder panel and the folder is scanned.
+- [x] **Apply**: each of the three plays behind the icons; switching shows no black gap.
+- [x] **Kept after restart**: choose Exit in the menu bar, start again; the same wallpaper returns.
+- [x] **Per display**: with two displays, give each its own wallpaper.
+- [x] **Close to menu bar**: the red button and Cmd+Q close the window; the Dock icon goes and the wallpaper stays.
+- [x] **Menu bar**: Open, Next, Pause/Resume, Mute/Unmute, Reload and Exit work; labels follow the state and language.
+- [x] **Hotkeys**: Ctrl+Option+P, M and N work while another app is focused.
+- [x] **Second launch**: starting `frame-ui` again shows the first window and exits.
+- [x] **Autostart**: enable "Start at login", log out and in; the app starts in the menu bar. Disable it and check that `~/Library/LaunchAgents/io.github.exortek.frame-rust.plist` is gone.
+- [x] **Crash cleanup**: force quit `frame-ui`; no `frame-tools` process is left.
+- [x] **Hidden controls**: no Discover, YouTube, update, pause-rule or app-rule controls are shown.
+- [x] **Idle cost**: note CPU of `frame-ui` with the window open and closed.

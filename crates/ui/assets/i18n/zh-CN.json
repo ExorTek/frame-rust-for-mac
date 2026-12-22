@@ -542,5 +542,8 @@
   "workshop.subscribeSteam": "在 Steam 中订阅",
   "workshop.subscribers": "{count} 订阅",
   "workshop.subscribersPlaceholder": "0 订阅",
-  "workshop.title": "Steam 创意工坊"
+  "workshop.title": "Steam 创意工坊",
+  "mac.settings.startAtLogin": "登录时启动",
+  "mac.settings.startAtLoginDesc": "登录时在菜单栏中最小化启动",
+  "mac.inspector.showInFinder": "在访达中显示"
 }

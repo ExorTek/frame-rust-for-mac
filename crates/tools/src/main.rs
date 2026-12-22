@@ -82,6 +82,8 @@ fn main() -> ExitCode {
         "run-image" => macos::cmd_run_image(&args[1..]),
         #[cfg(target_os = "macos")]
         "run-video" => macos::cmd_run_video(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "run-wallpaper" => macos::cmd_run_wallpaper(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-color" => cmd_run_color(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
@@ -120,11 +122,11 @@ fn main() -> ExitCode {
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
         | "bench-video" | "run-scene" | "run-live2d" | "run-web" | "test-web-shim"
-        | "probe-audio" | "run-app" | "run-wallpaper" => Err(format!(
+        | "probe-audio" | "run-app" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        "run-video" => Err(format!(
+        "run-video" | "run-wallpaper" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(target_os = "linux")]

@@ -3,32 +3,71 @@
 //! property inspector, multi-monitor display map, system tray integration, and an
 //! isolated background wallpaper worker supervisor.
 
-// The manager UI is Windows-only for now; macOS modules arrive in Phase 3.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "macos"))]
 
 pub mod app;
 pub mod archive;
+#[cfg_attr(target_os = "macos", path = "macos/autostart.rs")]
 pub mod autostart;
 pub mod catalog;
+#[cfg_attr(target_os = "macos", path = "macos/hotkeys.rs")]
 pub mod hotkeys;
 pub mod i18n;
+#[cfg_attr(target_os = "macos", path = "macos/instance.rs")]
 pub mod instance;
 pub mod ipc;
 pub mod protocol;
 pub mod sources;
 pub mod supervisor;
 pub mod updater;
+#[cfg_attr(target_os = "macos", path = "macos/window.rs")]
 pub mod window;
 pub mod workshop;
 pub mod youtube;
 
-/// Returns the per-user diagnostics log directory (`%LOCALAPPDATA%\frame-rust\logs`).
+/// `creation_flags` hides console windows on Windows; there is nothing to hide elsewhere.
+#[cfg(not(windows))]
+pub(crate) mod process {
+    pub(crate) trait CommandExt {
+        fn creation_flags(&mut self, flags: u32) -> &mut Self;
+    }
+
+    impl CommandExt for std::process::Command {
+        fn creation_flags(&mut self, _flags: u32) -> &mut Self {
+            self
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[path = "macos/platform.rs"]
+mod platform;
+
+#[cfg(target_os = "macos")]
+#[path = "macos/worker.rs"]
+mod macos_worker;
+
+/// Root of per-user app data: `%LOCALAPPDATA%` on Windows.
+#[cfg(windows)]
+pub(crate) fn local_app_data() -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+}
+
+/// Root of per-user app data: `~/Library/Application Support` on macOS.
+#[cfg(target_os = "macos")]
+pub(crate) fn local_app_data() -> Option<std::path::PathBuf> {
+    frame_scene::macos_paths::app_support()
+}
+
+/// Returns the per-user diagnostics log directory (`%LOCALAPPDATA%\frame-rust\logs`, or
+/// `~/Library/Logs/frame-rust` on macOS).
 #[must_use]
 pub fn logs_dir() -> std::path::PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("frame-rust").join("logs")
+    #[cfg(windows)]
+    let logs = local_app_data().map(|p| p.join("frame-rust").join("logs"));
+    #[cfg(target_os = "macos")]
+    let logs = frame_scene::macos_paths::logs().map(|p| p.join("frame-rust"));
+    logs.unwrap_or_else(|| std::env::temp_dir().join("frame-rust").join("logs"))
 }
 
 pub use app::{UiApp, UiAppConfig};
