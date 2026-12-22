@@ -9,9 +9,9 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, mpsc};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 const RELEASE_URL: &str = "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-macos-arm64.zip";
@@ -76,17 +76,22 @@ fn check_hash(path: &Path, expected: &str) -> Result<(), String> {
 /// Returns the DepotDownloader binary, downloading and checking it on first use. Its hash is
 /// checked on every call.
 pub fn ensure_installed() -> Result<PathBuf, String> {
+    ensure_installed_unless(&|| false)
+}
+
+/// [`ensure_installed`] whose first-use download stops once `cancelled` returns `true`.
+fn ensure_installed_unless(cancelled: &dyn Fn() -> bool) -> Result<PathBuf, String> {
     let dir = install_dir().ok_or("no home directory")?;
     let bin = dir.join(BIN_NAME);
     if bin.is_file() && check_hash(&bin, BIN_SHA256).is_ok() {
         return Ok(bin);
     }
-    install(&dir)?;
+    install(&dir, cancelled)?;
     check_hash(&bin, BIN_SHA256)?;
     Ok(bin)
 }
 
-fn install(dir: &Path) -> Result<(), String> {
+fn install(dir: &Path, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
     let parent = dir.parent().ok_or("no install parent")?;
     let staging = parent.join("depotdownloader.partial");
     let _ = std::fs::remove_dir_all(&staging);
@@ -94,7 +99,7 @@ fn install(dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("cannot create {}: {e}", staging.display()))?;
     let result = (|| {
         let zip = staging.join("DepotDownloader-macos-arm64.zip");
-        crate::curl::download(RELEASE_URL, &zip, Duration::from_secs(600))?;
+        crate::curl::download(RELEASE_URL, &zip, Duration::from_secs(600), cancelled)?;
         check_hash(&zip, ZIP_SHA256)?;
         let status = Command::new("/usr/bin/ditto")
             .args(["-x", "-k"])
@@ -270,6 +275,8 @@ pub enum LineEvent {
 #[derive(Debug, Default)]
 pub struct OutputParser {
     in_qr: bool,
+    /// A "was not completely downloaded" line: the run failed even if it exits with 0.
+    incomplete: Option<String>,
 }
 
 /// QR rows are spaces and `█` (QRCoder's `AsciiQRCode`, two characters per module).
@@ -315,6 +322,9 @@ impl OutputParser {
             return LineEvent::Progress(pct.clamp(0.0, 100.0));
         }
         let lower = trimmed.to_ascii_lowercase();
+        if lower.contains("was not completely downloaded") {
+            self.incomplete = Some(trimmed.to_string());
+        }
         if lower.starts_with("error")
             || lower.starts_with("unable to")
             || lower.starts_with("failed")
@@ -344,35 +354,116 @@ impl OutputParser {
     }
 }
 
+/// Result of a run whose output did not decide it: a zero exit with an incomplete-download line
+/// still failed.
+fn exit_outcome(
+    success: bool,
+    incomplete: Option<String>,
+    last_error: Option<String>,
+    status: &dyn std::fmt::Display,
+) -> Outcome {
+    match (success, incomplete) {
+        (true, None) => Outcome::Done,
+        (true, Some(line)) => Outcome::Failed(line),
+        (false, _) => Outcome::Failed(
+            last_error.unwrap_or_else(|| format!("DepotDownloader exited ({status})")),
+        ),
+    }
+}
+
 /// Cancels a running job from another thread.
 #[derive(Debug, Default)]
 pub struct CancelHandle {
     cancelled: AtomicBool,
-    pgid: AtomicU32,
+    /// Process group of the running child, 0 when there is none. It is cleared under the lock
+    /// before the child is reaped, so a cancel never signals a recycled process group.
+    pgid: Mutex<u32>,
 }
 
 impl CancelHandle {
     /// Stops the running process group, if any.
     pub fn cancel(&self) {
+        let pgid = self.lock_pgid();
         self.cancelled.store(true, Ordering::Release);
-        let pgid = self.pgid.load(Ordering::Acquire);
-        if pgid != 0 {
-            kill_group(pgid);
+        if *pgid != 0 {
+            kill_group(*pgid, Signal::Term);
         }
     }
 
     fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
+
+    /// Records the started child's process group; stops it at once if cancel came first.
+    fn attach(&self, pgid: u32) {
+        let mut slot = self.lock_pgid();
+        *slot = pgid;
+        if self.is_cancelled() {
+            kill_group(pgid, Signal::Term);
+        }
+    }
+
+    /// Forgets the process group. Call it before the child can be reaped.
+    fn detach(&self) {
+        *self.lock_pgid() = 0;
+    }
+
+    fn lock_pgid(&self) -> MutexGuard<'_, u32> {
+        self.pgid.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
-fn kill_group(pgid: u32) {
+#[derive(Debug, Clone, Copy)]
+enum Signal {
+    Term,
+    Kill,
+}
+
+fn kill_group(pgid: u32, signal: Signal) {
+    let signal = match signal {
+        Signal::Term => "-TERM",
+        Signal::Kill => "-KILL",
+    };
     let _ = Command::new("/bin/kill")
-        .args(["-TERM", "--", &format!("-{pgid}")])
+        .args([signal, "--", &format!("-{pgid}")])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+}
+
+/// How long a process group gets to exit after `TERM` before it gets `KILL`.
+const KILL_AFTER: Duration = Duration::from_secs(5);
+const WAIT_POLL: Duration = Duration::from_millis(50);
+
+/// Waits for `child`, the leader of its own process group. A cancel while waiting sends `TERM`;
+/// `KILL` follows `kill_after` after a `TERM` (`term_sent` or that one), so a process that ignores
+/// `TERM` cannot keep the job running. Signals go out only while `try_wait` has not reaped the
+/// child, so the group ID is still its own.
+fn wait_child(
+    child: &mut Child,
+    cancel: &CancelHandle,
+    mut term_sent: Option<Instant>,
+    kill_after: Duration,
+) -> std::io::Result<ExitStatus> {
+    let pgid = child.id();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        match term_sent {
+            None if cancel.is_cancelled() => {
+                kill_group(pgid, Signal::Term);
+                term_sent = Some(Instant::now());
+            }
+            Some(at) if at.elapsed() >= kill_after => {
+                kill_group(pgid, Signal::Kill);
+                return child.wait();
+            }
+            _ => {}
+        }
+        std::thread::sleep(WAIT_POLL);
+    }
 }
 
 enum Chunk {
@@ -496,7 +587,7 @@ pub fn run(
 ) -> Result<Outcome, String> {
     use std::os::unix::process::CommandExt as _;
 
-    let bin = ensure_installed()?;
+    let bin = ensure_installed_unless(&|| cancel.is_cancelled())?;
     if cancel.is_cancelled() {
         return Err("cancelled".to_string());
     }
@@ -511,7 +602,7 @@ pub fn run(
         .process_group(0)
         .spawn()
         .map_err(|e| format!("cannot start DepotDownloader: {e}"))?;
-    cancel.pgid.store(child.id(), Ordering::Release);
+    cancel.attach(child.id());
 
     let (tx, rx) = mpsc::channel::<Chunk>();
     let readers: Vec<_> = [
@@ -539,6 +630,7 @@ pub fn run(
     let mut disk = watch.map(|dir| DiskProgress::new(dir.to_path_buf(), child.id()));
     let mut last_activity = Instant::now();
     let mut last_sample = Instant::now();
+    let mut term_sent = None;
     loop {
         let event = match rx.recv_timeout(TICK) {
             Ok(Chunk::Line(line)) => {
@@ -568,13 +660,15 @@ pub fn run(
         }
         if last_activity.elapsed() >= idle_timeout {
             outcome = Some(Outcome::Failed("DepotDownloader stopped responding".into()));
-            kill_group(child.id());
+            kill_group(child.id(), Signal::Term);
+            term_sent = Some(Instant::now());
             break;
         }
         match event {
             LineEvent::End(o) => {
                 outcome = Some(o);
-                kill_group(child.id());
+                kill_group(child.id(), Signal::Term);
+                term_sent = Some(Instant::now());
                 break;
             }
             LineEvent::Error(msg) => last_error = Some(msg),
@@ -582,15 +676,16 @@ pub fn run(
             other => on_event(&other),
         }
         if cancel.is_cancelled() {
-            kill_group(child.id());
+            kill_group(child.id(), Signal::Term);
+            term_sent = Some(Instant::now());
             break;
         }
     }
     drop(child.stdin.take());
-    let status = child
-        .wait()
+    // From here only `wait_child` signals the group, and only while the child is unreaped.
+    cancel.detach();
+    let status = wait_child(&mut child, cancel, term_sent, KILL_AFTER)
         .map_err(|e| format!("DepotDownloader wait failed: {e}"))?;
-    cancel.pgid.store(0, Ordering::Release);
     for reader in readers {
         let _ = reader.join();
     }
@@ -598,13 +693,12 @@ pub fn run(
         return Err("cancelled".to_string());
     }
     Ok(outcome.unwrap_or_else(|| {
-        if status.success() {
-            Outcome::Done
-        } else {
-            Outcome::Failed(
-                last_error.unwrap_or_else(|| format!("DepotDownloader exited ({status})")),
-            )
-        }
+        exit_outcome(
+            status.success(),
+            parser.incomplete.take(),
+            last_error,
+            &status,
+        )
     }))
 }
 
@@ -641,11 +735,26 @@ fn isolated_storage_root() -> Option<PathBuf> {
     frame_scene::macos_paths::app_support().map(|a| a.join("IsolatedStorage"))
 }
 
-/// Finds DepotDownloader's `account.config` written since `since`, for sign-out later.
-fn newest_token_store(since: SystemTime) -> Option<PathBuf> {
-    let root = isolated_storage_root()?;
+/// Records where a sign-in run stored its token, whatever the run's result: a cancelled, timed-out
+/// or failed sign-in may already have stored one, and sign-out must find it.
+fn record_token_store(started: SystemTime) {
+    if let Some(root) = isolated_storage_root()
+        && let Some(dir) = install_dir()
+    {
+        record_token_store_in(&root, &dir.join(TOKEN_STORE_NOTE), started);
+    }
+}
+
+/// Writes the path of the newest `account.config` under `root` since `since` into `note`.
+fn record_token_store_in(root: &Path, note: &Path, since: SystemTime) -> bool {
+    newest_account_config(root, since)
+        .is_some_and(|store| std::fs::write(note, store.to_string_lossy().as_bytes()).is_ok())
+}
+
+/// Finds DepotDownloader's `account.config` under `root` written since `since`.
+fn newest_account_config(root: &Path, since: SystemTime) -> Option<PathBuf> {
     let mut best: Option<(SystemTime, PathBuf)> = None;
-    let mut stack = vec![(root, 0u8)];
+    let mut stack = vec![(root.to_path_buf(), 0u8)];
     while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -754,6 +863,11 @@ pub struct Controller {
     last_item: Option<String>,
     /// Ownership learned in this session.
     pub owned: Option<bool>,
+    /// Sign-out came while a job ran: forget the token once it has finished, as DepotDownloader
+    /// may rewrite its store while it exits.
+    forget_on_finish: bool,
+    /// Deletes the recorded token store ([`forget_token_store`]; replaced in tests).
+    forget: fn(),
 }
 
 impl Default for Controller {
@@ -777,6 +891,8 @@ impl Controller {
             qr: Vec::new(),
             last_item: None,
             owned: None,
+            forget_on_finish: false,
+            forget: forget_token_store,
         }
     }
 
@@ -805,12 +921,8 @@ impl Controller {
         self.spawn(Job::SignIn, move |cancel, emit| {
             let result = run(&args, Duration::from_secs(900), None, cancel, emit);
             let _ = std::fs::remove_dir_all(&probe);
-            if matches!(result, Ok(Outcome::Done | Outcome::NotOwned))
-                && let Some(store) = newest_token_store(started)
-                && let Some(note) = install_dir().map(|d| d.join(TOKEN_STORE_NOTE))
-            {
-                let _ = std::fs::write(note, store.to_string_lossy().as_bytes());
-            }
+            // Before `Finished` is sent, so a sign-out waiting for it sees the note.
+            record_token_store(started);
             result
         })
     }
@@ -848,10 +960,15 @@ impl Controller {
         })
     }
 
-    /// Forgets the sign-in: deletes DepotDownloader's recorded token store.
+    /// Forgets the sign-in: deletes DepotDownloader's recorded token store, after the running
+    /// job (if any) has stopped.
     pub fn sign_out(&mut self) {
-        self.cancel();
-        forget_token_store();
+        if self.job.is_some() {
+            self.cancel();
+            self.forget_on_finish = true;
+        } else {
+            (self.forget)();
+        }
         self.owned = None;
     }
 
@@ -894,6 +1011,16 @@ impl Controller {
                     self.job = None;
                     self.progress = None;
                     self.qr.clear();
+                    let mut result = result;
+                    if std::mem::take(&mut self.forget_on_finish) {
+                        (self.forget)();
+                        // Signed out: the account name must not be saved again, and a sign-in
+                        // that finished meanwhile counts as cancelled.
+                        self.account = None;
+                        if job == Job::SignIn {
+                            result = Err("cancelled".to_string());
+                        }
+                    }
                     finished.push((job, self.account.take(), result));
                 }
             }
@@ -1097,6 +1224,176 @@ mod tests {
             );
         }
         assert!(RELEASE_URL.starts_with("https://github.com/SteamRE/DepotDownloader/"));
+    }
+
+    #[test]
+    fn incomplete_download_with_exit_zero_fails() {
+        let mut p = OutputParser::default();
+        let line = "Depot 431961 was not completely downloaded. 2 files failed.";
+        assert_eq!(p.line(line), LineEvent::Error(line.into()));
+        assert_eq!(p.incomplete.as_deref(), Some(line));
+        assert_eq!(
+            exit_outcome(true, p.incomplete.take(), None, &"exit status: 0"),
+            Outcome::Failed(line.into())
+        );
+        assert_eq!(
+            exit_outcome(true, None, None, &"exit status: 0"),
+            Outcome::Done
+        );
+        assert_eq!(
+            exit_outcome(false, None, Some("Error: x".into()), &"exit status: 1"),
+            Outcome::Failed("Error: x".into())
+        );
+        assert_eq!(
+            exit_outcome(false, None, None, &"exit status: 1"),
+            Outcome::Failed("DepotDownloader exited (exit status: 1)".into())
+        );
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("frame-steam-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn token_store_is_recorded_when_found() {
+        let dir = temp_dir("token");
+        let root = dir.join("IsolatedStorage");
+        let note = dir.join(TOKEN_STORE_NOTE);
+        let store = root.join("a").join("b").join("account.config");
+        assert!(!record_token_store_in(&root, &note, SystemTime::UNIX_EPOCH));
+        std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+        std::fs::write(&store, b"token").unwrap();
+        std::fs::write(root.join("a").join("other.config"), b"x").unwrap();
+        let later = SystemTime::now() + Duration::from_secs(3600);
+        assert!(!record_token_store_in(&root, &note, later));
+        assert!(!note.exists());
+        assert!(record_token_store_in(&root, &note, SystemTime::UNIX_EPOCH));
+        assert_eq!(
+            std::fs::read_to_string(&note).unwrap(),
+            store.to_string_lossy()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    static FORGOTTEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    fn count_forget() {
+        FORGOTTEN.fetch_add(1, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn sign_out_waits_for_the_running_job() {
+        let mut c = Controller::new();
+        c.forget = count_forget;
+        c.sign_out();
+        assert_eq!(FORGOTTEN.load(Ordering::SeqCst), 1);
+
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        c.spawn(Job::SignIn, move |cancel, emit| {
+            emit(&LineEvent::Account("user_1".into()));
+            while !cancel.is_cancelled() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            // DepotDownloader may still write its token store here, and the sign-in may
+            // complete before the cancel reaches it.
+            let _ = release_rx.recv_timeout(Duration::from_secs(5));
+            Ok(Outcome::Done)
+        })
+        .unwrap();
+        c.sign_out();
+        assert!(c.cancel.is_cancelled());
+        assert_eq!(FORGOTTEN.load(Ordering::SeqCst), 1, "deleted while running");
+        release_tx.send(()).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let finished = loop {
+            let (finished, _) = c.poll();
+            if !finished.is_empty() {
+                break finished;
+            }
+            assert!(Instant::now() < deadline, "job did not finish");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(FORGOTTEN.load(Ordering::SeqCst), 2);
+        assert_eq!(finished[0].1, None, "account name kept after sign-out");
+        assert!(
+            matches!(&finished[0].2, Err(e) if e == "cancelled"),
+            "a sign-in that ends after sign-out must not report success"
+        );
+        assert!(!c.busy());
+        c.poll();
+        assert_eq!(FORGOTTEN.load(Ordering::SeqCst), 2);
+    }
+
+    fn spawn_group(script: &str) -> Child {
+        use std::os::unix::process::CommandExt as _;
+        Command::new("/bin/sh")
+            .args(["-c", script])
+            .stdin(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .unwrap()
+    }
+
+    #[test]
+    fn ignored_term_is_followed_by_kill() {
+        let mut child = spawn_group("trap '' TERM; sleep 30");
+        // Let the shell install the trap before TERM is sent.
+        std::thread::sleep(Duration::from_millis(200));
+        kill_group(child.id(), Signal::Term);
+        let start = Instant::now();
+        let status = wait_child(
+            &mut child,
+            &CancelHandle::default(),
+            Some(Instant::now()),
+            Duration::from_millis(300),
+        )
+        .unwrap();
+        assert!(!status.success());
+        assert!(start.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn cancel_while_waiting_stops_the_child() {
+        let mut child = spawn_group("sleep 30");
+        let cancel = CancelHandle::default();
+        cancel.cancel();
+        let start = Instant::now();
+        let status = wait_child(&mut child, &cancel, None, Duration::from_secs(5)).unwrap();
+        assert!(!status.success());
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn detached_handle_signals_nothing() {
+        let mut child = spawn_group("sleep 30");
+        let cancel = CancelHandle::default();
+        cancel.attach(child.id());
+        cancel.detach();
+        cancel.cancel();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "detached group was signalled"
+        );
+        kill_group(child.id(), Signal::Kill);
+        let _ = child.wait();
+
+        // A cancel before attach stops the group as soon as it is recorded.
+        let mut child = spawn_group("sleep 30");
+        let cancel = CancelHandle::default();
+        cancel.cancel();
+        cancel.attach(child.id());
+        let status = wait_child(
+            &mut child,
+            &CancelHandle::default(),
+            None,
+            Duration::from_secs(5),
+        );
+        assert!(!status.unwrap().success());
     }
 }
 

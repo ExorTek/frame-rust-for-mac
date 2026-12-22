@@ -28,14 +28,14 @@ pub fn caches() -> Option<PathBuf> {
 }
 
 /// `~/Library/Application Support/frame-rust/steam`: the Steam-style library that the
-/// manager fills through SteamCMD (`steamapps/workshop/content/431960`,
+/// manager fills through DepotDownloader (`steamapps/workshop/content/431960`,
 /// `steamapps/common/wallpaper_engine`).
 #[must_use]
 pub fn frame_steam_root() -> Option<PathBuf> {
     app_support().map(|a| a.join("frame-rust").join("steam"))
 }
 
-/// Steam roots checked on macOS: the manager's own SteamCMD library first, then the
+/// Steam roots checked on macOS: the manager's own DepotDownloader library first, then the
 /// Steam for Mac client folder.
 pub(crate) fn steam_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();

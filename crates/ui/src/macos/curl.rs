@@ -10,9 +10,11 @@ const CURL: &str = "/usr/bin/curl";
 const USER_AGENT: &str = concat!("frame-rust/", env!("CARGO_PKG_VERSION"), " (Macintosh)");
 
 /// Arguments shared by every request. `url` must already be checked to start with `https://`;
-/// it follows `--` so it is never read as an option.
+/// it follows `--` so it is never read as an option. `-q` must come first: it stops curl from
+/// reading `~/.curlrc`, which could add `--insecure` or a proxy.
 fn args(url: &str, timeout: Duration) -> Vec<String> {
     vec![
+        "-q".into(),
         "--proto".into(),
         "=https".into(),
         "--proto-redir".into(),
@@ -69,22 +71,45 @@ pub(crate) fn get(url: &str, max_bytes: u64, timeout: Duration) -> Result<Vec<u8
     Ok(body)
 }
 
-/// Downloads `url` into the file `dest` (created or replaced).
-pub(crate) fn download(url: &str, dest: &Path, timeout: Duration) -> Result<(), String> {
+/// Downloads `url` into the file `dest` (created or replaced). Stops curl and returns
+/// `Err("cancelled")` once `cancelled` returns `true`.
+pub(crate) fn download(
+    url: &str,
+    dest: &Path,
+    timeout: Duration,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), String> {
     check_url(url)?;
     let mut args = args(url, timeout);
     let tail = args.split_off(args.len() - 2);
     args.push("--output".into());
     args.push(dest.to_string_lossy().into_owned());
     args.extend(tail);
-    let child = Command::new(CURL)
+    let mut child = Command::new(CURL)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run {CURL}: {e}"))?;
-    finish(child, url)
+    // `--silent --show-error` writes one short error line at most, so the stderr pipe cannot fill
+    // up while curl runs.
+    loop {
+        if child
+            .try_wait()
+            .map_err(|e| format!("curl wait failed: {e}"))?
+            .is_some()
+        {
+            return finish(child, url);
+        }
+        if cancelled() {
+            // Not reaped yet, so the PID is still curl's.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("cancelled".to_string());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn finish(mut child: std::process::Child, url: &str) -> Result<(), String> {
@@ -124,5 +149,12 @@ mod tests {
         assert_eq!(a[a.len() - 2], "--");
         assert_eq!(a[a.len() - 1], "https://example.com/x");
         assert!(a.windows(2).any(|w| w == ["--proto-redir", "=https"]));
+    }
+
+    #[test]
+    fn curlrc_is_never_read() {
+        let a = args("https://example.com/x", Duration::from_secs(30));
+        assert_eq!(a[0], "-q");
+        assert_eq!(a.iter().filter(|s| *s == "-q").count(), 1);
     }
 }

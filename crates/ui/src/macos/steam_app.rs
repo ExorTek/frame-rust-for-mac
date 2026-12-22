@@ -77,7 +77,10 @@ impl UiApp {
         }
         let (kind, message) = match result {
             Ok(Outcome::Done) => {
-                self.steam.owned = Some(true);
+                // A job that ended after sign-out says nothing about the next account.
+                if self.settings.steam_user.is_some() {
+                    self.steam.owned = Some(true);
+                }
                 match job {
                     Job::SignIn if self.settings.steam_user.is_none() => (
                         "error",
