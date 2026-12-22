@@ -12,12 +12,12 @@ use frame_desktop_host::{
     PausePolicy, WallpaperWindow,
 };
 use frame_render::{
-    GpuContext, GpuContextConfig, ImageFit, ImageSurface, ImageWallpaper, Live2DRenderer,
-    RenderError, SceneAlignment, SceneAssetSource, SceneMonitorSurface, SceneQualityConfig,
-    SceneRenderer, wgpu,
+    GpuContext, GpuContextConfig, ImageFit, ImageFlip, ImageSurface, ImageWallpaper,
+    Live2DRenderer, RenderError, SceneAlignment, SceneAssetSource, SceneMonitorSurface,
+    SceneQualityConfig, SceneRenderer, wgpu,
 };
 
-use frame_scene::{AppSettings, WallpaperProject, WallpaperType};
+use frame_scene::{AppSettings, WallpaperDisplayOverride, WallpaperProject, WallpaperType};
 use frame_video::{
     MPV_END_FILE_REASON_ERROR, MpvEventKind, MpvLibrary, VideoPlayer, VideoPlayerConfig,
     VideoScaleMode,
@@ -68,10 +68,20 @@ pub(crate) fn cmd_run_image(args: &[String]) -> Result<(), String> {
         Some(other) => return Err(format!("unknown --scale `{other}`\n{USAGE}")),
     };
 
-    run_image(&path, fit, &RunOptions::from_args(args))
+    run_image(
+        &path,
+        fit,
+        ImageFlip::default(),
+        &RunOptions::from_args(args),
+    )
 }
 
-fn run_image(path: &Path, fit: ImageFit, options: &RunOptions) -> Result<(), String> {
+fn run_image(
+    path: &Path,
+    fit: ImageFit,
+    flip: ImageFlip,
+    options: &RunOptions,
+) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options)?;
@@ -129,7 +139,7 @@ fn run_image(path: &Path, fit: ImageFit, options: &RunOptions) -> Result<(), Str
         for (surface, dirty) in surfaces.values_mut() {
             if *dirty {
                 *dirty = !surface
-                    .present(&gpu, &wallpaper, fit)
+                    .present(&gpu, &wallpaper, fit, flip)
                     .map_err(|e: RenderError| e.to_string())?;
             }
         }
@@ -503,6 +513,7 @@ fn web_config(
     target_fps: u32,
     muted: bool,
 ) -> WebWallpaperConfig {
+    let display = settings.display_override_for_path(wallpaper_path);
     let mut project = WallpaperProject::load_from_dir(root).ok();
     if let Some(project) = &mut project {
         for (key, value) in settings.property_overrides_for_path(wallpaper_path) {
@@ -521,6 +532,8 @@ fn web_config(
         muted,
         render_scale_percent: settings.render_scale_percent,
         high_perf_gpu: settings.high_perf_gpu,
+        flip_x: display.flip_x,
+        flip_y: display.flip_y,
     }
 }
 
@@ -1124,6 +1137,26 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
     music_wallpaper::run(&settings, target_fps(args, &settings), &options)
 }
 
+/// Player settings of a video wallpaper from its display override.
+fn video_config(display: &WallpaperDisplayOverride, volume: u8) -> VideoPlayerConfig {
+    VideoPlayerConfig {
+        scale_mode: VideoScaleMode::parse(&display.alignment).unwrap_or(VideoScaleMode::Fill),
+        volume: f64::from(volume),
+        speed: f64::from(display.playback_speed),
+        flip_x: display.flip_x,
+        flip_y: display.flip_y,
+        ..VideoPlayerConfig::default()
+    }
+}
+
+/// Mirroring of an image wallpaper from its display override.
+const fn image_flip(display: &WallpaperDisplayOverride) -> ImageFlip {
+    ImageFlip {
+        x: display.flip_x,
+        y: display.flip_y,
+    }
+}
+
 /// Shows the given (or saved) wallpaper; this is the worker the manager UI starts.
 pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
     let config_path = parse_str_flag(args, "--config")
@@ -1161,16 +1194,10 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
                 "stretch" => ImageFit::Stretch,
                 _ => ImageFit::Fill,
             };
-            run_image(&file, fit, &options)
+            run_image(&file, fit, image_flip(&display), &options)
         }
         Media::Video(file) => {
-            let config = VideoPlayerConfig {
-                scale_mode: VideoScaleMode::parse(&display.alignment)
-                    .unwrap_or(VideoScaleMode::Fill),
-                volume: f64::from(volume),
-                speed: f64::from(display.playback_speed),
-                ..VideoPlayerConfig::default()
-            };
+            let config = video_config(&display, volume);
             run_video(
                 &file,
                 &config,
@@ -1211,6 +1238,46 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_config_follows_the_display_override() {
+        for (x, y, vf) in [
+            (false, false, None),
+            (true, false, Some("hflip")),
+            (false, true, Some("vflip")),
+            (true, true, Some("hflip,vflip")),
+        ] {
+            let display = frame_scene::WallpaperDisplayOverride {
+                alignment: "contain".into(),
+                playback_speed: 1.5,
+                flip_x: x,
+                flip_y: y,
+                ..Default::default()
+            };
+            let config = video_config(&display, 40);
+            assert_eq!((config.flip_x, config.flip_y), (x, y));
+            assert_eq!(
+                frame_video::player::mpv_flip_vf(config.flip_x, config.flip_y),
+                vf
+            );
+            assert_eq!(config.scale_mode, VideoScaleMode::parse("contain").unwrap());
+            assert!((config.speed - 1.5).abs() < f64::EPSILON);
+            assert!((config.volume - 40.0).abs() < f64::EPSILON);
+        }
+    }
+
+    #[test]
+    fn image_flip_follows_the_display_override() {
+        let display = frame_scene::WallpaperDisplayOverride {
+            flip_y: true,
+            ..Default::default()
+        };
+        assert_eq!(image_flip(&display), ImageFlip { x: false, y: true });
+        assert_eq!(
+            image_flip(&frame_scene::WallpaperDisplayOverride::default()),
+            ImageFlip::default()
+        );
+    }
 
     #[test]
     fn a_music_folder_is_the_music_wallpaper() {

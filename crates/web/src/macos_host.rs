@@ -1,6 +1,7 @@
 //! Per-monitor `WKWebView` wallpaper host, the macOS counterpart of `host.rs`.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -45,6 +46,10 @@ pub struct WebWallpaperConfig {
     pub render_scale_percent: u8,
     /// Ask WebGL for the high-performance GPU.
     pub high_perf_gpu: bool,
+    /// Mirror the page horizontally.
+    pub flip_x: bool,
+    /// Mirror the page vertically.
+    pub flip_y: bool,
 }
 
 /// A `WKWebView` filling one wallpaper window. Drop it before the window.
@@ -57,6 +62,9 @@ pub struct WebWallpaperView {
     wants_media: bool,
     needs_media_resync: bool,
     ipc_inbox: Arc<Mutex<Vec<String>>>,
+    flip: (bool, bool),
+    /// Physical size of the view, for mirroring cursor points.
+    size: Cell<(u32, u32)>,
 }
 
 /// `frame://localhost/<entry>`: how `WKWebView` addresses a custom protocol.
@@ -74,6 +82,42 @@ fn entry_url(entry_file: &str) -> String {
         }
     }
     url
+}
+
+/// CSS `transform` for the flip, the same values as
+/// `WallpaperDisplayOverride::to_css_transform`.
+fn flip_transform(flip_x: bool, flip_y: bool) -> Option<&'static str> {
+    match (flip_x, flip_y) {
+        (true, true) => Some("scale(-1, -1)"),
+        (true, false) => Some("scaleX(-1)"),
+        (false, true) => Some("scaleY(-1)"),
+        (false, false) => None,
+    }
+}
+
+/// Init script that mirrors the root element, as the Windows host does; `None` when unflipped.
+/// The origin is the viewport center in pixels, so the page mirrors around the view's center
+/// (where [`mirror_point`] mirrors the cursor) even when the root is shorter than the view.
+fn flip_script(flip_x: bool, flip_y: bool) -> Option<String> {
+    let transform = serde_json::to_string(flip_transform(flip_x, flip_y)?).ok()?;
+    Some(format!(
+        "\n;(function(){{var t={transform};function applyFlip(){{var r=document.documentElement;if(r){{r.style.transform=t;r.style.transformOrigin=(window.innerWidth/2)+'px '+(window.innerHeight/2)+'px';}}}}applyFlip();document.addEventListener('DOMContentLoaded',applyFlip,{{once:true}});window.addEventListener('resize',applyFlip);}})();\n"
+    ))
+}
+
+/// Maps a cursor point on the mirrored page, in physical pixels of a view of `size`, to the
+/// point the page would see unmirrored, so cursor effects appear under the pointer.
+fn mirror_point(at: (i32, i32), size: (u32, u32), flip_x: bool, flip_y: bool) -> (i32, i32) {
+    let mirror = |v: i32, len: u32, on: bool| {
+        if on {
+            i32::try_from(len.max(1) - 1)
+                .unwrap_or(i32::MAX)
+                .saturating_sub(v)
+        } else {
+            v
+        }
+    };
+    (mirror(at.0, size.0, flip_x), mirror(at.1, size.1, flip_y))
 }
 
 fn status(code: StatusCode) -> Response<Cow<'static, [u8]>> {
@@ -189,10 +233,15 @@ impl WebWallpaperView {
 
         let ipc_inbox: Arc<Mutex<Vec<String>>> = Arc::default();
         let ipc_sink = Arc::clone(&ipc_inbox);
-        let webview = WebViewBuilder::new()
+        let mut builder = WebViewBuilder::new()
             .with_bounds(bounds(config.width, config.height))
             .with_autoplay(true)
-            .with_initialization_script(&preload)
+            .with_initialization_script(&preload);
+        // A separate script, so an error in it cannot stop the shim.
+        if let Some(script) = flip_script(config.flip_x, config.flip_y) {
+            builder = builder.with_initialization_script(script);
+        }
+        let webview = builder
             .with_custom_protocol(
                 WALLPAPER_PROTOCOL_SCHEME.to_string(),
                 move |_id, request| serve(&root, &request),
@@ -215,6 +264,8 @@ impl WebWallpaperView {
             wants_media: false,
             needs_media_resync: false,
             ipc_inbox,
+            flip: (config.flip_x, config.flip_y),
+            size: Cell::new((config.width, config.height)),
         })
     }
 
@@ -232,7 +283,9 @@ impl WebWallpaperView {
     pub fn resize(&self, width: u32, height: u32) -> Result<()> {
         self.webview
             .set_bounds(bounds(width, height))
-            .map_err(|e| WebError::WebView(e.to_string()))
+            .map_err(|e| WebError::WebView(e.to_string()))?;
+        self.size.set((width, height));
+        Ok(())
     }
 
     /// Pauses or resumes the page; the last frame stays on screen.
@@ -388,12 +441,19 @@ impl WebWallpaperView {
         Ok(())
     }
 
-    /// Sends the cursor, in physical pixels of this monitor, to the page.
+    /// The point the page sees for a cursor point on the (possibly mirrored) view.
+    fn page_point(&self, x: i32, y: i32) -> (i32, i32) {
+        mirror_point((x, y), self.size.get(), self.flip.0, self.flip.1)
+    }
+
+    /// Sends the cursor, in physical pixels of this monitor, to the page; mirrored with a
+    /// flipped page.
     ///
     /// # Errors
     ///
     /// The script cannot be queued.
     pub fn forward_mouse_move(&self, x: i32, y: i32, buttons: u8) -> Result<()> {
+        let (x, y) = self.page_point(x, y);
         self.run(&format!(
             "window.__frameBridge && window.__frameBridge.dispatchMouseMove({x}, {y}, {buttons});"
         ))
@@ -405,6 +465,7 @@ impl WebWallpaperView {
     ///
     /// The script cannot be queued.
     pub fn forward_mouse_button(&self, x: i32, y: i32, is_down: bool) -> Result<()> {
+        let (x, y) = self.page_point(x, y);
         self.run(&format!(
             "window.__frameBridge && window.__frameBridge.dispatchMouseButton({x}, {y}, {is_down});"
         ))
@@ -437,6 +498,51 @@ mod tests {
             entry_url("./sub/my page#1.html"),
             "frame://localhost/sub/my%20page%231.html"
         );
+    }
+
+    #[test]
+    fn flip_transform_matches_the_display_override() {
+        for (x, y) in [(false, false), (true, false), (false, true), (true, true)] {
+            let display = frame_scene::WallpaperDisplayOverride {
+                flip_x: x,
+                flip_y: y,
+                ..Default::default()
+            };
+            assert_eq!(
+                flip_transform(x, y).map(str::to_string),
+                display.to_css_transform()
+            );
+        }
+    }
+
+    #[test]
+    fn flip_script_mirrors_the_root_only_when_flipped() {
+        assert_eq!(flip_script(false, false), None);
+        let script = flip_script(true, false).unwrap();
+        assert!(script.contains(r#"var t="scaleX(-1)";"#));
+        assert!(script.contains("r=document.documentElement;if(r){r.style.transform=t;"));
+        assert!(script.contains("r.style.transformOrigin=(window.innerWidth/2)+'px '"));
+        assert!(script.contains("addEventListener('resize',applyFlip)"));
+        assert!(script.contains("DOMContentLoaded"));
+        assert!(
+            flip_script(true, true)
+                .unwrap()
+                .contains(r#""scale(-1, -1)""#)
+        );
+    }
+
+    #[test]
+    fn cursor_points_are_mirrored_with_the_page() {
+        let size = (1920, 1080);
+        assert_eq!(mirror_point((10, 20), size, false, false), (10, 20));
+        assert_eq!(mirror_point((10, 20), size, true, false), (1909, 20));
+        assert_eq!(mirror_point((10, 20), size, false, true), (10, 1059));
+        assert_eq!(mirror_point((10, 20), size, true, true), (1909, 1059));
+        // The edges swap.
+        assert_eq!(mirror_point((0, 0), size, true, true), (1919, 1079));
+        assert_eq!(mirror_point((1919, 1079), size, true, true), (0, 0));
+        // A zero size keeps the point on the page.
+        assert_eq!(mirror_point((0, 0), (0, 0), true, true), (0, 0));
     }
 
     #[test]
