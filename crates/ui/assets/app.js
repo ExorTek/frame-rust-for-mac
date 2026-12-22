@@ -431,6 +431,8 @@
       pauseBat: true,
       closeTray: true,
       startWindows: false,
+      syncWindowsWallpaper: true,
+      syncWindowsLockscreen: false,
     },
 
     // Keyless external free Discover sources
@@ -2282,24 +2284,66 @@
 
   function renderWallpaperDisplayControl(wp) {
     const card = document.getElementById("wp-display-card");
-    if (!card) return;
-    const supportsDisplay =
+    if (card) {
+      const supportsDisplay =
+        wp.wallpaperType === "Scene" ||
+        wp.wallpaperType === "Video" ||
+        wp.wallpaperType === "Live2D" ||
+        wp.wallpaperType === "Preset";
+      card.hidden = !supportsDisplay;
+      if (supportsDisplay) {
+        const alignSel = document.getElementById("wp-alignment");
+        const speedInp = document.getElementById("wp-speed");
+        const speedVal = document.getElementById("wp-speed-val");
+        const align = wp.alignment || (wp.wallpaperType === "Live2D" ? "contain" : "cover");
+        const speed = Number(wp.playbackSpeed != null ? wp.playbackSpeed : 1.0);
+
+        alignSel.value = align;
+        speedInp.value = String(Math.max(0.25, Math.min(2.0, speed)));
+        speedVal.textContent = `${Number(speedInp.value).toFixed(2)}×`;
+        updateSliderFill(speedInp);
+      }
+    }
+
+    const colorCard = document.getElementById("wp-color-card");
+    if (!colorCard) return;
+    const supportsColor =
       wp.wallpaperType === "Scene" ||
       wp.wallpaperType === "Video" ||
-      wp.wallpaperType === "Live2D";
-    card.hidden = !supportsDisplay;
-    if (!supportsDisplay) return;
+      wp.wallpaperType === "Web" ||
+      wp.wallpaperType === "Preset";
+    colorCard.hidden = !supportsColor;
+    if (!supportsColor) return;
 
-    const alignSel = document.getElementById("wp-alignment");
-    const speedInp = document.getElementById("wp-speed");
-    const speedVal = document.getElementById("wp-speed-val");
-    const align = wp.alignment || (wp.wallpaperType === "Live2D" ? "contain" : "cover");
-    const speed = Number(wp.playbackSpeed != null ? wp.playbackSpeed : 1.0);
+    const sat = Number(wp.saturation != null ? wp.saturation : 1.0);
+    const hue = Number(wp.hue != null ? wp.hue : 0.0);
+    const bri = Number(wp.brightness != null ? wp.brightness : 1.0);
+    const con = Number(wp.contrast != null ? wp.contrast : 1.0);
+    const gam = Number(wp.gamma != null ? wp.gamma : 1.0);
 
-    alignSel.value = align;
-    speedInp.value = String(Math.max(0.25, Math.min(2.0, speed)));
-    speedVal.textContent = `${Number(speedInp.value).toFixed(2)}×`;
-    updateSliderFill(speedInp);
+    const setRange = (id, valId, value, fmt) => {
+      const el = document.getElementById(id);
+      const out = document.getElementById(valId);
+      if (!el || !out) return;
+      el.value = String(value);
+      out.textContent = fmt(value);
+      updateSliderFill(el);
+    };
+    setRange("wp-saturation", "wp-saturation-val", sat, (v) => `${Math.round(v * 100)}%`);
+    setRange("wp-hue", "wp-hue-val", hue, (v) => `${Math.round(v)}°`);
+    setRange("wp-brightness", "wp-brightness-val", bri, (v) => `${Math.round(v * 100)}%`);
+    setRange("wp-contrast", "wp-contrast-val", con, (v) => `${Math.round(v * 100)}%`);
+    setRange("wp-gamma", "wp-gamma-val", gam, (v) => v.toFixed(2));
+
+    const modified =
+      Math.abs(sat - 1.0) > 0.005 ||
+      Math.abs(hue) > 0.5 ||
+      Math.abs(bri - 1.0) > 0.005 ||
+      Math.abs(con - 1.0) > 0.005 ||
+      Math.abs(gam - 1.0) > 0.005;
+    if (modified) colorCard.open = true;
+    const resetBtn = document.getElementById("btn-wp-color-reset");
+    if (resetBtn) resetBtn.disabled = !modified;
   }
 
   function renderWallpaperPlaylistControl(wp) {
@@ -2682,6 +2726,10 @@
     document.getElementById("set-muted").checked = Boolean(state.settings.muted);
     document.getElementById("set-close-tray").checked = Boolean(state.settings.closeToTray);
     document.getElementById("set-start-windows").checked = Boolean(state.settings.startWithWindows);
+    const syncDesktopEl = document.getElementById("set-sync-win-wallpaper");
+    if (syncDesktopEl) syncDesktopEl.checked = Boolean(state.settings.syncWindowsWallpaper);
+    const syncLockEl = document.getElementById("set-sync-win-lockscreen");
+    if (syncLockEl) syncLockEl.checked = Boolean(state.settings.syncWindowsLockscreen);
     document.getElementById("set-check-updates").checked = state.settings.checkForUpdates !== false;
     const langSel = document.getElementById("set-language");
     if (langSel) {
@@ -2933,6 +2981,8 @@
     ob.pauseBat = s ? Boolean(s.pauseOnBatterySaver) : true;
     ob.closeTray = s ? Boolean(s.closeToTray) : true;
     ob.startWindows = s ? Boolean(s.startWithWindows) : false;
+    ob.syncWindowsWallpaper = s ? Boolean(s.syncWindowsWallpaper) : true;
+    ob.syncWindowsLockscreen = s ? Boolean(s.syncWindowsLockscreen) : false;
     renderOnboarding();
   }
 
@@ -2972,6 +3022,10 @@
     document.getElementById("ob-pause-bat").checked = ob.pauseBat;
     document.getElementById("ob-close-tray").checked = ob.closeTray;
     document.getElementById("ob-start-windows").checked = ob.startWindows;
+    const obSyncWinWp = document.getElementById("ob-sync-win-wallpaper");
+    if (obSyncWinWp) obSyncWinWp.checked = ob.syncWindowsWallpaper;
+    const obSyncWinLock = document.getElementById("ob-sync-win-lockscreen");
+    if (obSyncWinLock) obSyncWinLock.checked = ob.syncWindowsLockscreen;
 
     const p = QUALITY_PRESETS[ob.preset] || QUALITY_PRESETS.high;
     const rawPresetLabel = ob.preset.charAt(0).toUpperCase() + ob.preset.slice(1);
@@ -3019,6 +3073,8 @@
       pause_on_battery_saver: ob.pauseBat,
       close_to_tray: ob.closeTray,
       start_with_windows: ob.startWindows,
+      sync_windows_wallpaper: ob.syncWindowsWallpaper,
+      sync_windows_lockscreen: ob.syncWindowsLockscreen,
     });
 
     if (openDiscoverAfter) {
@@ -3525,14 +3581,29 @@
     const wpAlignSel = document.getElementById("wp-alignment");
     const wpSpeedInp = document.getElementById("wp-speed");
     const wpSpeedVal = document.getElementById("wp-speed-val");
+    const wpSatInp = document.getElementById("wp-saturation");
+    const wpHueInp = document.getElementById("wp-hue");
+    const wpBriInp = document.getElementById("wp-brightness");
+    const wpConInp = document.getElementById("wp-contrast");
+    const wpGamInp = document.getElementById("wp-gamma");
     function pushWallpaperDisplay() {
       const wp = selectedWallpaper();
       if (!wp) return;
+      const sat = wpSatInp ? Number(wpSatInp.value) : 1.0;
+      const hue = wpHueInp ? Number(wpHueInp.value) : 0.0;
+      const bri = wpBriInp ? Number(wpBriInp.value) : 1.0;
+      const con = wpConInp ? Number(wpConInp.value) : 1.0;
+      const gam = wpGamInp ? Number(wpGamInp.value) : 1.0;
       post({
         cmd: "saveWallpaperDisplay",
         path: wp.path,
         alignment: wpAlignSel.value || "cover",
         playback_speed: Number(wpSpeedInp.value) || 1.0,
+        saturation: Number.isFinite(sat) ? sat : 1.0,
+        hue: Number.isFinite(hue) ? hue : 0.0,
+        brightness: Number.isFinite(bri) ? bri : 1.0,
+        contrast: Number.isFinite(con) ? con : 1.0,
+        gamma: Number.isFinite(gam) ? gam : 1.0,
         apply_now: true,
       });
     }
@@ -3542,6 +3613,48 @@
       updateSliderFill(wpSpeedInp);
     });
     wpSpeedInp.addEventListener("change", pushWallpaperDisplay);
+
+    [
+      [wpSatInp, "wp-saturation-val", (v) => `${Math.round(v * 100)}%`],
+      [wpHueInp, "wp-hue-val", (v) => `${Math.round(v)}°`],
+      [wpBriInp, "wp-brightness-val", (v) => `${Math.round(v * 100)}%`],
+      [wpConInp, "wp-contrast-val", (v) => `${Math.round(v * 100)}%`],
+      [wpGamInp, "wp-gamma-val", (v) => v.toFixed(2)],
+    ].forEach(([inp, valId, fmt]) => {
+      if (!inp) return;
+      const out = document.getElementById(valId);
+      inp.addEventListener("input", () => {
+        if (out) out.textContent = fmt(Number(inp.value));
+        updateSliderFill(inp);
+      });
+      inp.addEventListener("change", pushWallpaperDisplay);
+    });
+
+    const wpColorResetBtn = document.getElementById("btn-wp-color-reset");
+    if (wpColorResetBtn) {
+      wpColorResetBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (wpSatInp) wpSatInp.value = "1";
+        if (wpHueInp) wpHueInp.value = "0";
+        if (wpBriInp) wpBriInp.value = "1";
+        if (wpConInp) wpConInp.value = "1";
+        if (wpGamInp) wpGamInp.value = "1";
+        [
+          [wpSatInp, "wp-saturation-val", "100%"],
+          [wpHueInp, "wp-hue-val", "0°"],
+          [wpBriInp, "wp-brightness-val", "100%"],
+          [wpConInp, "wp-contrast-val", "100%"],
+          [wpGamInp, "wp-gamma-val", "1.00"],
+        ].forEach(([inp, valId, txt]) => {
+          if (!inp) return;
+          const out = document.getElementById(valId);
+          if (out) out.textContent = txt;
+          updateSliderFill(inp);
+        });
+        pushWallpaperDisplay();
+      });
+    }
 
     const wpPlSel = document.getElementById("wp-playlist-select");
     wpPlSel.addEventListener("change", () => syncInspectorPlaylistButton(selectedWallpaper()));
@@ -3742,6 +3855,14 @@
     document.getElementById("ob-pause-bat").addEventListener("change", (e) => { state.onboarding.pauseBat = e.target.checked; });
     document.getElementById("ob-close-tray").addEventListener("change", (e) => { state.onboarding.closeTray = e.target.checked; });
     document.getElementById("ob-start-windows").addEventListener("change", (e) => { state.onboarding.startWindows = e.target.checked; });
+    const obSyncWinWpInp = document.getElementById("ob-sync-win-wallpaper");
+    if (obSyncWinWpInp) {
+      obSyncWinWpInp.addEventListener("change", (e) => { state.onboarding.syncWindowsWallpaper = e.target.checked; });
+    }
+    const obSyncWinLockInp = document.getElementById("ob-sync-win-lockscreen");
+    if (obSyncWinLockInp) {
+      obSyncWinLockInp.addEventListener("change", (e) => { state.onboarding.syncWindowsLockscreen = e.target.checked; });
+    }
 
     document.getElementById("ob-btn-back").addEventListener("click", () => {
       if (state.onboarding.step > 1) {
@@ -3802,6 +3923,8 @@
         high_perf_gpu: document.getElementById("set-gpu").value === "high",
         close_to_tray: document.getElementById("set-close-tray").checked,
         start_with_windows: document.getElementById("set-start-windows").checked,
+        sync_windows_wallpaper: Boolean(document.getElementById("set-sync-win-wallpaper") && document.getElementById("set-sync-win-wallpaper").checked),
+        sync_windows_lockscreen: Boolean(document.getElementById("set-sync-win-lockscreen") && document.getElementById("set-sync-win-lockscreen").checked),
         check_for_updates: document.getElementById("set-check-updates").checked,
         playlist_interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
         playlist_favorites_only: document.getElementById("set-playlist-fav").checked,

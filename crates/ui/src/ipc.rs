@@ -78,7 +78,8 @@ pub enum UiRequest {
         /// Immediately reload if this wallpaper is currently running.
         apply_now: Option<bool>,
     },
-    /// Save per-wallpaper display alignment (`cover|contain|stretch|center`) and playback speed (`0.25..=2.0`).
+    /// Save per-wallpaper display alignment (`cover|contain|stretch|center`), playback speed
+    /// (`0.25..=2.0`), and optional color/tone adjustments (#11).
     SaveWallpaperDisplay {
         /// Wallpaper directory or file path.
         path: String,
@@ -86,6 +87,21 @@ pub enum UiRequest {
         alignment: String,
         /// Playback / animation speed multiplier (`0.25..=2.0`).
         playback_speed: f32,
+        /// Color saturation multiplier (`0.0..=2.0`, default `1.0`).
+        #[serde(default)]
+        saturation: Option<f32>,
+        /// Hue rotation in degrees (`-180.0..=180.0`, default `0.0`).
+        #[serde(default)]
+        hue: Option<f32>,
+        /// Brightness multiplier (`0.0..=2.0`, default `1.0`).
+        #[serde(default)]
+        brightness: Option<f32>,
+        /// Contrast multiplier (`0.0..=2.0`, default `1.0`).
+        #[serde(default)]
+        contrast: Option<f32>,
+        /// Gamma exponent (`0.25..=2.5`, default `1.0`).
+        #[serde(default)]
+        gamma: Option<f32>,
         /// Immediately reload if this wallpaper is currently running.
         apply_now: Option<bool>,
     },
@@ -183,6 +199,12 @@ pub enum UiRequest {
         close_to_tray: Option<bool>,
         /// Start `frame-ui --minimized` automatically when signing into Windows.
         start_with_windows: Option<bool>,
+        /// Match static Windows desktop wallpaper to a still of the active live wallpaper (#57).
+        #[serde(default)]
+        sync_windows_wallpaper: Option<bool>,
+        /// Match Windows lock screen image to a still of the active live wallpaper (#57).
+        #[serde(default)]
+        sync_windows_lockscreen: Option<bool>,
         /// Automatically check GitHub Releases for updates on startup.
         #[serde(default)]
         check_for_updates: Option<bool>,
@@ -244,6 +266,12 @@ pub enum UiRequest {
         /// Start `frame-ui --minimized` automatically when signing into Windows.
         #[serde(default)]
         start_with_windows: Option<bool>,
+        /// Match static Windows desktop wallpaper to a still of the active live wallpaper.
+        #[serde(default)]
+        sync_windows_wallpaper: Option<bool>,
+        /// Match Windows lock screen image to a still of the active live wallpaper.
+        #[serde(default)]
+        sync_windows_lockscreen: Option<bool>,
     },
     /// Immediately toggle Windows startup (`HKCU\...\Run`) and persist `start_with_windows`.
     SetAutostart {
@@ -512,6 +540,16 @@ pub struct UiWallpaperItem {
     pub alignment: String,
     /// Per-wallpaper playback/animation speed multiplier (`0.25..=2.0`).
     pub playback_speed: f32,
+    /// Per-wallpaper color saturation multiplier (`0.0..=2.0`, default `1.0`).
+    pub saturation: f32,
+    /// Per-wallpaper hue shift in degrees (`-180.0..=180.0`, default `0.0`).
+    pub hue: f32,
+    /// Per-wallpaper brightness multiplier (`0.0..=2.0`, default `1.0`).
+    pub brightness: f32,
+    /// Per-wallpaper contrast multiplier (`0.0..=2.0`, default `1.0`).
+    pub contrast: f32,
+    /// Per-wallpaper gamma exponent (`0.25..=2.5`, default `1.0`).
+    pub gamma: f32,
 }
 
 /// Serializable property control definition for the Inspector panel.
@@ -670,6 +708,10 @@ pub struct UiSettingsDto {
     pub close_to_tray: bool,
     /// Launch minimized in tray when signing into Windows.
     pub start_with_windows: bool,
+    /// Match static Windows desktop wallpaper to a still of the active live wallpaper (#57).
+    pub sync_windows_wallpaper: bool,
+    /// Match Windows lock screen image to a still of the active live wallpaper (#57).
+    pub sync_windows_lockscreen: bool,
     /// Automatically check GitHub Releases for newer versions on startup.
     pub check_for_updates: bool,
     /// Whether the user has completed or skipped the first-run setup wizard.
@@ -719,6 +761,8 @@ impl From<&AppSettings> for UiSettingsDto {
             high_perf_gpu: s.high_perf_gpu,
             close_to_tray: s.close_to_tray,
             start_with_windows: s.start_with_windows,
+            sync_windows_wallpaper: s.sync_windows_wallpaper,
+            sync_windows_lockscreen: s.sync_windows_lockscreen,
             check_for_updates: s.check_for_updates,
             onboarding_completed: s.onboarding_completed,
             workshop_notice_dismissed: s.workshop_notice_dismissed,
@@ -970,6 +1014,11 @@ fn imported_path_to_ui(
             audio_volume: settings.audio_override_for_path(path).volume,
             alignment: disp.alignment,
             playback_speed: disp.playback_speed,
+            saturation: disp.saturation,
+            hue: disp.hue,
+            brightness: disp.brightness,
+            contrast: disp.contrast,
+            gamma: disp.gamma,
         });
     }
 
@@ -1049,6 +1098,11 @@ fn imported_path_to_ui(
         audio_volume: settings.audio_override_for_path(path).volume,
         alignment: disp.alignment,
         playback_speed: disp.playback_speed,
+        saturation: disp.saturation,
+        hue: disp.hue,
+        brightness: disp.brightness,
+        contrast: disp.contrast,
+        gamma: disp.gamma,
     })
 }
 
@@ -1112,6 +1166,11 @@ fn wallpaper_entry_to_ui(
         audio_volume: audio_ov.volume,
         alignment: disp.alignment,
         playback_speed: disp.playback_speed,
+        saturation: disp.saturation,
+        hue: disp.hue,
+        brightness: disp.brightness,
+        contrast: disp.contrast,
+        gamma: disp.gamma,
     }
 }
 

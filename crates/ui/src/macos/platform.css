@@ -17,6 +17,12 @@
 /* Span mode is not supported by the macOS desktop host. */
 #display-mode-pivot .win-seg[data-display-mode="span"],
 
+/* Windows desktop and lock screen still sync. */
+.win-setting-card:has(#set-sync-win-wallpaper),
+.win-setting-card:has(#set-sync-win-lockscreen),
+.win-setting-card:has(#ob-sync-win-wallpaper),
+.win-setting-card:has(#ob-sync-win-lockscreen),
+
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {
   display: none !important;
