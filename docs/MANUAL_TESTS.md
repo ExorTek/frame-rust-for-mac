@@ -669,3 +669,28 @@ that does not.
   Download asks for a new QR sign-in.
 - [ ] **Delete**: a downloaded item can be deleted from Installed.
 - [ ] **STEAM_PATH**: `STEAM_PATH=~/WallpaperEngine` lists the items of that Steam-style folder.
+
+## macOS upstream v2.5.3
+
+Upstream changes merged in `a36e09a` that touch the macOS build.
+
+### Checklist
+- [ ] **Video flip**: in the inspector of a video wallpaper, **Horizontal** and **Vertical** mirror the
+  running video at once and keep their value after a restart (`render_api.rs` `create_core`
+  sets `vf` and `hwdec=auto-copy`). A GIF mirrors the same way.
+- [ ] **Image flip**: the same switches mirror an image wallpaper in Fill, Fit and Stretch.
+- [ ] **Scene and web flip**: the same switches mirror a scene and a web wallpaper. Live2D shows no
+  flip row.
+- [ ] **Web cursor under flip**: on a flipped web wallpaper that draws at the cursor, the effect
+  appears under the pointer with Horizontal, Vertical and both. Unflipped, nothing changes.
+- [ ] **Workshop ID search**: in Discover, a bare ID and a
+  `https://steamcommunity.com/sharedfiles/filedetails/?id=<id>` link each show exactly that item
+  (`curl::post_form` to `GetPublishedFileDetails`); a word search still lists results.
+- [ ] **Library ID search**: the same ID in the library search shows the installed item.
+- [ ] **Applied toast**: choosing a wallpaper shows "Starting <title>…", then "Applied <title>" once
+  the first frame is on the desktop; image, video, scene and web each show it once.
+- [ ] **Switch hand-off**: switching between two wallpapers leaves no blank desktop, and within
+  about 5 s only one `frame-tools` worker per display runs (`pgrep -fl frame-tools`). The old worker
+  does not stay for the 60 s limit.
+- [ ] **Failed switch**: switching to a broken video (a text file renamed to `.mp4`) shows an error
+  and the previous wallpaper keeps running.
