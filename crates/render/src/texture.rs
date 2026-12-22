@@ -271,8 +271,13 @@ impl GpuTexture {
         let img_w = tex.header.image_width.clamp(1, mip_w);
         let img_h = tex.header.image_height.clamp(1, mip_h);
 
+        // wgpu treats an oversized texture as a fatal error, and release builds abort on panic.
+        let max_size = gpu.device().limits().max_texture_dimension_2d;
+        let fits = mip_w <= max_size && mip_h <= max_size;
+
         // Attempt zero-copy direct BC1/BC2/BC3 upload first for maximum VRAM efficiency.
         if raw_gpu
+            && fits
             && bc_ok
             && mip_w.is_multiple_of(4)
             && mip_h.is_multiple_of(4)
@@ -336,6 +341,7 @@ impl GpuTexture {
 
         // Direct uncompressed GPU formats (`Rgba8888`, `Rg88`, `R8`).
         if raw_gpu
+            && fits
             && let Some((wgpu_fmt, bpp, we_fmt_id)) = match tex.header.format {
                 TexFormat::Rgba8888 => Some((wgpu::TextureFormat::Rgba8Unorm, 4u32, 0u32)),
                 TexFormat::Rg88 => Some((wgpu::TextureFormat::Rg8Unorm, 2u32, 8u32)),
@@ -412,6 +418,11 @@ impl GpuTexture {
                 false,
                 0,
             ));
+        }
+        if orig_w > max_size || orig_h > max_size {
+            return Err(RenderError::TextureUpload(format!(
+                "`{label}` is {orig_w}x{orig_h}, over the GPU limit of {max_size}"
+            )));
         }
         Ok(upload_raw_2d(
             gpu,

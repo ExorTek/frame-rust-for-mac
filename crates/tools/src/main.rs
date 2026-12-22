@@ -106,9 +106,13 @@ fn main() -> ExitCode {
         "compare" => phase4b::cmd_compare(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-scene" => phase4b::cmd_run_scene(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "run-scene" => macos::cmd_run_scene(&args[1..]),
         "render-live2d" => live2d::cmd_render_live2d(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-live2d" => live2d::cmd_run_live2d(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "run-live2d" => macos::cmd_run_live2d(&args[1..]),
         #[cfg(windows)]
         "run-web" => phase3::cmd_run_web(&args[1..]),
         #[cfg(windows)]
@@ -123,8 +127,7 @@ fn main() -> ExitCode {
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
-        | "bench-video" | "run-scene" | "run-live2d" | "run-web" | "test-web-shim"
-        | "probe-audio" | "run-app" => Err(format!(
+        | "bench-video" | "run-web" | "test-web-shim" | "probe-audio" | "run-app" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -1480,10 +1483,13 @@ fn print_help() {
         Desktop commands (macOS):
           run-image <file> [--scale fill|fit|stretch] [--seconds N] [--monitor ID]
           run-video <video-or-gif> [--scale fill|fit|stretch|center] [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]
+          run-scene <scene-dir-or-pkg> [--fps N] [--seconds N] [--monitor ID] [--we-assets <path>]
+          run-live2d <model3-or-dir> [--fps N] [--seconds N] [--monitor ID]
+          run-wallpaper [<file-or-folder>] [--monitor ID] [--volume 0..100] [--mute|--unmute]
         Unsupported commands:
           probe-desktop, test-gdi-embed, bench-wgpu-24h2, run-color,
-          bench-video, run-scene, run-live2d, run-web, test-web-shim, probe-audio,
-          run-app, run-wallpaper"
+          bench-video, run-web, test-web-shim, probe-audio,
+          run-app"
     );
 }
 

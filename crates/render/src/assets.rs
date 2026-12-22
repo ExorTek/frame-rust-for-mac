@@ -203,7 +203,9 @@ impl SceneAssetSource {
                 return Some(text);
             }
         }
-        if let Some(we_dir) = &self.we_assets_dir {
+        if let Some(we_dir) = &self.we_assets_dir
+            && let Some(clean) = normalize_virtual_path(&clean)
+        {
             let effects_root = we_dir.join("effects");
             if let Ok(entries) = fs::read_dir(&effects_root) {
                 for entry in entries.flatten() {
@@ -291,7 +293,9 @@ impl SceneAssetSource {
         }
 
         // Also search `effects/<effect_name>/shaders/<base>.{vert,frag}` inside WE assets.
-        if let Some(we_dir) = &self.we_assets_dir {
+        if let Some(we_dir) = &self.we_assets_dir
+            && let Some(base) = normalize_virtual_path(base)
+        {
             let effects_root = we_dir.join("effects");
             if let Ok(entries) = fs::read_dir(&effects_root) {
                 for entry in entries.flatten() {
@@ -459,8 +463,11 @@ fn find_scene_pkg_in_dir(scene_dir: &Path) -> Option<PathBuf> {
         if !trimmed.is_empty() {
             let p = Path::new(trimmed);
             if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg")) {
-                let candidate = scene_dir.join(p);
-                if candidate.is_file() {
+                // `file` is scene data: it must not leave the scene folder.
+                if let Some(inside) = normalize_virtual_path(trimmed)
+                    && let candidate = scene_dir.join(inside)
+                    && candidate.is_file()
+                {
                     return Some(candidate);
                 }
             }
@@ -520,6 +527,40 @@ pub(crate) fn normalize_virtual_path(path: &str) -> Option<String> {
 mod tests {
     use super::*;
     use frame_pkg::build_synthetic_pkg;
+
+    #[test]
+    fn scene_data_cannot_reach_files_outside_its_roots() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let root = std::env::temp_dir().join(format!("frame_rust_escape_{unique}"));
+        let we = root.join("we");
+        let scene = root.join("scene");
+        fs::create_dir_all(we.join("effects/x/shaders")).unwrap();
+        fs::create_dir_all(&scene).unwrap();
+        for name in ["secret.h", "secret.vert", "secret.frag"] {
+            fs::write(root.join(name), "SECRET").unwrap();
+        }
+        fs::write(root.join("other.pkg"), "SECRET").unwrap();
+
+        let src = SceneAssetSource::from_parts(None, Some(scene.clone()), Some(we));
+        let absolute = root.join("secret.h");
+        assert_eq!(src.read_shader_include(&absolute.to_string_lossy()), None);
+        assert_eq!(src.read_shader_include("../../../../secret.h"), None);
+        assert_eq!(src.read_shader_pair("../../../../secret"), None);
+        assert_eq!(
+            src.read_shader_pair(&root.join("secret").to_string_lossy()),
+            None
+        );
+
+        fs::write(
+            scene.join("project.json"),
+            r#"{"title":"t","type":"scene","file":"../other.pkg"}"#,
+        )
+        .unwrap();
+        assert_eq!(find_scene_pkg_in_dir(&scene), None);
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn resolves_pkg_over_scene_dir_and_blocks_traversal() {

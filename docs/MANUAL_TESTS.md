@@ -462,16 +462,74 @@ Build as in Phase 3, then import a web wallpaper folder (`project.json` + `index
 Keep the desktop visible for the first group. Watch CPU and GPU in Activity Monitor.
 
 ### Checklist
-- [ ] **Web wallpaper**: it animates behind the icons; images, fonts, video and WebGL load.
-- [ ] **Mouse**: hover effects follow the cursor; a click on empty desktop reaches the page. Clicks on
+- [x] **Web wallpaper**: it animates behind the icons; images, fonts, video and WebGL load.
+- [x] **Mouse**: hover effects follow the cursor; a click on empty desktop reaches the page. Clicks on
   other apps, the Dock and the menu bar do not.
-- [ ] **Properties**: changing a property in the manager and applying it shows on the desktop.
-- [ ] **Sound**: with two displays, a page with audio is heard once. Mute silences it.
-- [ ] **Fullscreen**: a fullscreen app pauses video and web wallpapers on that display only,
+- [x] **Properties**: changing a property in the manager and applying it shows on the desktop.
+- [x] **Sound**: with two displays, a page with audio is heard once. Mute silences it.
+- [x] **Fullscreen**: a fullscreen app pauses video and web wallpapers on that display only,
   including the built-in display with a camera housing.
-- [ ] **Maximized**: a window filling the space above the Dock pauses; turning the setting off resumes.
-- [ ] **Lock**: playback and sound stop on the lock screen and resume after unlock.
-- [ ] **Low Power Mode**: with "Pause on Battery Saver" on, turning it on pauses.
-- [ ] **Battery**: with "Pause on battery power" on, unplugging pauses and plugging in resumes.
-- [ ] **Paused cost**: about 0% CPU and GPU for `frame-tools` and its web content processes.
-- [ ] **Hotplug**: plug and unplug a display while a web wallpaper runs.
+- [x] **Maximized**: a window filling the space above the Dock pauses; turning the setting off resumes.
+- [x] **Lock**: playback and sound stop on the lock screen and resume after unlock.
+- [x] **Low Power Mode**: with "Pause on Battery Saver" on, turning it on pauses.
+- [x] **Battery**: with "Pause on battery power" on, unplugging pauses and plugging in resumes.
+- [x] **Paused cost**: about 0% CPU and GPU for `frame-tools` and its web content processes.
+- [x] **Hotplug**: plug and unplug a display while a web wallpaper runs.
+
+---
+
+## macOS Phase 5: scene wallpapers
+
+Put scene folders under `tests/fixtures/scene/` and the Wallpaper Engine `assets` folder at
+`tests/fixtures/we-assets/` (both gitignored).
+
+```sh
+cargo run --release -p frame-tools -- render-scene tests/fixtures/scene/2407172811 \
+  --we-assets tests/fixtures/we-assets --out tests/output/2407172811.png
+cargo run --release -p frame-tools -- run-scene tests/fixtures/scene/2407172811 \
+  --we-assets tests/fixtures/we-assets
+```
+
+Acceptance scenes: `2407172811`, `2447397404`, `3085606089`. Scene sound, audio
+reactivity and media metadata are not fed on macOS yet.
+
+For the manager, build both binaries, start `frame-ui`, set **Settings > Wallpaper Engine assets
+folder** to `tests/fixtures/we-assets`, then use **Import** and pick a scene's `scene.pkg`.
+
+```sh
+cargo build --release -p frame-tools -p frame-ui
+./target/release/frame-ui
+```
+
+### Checklist
+- [x] **Offscreen**: each scene renders a PNG that matches its Wallpaper Engine screenshot.
+- [x] **Live**: each scene animates behind the desktop icons on every display.
+- [x] **Cursor**: cursor-reactive effects follow the mouse.
+- [x] **Pause**: fullscreen, lock and battery pause the scene; paused CPU and GPU are about 0%.
+- [x] **Manager**: a scene can be imported, applied and is restored after restart.
+- [x] **Hotplug**: plug and unplug a display while a scene runs.
+
+---
+
+## macOS Phase 6: Live2D wallpapers
+
+Put a Cubism 3/4/5 model (`.model3.json`, `.moc3`, textures, motions) under
+`tests/fixtures/live2d/` (gitignored).
+
+```sh
+cargo run --release -p frame-tools -- render-live2d tests/fixtures/live2d \
+  --out tests/output/live2d.png
+cargo run --release -p frame-tools -- run-live2d tests/fixtures/live2d
+```
+
+For the manager, build both binaries, start `frame-ui`, then use **Import** and pick the model's
+`.model3.json` file.
+
+### Checklist
+- [ ] **Offscreen**: the PNG shows the whole model with correct masks and no missing parts.
+- [ ] **Live**: the model animates behind the desktop icons on every display.
+- [ ] **Cursor**: head and eyes follow the mouse.
+- [ ] **Click**: a click on the empty desktop over the model plays a tap motion, if it has one.
+- [ ] **Pause**: fullscreen, lock and battery pause the model; paused CPU and GPU are about 0%.
+- [ ] **Manager**: a model can be imported with a preview, applied and is restored after restart.
+- [ ] **Hotplug**: plug and unplug a display while a model runs.

@@ -12,7 +12,9 @@ use frame_desktop_host::{
     PausePolicy, WallpaperWindow,
 };
 use frame_render::{
-    GpuContext, GpuContextConfig, ImageFit, ImageSurface, ImageWallpaper, RenderError, wgpu,
+    GpuContext, GpuContextConfig, ImageFit, ImageSurface, ImageWallpaper, Live2DRenderer,
+    RenderError, SceneAlignment, SceneAssetSource, SceneMonitorSurface, SceneQualityConfig,
+    SceneRenderer, wgpu,
 };
 
 use frame_scene::{AppSettings, WallpaperProject, WallpaperType};
@@ -22,6 +24,7 @@ use frame_video::{
 };
 use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
+use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
 const USAGE: &str =
@@ -30,7 +33,11 @@ const VIDEO_USAGE: &str = "usage: frame-tools run-video <file> [--scale fill|fit
      [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]";
 const WALLPAPER_USAGE: &str = "usage: frame-tools run-wallpaper [<file-or-folder>] \
      [--monitor ID] [--volume 0..100] [--mute|--unmute] [--config FILE] [--ready-event NAME] \
-     [--exit-on-stdin-eof] [--seconds N]";
+     [--exit-on-stdin-eof] [--fps N] [--we-assets DIR] [--seconds N]";
+const SCENE_USAGE: &str = "usage: frame-tools run-scene <scene-dir-or-pkg> [--fps N] \
+     [--seconds N] [--monitor ID] [--we-assets DIR]";
+const LIVE2D_USAGE: &str = "usage: frame-tools run-live2d <model3-or-dir> [--fps N] \
+     [--seconds N] [--monitor ID]";
 /// Line printed on stdout once the first frame is up (the supervisor waits for it).
 const READY_LINE: &str = "frame-ready";
 /// A hidden wallpaper is revealed after this long even without a first frame.
@@ -597,6 +604,385 @@ fn run_web(config: &WebWallpaperConfig, options: &RunOptions) -> Result<(), Stri
     })
 }
 
+/// Where a scene wallpaper lives and how it is drawn.
+struct SceneSetup<'a> {
+    path: &'a Path,
+    /// The path as given, which is the key of this wallpaper's saved settings.
+    settings_path: &'a Path,
+    we_assets: Option<PathBuf>,
+    settings: &'a AppSettings,
+    fps: u32,
+}
+
+/// One monitor of a scene wallpaper.
+struct SceneTarget {
+    surface: SceneMonitorSurface,
+    drawn: bool,
+}
+
+/// Renders a scene behind the desktop icons on every display. Scene sound, audio reactivity and
+/// media metadata are not fed on macOS yet.
+fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
+    let stop = options.stop_flag()?;
+    // `targets` is declared after `host`, so it is dropped before the windows it draws into.
+    let mut host = open_host(options)?;
+
+    let (gpu, mut targets) = scene_targets(&host)?;
+    let format = target_format(&targets)?;
+    let (mut max_w, mut max_h) = (1, 1);
+    for window in host.windows() {
+        let bounds = window.monitor().bounds;
+        (max_w, max_h) = (max_w.max(bounds.width()), max_h.max(bounds.height()));
+    }
+
+    let display = setup
+        .settings
+        .display_override_for_path(setup.settings_path);
+    let mut quality = SceneQualityConfig::from_settings(setup.settings);
+    quality.alignment = SceneAlignment::parse(&display.alignment);
+    let mut assets = SceneAssetSource::open(setup.path, setup.we_assets.as_deref())
+        .map_err(|e| e.to_string())?;
+    let overrides = setup
+        .settings
+        .property_overrides_for_path(setup.settings_path);
+    if !overrides.is_empty() {
+        assets = assets.with_user_property_overrides(overrides);
+    }
+    let mut renderer = SceneRenderer::load_for_viewport_with_quality(
+        &gpu,
+        &assets,
+        format,
+        Some((max_w, max_h)),
+        quality,
+    )
+    .map_err(|e| e.to_string())?;
+    drop(assets);
+    // No scene sound on macOS yet, so the encoded tracks are not kept.
+    drop(renderer.take_sound_specs());
+    renderer.run_script_gc();
+
+    let report = renderer.report();
+    println!(
+        "Scene wallpaper `{}` on {} monitor(s): layers={} (skipped={}), effects={}, \
+         particles={}, puppets={}. Press Ctrl-C to stop.",
+        setup.path.display(),
+        targets.len(),
+        report.rendered_layers,
+        report.skipped_layers.len(),
+        report.effects_loaded,
+        report.particles_loaded,
+        report.puppets_loaded,
+    );
+    print_monitors(&host);
+
+    let is_static = renderer.is_strictly_static();
+    let frame = Duration::from_secs(1) / setup.fps.max(1);
+    let speed = display.playback_speed.clamp(0.25, 2.0);
+    let mut time = 0.0f32;
+    let mut last_frame: Option<Instant> = None;
+    let mut pointer = Pointer::default();
+    let mut reveal = Reveal::new(options);
+    run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+        let started = Instant::now();
+        sync_targets(&gpu, host, events, &mut targets)?;
+
+        for event in pointer.update(events.cursor.as_ref(), host.left_button_down()) {
+            // A release always goes through, so no script is left with the button held.
+            if event.kind != PointerKind::Button(false) && is_paused(events, &event.monitor) {
+                continue;
+            }
+            let Some(window) = find(host, &event.monitor) else {
+                continue;
+            };
+            let bounds = window.monitor().bounds;
+            let x = event.at.0 as f32 / bounds.width().max(1) as f32;
+            let y = event.at.1 as f32 / bounds.height().max(1) as f32;
+            match event.kind {
+                PointerKind::Move(_) => renderer.dispatch_cursor_move(x, y),
+                PointerKind::Button(true) => {
+                    renderer.set_pointer_buttons(true, true);
+                    renderer.dispatch_cursor_down(x, y);
+                }
+                PointerKind::Button(false) => {
+                    renderer.set_pointer_buttons(false, false);
+                    renderer.dispatch_cursor_up(x, y);
+                }
+            }
+        }
+
+        // A paused display still gets its first frame, so it is not left blank.
+        let due: Vec<&String> = targets
+            .iter()
+            .filter(|(name, t)| !t.drawn || (!is_static && !is_paused(events, name)))
+            .map(|(name, _)| name)
+            .collect();
+        let due: Vec<String> = due.into_iter().cloned().collect();
+        if due.is_empty() {
+            last_frame = None;
+        } else {
+            if let Some(last) = last_frame {
+                time += (started - last).as_secs_f32().min(0.25) * speed;
+            }
+            last_frame = Some(started);
+        }
+        for name in &due {
+            let Some(target) = targets.get_mut(name) else {
+                continue;
+            };
+            let cursor = events
+                .cursor
+                .as_ref()
+                .filter(|c| &c.monitor_device == name)
+                .map(|c| c.normalized_xy);
+            match target
+                .surface
+                .render_scene_frame(&gpu, &renderer, time, cursor)
+            {
+                Ok(()) => target.drawn = true,
+                // No drawable right now, for example while the window is covered.
+                Err(RenderError::SurfaceAcquire(_)) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        // Nothing plays them, and the renderer queues them until they are taken.
+        drop(renderer.take_sound_triggers());
+        if gpu.is_device_lost() {
+            return Err("GPU device lost".to_string());
+        }
+        reveal.update(host, targets.values().all(|t| t.drawn));
+        Ok(if due.is_empty() {
+            POLL
+        } else {
+            frame.saturating_sub(started.elapsed())
+        })
+    })
+}
+
+/// One GPU context and a surface per monitor, for the runners that redraw every frame.
+fn scene_targets(host: &DesktopHost) -> Result<(GpuContext, HashMap<String, SceneTarget>), String> {
+    let config = GpuContextConfig::default();
+    let instance = GpuContext::create_instance(config);
+    let mut raw = Vec::new();
+    for window in host.windows() {
+        let bounds = window.monitor().bounds;
+        raw.push((
+            window.monitor().device_name.clone(),
+            create_surface(&instance, window)?,
+            (bounds.width().max(1), bounds.height().max(1)),
+        ));
+    }
+    let first = raw.first().map(|(_, surface, _)| surface);
+    let gpu = GpuContext::new(instance, first, config).map_err(|e| e.to_string())?;
+
+    let mut targets = HashMap::new();
+    for (name, surface, (width, height)) in raw {
+        targets.insert(name, scene_target(&gpu, surface, width, height)?);
+    }
+    Ok((gpu, targets))
+}
+
+fn target_format(targets: &HashMap<String, SceneTarget>) -> Result<wgpu::TextureFormat, String> {
+    targets
+        .values()
+        .next()
+        .map(|t| t.surface.format())
+        .ok_or_else(|| "no monitor surface".to_string())
+}
+
+/// Follows display changes.
+fn sync_targets(
+    gpu: &GpuContext,
+    host: &DesktopHost,
+    events: &HostFrameEvents,
+    targets: &mut HashMap<String, SceneTarget>,
+) -> Result<(), String> {
+    for name in &events.topology_diff.removed {
+        targets.remove(name);
+    }
+    for monitor in &events.topology_diff.updated {
+        if let Some(target) = targets.get_mut(&monitor.device_name) {
+            let bounds = monitor.bounds;
+            target.surface.resize(gpu, bounds.width(), bounds.height());
+            target.drawn = false;
+        }
+    }
+    for monitor in &events.topology_diff.added {
+        if let Some(window) = find(host, &monitor.device_name) {
+            let surface = create_surface(gpu.instance(), window)?;
+            let bounds = window.monitor().bounds;
+            let target = scene_target(gpu, surface, bounds.width(), bounds.height())?;
+            targets.insert(monitor.device_name.clone(), target);
+        }
+    }
+    Ok(())
+}
+
+/// Renders a Live2D model behind the desktop icons on every display; it follows the cursor, and a
+/// click on the empty desktop can trigger a tap motion. Motion sound is not played.
+fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
+    let (model3_path, project) = resolve_model3_path(setup.path)?;
+    let clear_color = resolve_clear_color(setup.settings_path, project.as_ref(), setup.settings);
+    let bg_image = resolve_bg_image(setup.settings_path, project.as_ref(), setup.settings);
+
+    let stop = options.stop_flag()?;
+    // `targets` is declared after `host`, so it is dropped before the windows it draws into.
+    let mut host = open_host(options)?;
+    let (gpu, mut targets) = scene_targets(&host)?;
+    let format = target_format(&targets)?;
+
+    let mut renderer =
+        Live2DRenderer::load(&gpu, &model3_path, format, clear_color, bg_image.as_deref())
+            .map_err(|e| e.to_string())?;
+    // The whole character is shown unless the user chose another alignment.
+    renderer.set_alignment(
+        setup
+            .settings
+            .explicit_display_override_for_path(setup.settings_path)
+            .map_or(SceneAlignment::Contain, |d| {
+                SceneAlignment::parse(&d.alignment)
+            }),
+    );
+
+    let report = renderer.report();
+    println!(
+        "Live2D wallpaper `{}` on {} monitor(s): drawables={}, textures={}, idle={}, tap={}, \
+         physics={}. Press Ctrl-C to stop.",
+        model3_path.display(),
+        targets.len(),
+        report.drawable_count,
+        report.texture_count,
+        report.idle_motion_count,
+        report.tap_motion_count,
+        report.has_physics,
+    );
+    print_monitors(&host);
+
+    let frame = Duration::from_secs(1) / setup.fps.max(1);
+    let speed = setup
+        .settings
+        .display_override_for_path(setup.settings_path)
+        .playback_speed
+        .clamp(0.25, 2.0);
+    let mut last_frame: Option<Instant> = None;
+    let mut pointer = Pointer::default();
+    let mut reveal = Reveal::new(options);
+    run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+        let started = Instant::now();
+        sync_targets(&gpu, host, events, &mut targets)?;
+
+        if let Some(cursor) = &events.cursor {
+            renderer.set_mouse_norm(cursor.normalized_xy.0, cursor.normalized_xy.1);
+        }
+        for event in pointer.update(events.cursor.as_ref(), host.left_button_down()) {
+            if event.kind != PointerKind::Button(true) || is_paused(events, &event.monitor) {
+                continue;
+            }
+            let Some(window) = find(host, &event.monitor) else {
+                continue;
+            };
+            let bounds = window.monitor().bounds;
+            renderer.dispatch_cursor_down(
+                event.at.0 as f32 / bounds.width().max(1) as f32,
+                event.at.1 as f32 / bounds.height().max(1) as f32,
+            );
+        }
+
+        // A paused display still gets its first frame, so it is not left blank.
+        let due: Vec<String> = targets
+            .iter()
+            .filter(|(name, t)| !t.drawn || !is_paused(events, name))
+            .map(|(name, _)| name.clone())
+            .collect();
+        if due.is_empty() {
+            last_frame = None;
+        } else {
+            let dt = last_frame.map_or(0.0, |last| (started - last).as_secs_f32());
+            renderer.step(dt * speed);
+            last_frame = Some(started);
+        }
+        for name in &due {
+            let Some(target) = targets.get_mut(name) else {
+                continue;
+            };
+            match target.surface.render_live2d_frame(&gpu, &mut renderer) {
+                Ok(()) => target.drawn = true,
+                // No drawable right now, for example while the window is covered.
+                Err(RenderError::SurfaceAcquire(_)) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        if gpu.is_device_lost() {
+            return Err("GPU device lost".to_string());
+        }
+        reveal.update(host, targets.values().all(|t| t.drawn));
+        Ok(if due.is_empty() {
+            POLL
+        } else {
+            frame.saturating_sub(started.elapsed())
+        })
+    })
+}
+
+fn scene_target(
+    gpu: &GpuContext,
+    surface: wgpu::Surface<'static>,
+    width: u32,
+    height: u32,
+) -> Result<SceneTarget, String> {
+    let surface =
+        SceneMonitorSurface::new(gpu, surface, width, height).map_err(|e| e.to_string())?;
+    Ok(SceneTarget {
+        surface,
+        drawn: false,
+    })
+}
+
+/// Shows a Live2D model behind the desktop icons on every display until Ctrl-C.
+pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
+    let path = args
+        .first()
+        .filter(|a| !a.starts_with("--"))
+        .map(PathBuf::from)
+        .ok_or(LIVE2D_USAGE)?;
+    let settings = AppSettings::load_or_default(&AppSettings::default_path())?;
+    let mut options = RunOptions::from_args(args);
+    options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    let setup = SceneSetup {
+        path: &path,
+        settings_path: &path,
+        we_assets: None,
+        settings: &settings,
+        fps: target_fps(args, &settings),
+    };
+    run_live2d(&setup, &options)
+}
+
+/// Shows a scene wallpaper behind the desktop icons on every display until Ctrl-C.
+pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
+    let path = args
+        .first()
+        .filter(|a| !a.starts_with("--"))
+        .map(PathBuf::from)
+        .ok_or(SCENE_USAGE)?;
+    let settings = AppSettings::load_or_default(&AppSettings::default_path())?;
+    let mut options = RunOptions::from_args(args);
+    options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    let setup = SceneSetup {
+        path: &path,
+        settings_path: &path,
+        we_assets: parse_str_flag(args, "--we-assets").map(PathBuf::from),
+        settings: &settings,
+        fps: target_fps(args, &settings),
+    };
+    run_scene(&setup, &options)
+}
+
+fn target_fps(args: &[String], settings: &AppSettings) -> u32 {
+    parse_opt_u64_flag(args, "--fps")
+        .map_or(settings.target_fps, |v| v.min(240) as u32)
+        .max(1)
+}
+
 fn find<'a>(host: &'a DesktopHost, name: &str) -> Option<&'a WallpaperWindow> {
     host.windows()
         .iter()
@@ -626,6 +1012,10 @@ fn configure(
 enum Media {
     Image(PathBuf),
     Video(PathBuf),
+    /// A scene folder or `.pkg` file.
+    Scene(PathBuf),
+    /// A `.model3.json` file or a Live2D project folder.
+    Live2D(PathBuf),
     /// A web wallpaper: its folder and the entry page inside it.
     Web {
         root: PathBuf,
@@ -634,12 +1024,17 @@ enum Media {
 }
 
 fn media_for_file(path: &Path) -> Option<Media> {
+    let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+    if name.ends_with(".model3.json") {
+        return Some(Media::Live2D(path.to_path_buf()));
+    }
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     match ext.as_str() {
         "png" | "jpg" | "jpeg" | "webp" | "bmp" => Some(Media::Image(path.to_path_buf())),
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "gif" => {
             Some(Media::Video(path.to_path_buf()))
         }
+        "pkg" => Some(Media::Scene(path.to_path_buf())),
         _ => None,
     }
 }
@@ -661,8 +1056,8 @@ fn resolve_media(path: &Path) -> Result<Media, String> {
         .ok_or_else(|| format!("no wallpaper found in {}", path.display()))?;
     match project.wallpaper_type() {
         WallpaperType::Video | WallpaperType::Web => {}
-        WallpaperType::Scene => return Err(unsupported("scene")),
-        WallpaperType::Live2D => return Err(unsupported("Live2D")),
+        WallpaperType::Scene => return Ok(Media::Scene(path)),
+        WallpaperType::Live2D => return Ok(Media::Live2D(path)),
         _ => return Err(unsupported("these")),
     }
     let entry = project
@@ -734,10 +1129,28 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             };
             run_video(&file, &config, unmute, &options)
         }
+        Media::Scene(scene) => {
+            let setup = SceneSetup {
+                path: &scene,
+                settings_path: &path,
+                we_assets: parse_str_flag(args, "--we-assets").map(PathBuf::from),
+                settings: &settings,
+                fps: target_fps(args, &settings),
+            };
+            run_scene(&setup, &options)
+        }
+        Media::Live2D(model) => {
+            let setup = SceneSetup {
+                path: &model,
+                settings_path: &path,
+                we_assets: None,
+                settings: &settings,
+                fps: target_fps(args, &settings),
+            };
+            run_live2d(&setup, &options)
+        }
         Media::Web { root, entry } => {
-            let fps = parse_opt_u64_flag(args, "--fps")
-                .map_or(settings.target_fps, |v| v.min(240) as u32)
-                .max(1);
+            let fps = target_fps(args, &settings);
             let config = web_config(&root, &entry, &settings, &path, fps, !unmute);
             run_web(&config, &options)
         }
@@ -754,8 +1167,23 @@ mod tests {
         let video = PathBuf::from("/w/a.gif");
         assert_eq!(media_for_file(&image), Some(Media::Image(image.clone())));
         assert_eq!(media_for_file(&video), Some(Media::Video(video.clone())));
-        assert_eq!(media_for_file(Path::new("/w/scene.pkg")), None);
+        let scene = PathBuf::from("/w/scene.pkg");
+        assert_eq!(media_for_file(&scene), Some(Media::Scene(scene.clone())));
         assert_eq!(media_for_file(Path::new("/w/noext")), None);
+        let model = PathBuf::from("/w/Hiyori.Model3.json");
+        assert_eq!(media_for_file(&model), Some(Media::Live2D(model.clone())));
+        assert_eq!(media_for_file(Path::new("/w/project.json")), None);
+    }
+
+    #[test]
+    fn a_live2d_folder_is_recognized() {
+        let dir = std::env::temp_dir().join(format!("frame-live2d-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.model3.json"), "{}").unwrap();
+        let media = resolve_media(&dir);
+        let expected = dir.canonicalize().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(media, Ok(Media::Live2D(expected)));
     }
 
     #[test]

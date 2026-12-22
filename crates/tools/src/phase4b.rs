@@ -63,7 +63,9 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
     let cfg = GpuContextConfig {
         #[cfg(windows)]
         backend: GraphicsBackendPreference::Dx12WithVulkanFallback,
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        backend: GraphicsBackendPreference::Metal,
+        #[cfg(not(any(windows, target_os = "macos")))]
         backend: GraphicsBackendPreference::Vulkan,
         dx12_presentation: Dx12PresentationMode::DirectCompositionVisual,
         power_profile: if high_perf {
