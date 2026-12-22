@@ -16,6 +16,8 @@ env:
 jobs:
   build-windows-release:
     name: Build Windows MSI & Portable ZIP
+    # macOS fork tags (`v<version>-mac.<N>`) are built by release-macos.yml.
+    if: ${{ !contains(github.ref_name, '-mac.') }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -66,8 +68,10 @@ jobs:
 
       - name: Stage release files, build MSI installer, and package portable ZIP
         shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = $env:TAG
           $ver = ($tag.TrimStart("v") -split "-")[0]
           New-Item -ItemType Directory -Force -Path dist/stage/bin | Out-Null
           Copy-Item target/release/frame-ui.exe dist/stage/frame-rust.exe
