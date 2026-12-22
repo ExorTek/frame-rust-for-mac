@@ -49,6 +49,15 @@ mod platform;
 #[path = "macos/worker.rs"]
 mod macos_worker;
 
+#[cfg(target_os = "macos")]
+#[path = "macos/curl.rs"]
+pub(crate) mod curl;
+
+/// Steam sign-in and Workshop downloads through DepotDownloader (ADR 0008).
+#[cfg(target_os = "macos")]
+#[path = "macos/steam.rs"]
+pub mod steam;
+
 /// Root of per-user app data: `%LOCALAPPDATA%` on Windows.
 #[cfg(windows)]
 pub(crate) fn local_app_data() -> Option<std::path::PathBuf> {

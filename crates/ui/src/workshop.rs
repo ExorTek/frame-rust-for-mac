@@ -824,9 +824,14 @@ fn open_with_system(uri: &str) -> Result<(), String> {
         })
 }
 
+/// macOS counterpart of the `WinHttp` GET: same host, path and 4 MiB body cap.
 #[cfg(not(windows))]
-fn winhttp_https_get(_host: &str, _path: &str) -> Result<String, String> {
-    Err("Steam Workshop browsing is not supported on macOS yet".to_string())
+fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
+    const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
+    let url = format!("https://{host}{path}");
+    crate::curl::get(&url, MAX_BODY_BYTES, std::time::Duration::from_secs(30))
+        .map(|body| String::from_utf8_lossy(&body).into_owned())
+        .map_err(|e| format!("Failed to reach Steam Workshop: {e}"))
 }
 
 #[cfg(test)]

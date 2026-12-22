@@ -27,9 +27,34 @@ pub fn caches() -> Option<PathBuf> {
     library().map(|l| l.join("Caches"))
 }
 
+/// `~/Library/Application Support/frame-rust/steam`: the Steam-style library that the
+/// manager fills through SteamCMD (`steamapps/workshop/content/431960`,
+/// `steamapps/common/wallpaper_engine`).
+#[must_use]
+pub fn frame_steam_root() -> Option<PathBuf> {
+    app_support().map(|a| a.join("frame-rust").join("steam"))
+}
+
+/// Steam roots checked on macOS: the manager's own SteamCMD library first, then the
+/// Steam for Mac client folder.
+pub(crate) fn steam_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    roots.extend(frame_steam_root());
+    roots.extend(app_support().map(|a| a.join("Steam")));
+    roots
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steam_roots_start_with_the_frame_library() {
+        let roots = steam_roots();
+        assert_eq!(roots.first(), frame_steam_root().as_ref());
+        assert!(roots[0].ends_with("Library/Application Support/frame-rust/steam"));
+        assert!(roots[1].ends_with("Library/Application Support/Steam"));
+    }
 
     #[test]
     fn settings_live_under_application_support() {

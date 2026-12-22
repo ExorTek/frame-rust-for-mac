@@ -342,6 +342,9 @@ pub struct AppSettings {
     pub onboarding_completed: bool,
     /// Whether the user has dismissed the Steam Workshop first-visit info guide.
     pub workshop_notice_dismissed: bool,
+    /// Steam account name signed in for Workshop downloads on macOS (no password is stored).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steam_user: Option<String>,
     /// Automatic playlist wallpaper rotation interval in minutes (`0` = disabled).
     pub playlist_interval_minutes: u32,
     /// Rotate only through Favorite wallpapers when playlist auto-cycle is enabled.
@@ -417,6 +420,7 @@ impl Default for AppSettings {
             check_for_updates: true,
             onboarding_completed: false,
             workshop_notice_dismissed: false,
+            steam_user: None,
             playlist_interval_minutes: 0,
             playlist_favorites_only: false,
             playlist_shuffle: true,

@@ -351,6 +351,15 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
+    #[cfg(target_os = "macos")]
+    fn push_steam_state(&self, state: &crate::steam::SteamUiState) {
+        let Ok(json) = serde_json::to_string(state) else {
+            return;
+        };
+        let script = format!("window.__frameReceiveSteam && window.__frameReceiveSteam({json});");
+        let _ = self.webview.evaluate_script(&script);
+    }
+
     fn push_external_page(&self, page: &ExternalSourcePageResult) {
         let Ok(json) = serde_json::to_string(page) else {
             return;
@@ -470,6 +479,8 @@ pub struct UiApp {
     shuffle_nonce: u64,
     session: Option<UiSession>,
     ipc_inbox: Arc<Mutex<Vec<UiRequest>>>,
+    #[cfg(target_os = "macos")]
+    steam: crate::steam::Controller,
     workshop_tx: Sender<WorkshopPageResult>,
     workshop_rx: Receiver<WorkshopPageResult>,
     external_tx: Sender<ExternalSourcePageResult>,
@@ -636,6 +647,8 @@ impl UiApp {
             shuffle_nonce: 0,
             session: None,
             ipc_inbox,
+            #[cfg(target_os = "macos")]
+            steam: crate::steam::Controller::new(),
             workshop_tx,
             workshop_rx,
             external_tx,
@@ -709,6 +722,10 @@ impl UiApp {
 
         Ok(app)
     }
+
+    /// Workshop downloads through DepotDownloader exist only on macOS (Windows uses Steam).
+    #[cfg(windows)]
+    fn handle_steam(&mut self, _req: UiRequest) {}
 
     fn tr_ui(&self, key: &str, fallback: &str) -> String {
         tr_or(&self.settings.language, key, fallback).to_string()
@@ -795,6 +812,8 @@ impl UiApp {
             }
 
             // 4. Drain completed background Steam Workshop, external free sources, update check, and MSI download results.
+            #[cfg(target_os = "macos")]
+            self.poll_steam();
             while let Ok(page_res) = self.workshop_rx.try_recv() {
                 if let Some(ref err) = page_res.error {
                     tracing::warn!("steam workshop fetch failed: {err}");
@@ -2843,6 +2862,12 @@ impl UiApp {
                     }));
                 }
             }
+            req @ (UiRequest::SteamStatus
+            | UiRequest::SteamSignIn
+            | UiRequest::SteamSignOut
+            | UiRequest::WorkshopDownload { .. }
+            | UiRequest::WeFilesDownload
+            | UiRequest::SteamCancel) => self.handle_steam(req),
             UiRequest::FetchWorkshop { query } => {
                 let tx = self.workshop_tx.clone();
                 let installed_ids: BTreeSet<String> =
@@ -3190,6 +3215,11 @@ fn shuffle_start_index(ticks_100ns: u64, nonce: u64) -> usize {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     (z ^ (z >> 31)) as usize
 }
+
+/// Steam sign-in, Workshop downloads and job results (macOS).
+#[cfg(target_os = "macos")]
+#[path = "macos/steam_app.rs"]
+mod steam_app;
 
 #[cfg(test)]
 mod tests {

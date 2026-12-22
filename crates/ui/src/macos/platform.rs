@@ -30,7 +30,7 @@ impl Drop for LoopPool {
 }
 
 /// Windows wording, its macOS i18n key and English text.
-const WORDING: [(&str, &str, &str, &str); 11] = [
+const WORDING: [(&str, &str, &str, &str); 15] = [
     (
         "settings.startWindows",
         "mac.settings.startAtLogin",
@@ -90,6 +90,30 @@ const WORDING: [(&str, &str, &str, &str); 11] = [
         "mac.music.disclaimer",
         "Runs 100% locally via Windows System Media Transport Controls (SMTC) and optional WASAPI loopback. No account sign-in, API keys, or external cover/lyrics lookups are used.",
         "Runs 100% locally through AppleScript and an optional system audio tap. No account sign-in, API keys, or external cover/lyrics lookups are used.",
+    ),
+    (
+        "settings.minimizeTray",
+        "mac.settings.closeToMenuBar",
+        "Minimize to system tray on close",
+        "Keep running in the menu bar on close",
+    ),
+    (
+        "settings.minimizeTrayDesc",
+        "mac.settings.closeToMenuBarDesc",
+        "Keep your wallpaper running in the background",
+        "The wallpaper keeps playing; reopen the window from the menu bar icon. When off, closing the window quits frame-rust.",
+    ),
+    (
+        "ob.closeToTray",
+        "mac.settings.closeToMenuBar",
+        "Close to system tray",
+        "Keep running in the menu bar on close",
+    ),
+    (
+        "workshop.emptyHint",
+        "mac.workshop.emptyHint",
+        "Select any wallpaper to inspect details and subscribe via your Steam client.",
+        "Select any wallpaper to see its details and download it from Steam.",
     ),
     ("", "", "(Ctrl+Alt+N)", "(Ctrl+Option+N)"),
 ];

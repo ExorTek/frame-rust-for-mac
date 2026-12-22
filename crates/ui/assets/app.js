@@ -486,6 +486,9 @@
     }
   }
 
+  // macOS downloads Workshop items through SteamCMD instead of the Steam client.
+  const IS_MAC = document.documentElement.dataset.platform === "macos";
+
   function normPath(p) {
     if (!p) return "";
     return p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
@@ -664,6 +667,193 @@
       renderWorkshop();
     }
   };
+
+  window.__frameReceiveSteam = function (steam) {
+    const prev = state.steam;
+    state.steam = steam;
+    if (steam.lastItem && (!prev || prev.lastItem !== steam.lastItem)) state.steamBarDismissed = false;
+    renderSteamBar();
+    renderSteamSettings();
+    renderSteamQr();
+    renderWorkshopGuideBanner();
+    if (state.discoverSource === "workshop") renderWorkshopInspector();
+  };
+
+  function workshopEmptyHint() {
+    return IS_MAC
+      ? t("mac.workshop.emptyHint", "Select any wallpaper to see its details and download it from Steam.")
+      : t("workshop.emptyHint", "Select any wallpaper to inspect details and subscribe via your Steam client.");
+  }
+
+  function steamReady() {
+    const s = state.steam;
+    return Boolean(s && s.user && s.owned !== false);
+  }
+
+  function steamJobText(s) {
+    if (!s || !s.job) return "";
+    if (s.job === "signIn") return t("steam.job.signIn", "Waiting for Steam sign-in…");
+    if (s.installing) return t("steam.bar.installing", "Preparing the Steam downloader (first use only)…");
+    if (s.job === "weFiles") return t("steam.job.weFiles", "Downloading scene files…");
+    return t("steam.job.item", "Downloading Workshop item {id}…", { id: s.job.slice("workshop:".length) });
+  }
+
+  // Fills a `.ws-dl-fill` bar and its percent label; no progress yet shows a moving bar.
+  function paintSteamProgress(fill, pctEl, s) {
+    const pct = s && typeof s.progress === "number" ? s.progress : 0;
+    fill.classList.toggle("is-indeterminate", pct <= 0);
+    fill.style.width = `${pct}%`;
+    pctEl.textContent = pct > 0 ? `${Math.floor(pct)}%` : "";
+  }
+
+  // Draws the QR code DepotDownloader prints as text: one line per module row and "██" (two
+  // characters) per dark module, spaces for light ones.
+  function drawSteamQr(lines) {
+    const canvas = document.getElementById("steam-qr-canvas");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!lines.length) return;
+    const cols = Math.ceil(Math.max(...lines.map((l) => [...l].length)) / 2);
+    const rows = lines.length;
+    const cell = Math.max(1, Math.floor(Math.min(canvas.width / cols, canvas.height / rows)));
+    const ox = Math.floor((canvas.width - cols * cell) / 2);
+    const oy = Math.floor((canvas.height - rows * cell) / 2);
+    ctx.fillStyle = "#000";
+    lines.forEach((line, r) => {
+      const chars = [...line];
+      for (let c = 0; c < cols; c += 1) {
+        if (chars[c * 2] === "█") ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+      }
+    });
+  }
+
+  function renderSteamQr() {
+    const modal = document.getElementById("steam-qr-modal");
+    if (!modal || !IS_MAC) return;
+    const s = state.steam;
+    const signingIn = Boolean(s && s.job === "signIn");
+    modal.hidden = !signingIn;
+    if (!signingIn) return;
+    const qr = s.qr || [];
+    document.getElementById("steam-qr-canvas").hidden = qr.length === 0;
+    const wait = document.getElementById("steam-qr-wait");
+    wait.hidden = qr.length > 0;
+    wait.textContent = s.installing
+      ? t("steam.qrInstalling", "Downloading the Steam downloader (32 MB, first use only)…")
+      : t("steam.qrWait", "Connecting to Steam…");
+    drawSteamQr(qr);
+  }
+
+  function steamItemTitle(id) {
+    const ws = state.workshop.items.find((i) => i.id === id);
+    const local = state.library.find((w) => w.id === id);
+    return (local && local.title) || (ws && ws.title) || id;
+  }
+
+  function renderSteamBar() {
+    const bar = document.getElementById("steam-job-bar");
+    if (!bar || !IS_MAC) return;
+    const s = state.steam;
+    const running = Boolean(s && s.job && s.job !== "signIn");
+    const done = Boolean(!running && s && s.lastItem && !state.steamBarDismissed);
+    bar.hidden = !running && !done;
+    if (bar.hidden) return;
+    const text = document.getElementById("steam-bar-text");
+    const fill = document.getElementById("steam-bar-fill");
+    const pctEl = document.getElementById("steam-bar-pct");
+    document.getElementById("steam-bar-track").hidden = !running;
+    document.getElementById("steam-bar-cancel").hidden = !running;
+    document.getElementById("steam-bar-show").hidden = running;
+    document.getElementById("steam-bar-close").hidden = running;
+    if (running) {
+      const id = s.job.startsWith("workshop:") ? s.job.slice("workshop:".length) : null;
+      text.textContent = id && !s.installing
+        ? t("steam.bar.item", "Downloading {title}…", { title: steamItemTitle(id) })
+        : steamJobText(s);
+      paintSteamProgress(fill, pctEl, s);
+    } else {
+      text.textContent = t("steam.bar.done", "Downloaded {title}", { title: steamItemTitle(s.lastItem) });
+      pctEl.textContent = "";
+    }
+  }
+
+  function showSteamItem(id) {
+    const local = state.library.find((w) => w.id === id);
+    switchView("installed");
+    if (local) {
+      state.selectedKey = local.key;
+      renderAll();
+    }
+  }
+
+  function renderSteamSettings() {
+    const card = document.getElementById("steam-card");
+    if (!card || !IS_MAC) return;
+    card.hidden = false;
+    const s = state.steam;
+    if (!s) return;
+    const status = document.getElementById("steam-status");
+    if (!s.user) {
+      status.textContent = t("steam.status.signedOut", "Sign in with the Steam Mobile App to download Workshop wallpapers. Your account must own Wallpaper Engine.");
+    } else if (s.owned === false) {
+      status.textContent = t("steam.status.notOwned", "Signed in as {user}. This account does not own Wallpaper Engine; buy it on Steam to download Workshop wallpapers.", { user: s.user });
+    } else {
+      status.textContent = t("steam.status.ready", "Signed in as {user}.", { user: s.user });
+    }
+    const busy = Boolean(s.job);
+    const signIn = document.getElementById("steam-signin");
+    signIn.hidden = Boolean(s.user);
+    signIn.disabled = busy;
+    document.getElementById("steam-buy").hidden = s.owned !== false;
+    document.getElementById("steam-signout").hidden = !s.user;
+    document.getElementById("steam-we-row").hidden = !steamReady();
+    const weBtn = document.getElementById("steam-we-download");
+    weBtn.disabled = busy;
+    weBtn.textContent = s.weFiles
+      ? t("steam.weUpdate", "Update Scene Files")
+      : t("steam.weDownload", "Download Scene Files");
+    const jobRow = document.getElementById("steam-job-row");
+    jobRow.hidden = !busy || s.job === "signIn";
+    if (!jobRow.hidden) {
+      document.getElementById("steam-job").textContent = steamJobText(s);
+      paintSteamProgress(document.getElementById("steam-job-fill"), document.getElementById("steam-job-pct"), s);
+    }
+  }
+
+  function renderMacWorkshopActions(item) {
+    const subBtn = document.getElementById("ws-btn-subscribe");
+    const dlBtn = document.getElementById("ws-btn-steam-downloads");
+    const hint = document.getElementById("ws-insp-hint");
+    const box = document.getElementById("ws-dl-progress");
+    const s = state.steam;
+    const running = Boolean(s && s.job === `workshop:${item.id}`);
+    if (dlBtn) dlBtn.hidden = true;
+    box.hidden = !running;
+    if (item.installed) return;
+    if (s && s.owned === false) {
+      subBtn.disabled = false;
+      subBtn.textContent = t("steam.buy", "Buy on Steam");
+      hint.textContent = t("steam.hintNotOwned", "Workshop downloads need Wallpaper Engine on your Steam account.");
+      return;
+    }
+    subBtn.disabled = running || Boolean(s && s.job);
+    subBtn.textContent = running
+      ? t("common.downloading", "Downloading…")
+      : (s && s.user ? t("steam.download", "Download") : t("steam.signInDownload", "Sign in & Download"));
+    if (running) {
+      document.getElementById("ws-dl-stage").textContent = steamJobText(s);
+      paintSteamProgress(document.getElementById("ws-dl-fill"), document.getElementById("ws-dl-pct"), s);
+      document.getElementById("ws-dl-bytes").textContent = t("steam.viaSteam", "From Steam");
+      hint.textContent = t("steam.hintRunning", "The item appears in Installed when the download ends.");
+    } else if (!s || !s.user) {
+      hint.textContent = t("steam.hintSignIn", "Sign in with the Steam Mobile App once; downloads then take one click.");
+    } else if (item.wallpaperType === "Scene" && !s.weFiles) {
+      hint.textContent = t("steam.hintScene", "Scene wallpapers also need the scene files: Settings > Library and System.");
+    } else {
+      hint.textContent = t("steam.hintDownload", "Downloads from Steam into your library.");
+    }
+  }
 
   window.__frameReceiveExternal = function (res) {
     const src = res && res.source;
@@ -1123,6 +1313,13 @@
     banner.hidden = !shouldShow;
     if (!shouldShow) return;
 
+    if (IS_MAC) {
+      text.textContent = t(
+        "steam.guide",
+        "Sign in with the Steam Mobile App once, then use Download here or paste a Workshop ID or link above. Your Steam account must own Wallpaper Engine."
+      );
+      return;
+    }
     if (state.weInstalled) {
       text.innerHTML = t(
         "discover.guide.weDetected",
@@ -1158,6 +1355,8 @@
     const isWh = next === "wallhaven";
 
     document.getElementById("ws-search-wrap").hidden = isFree;
+    document.getElementById("ws-id-wrap").hidden = !(IS_MAC && isWs);
+    document.getElementById("ws-id-download").hidden = !(IS_MAC && isWs);
     document.getElementById("ws-btn-search").hidden = isFree;
     document.getElementById("btn-ws-filters").hidden = !isWs;
     document.getElementById("btn-ws-guide-help").hidden = !isWs;
@@ -1566,7 +1765,7 @@
       empty.hidden = false;
       body.hidden = true;
       empty.querySelector(".inspector-empty-title").textContent = t("workshop.title", "Steam Workshop");
-      empty.querySelector("p").textContent = t("workshop.emptyHint", "Select any wallpaper to inspect details and subscribe via your Steam client.");
+      empty.querySelector("p").textContent = workshopEmptyHint();
       return;
     }
     empty.hidden = true;
@@ -2061,7 +2260,7 @@
       empty.hidden = false;
       body.hidden = true;
       empty.querySelector(".inspector-empty-title").textContent = t("workshop.title", "Steam Workshop");
-      empty.querySelector("p").textContent = t("workshop.emptyHint", "Select any wallpaper to inspect details and subscribe via your Steam client.");
+      empty.querySelector("p").textContent = workshopEmptyHint();
       return;
     }
 
@@ -2117,6 +2316,7 @@
       subBtn.textContent = t("workshop.subscribe", "Subscribe in Steam");
       hint.textContent = t("workshop.hintSubscribe", "Opens in your Steam client (or use Browser). Once subscribed, frame-rust detects the Steam download and adds it to Installed automatically.");
     }
+    if (IS_MAC) renderMacWorkshopActions(item);
   }
 
   function triggerWorkshopPrimaryAction(item) {
@@ -2133,6 +2333,14 @@
         });
         return;
       }
+    }
+    if (IS_MAC) {
+      if (state.steam && state.steam.owned === false) {
+        post({ cmd: "openExternalUrl", url: state.steam.storeUrl });
+      } else {
+        post({ cmd: "workshopDownload", id_or_link: item.id });
+      }
+      return;
     }
     post({ cmd: "openSteamWorkshop", id: item.id });
   }
@@ -3429,6 +3637,40 @@
       const item = state.workshop.items.find((i) => i.id === state.workshop.selectedId);
       if (item) post({ cmd: "openSteamWorkshopBrowser", id: item.id });
     });
+    if (IS_MAC) {
+      const idInput = document.getElementById("ws-id-input");
+      const downloadById = () => {
+        const value = idInput.value.trim();
+        if (value) post({ cmd: "workshopDownload", id_or_link: value });
+      };
+      document.getElementById("ws-id-download").addEventListener("click", downloadById);
+      idInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") downloadById();
+      });
+      document.getElementById("steam-signin").addEventListener("click", () => post({ cmd: "steamSignIn" }));
+      document.getElementById("steam-signout").addEventListener("click", () => post({ cmd: "steamSignOut" }));
+      document.getElementById("steam-buy").addEventListener("click", () => {
+        if (state.steam) post({ cmd: "openExternalUrl", url: state.steam.storeUrl });
+      });
+      document.getElementById("steam-we-download").addEventListener("click", () => post({ cmd: "weFilesDownload" }));
+      document.getElementById("steam-cancel").addEventListener("click", () => post({ cmd: "steamCancel" }));
+      document.getElementById("steam-qr-close").addEventListener("click", () => post({ cmd: "steamCancel" }));
+      document.getElementById("steam-bar-cancel").addEventListener("click", () => post({ cmd: "steamCancel" }));
+      document.getElementById("steam-bar-show").addEventListener("click", () => {
+        if (state.steam && state.steam.lastItem) showSteamItem(state.steam.lastItem);
+        state.steamBarDismissed = true;
+        renderSteamBar();
+      });
+      document.getElementById("steam-bar-close").addEventListener("click", () => {
+        state.steamBarDismissed = true;
+        renderSteamBar();
+      });
+      const onWorkshop = state.discoverSource === "workshop";
+      document.getElementById("ws-id-wrap").hidden = !onWorkshop;
+      document.getElementById("ws-id-download").hidden = !onWorkshop;
+      renderSteamSettings();
+      post({ cmd: "steamStatus" });
+    }
     const wsDlBtn = document.getElementById("ws-btn-steam-downloads");
     if (wsDlBtn) {
       wsDlBtn.addEventListener("click", () => {

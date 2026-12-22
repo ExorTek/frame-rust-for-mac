@@ -282,6 +282,21 @@ pub fn scan_wallpaper_library(
         scan_we_install_projects(&we_paths.install_dir, &mut seen_dirs, &mut result);
     }
 
+    // Items downloaded through SteamCMD are listed even before the optional Wallpaper Engine
+    // files (and so `assets/`) exist.
+    #[cfg(target_os = "macos")]
+    if let Some(root) = crate::macos_paths::frame_steam_root() {
+        let workshop_dir = WallpaperEnginePaths::from_library_root(&root).workshop_dir;
+        if workshop_dir.is_dir() && !result.scanned_roots.contains(&workshop_dir) {
+            scan_root_dir(
+                &workshop_dir,
+                WallpaperSource::SteamWorkshop,
+                &mut seen_dirs,
+                &mut result,
+            );
+        }
+    }
+
     #[cfg(target_os = "linux")]
     {
         let (workshop_dir, install_dir) = crate::steam::library_scan_paths(we_assets_override);

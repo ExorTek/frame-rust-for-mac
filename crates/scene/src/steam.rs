@@ -184,7 +184,7 @@ fn discover_registry_steam_roots() -> Vec<PathBuf> {
     roots
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn discover_registry_steam_roots() -> Vec<PathBuf> {
     Vec::new()
 }
@@ -215,21 +215,22 @@ fn candidate_steam_roots() -> Vec<PathBuf> {
         }
     };
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     if let Ok(env_root) = std::env::var("STEAM_PATH")
         && !env_root.trim().is_empty()
     {
         push_unique(PathBuf::from(env_root.trim().replace('/', "\\")));
     }
-    #[cfg(target_os = "linux")]
+    // macOS paths use `/`; only Windows rewrites separators.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(env_root) = std::env::var_os("STEAM_PATH").filter(|s| !s.is_empty()) {
         push_unique(PathBuf::from(env_root));
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     for reg_root in discover_registry_steam_roots() {
         push_unique(reg_root);
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     for default_root in [
         r"C:\Program Files (x86)\Steam",
         r"C:\Program Files\Steam",
@@ -247,6 +248,10 @@ fn candidate_steam_roots() -> Vec<PathBuf> {
 
     #[cfg(target_os = "linux")]
     for root in crate::linux_paths::steam_roots() {
+        push_unique(root);
+    }
+    #[cfg(target_os = "macos")]
+    for root in crate::macos_paths::steam_roots() {
         push_unique(root);
     }
     candidate_steam_roots

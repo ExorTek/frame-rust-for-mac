@@ -1,7 +1,9 @@
 /* Controls hidden on macOS until their feature exists there. */
 
-/* Online sources, YouTube import and updates. */
-.folder-tab[data-view="discover"],
+/* Online sources, YouTube import and updates. Discover shows only the Steam Workshop,
+   downloaded through SteamCMD (Phase 9). */
+#discover-source-pivot,
+.ws-guide-actions,
 .folder-tab[data-view="youtube"],
 #ob-btn-discover,
 #ob-sources-note,

@@ -59,7 +59,14 @@ It plays image, video, GIF, web, scene, Live2D and Music wallpapers behind the d
 - **Automation:** now-playing info and the Music wallpaper read Music, Spotify and the browser tab title (YouTube Music).
 - Each new build has a new ad-hoc signature, so macOS may ask again after an update.
 
-**Not on macOS yet:** application (`.exe`) wallpapers, online sources, YouTube import, update checks, video thumbnails.
+**Steam Workshop:** Wallpaper Engine is not on Steam for Mac, so frame-rust downloads Workshop items itself.
+1. In **Settings > Library and System**, click **Sign in with Steam** and scan the QR code with the Steam Mobile App. frame-rust never sees your password.
+2. Your account must own Wallpaper Engine; otherwise frame-rust links to its store page.
+3. Use **Download** in Discover, or paste a Workshop ID or link. Scenes also need **Download Scene Files** once.
+
+frame-rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (GPL-2.0), downloaded on first use and checked against a pinned hash.
+
+**Not on macOS yet:** application (`.exe`) wallpapers, other online sources, YouTube import, update checks, video thumbnails.
 
 **Build from source:**
 

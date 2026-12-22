@@ -631,3 +631,35 @@ frame-rust, so no settings, LaunchAgent or permission grants exist.
 | Live2D | | |
 | Music (visualizer on) | | |
 | Video, 2 displays | | |
+
+## macOS Phase 9: Steam Workshop (DepotDownloader)
+
+Needs a Steam account with the Steam Mobile App; one that owns Wallpaper Engine, and if possible one
+that does not.
+
+### Checklist
+- [ ] **First use**: **Sign in with Steam** downloads DepotDownloader into
+  `~/Library/Application Support/frame-rust/depotdownloader` and shows a QR code.
+- [ ] **QR sign-in**: scanning and approving in the Steam Mobile App closes the dialog; Settings shows
+  "Signed in as <name>". No password field anywhere.
+- [ ] **Not owned** (account without Wallpaper Engine): Settings and Discover show **Buy on Steam**,
+  which opens the store page.
+- [ ] **Browse**: Discover shows only the Steam Workshop; search, sort, pages and thumbnails work.
+- [ ] **Download from the list**: **Download** on a video item shows progress, then the item is in
+  Installed and plays. The percentage rises during the download of a large single-file video,
+  in the Discover bar, the inspector and Settings.
+- [ ] **Menu bar**: with **Keep running in the menu bar on close** on, closing the window keeps the
+  wallpaper and the menu bar icon; **Open frame-rust** reopens it. Off: closing quits.
+- [ ] **Download by ID or link**: a `https://steamcommunity.com/sharedfiles/filedetails/?id=<id>` link
+  and a bare ID both download; `abc` and other links show an error.
+- [ ] **Signed out**: **Download** opens the QR dialog first, then downloads.
+- [ ] **Web item**: a downloaded web item plays without the scene files.
+- [ ] **Scene files**: **Download Scene Files** fills
+  `.../frame-rust/steam/steamapps/common/wallpaper_engine/assets`, sets the assets folder, and a
+  downloaded Workshop scene plays.
+- [ ] **Restart**: after quitting and reopening, Download works without a new QR code.
+- [ ] **Sign out**: after **Sign Out**, Download asks for a new QR sign-in.
+- [ ] **Cancel**: closing the QR dialog or **Cancel** during a download leaves no `DepotDownloader`
+  process (`pgrep DepotDownloader`).
+- [ ] **Delete**: a downloaded item can be deleted from Installed.
+- [ ] **STEAM_PATH**: `STEAM_PATH=~/WallpaperEngine` lists the items of that Steam-style folder.

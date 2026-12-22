@@ -327,6 +327,21 @@ pub enum UiRequest {
         /// Steam Workshop `publishedfileid`.
         id: String,
     },
+    /// macOS: send the Steam state (`window.__frameReceiveSteam`).
+    SteamStatus,
+    /// macOS: start the QR sign-in with the Steam Mobile App.
+    SteamSignIn,
+    /// macOS: forget the Steam sign-in.
+    SteamSignOut,
+    /// macOS: download a Workshop item (signs in first when needed).
+    WorkshopDownload {
+        /// Workshop ID or `steamcommunity.com` item link.
+        id_or_link: String,
+    },
+    /// macOS: download the Wallpaper Engine scene files (`assets/`).
+    WeFilesDownload,
+    /// macOS: stop the running Steam job.
+    SteamCancel,
     /// Install (and optionally immediately apply) a Free Open Catalog wallpaper by slug ID.
     InstallCatalogItem {
         /// Free Catalog slug ID (e.g. `"aurora-borealis"`).
@@ -1214,6 +1229,14 @@ fn is_standalone_workshop_copy(canon_target: &Path) -> bool {
     let Some(steamapps) = content.ancestors().nth(3) else {
         return false;
     };
+    // The SteamCMD library of the macOS manager is ours, though SteamCMD writes Steam markers.
+    #[cfg(target_os = "macos")]
+    if frame_scene::macos_paths::frame_steam_root()
+        .and_then(|root| std::fs::canonicalize(root).ok())
+        .is_some_and(|root| steamapps.parent() == Some(root.as_path()))
+    {
+        return true;
+    }
     let steam_markers = [
         steamapps.join("workshop").join("appworkshop_431960.acf"),
         steamapps.join("libraryfolders.vdf"),
