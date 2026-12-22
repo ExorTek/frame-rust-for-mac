@@ -1220,6 +1220,8 @@ mod tests {
             items: vec!["c:/wallpapers/a".into()],
         });
         assert!(cfg.hide_wallpaper(Path::new(r"C:\Wallpapers\Extra.mp4")));
+        // Keys are case- and separator-insensitive except on Linux, where paths keep their identity.
+        #[cfg(not(target_os = "linux"))]
         assert!(!cfg.hide_wallpaper(Path::new("c:/wallpapers/extra.mp4")));
         assert!(cfg.is_hidden(Path::new(r"C:\Wallpapers\Extra.mp4")));
 
