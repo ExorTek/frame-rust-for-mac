@@ -1,4 +1,14 @@
 fn main() {
+    // Embeds the privacy usage strings in the unbundled macOS binary.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && let Ok(dir) = std::env::var("CARGO_MANIFEST_DIR")
+    {
+        println!("cargo:rerun-if-changed=macos-info.plist");
+        println!(
+            "cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{dir}/macos-info.plist"
+        );
+    }
+
     #[cfg(target_os = "windows")]
     {
         println!("cargo:rerun-if-changed=assets/app.ico");

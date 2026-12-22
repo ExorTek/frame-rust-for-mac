@@ -4,6 +4,8 @@
 mod live2d;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_audio;
 #[cfg(windows)]
 mod music;
 #[cfg(windows)]
@@ -24,9 +26,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 #[cfg(any(windows, target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::thread;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::time::{Duration, Instant};
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -121,7 +123,7 @@ fn main() -> ExitCode {
         "run-web" => phase3::cmd_run_web(&args[1..]),
         #[cfg(windows)]
         "test-web-shim" => phase3::cmd_test_web_shim(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         "probe-audio" => cmd_probe_audio(&args[1..]),
         "list-library" => phase5::cmd_list_library(&args[1..]),
         "show-config" => phase5::cmd_show_config(&args[1..]),
@@ -131,11 +133,9 @@ fn main() -> ExitCode {
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
-        | "bench-video" | "run-music" | "run-web" | "test-web-shim" | "probe-audio" | "run-app" => {
-            Err(format!(
-                "{cmd} is unsupported on this platform; only headless commands are available"
-            ))
-        }
+        | "bench-video" | "run-music" | "run-web" | "test-web-shim" | "run-app" => Err(format!(
+            "{cmd} is unsupported on this platform; only headless commands are available"
+        )),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         "run-video" | "run-wallpaper" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
@@ -918,6 +918,9 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let saved_settings =
         frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())
             .unwrap_or_default();
+    let display_ov = saved_settings.display_override_for_path(Path::new(input));
+    #[cfg(windows)]
+    let css_filter = display_ov.to_css_filter();
     let pause_policy = if has_flag(flag_args, "--no-pause") || synthetic {
         PausePolicy::disabled()
     } else {
@@ -944,6 +947,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             muted,
             volume,
             speed,
+            css_filter,
             composition_hint,
             pause_policy,
             watch_other_audio,
@@ -976,6 +980,11 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         muted,
         volume,
         speed,
+        brightness: ((display_ov.brightness - 1.0) * 100.0) as f64,
+        contrast: ((display_ov.contrast - 1.0) * 100.0) as f64,
+        saturation: ((display_ov.saturation - 1.0) * 100.0) as f64,
+        hue: (display_ov.hue / 1.8) as f64,
+        gamma: ((display_ov.gamma - 1.0) * 100.0) as f64,
         loop_file: true,
         d3d11_adapter,
         ..VideoPlayerConfig::default()
@@ -1143,6 +1152,7 @@ fn run_media_with_builtin_webview(
     muted: bool,
     volume: f64,
     speed: f64,
+    css_filter: Option<String>,
     composition_hint: SurfaceCompositionHint,
     pause_policy: PausePolicy,
     watch_other_audio: bool,
@@ -1182,6 +1192,7 @@ fn run_media_with_builtin_webview(
             muted: muted || synthetic,
             volume: vol_norm,
             speed,
+            css_filter: css_filter.clone(),
         };
         let view =
             frame_web::MediaWallpaperView::build_for_window(win, cfg).map_err(|e| e.to_string())?;
@@ -1242,6 +1253,7 @@ fn run_media_with_builtin_webview(
                         muted: muted || synthetic,
                         volume: vol_norm,
                         speed,
+                        css_filter: css_filter.clone(),
                     };
                     if let Ok(view) = frame_web::MediaWallpaperView::build_for_window(win, cfg) {
                         views.insert(dev.clone(), view);
@@ -1394,14 +1406,15 @@ fn cmd_bench_video(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn cmd_probe_audio(args: &[String]) -> Result<(), String> {
     let seconds = parse_u64_flag(args, "--seconds", 2).clamp(1, 30);
     let mut cap = frame_audio::WasapiLoopbackCapture::start();
     let start = Instant::now();
     let mut max_peak = 0.0f32;
     let mut ticks = 0u32;
-    println!("Probing Windows WASAPI loopback audio for {seconds}s...");
+    println!("Probing system audio capture for {seconds}s...");
+    let others = frame_audio::OtherAudioMonitor::start();
     while start.elapsed() < Duration::from_secs(seconds) {
         thread::sleep(Duration::from_millis(200));
         let snap = cap.snapshot();
@@ -1411,16 +1424,17 @@ fn cmd_probe_audio(args: &[String]) -> Result<(), String> {
         let r_avg: f32 = r16.iter().sum::<f32>() / 16.0;
         ticks += 1;
         println!(
-            "  [{:2}] peak={:.4}  L_avg={:.4}  R_avg={:.4}  silent={}",
+            "  [{:2}] peak={:.4}  L_avg={:.4}  R_avg={:.4}  silent={}  other_app_playing={}",
             ticks,
             snap.peak,
             l_avg,
             r_avg,
-            snap.is_silent()
+            snap.is_silent(),
+            others.is_other_app_playing()
         );
     }
     cap.stop();
-    println!("WASAPI probe complete: ticks={ticks}, max_peak={max_peak:.4}");
+    println!("Audio probe complete: ticks={ticks}, max_peak={max_peak:.4}");
     Ok(())
 }
 
@@ -1522,10 +1536,14 @@ fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
         .first()
         .map(PathBuf::from)
         .ok_or_else(|| "usage: frame-tools video-thumb <video-path> <output-jpg>".to_string())?;
-    let output = args
-        .get(1)
-        .map(PathBuf::from)
-        .ok_or_else(|| "usage: frame-tools video-thumb <video-path> <output-jpg>".to_string())?;
+    let output = args.get(1).map(PathBuf::from).ok_or_else(|| {
+        "usage: frame-tools video-thumb <video-path> <output-jpg> [--max-width N]".to_string()
+    })?;
+    let max_width = parse_u64_flag(&args[2..], "--max-width", 480) as u32;
+    let is_png = output
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"));
     if !input.is_file() {
         return Err(format!("video input not found: {}", input.display()));
     }
@@ -1564,8 +1582,15 @@ fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
         ("input-vo-keyboard", "no"),
         ("hwdec", "no"),
         ("vo", "image"),
-        ("vo-image-format", "jpg"),
-        ("vo-image-jpeg-quality", "84"),
+        ("vo-image-format", if is_png { "png" } else { "jpg" }),
+        (
+            "vo-image-jpeg-quality",
+            if max_width == 0 || max_width >= 1080 {
+                "95"
+            } else {
+                "84"
+            },
+        ),
         ("frames", "1"),
         ("start", "0"),
     ] {
@@ -1577,8 +1602,12 @@ fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
     handle
         .set_option_string("vo-image-outdir", &outdir_str)
         .map_err(|e| format!("mpv option vo-image-outdir failed: {e}"))?;
-    // Best-effort downscale inside FFmpeg swscale so 4K/1080p covers write a compact JPEG.
-    let _ = handle.set_option_string("vf", "scale=480:-2");
+    // Best-effort downscale inside FFmpeg swscale so library covers write a compact JPEG,
+    // while `--max-width 0` preserves native full resolution for static desktop/lockscreen stills.
+    if max_width > 0 {
+        let vf = format!("scale={max_width}:-2");
+        let _ = handle.set_option_string("vf", &vf);
+    }
 
     handle
         .initialize()
@@ -1611,9 +1640,11 @@ fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
         .flatten()
         .map(|e| e.path())
         .find(|p| {
-            p.extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+            p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                e.eq_ignore_ascii_case("jpg")
+                    || e.eq_ignore_ascii_case("jpeg")
+                    || e.eq_ignore_ascii_case("png")
+            })
         })
         .ok_or_else(|| "libmpv produced no cover image frame".to_string())?;
 

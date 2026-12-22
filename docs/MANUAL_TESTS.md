@@ -533,3 +533,31 @@ For the manager, build both binaries, start `frame-ui`, then use **Import** and 
 - [ ] **Pause**: fullscreen, lock and battery pause the model; paused CPU and GPU are about 0%.
 - [ ] **Manager**: a model can be imported with a preview, applied and is restored after restart.
 - [ ] **Hotplug**: plug and unplug a display while a model runs.
+
+---
+
+## macOS Phase 7: audio reactivity and now playing
+
+Needs macOS 14.2 or later. Build both binaries (`cargo build --release -p frame-tools -p frame-ui`)
+and use an audio-reactive scene or web wallpaper that also shows the track. The first use asks for
+the audio recording and Automation permissions; when started from a terminal, macOS asks on behalf
+of the terminal.
+
+```sh
+cargo run --release -p frame-tools -- probe-audio --seconds 10
+cargo run --release -p frame-tools -- run-wallpaper <wallpaper>
+```
+
+### Checklist
+- [x] **Probe**: with music playing the peaks move, without it they fall to zero.
+- [x] **Scene**: an audio-reactive scene moves with the music.
+- [x] **Web**: an audio-reactive web wallpaper moves with the music.
+- [x] **Music**: title and artist appear and follow track changes and pause.
+  Track artwork is not delivered to web or scene wallpapers.
+- [x] **Spotify**: title and artist appear.
+- [x] **YouTube Music**: the tab title appears, in each browser you use.
+- [x] **Denied**: with recording permission off, the manager shows the hint once.
+- [x] **Mute**: with the setting on, a video or web wallpaper with sound goes silent while another
+  app plays, and returns about two seconds after it stops.
+- [x] **No self-mute**: a wallpaper with sound never mutes itself, also with two displays.
+- [x] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.

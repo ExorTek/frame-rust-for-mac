@@ -18,6 +18,8 @@ pub mod instance;
 pub mod ipc;
 pub mod protocol;
 pub mod sources;
+#[cfg_attr(target_os = "macos", path = "macos/static_wallpaper.rs")]
+pub mod static_wallpaper;
 pub mod supervisor;
 pub mod updater;
 #[cfg_attr(target_os = "macos", path = "macos/window.rs")]

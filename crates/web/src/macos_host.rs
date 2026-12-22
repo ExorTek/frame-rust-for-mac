@@ -18,8 +18,9 @@ use crate::protocol::{
     WALLPAPER_PROTOCOL_SCHEME, guess_mime_type, percent_decode, resolve_safe_path,
 };
 use crate::shim::{
-    build_preload_shim_js_with_options, build_resolve_random_file_js, build_set_paused_js,
-    project_properties_to_js_map,
+    MediaPlaybackState, MediaPropertiesEvent, MediaTimelineEvent, build_audio_dispatch_js,
+    build_media_properties_js, build_preload_shim_js_with_options, build_resolve_random_file_js,
+    build_set_paused_js, project_properties_to_js_map,
 };
 
 /// Configuration for creating a [`WebWallpaperView`].
@@ -51,6 +52,9 @@ pub struct WebWallpaperView {
     paused: bool,
     muted: bool,
     loaded: bool,
+    wants_audio: bool,
+    wants_media: bool,
+    needs_media_resync: bool,
     ipc_inbox: Arc<Mutex<Vec<String>>>,
 }
 
@@ -206,6 +210,9 @@ impl WebWallpaperView {
             paused: false,
             muted: config.muted,
             loaded: false,
+            wants_audio: false,
+            wants_media: false,
+            needs_media_resync: false,
             ipc_inbox,
         })
     }
@@ -236,6 +243,7 @@ impl WebWallpaperView {
         if self.paused != paused {
             self.run(&build_set_paused_js(paused))?;
             self.paused = paused;
+            self.needs_media_resync |= !paused;
         }
         Ok(())
     }
@@ -252,6 +260,66 @@ impl WebWallpaperView {
         self.loaded
     }
 
+    /// Whether the page registered an audio listener.
+    #[must_use]
+    pub const fn wants_audio(&self) -> bool {
+        self.wants_audio
+    }
+
+    /// Whether the page registered a media listener.
+    #[must_use]
+    pub const fn wants_media(&self) -> bool {
+        self.wants_media
+    }
+
+    /// Returns `true` once after the page needs the current track again.
+    pub const fn take_media_resync_needed(&mut self) -> bool {
+        std::mem::replace(&mut self.needs_media_resync, false)
+    }
+
+    /// Sends 64 left and 64 right spectrum bands to the page.
+    ///
+    /// # Errors
+    ///
+    /// The script cannot be queued.
+    pub fn push_audio_spectrum(&self, samples: &[f32; 128]) -> Result<()> {
+        self.run(&build_audio_dispatch_js(samples))
+    }
+
+    /// Sends the current track, playback state and position.
+    ///
+    /// # Errors
+    ///
+    /// A script cannot be queued.
+    pub fn push_media(
+        &self,
+        properties: &MediaPropertiesEvent,
+        state: MediaPlaybackState,
+        timeline: MediaTimelineEvent,
+    ) -> Result<()> {
+        self.run("window.__frameBridge && window.__frameBridge.dispatchMediaStatus(true);")?;
+        self.run(&format!(
+            "window.__frameBridge && window.__frameBridge.dispatchMediaPlayback({});",
+            state as u8
+        ))?;
+        self.run(&build_media_properties_js(properties)?)?;
+        self.push_media_timeline(timeline)
+    }
+
+    /// Sends the playback position.
+    ///
+    /// # Errors
+    ///
+    /// The script cannot be queued.
+    pub fn push_media_timeline(&self, timeline: MediaTimelineEvent) -> Result<()> {
+        let finite = |v: f64| if v.is_finite() { v.max(0.0) } else { 0.0 };
+        self.run(&format!(
+            "window.__frameBridge && window.__frameBridge.dispatchMediaTimeline({:.3}, {:.3});",
+            finite(timeline.position),
+            finite(timeline.duration)
+        ))
+    }
+
     /// Mutes or unmutes the page.
     ///
     /// # Errors
@@ -265,7 +333,7 @@ impl WebWallpaperView {
         Ok(())
     }
 
-    /// Answers the page's messages. Audio and media listeners are not fed on macOS yet.
+    /// Answers the page's messages and notes which listeners it registered.
     ///
     /// # Errors
     ///
@@ -288,7 +356,16 @@ impl WebWallpaperView {
                         self.run(&build_set_paused_js(true))?;
                     }
                     self.run(&mute_js(self.muted))?;
+                    self.needs_media_resync = true;
                 }
+                Some("listenerRegistered") => match message.get("kind").and_then(Value::as_str) {
+                    Some("audio") => self.wants_audio = true,
+                    Some("media") => {
+                        self.wants_media = true;
+                        self.needs_media_resync = true;
+                    }
+                    _ => {}
+                },
                 // No directory property is bound, so the page's callback gets an empty path.
                 Some("requestRandomFile") => {
                     let id = message.get("id").and_then(Value::as_u64).unwrap_or(0);

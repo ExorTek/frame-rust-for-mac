@@ -11,6 +11,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// Line a worker prints once its first frame is up.
 pub(crate) const READY_LINE: &str = "frame-ready";
 
+/// Line a worker prints when its audio capture only hears silence.
+pub(crate) const SILENT_AUDIO_LINE: &str = "frame-audio-silent";
+
+static SILENT_AUDIO: AtomicBool = AtomicBool::new(false);
+static SILENT_AUDIO_SHOWN: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn report_silent_audio() {
+    SILENT_AUDIO.store(true, Ordering::Release);
+}
+
+/// `true` the first time a worker has reported silent audio; the hint is shown once per run.
+pub(crate) fn take_silent_audio() -> bool {
+    SILENT_AUDIO.swap(false, Ordering::AcqRel) && !SILENT_AUDIO_SHOWN.swap(true, Ordering::AcqRel)
+}
+
 type Events = HashMap<String, Arc<AtomicBool>>;
 
 static EVENTS: Mutex<Option<Events>> = Mutex::new(None);
