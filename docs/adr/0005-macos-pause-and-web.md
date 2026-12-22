@@ -18,6 +18,9 @@ The manager UI must not depend on Screen Recording or Accessibility permission f
 - Web wallpapers use a `wry` `WKWebView` in its own module (`frame-web/src/macos_host.rs`), served
   over `frame://localhost/`. Requests that resolve outside the wallpaper folder are refused.
 - The cursor is polled and forwarded to the page as DOM events.
+- Flip (Phase 10) mirrors the page root with a CSS `transform` in an init script, as on Windows.
+  Cursor points are mirrored with it on macOS only, so effects drawn from cursor coordinates
+  appear under the pointer.
 
 ## Consequences
 
@@ -28,5 +31,7 @@ The manager UI must not depend on Screen Recording or Accessibility permission f
   its parent folder to the page.
 - Page navigation is not restricted, as on Windows: a page can already load remote content. New
   windows are denied.
+- With a flipped page, DOM hit testing uses the mirrored point: a hover or click lands on the
+  element at the mirrored position, not the one under the pointer.
 - Per-application rules, the all-monitors pause scope, audio and media listeners, and directory
   properties are not available on macOS yet.

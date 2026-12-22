@@ -743,6 +743,12 @@ mod tests {
     }
 
     #[test]
+    fn default_config_is_not_flipped() {
+        let config = VideoPlayerConfig::default();
+        assert_eq!(mpv_flip_vf(config.flip_x, config.flip_y), None);
+    }
+
+    #[test]
     fn mpv_flip_vf_maps_flip_flags_accurately() {
         assert_eq!(mpv_flip_vf(false, false), None);
         assert_eq!(mpv_flip_vf(true, false), Some("hflip"));

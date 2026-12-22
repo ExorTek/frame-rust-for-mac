@@ -33,7 +33,7 @@ pub use context::{
     GraphicsBackendPreference,
 };
 pub use error::{RenderError, Result, SurfaceAcquireFailure};
-pub use image_wallpaper::{ImageFit, ImageSurface, ImageWallpaper};
+pub use image_wallpaper::{ImageFit, ImageFlip, ImageSurface, ImageWallpaper};
 pub use live2d::{Live2DLoadReport, Live2DRenderer, parse_live2d_bg_color};
 pub use music::{
     MusicBackdropStyle, MusicControlButton, MusicRenderConfig, MusicRenderer, MusicVisualizerStyle,

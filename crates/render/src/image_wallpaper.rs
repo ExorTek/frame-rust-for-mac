@@ -48,6 +48,15 @@ pub enum ImageFit {
     Stretch,
 }
 
+/// Mirroring of an image wallpaper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ImageFlip {
+    /// Mirror horizontally.
+    pub x: bool,
+    /// Mirror vertically.
+    pub y: bool,
+}
+
 /// Size of the image quad relative to the monitor, per axis.
 fn quad_scale(fit: ImageFit, image: (u32, u32), screen: (u32, u32)) -> [f32; 2] {
     let ratio = (image.0.max(1) as f32 / image.1.max(1) as f32)
@@ -57,6 +66,18 @@ fn quad_scale(fit: ImageFit, image: (u32, u32), screen: (u32, u32)) -> [f32; 2] 
         ImageFit::Fill => [ratio.max(1.0), (1.0 / ratio).max(1.0)],
         ImageFit::Fit => [ratio.min(1.0), (1.0 / ratio).min(1.0)],
     }
+}
+
+/// [`quad_scale`] with a negative axis for each mirrored direction. The quad is drawn without
+/// culling, so the reversed winding still draws.
+fn signed_quad_scale(
+    fit: ImageFit,
+    flip: ImageFlip,
+    image: (u32, u32),
+    screen: (u32, u32),
+) -> [f32; 2] {
+    let [x, y] = quad_scale(fit, image, screen);
+    [if flip.x { -x } else { x }, if flip.y { -y } else { y }]
 }
 
 /// Decodes an image file, applies its EXIF orientation and keeps it within `max_side` pixels.
@@ -181,8 +202,9 @@ impl ImageSurface {
         self.surface.configure(gpu.device(), &self.config);
     }
 
-    /// Draws and presents the image once. Returns `false` when nothing was presented (window not
-    /// visible, or the swapchain must be retried), so the caller should try again later.
+    /// Draws and presents the image once, mirrored as `flip` says. Returns `false` when nothing
+    /// was presented (window not visible, or the swapchain must be retried), so the caller should
+    /// try again later.
     ///
     /// # Errors
     ///
@@ -192,6 +214,7 @@ impl ImageSurface {
         gpu: &GpuContext,
         wallpaper: &ImageWallpaper,
         fit: ImageFit,
+        flip: ImageFlip,
     ) -> Result<bool> {
         if wallpaper.target_format != self.config.format {
             return Err(RenderError::UnsupportedSurface);
@@ -213,7 +236,12 @@ impl ImageSurface {
             }
         };
 
-        let [sx, sy] = quad_scale(fit, wallpaper.size, (self.config.width, self.config.height));
+        let [sx, sy] = signed_quad_scale(
+            fit,
+            flip,
+            wallpaper.size,
+            (self.config.width, self.config.height),
+        );
         let uniform: Vec<u8> = [sx, sy, 0.0, 0.0]
             .iter()
             .flat_map(|v: &f32| v.to_ne_bytes())
@@ -289,6 +317,32 @@ mod tests {
         assert_eq!(quad_scale(ImageFit::Fill, wide, screen), [2.0, 1.0]);
         assert_eq!(quad_scale(ImageFit::Fit, wide, screen), [1.0, 0.5]);
         assert_eq!(quad_scale(ImageFit::Stretch, wide, screen), [1.0, 1.0]);
+    }
+
+    #[test]
+    fn flip_mirrors_the_quad() {
+        let wide = (3840, 1080);
+        let screen = (1920, 1080);
+        let none = ImageFlip::default();
+        assert_eq!(
+            signed_quad_scale(ImageFit::Fill, none, wide, screen),
+            quad_scale(ImageFit::Fill, wide, screen)
+        );
+        let x = ImageFlip { x: true, y: false };
+        let y = ImageFlip { x: false, y: true };
+        let both = ImageFlip { x: true, y: true };
+        assert_eq!(
+            signed_quad_scale(ImageFit::Fill, x, wide, screen),
+            [-2.0, 1.0]
+        );
+        assert_eq!(
+            signed_quad_scale(ImageFit::Fit, y, wide, screen),
+            [1.0, -0.5]
+        );
+        assert_eq!(
+            signed_quad_scale(ImageFit::Stretch, both, wide, screen),
+            [-1.0, -1.0]
+        );
     }
 
     #[test]
