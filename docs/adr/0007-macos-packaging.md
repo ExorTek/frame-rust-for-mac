@@ -1,0 +1,36 @@
+# 0007: macOS app bundle, ad-hoc signing and release tags
+
+Status: accepted.
+
+## Decision
+- `scripts/package-macos.sh` builds `frame-rust.app` and a DMG with tools that ship with macOS and
+  Xcode only (`sips`, `iconutil`, `plutil`, `codesign`, `hdiutil`).
+- Bundle layout:
+  - `Contents/MacOS/frame-rust` (the `frame-ui` binary, renamed as on Windows) and
+    `Contents/MacOS/frame-tools`. The supervisor finds the worker beside the manager.
+  - `Contents/Frameworks/libmpv.2.dylib`, which `crates/video` already looks for.
+  - `Contents/Resources/`: `AppIcon.icns` (from the 256 px `logo.png`), `LICENSE`,
+    `THIRD_PARTY_NOTICES.txt` and the libmpv `licenses/` folder.
+  - `Contents/Info.plist` starts from `crates/ui/macos-info.plist`, the same file embedded in both
+    binaries, so the bundle id and usage strings have one source.
+- Signing is ad hoc (`codesign --sign -`), inside out: dylib, worker, then the app. No hardened
+  runtime, no notarization.
+- Release tags are `v<upstream version>-mac.<N>[-suffix]`. The version must equal the workspace
+  version. `CFBundleShortVersionString` is the upstream version, `CFBundleVersion` is
+  `<version>.<N>`.
+- `.github/workflows/release-macos.yml` builds on these tags on `macos-latest`, attests the DMG and
+  publishes a prerelease. libmpv is built by `scripts/build-libmpv-macos.sh` in CI and cached by the
+  script's hash. `release.yml` skips its Windows job for `-mac.` tags.
+
+## Alternatives
+- Developer ID signing and notarization: needs a paid Apple account; out of scope for v1.
+- `cargo-bundle` or `create-dmg`: new tools for a few lines of shell.
+- Download a prebuilt libmpv (MPVKit, libmpv-darwin-build): the pinned script keeps the LGPL
+  configuration and the license files under our control.
+
+## Consequences
+- Gatekeeper blocks the first launch; users click **Open Anyway** or remove the quarantine flag.
+- The ad-hoc identity changes with every build, so macOS may ask for the audio recording and
+  Automation permissions again after an update.
+- Replacing `libmpv.2.dylib` inside the app (LGPL) breaks the signature; the user re-signs ad hoc.
+- An arm64 hosted runner may stay queued; the release then waits for capacity.

@@ -39,6 +39,38 @@
 
 ---
 
+## macOS
+
+The macOS port lives in the [`ExorTek/frame-rust-for-mac`](https://github.com/ExorTek/frame-rust-for-mac) fork.
+It plays image, video, GIF, web, scene, Live2D and Music wallpapers behind the desktop icons.
+
+**Requirements:** macOS 14.2 or later on Apple Silicon (M1 or newer). Intel Macs are not supported.
+
+**Install:**
+1. Download **`frame-rust-*-macos-arm64.dmg`** from the fork's [GitHub Releases](https://github.com/ExorTek/frame-rust-for-mac/releases). `SHA256SUMS-macos.txt` lists its checksum.
+2. Open the DMG and drag **frame-rust** into **Applications**.
+3. Open frame-rust. The app is ad-hoc signed, not notarized, so macOS blocks the first launch.
+   Open **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to the
+   frame-rust message, and confirm. Alternatively, remove the download flag in Terminal:
+   `xattr -dr com.apple.quarantine /Applications/frame-rust.app`.
+
+**Permissions** (asked only when a feature needs them):
+- **Audio recording:** audio-reactive scenes, web wallpapers and the Music visualizer read system audio. Nothing is recorded or sent.
+- **Automation:** now-playing info and the Music wallpaper read Music, Spotify and the browser tab title (YouTube Music).
+- Each new build has a new ad-hoc signature, so macOS may ask again after an update.
+
+**Not on macOS yet:** application (`.exe`) wallpapers, online sources, YouTube import, update checks, video thumbnails.
+
+**Build from source:**
+
+```sh
+# Needs Xcode, Rust stable, and meson, ninja and pkgconf (e.g. `brew install meson ninja pkgconf`).
+scripts/build-libmpv-macos.sh    # LGPL libmpv -> third_party/mpv/macos/
+scripts/package-macos.sh         # dist/frame-rust.app and dist/frame-rust-<tag>-macos-arm64.dmg
+```
+
+---
+
 ## Benchmarks
 
 Measured on **Windows 11 Pro Build 26200** (`AMD Ryzen 9 8945H`, `AMD Radeon 780M` iGPU, `RTX 4070` dGPU idle at `0%`), **1920x1080 @ 30 FPS**, release build.
