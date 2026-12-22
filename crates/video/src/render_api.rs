@@ -284,6 +284,11 @@ pub(crate) fn create_core(
     for (opt, val) in BACKEND_OPTIONS {
         handle.set_option_string(opt, val)?;
     }
+    for &(opt, val) in config.scaling_quality.mpv_scaling_options() {
+        if let Err(err) = handle.set_option_string(opt, val) {
+            tracing::debug!(option = opt, value = val, error = %err, "optional mpv scaling option skipped");
+        }
+    }
     handle.set_option_string("hwdec", hwdec)?;
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;
