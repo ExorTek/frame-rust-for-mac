@@ -1,7 +1,7 @@
 //! HTTPS requests through the system `/usr/bin/curl` (no new dependency, system trust store
 //! and proxy settings). Only `https://` URLs are accepted, also across redirects.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -46,13 +46,60 @@ fn check_url(url: &str) -> Result<(), String> {
 /// Returns the response body, refusing bodies larger than `max_bytes`.
 pub(crate) fn get(url: &str, max_bytes: u64, timeout: Duration) -> Result<Vec<u8>, String> {
     check_url(url)?;
-    let mut child = Command::new(CURL)
+    let child = Command::new(CURL)
         .args(args(url, timeout))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run {CURL}: {e}"))?;
+    read_body(child, url, max_bytes)
+}
+
+/// Posts `form_body` as `application/x-www-form-urlencoded` and returns the response body,
+/// refusing bodies larger than `max_bytes`. The body goes through stdin, never through argv.
+pub(crate) fn post_form(
+    url: &str,
+    form_body: &str,
+    max_bytes: u64,
+    timeout: Duration,
+) -> Result<Vec<u8>, String> {
+    check_url(url)?;
+    let mut child = Command::new(CURL)
+        .args(post_form_args(url, timeout))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run {CURL}: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        // The body is a short form, far below the pipe buffer; dropping `stdin` sends EOF.
+        if let Err(e) = stdin.write_all(form_body.as_bytes()) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("curl write failed: {e}"));
+        }
+    }
+    read_body(child, url, max_bytes)
+}
+
+fn post_form_args(url: &str, timeout: Duration) -> Vec<String> {
+    let mut args = args(url, timeout);
+    let tail = args.split_off(args.len() - 2);
+    args.extend(
+        [
+            "--header",
+            "Content-Type: application/x-www-form-urlencoded",
+            "--data-binary",
+            "@-",
+        ]
+        .map(String::from),
+    );
+    args.extend(tail);
+    args
+}
+
+fn read_body(mut child: std::process::Child, url: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
     let mut body = Vec::new();
     if let Some(stdout) = child.stdout.take() {
         stdout
@@ -149,6 +196,15 @@ mod tests {
         assert_eq!(a[a.len() - 2], "--");
         assert_eq!(a[a.len() - 1], "https://example.com/x");
         assert!(a.windows(2).any(|w| w == ["--proto-redir", "=https"]));
+    }
+
+    #[test]
+    fn form_post_reads_the_body_from_stdin() {
+        let a = post_form_args("https://example.com/x", Duration::from_secs(30));
+        assert_eq!(a[0], "-q");
+        assert_eq!(a[a.len() - 2], "--");
+        assert_eq!(a[a.len() - 1], "https://example.com/x");
+        assert!(a.windows(2).any(|w| w == ["--data-binary", "@-"]));
     }
 
     #[test]

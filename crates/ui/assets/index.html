@@ -164,7 +164,7 @@
         <section class="library-pane">
           <div class="command-bar">
             <div class="we-search">
-              <input type="text" id="search-input" placeholder="Search wallpapers  (/)" data-i18n-placeholder="library.searchPlaceholder" autocomplete="off" spellcheck="false" />
+              <input type="text" id="search-input" placeholder="Search wallpapers or ID  (/)" data-i18n-placeholder="library.searchPlaceholder" autocomplete="off" spellcheck="false" />
               <button class="search-clear" id="search-clear" title="Clear" data-i18n-title="common.clear" hidden>&times;</button>
               <svg class="search-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
                 <circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L13.8 13.8" stroke-linecap="round"/>
@@ -344,6 +344,19 @@
                     <span class="mono-val" id="wp-speed-val">1.00×</span>
                   </div>
                 </div>
+                <div class="prop-row" id="wp-flip-row">
+                  <div class="prop-label" data-i18n="inspector.flip">Flip / Mirror</div>
+                  <div class="wp-flip-checks">
+                    <label class="we-check inline-check">
+                      <input type="checkbox" id="wp-flip-x" />
+                      <span data-i18n="inspector.flipHorizontal">Horizontal</span>
+                    </label>
+                    <label class="we-check inline-check">
+                      <input type="checkbox" id="wp-flip-y" />
+                      <span data-i18n="inspector.flipVertical">Vertical</span>
+                    </label>
+                  </div>
+                </div>
               </div>
 
               <details class="wp-color-card" id="wp-color-card" hidden>
@@ -425,7 +438,7 @@
             </div>
 
             <div class="we-search" id="ws-search-wrap">
-              <input type="text" id="ws-search-input" placeholder="Search Steam Workshop…" data-i18n-placeholder="discover.searchWorkshopPlaceholder" autocomplete="off" spellcheck="false" />
+              <input type="text" id="ws-search-input" placeholder="Search Steam Workshop or paste ID…" data-i18n-placeholder="discover.searchWorkshopPlaceholder" autocomplete="off" spellcheck="false" />
               <button class="search-clear" id="ws-search-clear" title="Clear" data-i18n-title="common.clear" hidden>&times;</button>
               <svg class="search-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
                 <circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L13.8 13.8" stroke-linecap="round"/>

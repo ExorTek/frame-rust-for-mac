@@ -125,9 +125,10 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
     let muted = has_flag(flag_args, "--mute") || synthetic;
     let render_scale_percent = saved_settings.render_scale_percent;
     let high_perf_gpu = saved_settings.high_perf_gpu;
-    let css_filter = saved_settings
-        .display_override_for_path(preset_dir.as_deref().unwrap_or(&root_dir))
-        .to_css_filter();
+    let display_ov =
+        saved_settings.display_override_for_path(preset_dir.as_deref().unwrap_or(&root_dir));
+    let css_filter = display_ov.to_css_filter();
+    let css_transform = display_ov.to_css_transform();
     let mut views: HashMap<String, WebWallpaperView> = HashMap::new();
     for win in host.windows() {
         let cfg = WebWallpaperConfig {
@@ -144,6 +145,7 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
             high_perf_gpu,
             dpi_scale: win.monitor().dpi_x.max(48) as f32 / 96.0,
             css_filter: css_filter.clone(),
+            css_transform: css_transform.clone(),
         };
         let view = WebWallpaperView::build_for_window(win, cfg).map_err(|e| e.to_string())?;
         views.insert(win.monitor().device_name.clone(), view);
@@ -161,10 +163,28 @@ pub fn cmd_run_web(args: &[String]) -> Result<(), String> {
         host.embed_target().mode,
     );
 
-    if ready_event.is_some() {
-        host.reveal_windows();
-    }
     if let Some(ev) = ready_event.as_deref() {
+        // Wait for WebView2 to finish DOM load + first compositor paint before revealing the
+        // hidden HWND and signaling readiness so switching/flipping Web wallpapers never flashes
+        // an unpainted white WebView2 surface.
+        let wait_start = Instant::now();
+        let mut dom_ready_at: Option<Instant> = None;
+        while !stop.load(Ordering::Acquire) && wait_start.elapsed() < Duration::from_millis(2500) {
+            let _ = host.poll_events(false);
+            if dom_ready_at.is_none()
+                && !views.is_empty()
+                && views.values().all(WebWallpaperView::is_dom_ready)
+            {
+                dom_ready_at = Some(Instant::now());
+            }
+            if let Some(ready_at) = dom_ready_at
+                && ready_at.elapsed() >= Duration::from_millis(120)
+            {
+                break;
+            }
+            host.wait_for_events(15);
+        }
+        host.reveal_windows();
         frame_desktop_host::signal_named_event(ev);
     }
     frame_desktop_host::lower_process_priority_below_normal();
@@ -278,6 +298,7 @@ body { margin: 0; background: #101828; color: #e2e8f0; font-family: sans-serif; 
             high_perf_gpu: false,
             dpi_scale: win.monitor().dpi_x.max(48) as f32 / 96.0,
             css_filter: None,
+            css_transform: None,
         },
     )
     .map_err(|e| e.to_string())?;
@@ -450,6 +471,11 @@ fn run_web_event_loop(
                             )
                             .ok()
                             .and_then(|s| s.display_override_for_path(root_dir).to_css_filter()),
+                            css_transform: frame_scene::AppSettings::load_or_default(
+                                &frame_scene::AppSettings::default_path(),
+                            )
+                            .ok()
+                            .and_then(|s| s.display_override_for_path(root_dir).to_css_transform()),
                         };
                         let view = WebWallpaperView::build_for_window(win, cfg)
                             .map_err(|e| e.to_string())?;

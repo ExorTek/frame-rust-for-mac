@@ -1388,7 +1388,7 @@
         searchClear.hidden = searchInp.value.length === 0;
       }
     } else if (isWs) {
-      searchInp.placeholder = t("discover.searchWorkshopPlaceholder", "Search Steam Workshop…");
+      searchInp.placeholder = t("discover.searchWorkshopPlaceholder", "Search Steam Workshop or paste ID…");
       if (prev !== next && isExternalDiscoverSource(prev)) {
         searchInp.value = "";
         searchClear.hidden = true;
@@ -1423,7 +1423,7 @@
         const meta = EXTERNAL_SOURCE_META[state.discoverSource];
         searchInp.placeholder = t(meta.placeholderKey, meta.placeholder);
       } else if (state.discoverSource === "workshop") {
-        searchInp.placeholder = t("discover.searchWorkshopPlaceholder", "Search Steam Workshop…");
+        searchInp.placeholder = t("discover.searchWorkshopPlaceholder", "Search Steam Workshop or paste ID…");
       }
     }
     if (state.discoverSource === "free") {
@@ -1874,12 +1874,26 @@
     }
   }
 
+  function extractSearchWorkshopId(raw) {
+    const s = String(raw || "").trim();
+    if (/^\d{6,15}$/.test(s)) return s;
+    const m = s.match(/(?:[?&]id=|communityfilepage\/)(\d{6,15})/i);
+    return m ? m[1] : null;
+  }
+
   function getFilteredLibrary() {
-    const q = state.search.trim().toLowerCase();
+    const rawQ = state.search.trim();
+    const q = rawQ.toLowerCase();
+    const idQ = extractSearchWorkshopId(rawQ);
     const f = state.libFilters;
     const favoritesOnly = state.view === "favorites";
     const list = state.library.filter((w) => {
       if (favoritesOnly && !w.isFavorite) return false;
+      // Direct Workshop ID / Steam URL search matches by ID or folder path regardless of tag/type filters.
+      if (idQ) {
+        const hayId = `${w.id || ""} ${w.workshopId || ""} ${w.path || ""} ${w.title || ""}`.toLowerCase();
+        return hayId.includes(idQ);
+      }
       if (f.audioOnly && !w.audioReactive) return false;
       if (f.mediaOnly && !w.mediaIntegration) return false;
       if (f.customizableOnly && (!w.properties || w.properties.length === 0)) return false;
@@ -1895,7 +1909,7 @@
         if (!hit) return false;
       }
       if (q) {
-        const hay = `${w.title} ${w.id} ${w.wallpaperType} ${w.source} ${(w.tags || []).join(" ")}`.toLowerCase();
+        const hay = `${w.title} ${w.id} ${w.workshopId || ""} ${w.path || ""} ${w.wallpaperType} ${w.source} ${(w.tags || []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -2551,6 +2565,7 @@
       const supportsDisplay =
         wp.wallpaperType === "Scene" ||
         wp.wallpaperType === "Video" ||
+        wp.wallpaperType === "Web" ||
         wp.wallpaperType === "Live2D" ||
         wp.wallpaperType === "Preset";
       card.hidden = !supportsDisplay;
@@ -2558,6 +2573,9 @@
         const alignSel = document.getElementById("wp-alignment");
         const speedInp = document.getElementById("wp-speed");
         const speedVal = document.getElementById("wp-speed-val");
+        const flipXInp = document.getElementById("wp-flip-x");
+        const flipYInp = document.getElementById("wp-flip-y");
+        const flipRow = document.getElementById("wp-flip-row");
         const align = wp.alignment || (wp.wallpaperType === "Live2D" ? "contain" : "cover");
         const speed = Number(wp.playbackSpeed != null ? wp.playbackSpeed : 1.0);
 
@@ -2565,6 +2583,9 @@
         speedInp.value = String(Math.max(0.25, Math.min(2.0, speed)));
         speedVal.textContent = `${Number(speedInp.value).toFixed(2)}×`;
         updateSliderFill(speedInp);
+        if (flipRow) flipRow.hidden = wp.wallpaperType === "Live2D";
+        if (flipXInp) flipXInp.checked = Boolean(wp.flipX);
+        if (flipYInp) flipYInp.checked = Boolean(wp.flipY);
       }
     }
 
@@ -4023,6 +4044,8 @@
     const wpBriInp = document.getElementById("wp-brightness");
     const wpConInp = document.getElementById("wp-contrast");
     const wpGamInp = document.getElementById("wp-gamma");
+    const wpFlipXInp = document.getElementById("wp-flip-x");
+    const wpFlipYInp = document.getElementById("wp-flip-y");
     function pushWallpaperDisplay() {
       const wp = selectedWallpaper();
       if (!wp) return;
@@ -4041,10 +4064,14 @@
         brightness: Number.isFinite(bri) ? bri : 1.0,
         contrast: Number.isFinite(con) ? con : 1.0,
         gamma: Number.isFinite(gam) ? gam : 1.0,
+        flip_x: Boolean(wpFlipXInp && wpFlipXInp.checked),
+        flip_y: Boolean(wpFlipYInp && wpFlipYInp.checked),
         apply_now: true,
       });
     }
     wpAlignSel.addEventListener("change", pushWallpaperDisplay);
+    if (wpFlipXInp) wpFlipXInp.addEventListener("change", pushWallpaperDisplay);
+    if (wpFlipYInp) wpFlipYInp.addEventListener("change", pushWallpaperDisplay);
     wpSpeedInp.addEventListener("input", () => {
       wpSpeedVal.textContent = `${Number(wpSpeedInp.value).toFixed(2)}×`;
       updateSliderFill(wpSpeedInp);
