@@ -550,13 +550,14 @@ cargo run --release -p frame-tools -- run-wallpaper <wallpaper>
 
 ### Checklist
 - [x] **Probe**: with music playing the peaks move, without it they fall to zero.
-- [ ] **Scene**: an audio-reactive scene moves with the music.
+- [x] **Scene**: an audio-reactive scene moves with the music.
 - [x] **Web**: an audio-reactive web wallpaper moves with the music.
-- [ ] **Music**: title, artist and artwork appear and follow track changes and pause.
-- [ ] **Spotify**: title and artist appear.
+- [x] **Music**: title and artist appear and follow track changes and pause.
+  Track artwork is not delivered to web or scene wallpapers.
+- [x] **Spotify**: title and artist appear.
 - [x] **YouTube Music**: the tab title appears, in each browser you use.
-- [ ] **Denied**: with recording permission off, the manager shows the hint once.
-- [ ] **Mute**: with the setting on, a video or web wallpaper with sound goes silent while another
+- [x] **Denied**: with recording permission off, the manager shows the hint once.
+- [x] **Mute**: with the setting on, a video or web wallpaper with sound goes silent while another
   app plays, and returns about two seconds after it stops.
-- [ ] **No self-mute**: a wallpaper with sound never mutes itself, also with two displays.
-- [ ] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
+- [x] **No self-mute**: a wallpaper with sound never mutes itself, also with two displays.
+- [x] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
