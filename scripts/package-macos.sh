@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Packages frame-rust for macOS (Apple Silicon): an ad-hoc signed frame-rust.app inside a DMG.
+#
+# Usage: scripts/package-macos.sh [tag]
+#   tag: v<version>-mac.<N>[-suffix], e.g. v2.5.0-mac.1 or v2.5.0-mac.1-rc1.
+#        Defaults to v<workspace version>-mac.0.
+#
+# Needs third_party/mpv/macos/{libmpv.2.dylib,licenses/} from scripts/build-libmpv-macos.sh.
+# Uses only tools that ship with macOS and Xcode (sips, iconutil, plutil, codesign, hdiutil).
+#
+# Output: dist/frame-rust.app, dist/frame-rust-<tag>-macos-arm64.dmg, dist/SHA256SUMS-macos.txt
+set -euo pipefail
+
+die() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] ||
+    die "this script packages on Apple Silicon macOS only"
+for tool in cargo sips iconutil plutil codesign hdiutil lipo otool shasum; do
+    command -v "$tool" >/dev/null || die "\`$tool\` not found"
+done
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+# The workspace version is the first `version = "..."` under [workspace.package].
+cargo_version="$(awk '
+    /^\[workspace\.package\]/ { in_section = 1; next }
+    /^\[/ { in_section = 0 }
+    in_section && $1 == "version" { gsub(/"/, "", $3); print $3; exit }
+' Cargo.toml)"
+[[ -n "$cargo_version" ]] || die "workspace version not found in Cargo.toml"
+
+tag="${1:-v${cargo_version}-mac.0}"
+tag_re='^v([0-9]+\.[0-9]+\.[0-9]+)-mac\.([0-9]+)(-[0-9A-Za-z.]+)?$'
+[[ "$tag" =~ $tag_re ]] || die "tag \`$tag\` does not match v<x.y.z>-mac.<N>[-suffix]"
+version="${BASH_REMATCH[1]}"
+mac_build="${BASH_REMATCH[2]}"
+[[ "$version" == "$cargo_version" ]] ||
+    die "tag version $version differs from the workspace version $cargo_version"
+
+mpv_dir="$root/third_party/mpv/macos"
+[[ -f "$mpv_dir/libmpv.2.dylib" ]] || die "missing $mpv_dir/libmpv.2.dylib; run scripts/build-libmpv-macos.sh"
+[[ -d "$mpv_dir/licenses" ]] || die "missing $mpv_dir/licenses; run scripts/build-libmpv-macos.sh"
+
+echo "==> building release binaries"
+cargo build --release --locked -p frame-ui -p frame-tools
+
+dist="$root/dist"
+app="$dist/frame-rust.app"
+contents="$app/Contents"
+rm -rf "$app"
+mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+echo "==> assembling $app"
+cp target/release/frame-ui "$contents/MacOS/frame-rust"
+cp target/release/frame-tools "$contents/MacOS/frame-tools"
+cp "$mpv_dir/libmpv.2.dylib" "$contents/Frameworks/libmpv.2.dylib"
+cp LICENSE "$contents/Resources/LICENSE"
+cp THIRD_PARTY_NOTICES.txt "$contents/Resources/THIRD_PARTY_NOTICES.txt"
+cp -R "$mpv_dir/licenses" "$contents/Resources/licenses"
+
+# The source logo is 256 px, so the icon set stops at 256.
+iconset="$tmp/AppIcon.iconset"
+mkdir -p "$iconset"
+for size in 16 32 128 256; do
+    sips -z "$size" "$size" crates/ui/assets/logo.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+done
+for size in 16 128; do
+    double=$((size * 2))
+    sips -z "$double" "$double" crates/ui/assets/logo.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$contents/Resources/AppIcon.icns"
+
+plist="$contents/Info.plist"
+cp crates/ui/macos-info.plist "$plist"
+plutil -insert CFBundleExecutable -string frame-rust "$plist"
+plutil -insert CFBundleIconFile -string AppIcon "$plist"
+plutil -insert CFBundlePackageType -string APPL "$plist"
+plutil -insert CFBundleShortVersionString -string "$version" "$plist"
+plutil -insert CFBundleVersion -string "$version.$mac_build" "$plist"
+plutil -insert NSHighResolutionCapable -bool true "$plist"
+plutil -lint "$plist" >/dev/null
+
+echo "==> checking binaries"
+for binary in "$contents/MacOS/frame-rust" "$contents/MacOS/frame-tools" "$contents/Frameworks/libmpv.2.dylib"; do
+    archs="$(lipo -archs "$binary")"
+    [[ "$archs" == arm64 ]] || die "$binary has architectures \`$archs\`, expected arm64"
+done
+for binary in "$contents/MacOS/frame-rust" "$contents/MacOS/frame-tools"; do
+    # libmpv is loaded at runtime, so only system libraries may be linked.
+    libs="$(otool -L "$binary")" || die "otool failed on $binary"
+    foreign="$(tail -n +2 <<<"$libs" | awk '{ print $1 }' | grep -Ev '^(/usr/lib/|/System/)' || true)"
+    [[ -z "$foreign" ]] || die "$binary links non-system libraries: $foreign"
+done
+
+echo "==> ad-hoc signing"
+codesign --force --sign - --timestamp=none "$contents/Frameworks/libmpv.2.dylib"
+codesign --force --sign - --timestamp=none "$contents/MacOS/frame-tools"
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --deep --strict "$app"
+
+echo "==> creating the DMG"
+dmg="$dist/frame-rust-$tag-macos-arm64.dmg"
+staging="$tmp/dmg"
+mkdir -p "$staging"
+cp -R "$app" "$staging/frame-rust.app"
+ln -s /Applications "$staging/Applications"
+# hdiutil sometimes fails with "Resource busy" on CI runners; try again.
+for attempt in 1 2 3; do
+    rm -f "$dmg"
+    if hdiutil create -quiet -format UDZO -fs HFS+ -volname frame-rust -srcfolder "$staging" "$dmg"; then
+        break
+    fi
+    [[ "$attempt" -lt 3 ]] || die "hdiutil create failed"
+    sleep 5
+done
+
+(cd "$dist" && shasum -a 256 "$(basename "$dmg")" >SHA256SUMS-macos.txt)
+
+echo "==> done"
+echo "$app"
+echo "$dmg"

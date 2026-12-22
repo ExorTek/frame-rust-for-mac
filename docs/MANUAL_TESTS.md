@@ -592,3 +592,42 @@ wallpaper click, the windows also move aside.
   colors, and drops them on a track without a cover.
 - [ ] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
 - [ ] **Displays**: two displays both draw; plugging and unplugging one works.
+
+---
+
+## macOS Phase 8: packaging and release
+
+Build the DMG with `scripts/package-macos.sh` (needs `scripts/build-libmpv-macos.sh` first), or
+download it from a `v<version>-mac.<N>` release. Test on a user account that has never run
+frame-rust, so no settings, LaunchAgent or permission grants exist.
+
+### Checklist
+- [ ] **Checksum**: `shasum -a 256 -c SHA256SUMS-macos.txt` passes next to the DMG.
+- [ ] **Install**: the DMG shows `frame-rust.app` and an `Applications` link; dragging works.
+- [ ] **First launch**: macOS blocks it; **Open Anyway** in System Settings > Privacy & Security
+  starts the manager. The app icon shows in Finder and the Dock.
+- [ ] **Bundle**: `codesign --verify --deep --strict /Applications/frame-rust.app` passes.
+- [ ] **Types**: image, video (proves `Contents/Frameworks/libmpv.2.dylib` loads), GIF, web, scene,
+  Live2D and Music each play on every display.
+- [ ] **Pause**: a fullscreen app pauses the wallpaper; CPU and GPU are about 0%.
+- [ ] **Autostart**: with autostart on, `~/Library/LaunchAgents` points at
+  `/Applications/frame-rust.app/Contents/MacOS/frame-rust`; the wallpaper returns after a new login.
+- [ ] **Permissions**: the audio recording and Automation prompts name frame-rust and show its
+  usage text.
+- [ ] **Own web audio**: a web wallpaper with sound does not mute itself with "mute when another app
+  plays audio" on (ADR 0006 cache path inside the bundle).
+- [ ] **Licenses**: `Contents/Resources` holds `LICENSE`, `THIRD_PARTY_NOTICES.txt` and `licenses/`.
+- [ ] **Uninstall**: quitting and deleting the app leaves no running `frame-tools`.
+
+### Memory (Activity Monitor, Memory column; 1 display unless noted)
+| State | frame-rust | frame-tools (each) |
+|---|---|---|
+| Manager open, no wallpaper | | — |
+| Manager closed (menu bar only), image | | |
+| Video 1080p | | |
+| GIF | | |
+| Web | | |
+| Scene | | |
+| Live2D | | |
+| Music (visualizer on) | | |
+| Video, 2 displays | | |

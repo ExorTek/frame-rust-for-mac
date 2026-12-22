@@ -1,0 +1,66 @@
+name: Release (macOS)
+
+on:
+  push:
+    tags:
+      - "v*-mac.*"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-macos-release:
+    name: Build macOS DMG (Apple Silicon)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read the macOS SDK version
+        id: sdk
+        run: echo "version=$(xcrun --show-sdk-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the LGPL libmpv build
+        id: libmpv-cache
+        uses: actions/cache@v4
+        with:
+          path: third_party/mpv/macos
+          key: libmpv-${{ runner.os }}-${{ runner.arch }}-sdk${{ steps.sdk.outputs.version }}-${{ hashFiles('scripts/build-libmpv-macos.sh') }}
+
+      - name: Build the LGPL libmpv
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
+        run: |
+          brew install meson ninja pkgconf
+          scripts/build-libmpv-macos.sh
+
+      - name: Build the app bundle and DMG
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/package-macos.sh "$TAG"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/frame-rust-*-macos-arm64.dmg
+
+      - name: Upload release assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: frame-rust ${{ github.ref_name }}
+          files: |
+            dist/frame-rust-*-macos-arm64.dmg
+            dist/SHA256SUMS-macos.txt
+          prerelease: true
+          fail_on_unmatched_files: true
+          generate_release_notes: true
