@@ -1378,6 +1378,9 @@ struct PreparedLayer {
     capture_scene_into: Option<Arc<GpuTexture>>,
     /// If `Some((rt, color))`, clear `rt` to `color` before executing this non-fullscreen compose layer's passes.
     clear_rt_before_passes: Option<(Arc<GpuTexture>, wgpu::Color)>,
+    /// If `Some((rt, shared))`, this layer is never drawn: copy its finished image from the pooled
+    /// `rt` into `shared`, which other layers sample as `_rt_imageLayerComposite_<id>`.
+    composite_into: Option<(Arc<GpuTexture>, Arc<GpuTexture>)>,
     vertex_buffer: wgpu::Buffer,
     /// Optional unpadded `[0..1]` UV quad matching `vertex_buffer`'s pixel bounds (allocated only
     /// when `primary_tex.uv_scale != [1.0, 1.0]` so downstream effect passes never re-apply padding).
@@ -1677,16 +1680,27 @@ impl SceneRenderer {
             ((MAX_RT_DIM as f32 * scale_f).round() as u32).clamp(256, MAX_RT_DIM),
             |(w, h)| w.max(h).clamp(256, MAX_RT_DIM),
         );
-        let max_uncompressed_tex_dim =
+        // Keep static uncompressed textures at full native resolution (up to `MAX_RT_DIM = 4096`)
+        // at 100% render scale so zoomed-in character layers (e.g. 2474x2560 at scale 1.95 on a
+        // 1080p screen) are never crushed before scaling up, while keeping embedded `.tex` video
+        // decode capped to the monitor's scaled viewport for low VRAM usage.
+        let max_video_tex_dim =
             scaled_viewport.map(|(w, h)| w.max(h).max((1920.0 * scale_f).round() as u32));
+        let max_uncompressed_tex_dim = if quality.render_scale_percent >= 100 {
+            scaled_viewport.map(|(w, h)| w.max(h).max(MAX_RT_DIM))
+        } else {
+            max_video_tex_dim
+        };
         let particle_density_scale =
             f32::from(quality.particle_density_percent.clamp(25, 100)) / 100.0;
         let scene_text = assets
             .read_scene_json()
             .ok_or_else(|| RenderError::SceneAsset("scene.json not found".to_string()))?;
-        let doc = SceneDocument::parse_str(&scene_text)
+        let mut doc = SceneDocument::parse_str(&scene_text)
             .map_err(|e| RenderError::SceneAsset(format!("parse scene.json: {e}")))?;
         let user_props = assets.load_user_property_defaults();
+        let composite_sources = insert_composite_sources(&mut doc, &user_props);
+        let doc = doc;
 
         let ortho_w = doc
             .general
@@ -2142,7 +2156,10 @@ impl SceneRenderer {
             "we-fallback-transparent",
         ));
         let mut tex_cache: HashMap<String, Arc<GpuTexture>> = HashMap::new();
-        let mut stats = LoadStats::default();
+        let mut stats = LoadStats {
+            max_video_tex_dim,
+            ..LoadStats::default()
+        };
         preload_scene_textures_parallel(
             gpu,
             assets,
@@ -2157,6 +2174,9 @@ impl SceneRenderer {
         let mut skipped_layers = Vec::new();
         let mut nodes: Vec<SceneNode> = Vec::new();
         let mut node_doc_indices: Vec<usize> = Vec::new();
+        // `scene.json` object index of each node. `node_doc_indices` counts only named objects
+        // (dynamic-layer ordering), so it cannot be used to look objects up.
+        let mut node_obj_indices: Vec<usize> = Vec::new();
         let mut lights: Vec<SceneLight> = Vec::new();
         let mut sound_specs: Vec<SoundLayerSpec> = Vec::new();
         let mut script_engine: Option<SceneScriptEngine> = None;
@@ -2168,13 +2188,14 @@ impl SceneRenderer {
             if !obj.name.is_empty() {
                 named_layer_cursor += 1;
             }
+            let composite_source = composite_sources.get(&idx);
             let visible = obj
                 .visible
                 .as_ref()
                 .and_then(|d| dynamic_to_bool(d, &user_props))
                 .unwrap_or(true);
-            let initial_visible =
-                visible && is_ancestor_visible(obj.parent, &obj_by_id, &user_props);
+            let initial_visible = composite_source.is_some()
+                || (visible && is_ancestor_visible(obj.parent, &obj_by_id, &user_props));
             let can_become_visible = obj_can_become_visible(obj);
             if !initial_visible {
                 let keep_drawable = (has_dynamic_layer_scripts || can_become_visible)
@@ -2238,6 +2259,7 @@ impl SceneRenderer {
                             &mut stats,
                         );
                         node_doc_indices.push(doc_layer_idx);
+                        node_obj_indices.push(idx);
                         nodes.push(SceneNode::ScriptController(Box::new(
                             PreparedScriptController {
                                 name: obj.name.clone(),
@@ -2511,6 +2533,7 @@ impl SceneRenderer {
                     LayerTimelines::from_object(obj, init_vis, origin, scale, angles, color, alpha);
                 stats.models_3d_loaded += 1;
                 node_doc_indices.push(doc_layer_idx);
+                node_obj_indices.push(idx);
                 nodes.push(SceneNode::Model3D(Box::new(PreparedModel3D {
                     name: obj.name.clone(),
                     visible: Cell::new(init_vis),
@@ -2638,6 +2661,7 @@ impl SceneRenderer {
                         obj, init_vis, origin, scale, angles, color, alpha,
                     );
                     node_doc_indices.push(doc_layer_idx);
+                    node_obj_indices.push(idx);
                     nodes.push(SceneNode::Particle(Box::new(PreparedParticleNode {
                         name: obj.name.clone(),
                         visible: Cell::new(init_vis),
@@ -2832,6 +2856,7 @@ impl SceneRenderer {
                                 );
                                 stats.texts_loaded += 1;
                                 node_doc_indices.push(doc_layer_idx);
+                                node_obj_indices.push(idx);
                                 nodes.push(SceneNode::Image(Box::new(PreparedLayer {
                                     name: obj.name.clone(),
                                     visible: Cell::new(init_vis),
@@ -2850,6 +2875,7 @@ impl SceneRenderer {
                                     skip_when_silent: false,
                                     capture_scene_into: None,
                                     clear_rt_before_passes: None,
+                                    composite_into: None,
                                     vertex_buffer,
                                     unpadded_vertex_buffer: None,
                                     rt_size: [rt_w as f32, rt_h as f32],
@@ -2872,6 +2898,7 @@ impl SceneRenderer {
                             );
                             stats.texts_loaded += 1;
                             node_doc_indices.push(doc_layer_idx);
+                            node_obj_indices.push(idx);
                             nodes.push(SceneNode::Text(Box::new(PreparedTextLayer {
                                 name: obj.name.clone(),
                                 visible: Cell::new(init_vis),
@@ -2912,6 +2939,7 @@ impl SceneRenderer {
                         );
                         stats.texts_loaded += 1;
                         node_doc_indices.push(doc_layer_idx);
+                        node_obj_indices.push(idx);
                         nodes.push(SceneNode::Text(Box::new(PreparedTextLayer {
                             name: obj.name.clone(),
                             visible: Cell::new(init_vis),
@@ -2958,12 +2986,15 @@ impl SceneRenderer {
                         .unwrap_or(1.0);
                     let mode = SoundPlaybackMode::parse_str(obj.playbackmode.as_deref());
                     let start_silent = obj.startsilent.unwrap_or(false);
+                    let min_delay = obj.mintime.unwrap_or(1.0).max(0.0);
+                    let max_delay = obj.maxtime.unwrap_or(5.0).max(min_delay);
                     sound_specs.push(SoundLayerSpec {
                         name: obj.name.clone(),
                         tracks,
                         volume,
                         mode,
                         start_silent,
+                        delay_range: (min_delay, max_delay),
                     });
                     stats.sounds_loaded += 1;
                 }
@@ -3313,7 +3344,10 @@ impl SceneRenderer {
             } else {
                 None
             };
+            // A composite source is the layer's flat image, before any puppet deformation.
+            let loaded_puppet = loaded_puppet.filter(|_| composite_source.is_none());
             let has_puppet = loaded_puppet.is_some();
+            let mut composite_output: Option<Arc<GpuTexture>> = None;
             let has_channelmaps = loaded_puppet
                 .as_ref()
                 .is_some_and(|(_, extra, _)| !extra.is_empty());
@@ -3421,7 +3455,9 @@ impl SceneRenderer {
                     && mat_pass.constantshadervalues.is_empty();
 
                 let eff_layer_info = ScriptLayerInfo {
-                    name: obj.name.clone(),
+                    name: composite_source
+                        .map_or(&obj.name, |source| &source.layer_name)
+                        .clone(),
                     origin,
                     scale,
                     angles,
@@ -3490,7 +3526,7 @@ impl SceneRenderer {
                     eff_scene_depth,
                     eff_composite_blending,
                     is_fullscreen_compose,
-                    has_puppet,
+                    has_puppet || composite_source.is_some(),
                     &user_props,
                     &doc.objects,
                     (ortho_w, ortho_h),
@@ -3583,6 +3619,8 @@ impl SceneRenderer {
                     prepared_passes.append(&mut eff_passes);
                     if has_puppet {
                         puppet_effect_output_rt = Some(final_rt);
+                    } else if composite_source.is_some() {
+                        composite_output = Some(final_rt);
                     }
                 } else if is_compose {
                     skipped_layers.push(format!(
@@ -3618,6 +3656,40 @@ impl SceneRenderer {
                 prepared_passes.insert(0, base_pass);
                 puppet_channelmap_rt = Some(Arc::clone(&ping_a));
                 puppet_effect_output_rt = Some(ping_a);
+            }
+
+            // Hand the finished image of this layer to the effects that sample it by layer ID.
+            let mut composite_into: Option<(Arc<GpuTexture>, Arc<GpuTexture>)> = None;
+            if let Some(CompositeSource { key, .. }) = composite_source {
+                let output = match composite_output {
+                    Some(rt) => rt,
+                    None if is_compose => continue,
+                    None => {
+                        let ping_a = rt_pool.get_or_alloc(gpu, rt_w, rt_h, 0);
+                        prepared_passes.push(compile_material_pass(
+                            gpu,
+                            assets,
+                            &format!("base-{}", obj.name),
+                            &mat_pass,
+                            base_textures.clone(),
+                            &spritesheet_pages,
+                            &user_props,
+                            OFFSCREEN_FORMAT,
+                            wgpu::BlendState::REPLACE,
+                            None,
+                            PassTarget::Offscreen(Arc::clone(&ping_a)),
+                            None,
+                            &mut tex_cache,
+                            &fallback_white,
+                            &mut stats,
+                        )?);
+                        ping_a
+                    }
+                };
+                let (w, h) = output.texture_size;
+                let shared = Arc::new(GpuTexture::render_target(gpu, w, h, OFFSCREEN_FORMAT, key));
+                tex_cache.insert(key.clone(), Arc::clone(&shared));
+                composite_into = Some((output, shared));
             }
 
             let mut puppet_vb: Option<wgpu::Buffer> = None;
@@ -3956,22 +4028,27 @@ impl SceneRenderer {
                     .any(|u| u.name.starts_with("g_AudioSpectrum"))
             });
             let skip_when_silent = is_compose && !fullscreen && layer_uses_audio;
-            let scripts = compile_layer_scripts(
-                &mut script_engine,
-                (ortho_w, ortho_h),
-                &user_props,
-                &doc.objects,
-                obj,
-                initial_visible,
-                origin,
-                scale,
-                angles,
-                color,
-                alpha,
-                "",
-                puppet_rig.as_ref(),
-                &mut stats,
-            );
+            let scripts = if composite_source.is_some() {
+                // The original layer already runs them.
+                LayerScripts::default()
+            } else {
+                compile_layer_scripts(
+                    &mut script_engine,
+                    (ortho_w, ortho_h),
+                    &user_props,
+                    &doc.objects,
+                    obj,
+                    initial_visible,
+                    origin,
+                    scale,
+                    angles,
+                    color,
+                    alpha,
+                    "",
+                    puppet_rig.as_ref(),
+                    &mut stats,
+                )
+            };
             let init_vis = scripts
                 .visible
                 .as_ref()
@@ -3983,6 +4060,7 @@ impl SceneRenderer {
             }
 
             node_doc_indices.push(doc_layer_idx);
+            node_obj_indices.push(idx);
             nodes.push(SceneNode::Image(Box::new(PreparedLayer {
                 name: obj.name.clone(),
                 visible: Cell::new(init_vis),
@@ -4001,6 +4079,7 @@ impl SceneRenderer {
                 skip_when_silent,
                 capture_scene_into,
                 clear_rt_before_passes,
+                composite_into,
                 vertex_buffer,
                 unpadded_vertex_buffer,
                 rt_size: [rt_w as f32, rt_h as f32],
@@ -4020,8 +4099,8 @@ impl SceneRenderer {
         // Build live parent-child & `.mdl` `MDAT` puppet-attachment transform graph across all
         // `scene.json` objects with an `id`, linking each entry to its prepared `SceneNode` when present.
         let mut node_index_by_doc_idx: HashMap<usize, usize> =
-            HashMap::with_capacity(node_doc_indices.len());
-        for (ni, &doc_idx) in node_doc_indices.iter().enumerate() {
+            HashMap::with_capacity(node_obj_indices.len());
+        for (ni, &doc_idx) in node_obj_indices.iter().enumerate() {
             node_index_by_doc_idx.insert(doc_idx, ni);
         }
         let mut transform_entries: Vec<SceneTransformEntry> = Vec::new();
@@ -4061,7 +4140,7 @@ impl SceneRenderer {
             });
             transform_by_id.insert(id, entry_idx);
         }
-        let node_parents: Vec<Option<(u64, Option<String>)>> = node_doc_indices
+        let node_parents: Vec<Option<(u64, Option<String>)>> = node_obj_indices
             .iter()
             .map(|&doc_idx| {
                 doc.objects
@@ -4339,6 +4418,31 @@ impl SceneRenderer {
         if let Some(se_cell) = &self.script_engine {
             se_cell.borrow().run_gc();
         }
+    }
+
+    /// Whether something on screen samples this video. Scenes with several versions stack them and
+    /// leave all but one fully transparent; decoding those is wasted work.
+    fn is_video_shown(&self, video: &Arc<GpuTexture>) -> bool {
+        let mut layers = self
+            .nodes
+            .iter()
+            .filter_map(|node| match node {
+                SceneNode::Image(layer) => Some(layer),
+                _ => None,
+            })
+            .filter(|layer| {
+                layer
+                    .passes
+                    .iter()
+                    .any(|pass| pass.textures.iter().any(|t| Arc::ptr_eq(t, video)))
+            })
+            .peekable();
+        // Sampled by something other than an image layer: assume it is visible.
+        layers.peek().is_none()
+            || layers.any(|layer| {
+                layer.visible.get()
+                    && (layer.fullscreen || layer.passes.len() > 1 || layer.alpha.get() > 1e-4)
+            })
     }
 
     /// Conservatively returns `true` only when the scene has no scripts, video textures,
@@ -5111,6 +5215,7 @@ impl SceneRenderer {
             self.pointer_state
                 .set([ptr_state[0], ptr_state[1], 0.0, 0.0]);
         }
+        let mut parallax_position = [0.5, 0.5];
         let (parallax_dx, parallax_dy) = if self.parallax_enabled {
             let prev_p = self.parallax_cursor.get();
             let smooth = if self.parallax_delay <= 1e-3 {
@@ -5121,6 +5226,11 @@ impl SceneRenderer {
             let sx = prev_p[0] + (mouse_x - prev_p[0]) * smooth;
             let sy = prev_p[1] + (mouse_y - prev_p[1]) * smooth;
             self.parallax_cursor.set([sx, sy]);
+            // World space points up, the cursor's Y points down.
+            parallax_position = [
+                0.5 + (sx - 0.5) * self.parallax_mouse_influence,
+                0.5 + (0.5 - sy) * self.parallax_mouse_influence,
+            ];
             let gain = self.parallax_amount * self.parallax_mouse_influence * 0.65;
             (
                 (sx - 0.5) * gain * self.ortho_width,
@@ -5517,6 +5627,7 @@ impl SceneRenderer {
                         ],
                         pointer: cur_ptr,
                         pointer_last: prev_ptr,
+                        parallax_position,
                         pointer_state: ptr_state,
                         effect_tex_proj: Mat4::identity(),
                         effect_tex_proj_inv: Mat4::identity(),
@@ -5617,8 +5728,10 @@ impl SceneRenderer {
             });
 
         // Wake all video texture workers first so multiple streams seek/decode in parallel, then upload.
-        for (_, player) in &self.video_textures {
-            player.request_time(time_sec);
+        for (tex, player) in &self.video_textures {
+            if !player.has_started() || self.is_video_shown(tex) {
+                player.request_time(time_sec);
+            }
         }
         for (tex, player) in &self.video_textures {
             player.upload_ready(gpu, &mut encoder, tex);
@@ -5857,7 +5970,7 @@ impl SceneRenderer {
                         view_right,
                         view_up,
                         view_forward,
-                        cursor_world,
+                        cursor_world: cursor_norm.map(|_| cursor_world),
                     };
                     let inst_count = pl.update_and_upload(gpu, &p_ctx, time_sec);
                     (inst_count > 0).then_some(SceneOutputDraw::Particle {
@@ -5908,6 +6021,7 @@ impl SceneRenderer {
                         texel_viewport: [vw, vh],
                         pointer: cur_ptr,
                         pointer_last: prev_ptr,
+                        parallax_position,
                         pointer_state: ptr_state,
                         effect_tex_proj: Mat4::identity(),
                         effect_tex_proj_inv: Mat4::identity(),
@@ -6046,7 +6160,7 @@ impl SceneRenderer {
                         view_right,
                         view_up,
                         view_forward,
-                        cursor_world,
+                        cursor_world: cursor_norm.map(|_| cursor_world),
                     };
                     let inst_count = pl.update_and_upload(gpu, &p_ctx, time_sec);
                     if inst_count > 0 {
@@ -6167,6 +6281,7 @@ impl SceneRenderer {
                                 texel_viewport: [vw, vh],
                                 pointer: cur_ptr,
                                 pointer_last: prev_ptr,
+                                parallax_position,
                                 pointer_state: ptr_state,
                                 effect_tex_proj: Mat4::identity(),
                                 effect_tex_proj_inv: Mat4::identity(),
@@ -6248,9 +6363,24 @@ impl SceneRenderer {
                 continue;
             }
 
+            // Skip a composite source while no visible layer samples it.
+            if let Some((_, shared)) = &layer.composite_into
+                && !self.nodes.iter().any(|node| {
+                    matches!(node, SceneNode::Image(user) if user.visible.get()
+                    && user.passes.iter().any(|pass| {
+                        pass.textures.iter().any(|t| Arc::ptr_eq(t, shared))
+                    }))
+                })
+            {
+                continue;
+            }
+
             let layer_visible = layer.visible.get();
             let layer_alpha = layer.alpha.get();
-            if !layer_visible || (!layer.fullscreen && layer_alpha <= 1e-4) {
+            // Opacity applies to the layer's own image, before its effects. Effects that write their
+            // own alpha (light shafts) stay visible on a fully transparent layer.
+            let has_effects = layer.passes.len() > 1;
+            if !layer_visible || (!layer.fullscreen && !has_effects && layer_alpha <= 1e-4) {
                 continue;
             }
             if let Some((text_renderer, runtime_text)) = &layer.text_source {
@@ -6545,6 +6675,7 @@ impl SceneRenderer {
                         texel_viewport: pass_texel_viewport,
                         pointer: cur_ptr,
                         pointer_last: prev_ptr,
+                        parallax_position,
                         pointer_state: ptr_state,
                         effect_tex_proj,
                         effect_tex_proj_inv,
@@ -6775,6 +6906,7 @@ impl SceneRenderer {
                                             texel_viewport: cm_vp,
                                             pointer: cur_ptr,
                                             pointer_last: prev_ptr,
+                                            parallax_position,
                                             pointer_state: ptr_state,
                                             effect_tex_proj: Mat4::identity(),
                                             effect_tex_proj_inv: Mat4::identity(),
@@ -6878,6 +7010,18 @@ impl SceneRenderer {
                 });
             } else {
                 run_passes(None, None);
+            }
+
+            if let Some((output, shared)) = &layer.composite_into {
+                encoder.copy_texture_to_texture(
+                    output.texture.as_image_copy(),
+                    shared.texture.as_image_copy(),
+                    wgpu::Extent3d {
+                        width: output.texture_size.0,
+                        height: output.texture_size.1,
+                        depth_or_array_layers: 1,
+                    },
+                );
             }
         }
 
@@ -7252,6 +7396,59 @@ impl SceneMonitorSurface {
         }
         Ok(())
     }
+
+    /// Presents one native Now Playing / Music wallpaper frame onto this monitor's swapchain.
+    pub fn render_music_frame(
+        &self,
+        gpu: &GpuContext,
+        renderer: &mut crate::music::MusicRenderer,
+        time_sec: f32,
+    ) -> Result<()> {
+        let (frame, reconfigure_after_present) = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
+            wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                self.reconfigure(gpu);
+                match self.surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
+                    wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
+                    wgpu::CurrentSurfaceTexture::Timeout
+                    | wgpu::CurrentSurfaceTexture::Occluded => {
+                        return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Timeout));
+                    }
+                    wgpu::CurrentSurfaceTexture::Outdated => {
+                        return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Outdated));
+                    }
+                    wgpu::CurrentSurfaceTexture::Lost => {
+                        return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Lost));
+                    }
+                    wgpu::CurrentSurfaceTexture::Validation => {
+                        return Err(RenderError::SurfaceAcquire(
+                            SurfaceAcquireFailure::Validation,
+                        ));
+                    }
+                }
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Timeout));
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(RenderError::SurfaceAcquire(
+                    SurfaceAcquireFailure::Validation,
+                ));
+            }
+        };
+
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        renderer.render_to_view(gpu, &view, self.config.width, self.config.height, time_sec);
+        gpu.queue().present(frame);
+        if reconfigure_after_present {
+            self.reconfigure(gpu);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -7273,6 +7470,7 @@ struct LoadStats {
     #[cfg(not(windows))]
     unsupported_video_texture: Option<String>,
     video_textures: Vec<(Arc<GpuTexture>, VideoTexturePlayer)>,
+    max_video_tex_dim: Option<u32>,
 }
 
 /// Returns `true` when any SceneScript in `doc` references cross-layer APIs (`getLayer` or
@@ -8445,6 +8643,10 @@ fn build_layer_effect_passes(
                     ) {
                         resolved_textures[slot] = gpu_tex;
                         slot_is_bound[slot] = true;
+                    } else if tref.starts_with(COMPOSITE_KEY_PREFIX) {
+                        // The source layer could not be prepared: blend with this layer itself.
+                        resolved_textures[slot] = Arc::clone(&prev_rt);
+                        slot_is_bound[slot] = true;
                     }
                 }
             }
@@ -9404,6 +9606,7 @@ fn create_shadow_map_pass(
         sampler,
         texture_size: (atlas_dim, atlas_dim),
         image_size: (atlas_dim, atlas_dim),
+        natural_size: (atlas_dim, atlas_dim),
         uv_scale: [1.0, 1.0],
         is_bc_compressed: false,
         format: wgpu::TextureFormat::Rgba16Float,
@@ -9574,6 +9777,7 @@ fn create_ssao_pass(
             sampler,
             texture_size: (w, h),
             image_size: (w, h),
+            natural_size: (w, h),
             uv_scale: [1.0, 1.0],
             is_bc_compressed: false,
             format: wgpu::TextureFormat::Rgba16Float,
@@ -10095,6 +10299,134 @@ fn create_scene_bloom_pass(
     }
 }
 
+/// Internal texture key for the finished image of another layer.
+const COMPOSITE_KEY_PREFIX: &str = "_rt_we_composite_";
+
+/// Hidden copy of a layer whose finished image other layers sample.
+struct CompositeSource {
+    /// Texture key the image is published under.
+    key: String,
+    /// Name of the copied layer.
+    layer_name: String,
+}
+
+/// Layer ID in `_rt_imageLayerComposite_<id>_a` when it names a layer other than `own_id`.
+fn foreign_composite_id(texture: &str, own_id: Option<u64>) -> Option<u64> {
+    let id = texture
+        .strip_prefix("_rt_imageLayerComposite_")?
+        .split('_')
+        .next()?
+        .parse()
+        .ok()?;
+    (Some(id) != own_id).then_some(id)
+}
+
+/// Effects can sample the finished image of another layer (`_rt_imageLayerComposite_<id>_a`), often
+/// a hidden one: X-ray reveals, outfit and version switches. This inserts a hidden copy of every
+/// such layer right before its first user and points the texture slots at it. The copies have no
+/// name, which keeps them out of the layer list scripts see. Returns them by object index.
+fn insert_composite_sources(
+    doc: &mut SceneDocument,
+    user_props: &BTreeMap<String, Value>,
+) -> HashMap<usize, CompositeSource> {
+    struct Inserter<'a> {
+        originals: &'a [SceneObject],
+        user_props: &'a BTreeMap<String, Value>,
+        out: Vec<SceneObject>,
+        sources: HashMap<usize, CompositeSource>,
+        /// `false` while a layer is being prepared, to break reference cycles.
+        ready: HashMap<u64, bool>,
+        next_id: u64,
+    }
+
+    impl Inserter<'_> {
+        fn is_active(&self, visible: Option<&DynamicValue>) -> bool {
+            visible.is_none_or(|v| {
+                v.has_script() || dynamic_to_bool(v, self.user_props).unwrap_or(true)
+            })
+        }
+
+        /// Prepares every layer `obj` samples and rewrites its texture slots.
+        fn link(&mut self, obj: &mut SceneObject, own_id: Option<u64>) {
+            for effect in &mut obj.effects {
+                if !self.is_active(effect.visible.as_ref()) {
+                    continue;
+                }
+                for texture in effect.passes.iter_mut().flat_map(|p| p.textures.iter_mut()) {
+                    if let Some(name) = texture
+                        && let Some(id) = foreign_composite_id(name, own_id)
+                        && self.insert(id)
+                    {
+                        *name = format!("{COMPOSITE_KEY_PREFIX}{id}");
+                    }
+                }
+            }
+        }
+
+        fn insert(&mut self, id: u64) -> bool {
+            if let Some(ready) = self.ready.get(&id) {
+                return *ready;
+            }
+            let Some(original) = self.originals.iter().find(|o| o.id == Some(id)) else {
+                return false;
+            };
+            if original.image.is_none() {
+                return false;
+            }
+            self.ready.insert(id, false);
+            let mut copy = original.clone();
+            self.link(&mut copy, Some(id));
+            let key = format!("{COMPOSITE_KEY_PREFIX}{id}");
+            copy.id = Some(self.next_id);
+            self.next_id += 1;
+            let layer_name = std::mem::take(&mut copy.name);
+            copy.visible = None;
+            self.sources
+                .insert(self.out.len(), CompositeSource { key, layer_name });
+            self.out.push(copy);
+            self.ready.insert(id, true);
+            true
+        }
+    }
+
+    // Scripts can show layers that start hidden.
+    let any_can_show = scene_has_dynamic_layer_scripts(doc);
+    let objects = &mut doc.objects;
+    let uses_composites = objects.iter().any(|o| {
+        o.effects.iter().flat_map(|e| &e.passes).any(|p| {
+            p.textures
+                .iter()
+                .flatten()
+                .any(|t| foreign_composite_id(t, o.id).is_some())
+        })
+    });
+    if !uses_composites {
+        return HashMap::new();
+    }
+
+    let originals = std::mem::take(objects);
+    let mut inserter = Inserter {
+        originals: &originals,
+        user_props,
+        out: Vec::with_capacity(originals.len() + 4),
+        sources: HashMap::new(),
+        ready: HashMap::new(),
+        next_id: originals.iter().filter_map(|o| o.id).max().unwrap_or(0) + 1,
+    };
+    for original in &originals {
+        let mut obj = original.clone();
+        if any_can_show || obj_can_become_visible(&obj) || inserter.is_active(obj.visible.as_ref())
+        {
+            let own_id = obj.id;
+            inserter.link(&mut obj, own_id);
+        }
+        inserter.out.push(obj);
+    }
+    let Inserter { out, sources, .. } = inserter;
+    *objects = out;
+    sources
+}
+
 fn resolve_rt_ref(
     name: &str,
     prev_or_next_rt: &Arc<GpuTexture>,
@@ -10303,6 +10635,7 @@ fn try_load_or_cache_texture(
             mp4_bytes,
             tf.header.flags_raw,
             &resolved_path,
+            stats.max_video_tex_dim.or(max_uncompressed_dim),
         ) {
             Ok((player, gpu_tex)) => {
                 stats.uncompressed_textures += 1;
@@ -10441,6 +10774,8 @@ struct UniformEvalContext<'a> {
     pointer: [f32; 2],
     pointer_last: [f32; 2],
     pointer_state: [f32; 4],
+    /// Normalized camera parallax position, `(0.5, 0.5)` while the camera is centered.
+    parallax_position: [f32; 2],
     effect_tex_proj: Mat4,
     effect_tex_proj_inv: Mat4,
     textures: &'a [Arc<GpuTexture>],
@@ -10461,6 +10796,10 @@ struct UniformEvalContext<'a> {
     bone_alphas: Option<&'a [f32]>,
     blend_weights: &'a [f32],
     audio: &'a AudioSpectrumSnapshot,
+}
+
+fn inverse_or_identity(m: &Mat4) -> Mat4 {
+    m.invert().unwrap_or(Mat4::identity())
 }
 
 fn pack_uniform_buffer_into(
@@ -10486,6 +10825,17 @@ fn pack_uniform_buffer_into(
             }
             "g_EffectTextureProjectionMatrixInverse" => {
                 write_bytes(buf, off, ctx.effect_tex_proj_inv.as_bytes())
+            }
+            // Effects map the pointer into layer space with these, also while drawing offscreen, so
+            // they always refer to the layer's placement in the scene and not to the pass target.
+            "g_ModelViewProjectionMatrixInverse" | "g_EffectModelViewProjectionMatrixInverse" => {
+                write_bytes(buf, off, inverse_or_identity(&ctx.effect_mvp).as_bytes());
+            }
+            "g_ModelMatrixInverse" => {
+                write_bytes(buf, off, inverse_or_identity(&ctx.model).as_bytes());
+            }
+            "g_LayerModelMatrix" | "g_EffectModelMatrix" => {
+                write_bytes(buf, off, ctx.model.as_bytes());
             }
             "g_ModelMatrix" | "g_AltModelMatrix" => write_bytes(buf, off, ctx.model.as_bytes()),
             "g_NormalModelMatrix" | "g_AltNormalModelMatrix" => {
@@ -10645,6 +10995,16 @@ fn pack_uniform_buffer_into(
                     1.0 / ctx.texel_viewport[1].max(1.0),
                 ],
             ),
+            "g_TexelSizeHalf" => write_f32s(
+                buf,
+                off,
+                &[
+                    0.5 / ctx.texel_viewport[0].max(1.0),
+                    0.5 / ctx.texel_viewport[1].max(1.0),
+                ],
+            ),
+            "g_TextureReductionScale" => write_f32s(buf, off, &[1.0]),
+            "g_ParallaxPosition" => write_f32s(buf, off, &ctx.parallax_position),
             "g_PointerPosition" => write_f32s(buf, off, &ctx.pointer),
             "g_PointerPositionLast" => write_f32s(buf, off, &ctx.pointer_last),
             "g_PointerState" => write_f32s(buf, off, &ctx.pointer_state),
@@ -11017,7 +11377,9 @@ fn resolve_layer_size(
         .is_some_and(|s| s.eq_ignore_ascii_case("quad"))
         && obj.image.is_none()
     {
-        return [512.0, 512.0];
+        // Shapes carry no size: the stock 256px light shaft presets and Workshop scenes line up when
+        // an unscaled quad is as tall as the scene.
+        return [ortho_h as f32, ortho_h as f32];
     }
     if let Some(m) = model
         && let (Some(w), Some(h)) = (m.width, m.height)
@@ -11027,8 +11389,8 @@ fn resolve_layer_size(
         return [w as f32, h as f32];
     }
     [
-        primary_tex.image_size.0 as f32,
-        primary_tex.image_size.1 as f32,
+        primary_tex.natural_size.0 as f32,
+        primary_tex.natural_size.1 as f32,
     ]
 }
 
@@ -12521,5 +12883,56 @@ void main() {
             default_object_origin(&child, 3840.0, 2160.0),
             [0.0, 0.0, 0.0]
         );
+    }
+
+    #[test]
+    fn composite_sources_are_inserted_before_their_first_user() {
+        let scene = r#"{"objects":[
+            {"id":1,"name":"body","image":"a.json","effects":[
+                {"file":"effects/blend/effect.json","visible":{"user":"v2","value":false},
+                 "passes":[{"textures":[null,"_rt_imageLayerComposite_2_a","_rt_imageLayerComposite_1_a"]}]}]},
+            {"id":2,"name":"outfit","image":"b.json","visible":false,"effects":[
+                {"file":"effects/blend/effect.json","passes":[{"textures":[null,"_rt_imageLayerComposite_3_a"]}]}]},
+            {"id":3,"name":"extra","image":"c.json","visible":false}]}"#;
+        let load = |v2: bool| {
+            let mut doc = SceneDocument::parse_str(scene).expect("scene");
+            let props = BTreeMap::from([("v2".to_string(), Value::from(v2))]);
+            let sources = insert_composite_sources(&mut doc, &props);
+            (doc.objects, sources)
+        };
+
+        let (objects, sources) = load(true);
+        let names: Vec<&str> = objects.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["", "", "body", "outfit", "extra"],
+            "scripts must not see the copies"
+        );
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[&0].key, "_rt_we_composite_3");
+        assert_eq!(sources[&1].key, "_rt_we_composite_2");
+        assert_eq!(sources[&1].layer_name, "outfit");
+        let slots = &objects[2].effects[0].passes[0].textures;
+        assert_eq!(slots[1].as_deref(), Some("_rt_we_composite_2"));
+        // A layer sampling itself keeps reading its own previous pass.
+        assert_eq!(slots[2].as_deref(), Some("_rt_imageLayerComposite_1_a"));
+        assert!(objects[0].visible.is_none() && objects[3].visible.is_some());
+        let ids: std::collections::HashSet<_> = objects.iter().map(|o| o.id).collect();
+        assert_eq!(ids.len(), objects.len());
+
+        // Nothing is prepared while the switch is off.
+        let (objects, sources) = load(false);
+        assert_eq!((objects.len(), sources.len()), (3, 0));
+    }
+
+    #[test]
+    fn composite_reference_cycles_terminate() {
+        let scene = r#"{"objects":[
+            {"id":1,"name":"a","image":"a.json","effects":[{"file":"e","passes":[{"textures":["_rt_imageLayerComposite_2_a"]}]}]},
+            {"id":2,"name":"b","image":"b.json","effects":[{"file":"e","passes":[{"textures":["_rt_imageLayerComposite_1_a"]}]}]}]}"#;
+        let mut doc = SceneDocument::parse_str(scene).expect("scene");
+        let sources = insert_composite_sources(&mut doc, &BTreeMap::new());
+        assert_eq!(doc.objects.len(), 2 + sources.len());
+        assert!(sources.len() <= 2);
     }
 }

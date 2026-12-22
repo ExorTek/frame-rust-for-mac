@@ -60,6 +60,14 @@ fn init_logging() {
     }
 }
 
+fn install_panic_logging() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!("unhandled panic: {info}");
+        default_hook(info);
+    }));
+}
+
 #[cfg(not(any(windows, target_os = "macos")))]
 fn main() -> std::process::ExitCode {
     eprintln!("frame-ui is not supported on this platform yet.");
@@ -73,6 +81,7 @@ fn main() {
     attach_parent_console_if_cli(&args);
 
     init_logging();
+    install_panic_logging();
     if args.iter().any(|a| a == "--probe-workshop") {
         let q = frame_ui::workshop::WorkshopQuery {
             sort: "trend".to_string(),
@@ -105,7 +114,7 @@ fn main() {
     }
     if args.iter().any(|a| a == "--probe-sources") {
         let mut failed = false;
-        for src in ["wallhaven", "nasa", "wikimedia"] {
+        for src in ["wallhaven", "nasa", "wikimedia", "motionbgs", "wallsflow"] {
             let q = frame_ui::sources::ExternalSourceQuery {
                 source: src.to_string(),
                 search: String::new(),

@@ -65,6 +65,8 @@ pub struct SupervisorStatus {
     pub pid: Option<u32>,
     /// Total live Working Set RAM across all running wallpaper workers in MiB.
     pub memory_mb: Option<f32>,
+    /// `true` when any active worker is running the built-in Now Playing / Music wallpaper.
+    pub music_active: bool,
     /// Live network & playback telemetry from the active stream worker (if streaming).
     pub stream_telemetry: Option<StreamTelemetry>,
     /// Total stream bytes downloaded across the entire `frame-rust` app session.
@@ -382,15 +384,50 @@ impl WallpaperSupervisor {
     /// Restarts all active wallpaper workers using zero-gap overlap hotswap so updated
     /// properties or settings take effect with zero desktop flash.
     pub fn reload(&mut self, settings: &AppSettings) -> Result<(), String> {
+        self.reload_matching(|_| true, settings)
+    }
+
+    /// Restarts only active workers whose wallpaper path matches `predicate`.
+    pub fn reload_matching<F>(&mut self, predicate: F, settings: &AppSettings) -> Result<(), String>
+    where
+        F: Fn(&Path) -> bool,
+    {
         if self.workers.is_empty() || self.paused {
             return Ok(());
         }
         let targets: Vec<(String, PathBuf, String)> = self
             .workers
             .iter()
+            .filter(|(_, s)| predicate(&s.wallpaper_path))
             .map(|(k, s)| (k.clone(), s.wallpaper_path.clone(), s.title.clone()))
             .collect();
+        if targets.is_empty() {
+            return Ok(());
+        }
         self.last_error = None;
+        for (key, path, title) in targets {
+            self.apply_on_monitor(&key, path, Some(title), settings)?;
+        }
+        Ok(())
+    }
+
+    /// Restarts only the workers showing `normalized_key`, leaving other monitors untouched.
+    pub fn reload_wallpaper(
+        &mut self,
+        normalized_key: &str,
+        settings: &AppSettings,
+    ) -> Result<(), String> {
+        if self.paused {
+            return Ok(());
+        }
+        let targets: Vec<(String, PathBuf, String)> = self
+            .workers
+            .iter()
+            .filter(|(_, s)| {
+                frame_scene::normalize_wallpaper_key(&s.wallpaper_path) == normalized_key
+            })
+            .map(|(k, s)| (k.clone(), s.wallpaper_path.clone(), s.title.clone()))
+            .collect();
         for (key, path, title) in targets {
             self.apply_on_monitor(&key, path, Some(title), settings)?;
         }
@@ -581,6 +618,10 @@ impl WallpaperSupervisor {
         };
 
         let (stream_telemetry, active_bytes) = self.aggregate_stream_telemetry();
+        let music_active = self
+            .workers
+            .values()
+            .any(|s| s.child.is_some() && frame_scene::is_music_wallpaper_dir(&s.wallpaper_path));
 
         SupervisorStatus {
             state: state.to_string(),
@@ -589,6 +630,7 @@ impl WallpaperSupervisor {
             worker_count: running_count,
             pid: first.and_then(|s| s.child.as_ref().map(Child::id)),
             memory_mb: self.worker_memory_mb(),
+            music_active,
             stream_telemetry,
             session_network_bytes: self.completed_network_bytes.saturating_add(active_bytes),
             paused: self.paused,
@@ -662,6 +704,34 @@ impl WallpaperSupervisor {
         }
         if let Some(we_assets) = &settings.we_assets_override {
             cmd.arg("--we-assets").arg(we_assets);
+        }
+        if frame_scene::is_music_wallpaper_dir(wallpaper_path) {
+            cmd.arg("--source")
+                .arg(&settings.music.source_filter)
+                .arg(if settings.music.visualizer_enabled {
+                    "--visualizer"
+                } else {
+                    "--no-visualizer"
+                })
+                .arg("--viz-style")
+                .arg(&settings.music.visualizer_style)
+                .arg("--backdrop")
+                .arg(&settings.music.backdrop_style);
+            if !settings.music.show_album_art {
+                cmd.arg("--no-art");
+            }
+            if !settings.music.show_track_info {
+                cmd.arg("--no-info");
+            }
+            if !settings.music.show_progress {
+                cmd.arg("--no-progress");
+            }
+            if settings.music.exclude_browsers {
+                cmd.arg("--exclude-browsers");
+            }
+            if !settings.music.show_controls {
+                cmd.arg("--no-controls");
+            }
         }
         let stderr_stdio = open_worker_stderr_log()
             .map(Stdio::from)

@@ -5,6 +5,8 @@ mod live2d;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
+mod music;
+#[cfg(windows)]
 mod phase3;
 mod phase4a;
 mod phase4b;
@@ -114,6 +116,8 @@ fn main() -> ExitCode {
         #[cfg(target_os = "macos")]
         "run-live2d" => macos::cmd_run_live2d(&args[1..]),
         #[cfg(windows)]
+        "run-music" => music::cmd_run_music(&args[1..]),
+        #[cfg(windows)]
         "run-web" => phase3::cmd_run_web(&args[1..]),
         #[cfg(windows)]
         "test-web-shim" => phase3::cmd_test_web_shim(&args[1..]),
@@ -127,18 +131,20 @@ fn main() -> ExitCode {
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
-        | "bench-video" | "run-web" | "test-web-shim" | "probe-audio" | "run-app" => Err(format!(
-            "{cmd} is unsupported on this platform; only headless commands are available"
-        )),
+        | "bench-video" | "run-music" | "run-web" | "test-web-shim" | "probe-audio" | "run-app" => {
+            Err(format!(
+                "{cmd} is unsupported on this platform; only headless commands are available"
+            ))
+        }
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         "run-video" | "run-wallpaper" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(target_os = "linux")]
-        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "bench-video" | "run-web"
-        | "test-web-shim" | "probe-audio" | "run-app" | "run-wallpaper" => Err(format!(
-            "{cmd} is unsupported on this platform; only headless commands are available"
-        )),
+        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "bench-video" | "run-music"
+        | "run-web" | "test-web-shim" | "probe-audio" | "run-app" | "run-wallpaper" => Err(
+            format!("{cmd} is unsupported on this platform; only headless commands are available"),
+        ),
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
@@ -722,6 +728,23 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Starts the "mute when another app plays audio" monitor, exempting apps the user gave a
+/// `Keep Running` rule.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn start_other_audio_monitor() -> frame_audio::OtherAudioMonitor {
+    let settings =
+        frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())
+            .unwrap_or_default();
+    let exempt = settings
+        .app_rules
+        .into_iter()
+        .filter(|r| r.action == frame_scene::AppRuleAction::KeepRunning)
+        .map(|r| r.exe_name)
+        .collect();
+    frame_audio::OtherAudioMonitor::start_ignoring(exempt)
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(crate) fn build_pause_policy(
     settings: &frame_scene::AppSettings,
     fullscreen_scope: FullscreenPauseScope,
@@ -997,7 +1020,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     }
     frame_desktop_host::lower_process_priority_below_normal();
 
-    let mut other_audio_mon = watch_other_audio.then(OtherAudioMonitor::start);
+    let mut other_audio_mon = watch_other_audio.then(start_other_audio_monitor);
     let start = Instant::now();
     let pause_poll_interval = Duration::from_millis(500);
     let mut last_pause_check = Instant::now();
@@ -1181,7 +1204,7 @@ fn run_media_with_builtin_webview(
     frame_desktop_host::lower_process_priority_below_normal();
 
     let mut other_audio_mon = (watch_other_audio && !frame_web::is_image_media_path(media_path))
-        .then(OtherAudioMonitor::start);
+        .then(start_other_audio_monitor);
     let start = Instant::now();
     let pause_poll_interval = Duration::from_millis(500);
     let mut last_pause_check = Instant::now();
