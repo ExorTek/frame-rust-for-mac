@@ -34,6 +34,8 @@ use frame_desktop_host::{
     AppPauseRule, AppRuleBehavior, DesktopHost, DesktopHostConfig, FullscreenPauseScope,
     PausePolicy, SurfaceCompositionHint, WallpaperWindow,
 };
+#[cfg(target_os = "macos")]
+use frame_desktop_host::{AppPauseRule, AppRuleBehavior, FullscreenPauseScope, PausePolicy};
 #[cfg(windows)]
 use frame_desktop_host::{
     MonitorInfo, PixelRect, Synthetic24h2Host, enable_per_monitor_dpi_awareness,
@@ -717,7 +719,6 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn build_pause_policy(
     settings: &frame_scene::AppSettings,
     fullscreen_scope: FullscreenPauseScope,

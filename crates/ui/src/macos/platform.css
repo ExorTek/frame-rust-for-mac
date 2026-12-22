@@ -8,15 +8,8 @@
 #btn-header-update,
 .win-setting-card:has(#set-check-updates),
 
-/* Pause and per-application rules (Phase 4), other-app audio (Phase 7). */
-.win-setting-card:has(#set-pause-fs),
-.win-setting-card:has(#set-pause-max),
-.win-setting-card:has(#set-pause-bat),
-.win-setting-card:has(#set-pause-battery),
+/* Scene memory release (Phase 5), per-application rules, other-app audio (Phase 7). */
 .win-setting-card:has(#set-pause-free-mem),
-.win-setting-card:has(#ob-pause-fs),
-.win-setting-card:has(#ob-pause-max),
-.win-setting-card:has(#ob-pause-bat),
 .win-setting-card:has(#set-mute-other-audio),
 .win-setting-card:has(#app-rule-exe),
 .settings-group-label[data-i18n="settings.group.appRules"],

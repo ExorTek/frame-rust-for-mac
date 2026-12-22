@@ -11,6 +11,8 @@ use crate::{DEFAULT_DPI, DesktopHostError, MonitorInfo, PixelRect, Result};
 pub(crate) struct Screen {
     pub(crate) info: MonitorInfo,
     pub(crate) frame: NSRect,
+    /// Height of the camera housing strip in points; fullscreen apps do not draw over it.
+    pub(crate) safe_top: i32,
 }
 
 /// Converts an AppKit rectangle (points, origin at the bottom-left of the primary display, y up)
@@ -82,6 +84,7 @@ pub(crate) fn screens(mtm: MainThreadMarker) -> Vec<Screen> {
                 is_primary: index == 0,
             },
             frame,
+            safe_top: screen.safeAreaInsets().top.round() as i32,
         });
     }
     out

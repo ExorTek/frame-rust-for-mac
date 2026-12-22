@@ -453,3 +453,25 @@ cargo build --release -p frame-tools -p frame-ui
 - [x] **Crash cleanup**: force quit `frame-ui`; no `frame-tools` process is left.
 - [x] **Hidden controls**: no Discover, YouTube, update, pause-rule or app-rule controls are shown.
 - [x] **Idle cost**: note CPU of `frame-ui` with the window open and closed.
+
+---
+
+## macOS Phase 4: web wallpapers and pause rules
+
+Build as in Phase 3, then import a web wallpaper folder (`project.json` + `index.html`) and apply it.
+Keep the desktop visible for the first group. Watch CPU and GPU in Activity Monitor.
+
+### Checklist
+- [ ] **Web wallpaper**: it animates behind the icons; images, fonts, video and WebGL load.
+- [ ] **Mouse**: hover effects follow the cursor; a click on empty desktop reaches the page. Clicks on
+  other apps, the Dock and the menu bar do not.
+- [ ] **Properties**: changing a property in the manager and applying it shows on the desktop.
+- [ ] **Sound**: with two displays, a page with audio is heard once. Mute silences it.
+- [ ] **Fullscreen**: a fullscreen app pauses video and web wallpapers on that display only,
+  including the built-in display with a camera housing.
+- [ ] **Maximized**: a window filling the space above the Dock pauses; turning the setting off resumes.
+- [ ] **Lock**: playback and sound stop on the lock screen and resume after unlock.
+- [ ] **Low Power Mode**: with "Pause on Battery Saver" on, turning it on pauses.
+- [ ] **Battery**: with "Pause on battery power" on, unplugging pauses and plugging in resumes.
+- [ ] **Paused cost**: about 0% CPU and GPU for `frame-tools` and its web content processes.
+- [ ] **Hotplug**: plug and unplug a display while a web wallpaper runs.

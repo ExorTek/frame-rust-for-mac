@@ -3,18 +3,24 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
-use objc2_foundation::NSDefaultRunLoopMode;
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
 
+use super::input::cursor_snapshot;
 use super::monitor::{Screen, screens};
+use super::pause::{application_windows, monitor_state, system_state};
 use super::window::WallpaperWindow;
 use crate::{
     DesktopHostConfig, DesktopHostError, HostFrameEvents, MonitorInfo, MonitorTopologyDiff,
     PauseReason, Result,
 };
+
+/// How often the pause signals are read.
+const PAUSE_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Desktop host owning one wallpaper window per display. Main thread only.
 #[derive(Debug)]
@@ -28,6 +34,11 @@ pub struct DesktopHost {
     retired: Vec<WallpaperWindow>,
     monitors_cache: Vec<MonitorInfo>,
     pause_states: Arc<HashMap<String, PauseReason>>,
+    /// Camera housing height per monitor, in points.
+    safe_tops: HashMap<String, i32>,
+    last_pause_check: Instant,
+    /// Primary button state, as of the last poll; see `cursor_snapshot`.
+    press: Cell<Option<bool>>,
     /// Set while windows created with `start_hidden` have not been revealed.
     hidden: Cell<bool>,
 }
@@ -57,18 +68,24 @@ impl DesktopHost {
             .iter()
             .map(|s| WallpaperWindow::new(mtm, s, !config.start_hidden))
             .collect::<Result<Vec<_>>>()?;
+        let safe_tops = safe_tops(&screens);
         let monitors_cache: Vec<MonitorInfo> = screens.into_iter().map(|s| s.info).collect();
         let hidden = Cell::new(config.start_hidden);
-        Ok(Self {
+        let mut host = Self {
             mtm,
             app,
             config,
             windows,
             retired: Vec::new(),
-            pause_states: Arc::new(active_pause_states(&monitors_cache)),
+            pause_states: Arc::default(),
+            safe_tops,
+            last_pause_check: Instant::now(),
+            press: Cell::new(None),
             monitors_cache,
             hidden,
-        })
+        };
+        host.sample_pause_states();
+        Ok(host)
     }
 
     /// Returns the active per-monitor wallpaper windows.
@@ -88,23 +105,64 @@ impl DesktopHost {
     /// Pumps AppKit events and reconciles the windows with the attached displays.
     ///
     /// A window whose monitor appears in `topology_diff.removed` stays alive until the next call.
-    /// Pause states are always `Active`, so `check_pause_now` is ignored.
+    /// Pause states are re-read every 500 ms, or right away with `check_pause_now`.
     ///
     /// # Errors
     ///
     /// Window creation for a newly connected display can fail.
     pub fn poll_events(&mut self, check_pause_now: bool) -> Result<HostFrameEvents> {
-        let _ = check_pause_now;
         self.retired.clear();
         autoreleasepool(|_| {
             self.pump();
             let diff = self.reconcile()?;
+            if check_pause_now
+                || !diff.is_empty()
+                || self.last_pause_check.elapsed() >= PAUSE_INTERVAL
+            {
+                self.sample_pause_states();
+            }
             Ok(HostFrameEvents {
                 topology_diff: diff,
                 pause_states: Arc::clone(&self.pause_states),
+                cursor: cursor_snapshot(self.mtm, &self.monitors_cache, &self.press),
                 ..HostFrameEvents::default()
             })
         })
+    }
+
+    /// Whether the primary button was down at the last poll.
+    #[must_use]
+    pub fn left_button_down(&self) -> bool {
+        self.press.get().is_some()
+    }
+
+    /// Runs the main run loop for `timeout`, which is what delivers `WKWebView` callbacks.
+    pub fn wait_for_events(&self, timeout: Duration) {
+        let start = Instant::now();
+        autoreleasepool(|_| {
+            let until = NSDate::dateWithTimeIntervalSinceNow(timeout.as_secs_f64());
+            NSRunLoop::currentRunLoop().runUntilDate(&until);
+        });
+        // The run loop returns early when it has no input source.
+        std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+    }
+
+    fn sample_pause_states(&mut self) {
+        let states = autoreleasepool(|_| {
+            let system = system_state();
+            let windows = application_windows();
+            self.monitors_cache
+                .iter()
+                .map(|m| {
+                    let safe_top = self.safe_tops.get(&m.device_name).copied().unwrap_or(0);
+                    let policy = &self.config.pause_policy;
+                    let reason = monitor_state(m, safe_top, &windows, system, policy);
+                    (m.device_name.clone(), reason)
+                })
+                .collect()
+        });
+        self.pause_states = Arc::new(states);
+        self.last_pause_check = Instant::now();
     }
 
     fn pump(&self) {
@@ -155,7 +213,7 @@ impl DesktopHost {
             }
         }
         self.windows.extend(added);
-        self.pause_states = Arc::new(active_pause_states(&infos));
+        self.safe_tops = safe_tops(&current);
         self.monitors_cache = infos;
         Ok(diff)
     }
@@ -169,9 +227,9 @@ fn target_screens(mtm: MainThreadMarker, target: Option<&str>) -> Vec<Screen> {
     all
 }
 
-fn active_pause_states(monitors: &[MonitorInfo]) -> HashMap<String, PauseReason> {
-    monitors
+fn safe_tops(screens: &[Screen]) -> HashMap<String, i32> {
+    screens
         .iter()
-        .map(|m| (m.device_name.clone(), PauseReason::Active))
+        .map(|s| (s.info.device_name.clone(), s.safe_top))
         .collect()
 }
