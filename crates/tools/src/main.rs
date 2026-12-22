@@ -80,6 +80,8 @@ fn main() -> ExitCode {
         "bench-wgpu-24h2" => cmd_bench_wgpu_24h2(),
         #[cfg(target_os = "macos")]
         "run-image" => macos::cmd_run_image(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "run-video" => macos::cmd_run_video(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-color" => cmd_run_color(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
@@ -116,9 +118,13 @@ fn main() -> ExitCode {
         #[cfg(windows)]
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
-        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "run-video"
-        | "video-thumb" | "bench-video" | "run-scene" | "run-live2d" | "run-web"
-        | "test-web-shim" | "probe-audio" | "run-app" | "run-wallpaper" => Err(format!(
+        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
+        | "bench-video" | "run-scene" | "run-live2d" | "run-web" | "test-web-shim"
+        | "probe-audio" | "run-app" | "run-wallpaper" => Err(format!(
+            "{cmd} is unsupported on this platform; only headless commands are available"
+        )),
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        "run-video" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(target_os = "linux")]
@@ -1470,8 +1476,9 @@ fn print_help() {
           show-config [--config <path>]
         Desktop commands (macOS):
           run-image <file> [--scale fill|fit|stretch] [--seconds N] [--monitor ID]
+          run-video <video-or-gif> [--scale fill|fit|stretch|center] [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]
         Unsupported commands:
-          probe-desktop, test-gdi-embed, bench-wgpu-24h2, run-color, run-video,
+          probe-desktop, test-gdi-embed, bench-wgpu-24h2, run-color,
           bench-video, run-scene, run-live2d, run-web, test-web-shim, probe-audio,
           run-app, run-wallpaper"
     );

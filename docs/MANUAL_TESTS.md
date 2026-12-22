@@ -400,3 +400,29 @@ cargo run --release -p frame-tools -- run-image /path/to/image.png
 - [ ] **Sleep and lock**: after wake and unlock the image is still shown.
 - [ ] **Idle cost**: Activity Monitor shows about 0% CPU and GPU while nothing changes.
 - [ ] **Exit**: Ctrl-C restores the system wallpaper.
+
+---
+
+## macOS Phase 2: video and GIF
+
+Build `libmpv` once (needs Xcode, `meson`, `ninja`, `pkgconf`), then play your own files.
+
+```sh
+./scripts/build-libmpv-macos.sh
+cargo run --release -p frame-tools -- run-video /path/to/video.mp4
+```
+
+Add `--unmute` for sound and `--scale fill|fit|stretch|center` to check the modes.
+
+### Checklist
+- [ ] **Formats**: an mp4, a webm, an mkv and a GIF of your own each play.
+- [ ] **Loop**: playback restarts without a black frame or a stall.
+- [ ] **Behind icons**: desktop icons stay in front and can be used.
+- [ ] **All displays**: each display plays the file, sharp on Retina.
+- [ ] **Sound**: with `--unmute`, sound comes from one player only (no echo).
+- [ ] **Scale modes**: `fill`, `fit`, `stretch` and `center` look as named.
+- [ ] **Spaces, Mission Control, fullscreen**: playback stays behind everything and resumes.
+- [ ] **Hotplug and resolution**: plug and unplug a display, change the resolution.
+- [ ] **Sleep and lock**: playback continues after wake and unlock.
+- [ ] **Cost**: note CPU and memory in Activity Monitor for a 1080p and a 4K file.
+- [ ] **Exit**: Ctrl-C restores the system wallpaper.

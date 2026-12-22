@@ -17,6 +17,7 @@ desktop.ini
 !/tests/fixtures/README.md
 /tests/output/
 /third_party/mpv/*.dll
+/third_party/mpv/macos/
 *.dll
 *.pkg
 *.tex
@@ -40,3 +41,4 @@ desktop.ini
 /PLAN.md
 .agents
 .claude
+.planwright

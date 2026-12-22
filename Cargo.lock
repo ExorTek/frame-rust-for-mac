@@ -1081,6 +1081,8 @@ version = "2.4.0"
 dependencies = [
  "khronos-egl",
  "libloading 0.9.1",
+ "objc2",
+ "objc2-app-kit",
  "raw-window-handle",
  "tracing",
 ]

@@ -30,6 +30,30 @@ include the following dynamically loaded third-party component:
   https://www.gnu.org/licenses/old-licenses/lgpl-2.1.en.html
 
 ------------------------------------------------------------------------------
+1a. libmpv on macOS (`libmpv.2.dylib`) — GNU Lesser General Public License v2.1+
+------------------------------------------------------------------------------
+- Built by `scripts/build-libmpv-macos.sh`, which pins every source commit and
+  contains the one change made to them (a type name in mpv's
+  `video/out/mac/view.swift`). mpv is built with `-Dgpl=false`; FFmpeg without
+  `--enable-gpl`, `--enable-nonfree` or `--enable-version3`.
+- Linked statically into that one dylib:
+  * mpv 0.42.0 — LGPL-2.1-or-later — https://github.com/mpv-player/mpv
+  * FFmpeg n9.1 — LGPL-2.1-or-later — https://github.com/FFmpeg/FFmpeg
+  * libplacebo 7.387.0 — LGPL-2.1-or-later — https://github.com/haasn/libplacebo
+    (with its `glad` and `fast_float` submodules, MIT/Apache-2.0)
+  * libass 0.17.5 — ISC — https://github.com/libass/libass
+  * dav1d 1.5.5 — BSD-2-Clause — https://code.videolan.org/videolan/dav1d
+  * FreeType 2.14.3 — FreeType License — https://freetype.org
+    Portions of this software are copyright (c) The FreeType Project
+    (www.freetype.org). All rights reserved.
+  * FriBidi 1.0.18 — LGPL-2.1-or-later — https://github.com/fribidi/fribidi
+  * HarfBuzz 15.2.0 — MIT ("Old MIT") — https://github.com/harfbuzz/harfbuzz
+- The build script writes each license text to `third_party/mpv/macos/licenses/`;
+  binary distributions must ship that folder.
+- Dynamic linking & user replacement: frame-rust loads the dylib at runtime
+  (`libloading`). Replace it with your own build, or set `FRAME_MPV_DLL`.
+
+------------------------------------------------------------------------------
 2. Symphonia (statically linked audio decoder crates) — MPL-2.0
 ------------------------------------------------------------------------------
 - License: Mozilla Public License 2.0 (MPL-2.0)
