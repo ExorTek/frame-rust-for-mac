@@ -86,12 +86,12 @@ component:
   * HarfBuzz 15.2.0 — MIT ("Old MIT") — https://github.com/harfbuzz/harfbuzz
 - The build script writes each license text to `third_party/mpv/macos/licenses/`;
   binary distributions must ship that folder. In the macOS DMG it is
-  `frame-rust.app/Contents/Resources/licenses/`, and the dylib is
-  `frame-rust.app/Contents/Frameworks/libmpv.2.dylib`.
+  `Frame Rust.app/Contents/Resources/licenses/`, and the dylib is
+  `Frame Rust.app/Contents/Frameworks/libmpv.2.dylib`.
 - Dynamic linking & user replacement: frame-rust loads the dylib at runtime
   (`libloading`). Replace it with your own build, or set `FRAME_MPV_DLL`.
   After replacing the file inside the app, re-sign the app ad hoc
-  (`codesign --force --sign - frame-rust.app`), because macOS refuses a
+  (`codesign --force --sign - "Frame Rust.app"`), because macOS refuses a
   bundle whose contents no longer match its signature.
 
 ------------------------------------------------------------------------------

@@ -118,9 +118,54 @@ const WORDING: [(&str, &str, &str, &str); 15] = [
     ("", "", "(Ctrl+Alt+N)", "(Ctrl+Option+N)"),
 ];
 
+/// The app's name in user-visible text on macOS (`CFBundleDisplayName`).
+pub(crate) const DISPLAY_NAME: &str = "Frame Rust";
+const PRODUCT_ID: &str = "frame-rust";
+
+/// Replaces the product name `frame-rust` with [`DISPLAY_NAME`] where it stands as a word.
+/// Paths, file names and identifiers (`/frame-rust/`, `frame-rust.exe`, `frame-rust-v2`,
+/// `io.github.exortek.frame-rust`) are kept.
+pub(crate) fn display_name(text: &str) -> String {
+    let ident = |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '\\' | '_' | '-' | '.');
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(PRODUCT_ID) {
+        let (head, tail) = rest.split_at(at);
+        let after = &tail[PRODUCT_ID.len()..];
+        // The character before this match: the end of `head`, or of the text already written.
+        let before_ok = head
+            .chars()
+            .next_back()
+            .or_else(|| out.chars().next_back())
+            .is_none_or(|c| !ident(c));
+        let mut next = after.chars();
+        let after_ok = match next.next() {
+            None => true,
+            // A sentence may end with the name; an extension may not follow it.
+            Some('.') => next.next().is_none_or(|c| !c.is_ascii_alphanumeric()),
+            Some(c) => !ident(c),
+        };
+        out.push_str(head);
+        out.push_str(if before_ok && after_ok {
+            DISPLAY_NAME
+        } else {
+            PRODUCT_ID
+        });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Rewrites one HTML, CSS, JS or JSON asset for macOS.
 pub(crate) fn adapt_asset(body: &str, origin: &str) -> String {
-    let mut out = body.replace("https://frameui.localhost/", origin);
+    display_name(&adapt_page(
+        body.replace("https://frameui.localhost/", origin),
+        origin,
+    ))
+}
+
+fn adapt_page(mut out: String, origin: &str) -> String {
     if !out.starts_with("<!DOCTYPE") && !out.starts_with("<!doctype") {
         return out;
     }
@@ -155,5 +200,53 @@ mod tests {
         for windows_only in ["WASAPI", "SMTC", "Windows media session"] {
             assert!(!out.contains(windows_only), "{windows_only}");
         }
+        assert!(out.contains("<title>Frame Rust</title>"));
+        assert!(out.contains("closing the window quits Frame Rust."));
+        assert!(!out.contains("frame-rust"));
+    }
+
+    #[test]
+    fn display_name_replaces_only_the_word() {
+        for (text, want) in [
+            ("frame-rust", "Frame Rust"),
+            ("Open frame-rust", "Open Frame Rust"),
+            ("frame-rust'ı Aç", "Frame Rust'ı Aç"),
+            ("quits frame-rust.", "quits Frame Rust."),
+            ("frame-rust — {title}", "Frame Rust — {title}"),
+            ("frame-rust, yt-dlp içermez.", "Frame Rust, yt-dlp içermez."),
+            ("<code>frame-rust</code>", "<code>Frame Rust</code>"),
+            ("打开 frame-rust", "打开 Frame Rust"),
+            ("frame-rust v{version}", "Frame Rust v{version}"),
+            ("`frame-rust v${v}`", "`Frame Rust v${v}`"),
+            ("a frame-rust b frame-rust", "a Frame Rust b Frame Rust"),
+            (
+                "norm.endsWith(\"/frame-rust/music\")",
+                "norm.endsWith(\"/frame-rust/music\")",
+            ),
+            ("frame-rust.exe", "frame-rust.exe"),
+            (
+                "frame-rust-v2.5.1-win64-setup.msi",
+                "frame-rust-v2.5.1-win64-setup.msi",
+            ),
+            (
+                "io.github.exortek.frame-rust",
+                "io.github.exortek.frame-rust",
+            ),
+            ("myframe-rust", "myframe-rust"),
+            ("Support\\frame-rust\\logs", "Support\\frame-rust\\logs"),
+        ] {
+            assert_eq!(display_name(text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn scripts_keep_paths() {
+        let out = adapt_asset(
+            include_str!("../../assets/music.js"),
+            "frameui://localhost/",
+        );
+        assert!(out.contains("\"/frame-rust/music\""));
+        let out = adapt_asset(include_str!("../../assets/app.js"), "frameui://localhost/");
+        assert!(out.contains("\"Frame Rust v{version} · Up to date\""));
     }
 }

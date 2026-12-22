@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packages frame-rust for macOS (Apple Silicon): an ad-hoc signed frame-rust.app inside a DMG.
+# Packages frame-rust for macOS (Apple Silicon): an ad-hoc signed "Frame Rust.app" inside a DMG.
 #
 # Usage: scripts/package-macos.sh [tag]
 #   tag: v<version>-mac.<N>[-suffix], e.g. v2.5.0-mac.1 or v2.5.0-mac.1-rc1.
@@ -8,7 +8,7 @@
 # Needs third_party/mpv/macos/{libmpv.2.dylib,licenses/} from scripts/build-libmpv-macos.sh.
 # Uses only tools that ship with macOS and Xcode (sips, iconutil, plutil, codesign, hdiutil).
 #
-# Output: dist/frame-rust.app, dist/frame-rust-<tag>-macos-arm64.dmg, dist/SHA256SUMS-macos.txt
+# Output: "dist/Frame Rust.app", dist/frame-rust-<tag>-macos-arm64.dmg, dist/SHA256SUMS-macos.txt
 set -euo pipefail
 
 die() {
@@ -49,7 +49,8 @@ echo "==> building release binaries"
 cargo build --release --locked -p frame-ui -p frame-tools
 
 dist="$root/dist"
-app="$dist/frame-rust.app"
+app_name="Frame Rust.app"
+app="$dist/$app_name"
 contents="$app/Contents"
 rm -rf "$app"
 mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
@@ -108,12 +109,12 @@ echo "==> creating the DMG"
 dmg="$dist/frame-rust-$tag-macos-arm64.dmg"
 staging="$tmp/dmg"
 mkdir -p "$staging"
-cp -R "$app" "$staging/frame-rust.app"
+cp -R "$app" "$staging/$app_name"
 ln -s /Applications "$staging/Applications"
 # hdiutil sometimes fails with "Resource busy" on CI runners; try again.
 for attempt in 1 2 3; do
     rm -f "$dmg"
-    if hdiutil create -quiet -format UDZO -fs HFS+ -volname frame-rust -srcfolder "$staging" "$dmg"; then
+    if hdiutil create -quiet -format UDZO -fs HFS+ -volname "Frame Rust" -srcfolder "$staging" "$dmg"; then
         break
     fi
     [[ "$attempt" -lt 3 ]] || die "hdiutil create failed"

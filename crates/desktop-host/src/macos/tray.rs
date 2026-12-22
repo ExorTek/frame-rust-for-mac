@@ -16,7 +16,8 @@ use crate::{DesktopHostError, Result, TrayCommand};
 /// Menu bar icon size in points.
 const ICON_POINTS: f64 = 18.0;
 
-/// User-visible tray menu labels. English defaults match the Windows menu.
+/// User-visible tray menu labels. English defaults match the Windows menu, with the app named
+/// by its macOS display name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayLabels {
     /// Primary menu item reopening the UI window.
@@ -40,7 +41,7 @@ pub struct TrayLabels {
 impl Default for TrayLabels {
     fn default() -> Self {
         Self {
-            open_ui: "Open frame-rust".to_string(),
+            open_ui: "Open Frame Rust".to_string(),
             pause: "Pause".to_string(),
             resume: "Resume".to_string(),
             mute: "Mute".to_string(),
