@@ -78,13 +78,39 @@ pub fn is_autostart_enabled() -> bool {
     agent_path().is_some_and(|agent| points_to_existing_exe(&agent))
 }
 
-/// Never creates the agent on its own; only repoints one whose executable is gone.
+/// Executable inside a bundle: `<name>.app/Contents/MacOS/<exe>`.
+fn is_bundled_exe(exe: &Path) -> bool {
+    let mut parts = exe.components().rev().skip(1).map(|c| c.as_os_str());
+    parts.next().is_some_and(|c| c == "MacOS")
+        && parts.next().is_some_and(|c| c == "Contents")
+        && parts
+            .next()
+            .and_then(|c| c.to_str())
+            .is_some_and(|c| c.ends_with(".app"))
+}
+
+/// The agent should move to `current`: its executable is gone, or it starts the bundle of an
+/// older release (`frame-rust.app`, renamed `Frame Rust.app`) while `current` is a bundle too.
+/// A development build never takes over the agent of an installed bundle.
+fn should_repoint(target: Option<&Path>, current: &Path) -> bool {
+    let Some(target) = target.filter(|t| t.is_file()) else {
+        return true;
+    };
+    let legacy = target.ends_with("frame-rust.app/Contents/MacOS/frame-rust");
+    legacy && target != current && is_bundled_exe(current)
+}
+
+/// Never creates the agent on its own; only repoints one whose executable is gone or that starts
+/// the bundle of an older release.
 pub fn reconcile_autostart_on_launch() -> bool {
     let Some(agent) = agent_path().filter(|a| a.is_file()) else {
         return false;
     };
-    if !points_to_existing_exe(&agent)
-        && let Ok(exe) = std::env::current_exe()
+    let target = std::fs::read_to_string(&agent)
+        .ok()
+        .and_then(|plist| agent_exe(&plist));
+    if let Ok(exe) = std::env::current_exe()
+        && should_repoint(target.as_deref(), &exe)
     {
         let _ = write_agent(&agent, &exe);
     }
@@ -124,5 +150,43 @@ mod tests {
         assert!(plist.contains("a &lt;b&gt; &amp; c"));
         assert!(plist.contains("<string>--minimized</string>"));
         assert_eq!(agent_exe(&plist), Some(PathBuf::from(exe)));
+    }
+
+    #[test]
+    fn bundled_exe_is_recognized() {
+        assert!(is_bundled_exe(Path::new(
+            "/Applications/Frame Rust.app/Contents/MacOS/frame-rust"
+        )));
+        assert!(!is_bundled_exe(Path::new("/repo/target/debug/frame-ui")));
+        assert!(!is_bundled_exe(Path::new("/x/Contents/MacOS/frame-rust")));
+    }
+
+    #[test]
+    fn missing_target_is_repointed() {
+        let current = Path::new("/repo/target/debug/frame-ui");
+        assert!(should_repoint(None, current));
+        assert!(should_repoint(
+            Some(Path::new(
+                "/nonexistent/frame-rust.app/Contents/MacOS/frame-rust"
+            )),
+            current
+        ));
+    }
+
+    #[test]
+    fn legacy_bundle_moves_only_to_a_bundle() {
+        let dir = std::env::temp_dir().join(format!("frame-autostart-{}", std::process::id()));
+        let old = dir.join("frame-rust.app/Contents/MacOS/frame-rust");
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, b"").unwrap();
+        let new = Path::new("/Applications/Frame Rust.app/Contents/MacOS/frame-rust");
+        let dev = Path::new("/repo/target/debug/frame-ui");
+        assert!(should_repoint(Some(&old), new));
+        assert!(!should_repoint(Some(&old), dev));
+        assert!(!should_repoint(Some(&old), &old));
+        let other = dir.join("frame-ui");
+        std::fs::write(&other, b"").unwrap();
+        assert!(!should_repoint(Some(&other), new));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

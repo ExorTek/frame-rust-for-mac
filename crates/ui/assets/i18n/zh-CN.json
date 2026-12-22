@@ -507,6 +507,7 @@
   "toast.wallpaperStopped": "壁纸已停止",
   "toast.workshopReadyCount": "有 {count} 张新的创意工坊壁纸已就绪",
   "toast.workshopReadyTitle": "创意工坊壁纸已就绪：{title}",
+  "toast.hotkeysFailed": "无法注册全局快捷键",
   "toast.audioSilent": "壁纸收不到系统声音。请在“系统设置 > 隐私与安全性 > 录屏与系统录音”中允许 frame-rust。",
   "toast.workshopUpdated": "Steam 创意工坊壁纸库已更新",
   "tray.exit": "退出",

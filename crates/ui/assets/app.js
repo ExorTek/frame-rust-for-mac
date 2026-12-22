@@ -487,7 +487,7 @@
     }
   }
 
-  // macOS downloads Workshop items through SteamCMD instead of the Steam client.
+  // macOS downloads Workshop items through DepotDownloader instead of the Steam client.
   const IS_MAC = document.documentElement.dataset.platform === "macos";
 
   function normPath(p) {
@@ -554,6 +554,18 @@
     if (state.toastTimer) clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
   }
+
+  // macOS: an instant switch could not be applied or saved. Only that switch goes back, so other
+  // settings not yet saved with "Save & Apply" are kept.
+  window.__frameToggleFailed = function (setting, value, message) {
+    const id = setting === "globalHotkeys" ? "set-global-hotkeys" : "set-close-tray";
+    const el = document.getElementById(id);
+    if (el) el.checked = Boolean(value);
+    if (state.settings) {
+      state.settings[setting === "globalHotkeys" ? "globalHotkeysEnabled" : setting] = Boolean(value);
+    }
+    if (message) showToast("error", message);
+  };
 
   window.__frameReceiveState = function (snapshot) {
     if (snapshot.accent) applyWindowsAccent(snapshot.accent);
@@ -4374,6 +4386,24 @@
     if (startWinToggle) {
       startWinToggle.addEventListener("change", () => {
         post({ cmd: "setAutostart", enabled: Boolean(startWinToggle.checked) });
+      });
+    }
+
+    // macOS saves these switches at once; "Save & Apply" still covers the rest.
+    if (IS_MAC) {
+      [
+        ["set-close-tray", "closeToTray"],
+        ["set-global-hotkeys", "globalHotkeys"],
+      ].forEach(([id, setting]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener("change", () => {
+          const value = Boolean(el.checked);
+          if (state.settings) {
+            state.settings[setting === "globalHotkeys" ? "globalHotkeysEnabled" : setting] = value;
+          }
+          post({ cmd: "setToggle", setting, value });
+        });
       });
     }
 

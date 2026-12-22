@@ -352,6 +352,22 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
+    /// macOS: puts one instant switch back to `value` and shows `message`.
+    #[cfg(target_os = "macos")]
+    fn push_toggle_failed(&self, setting: crate::ipc::ToggleSetting, value: bool, message: &str) {
+        let setting = match setting {
+            crate::ipc::ToggleSetting::CloseToTray => "closeToTray",
+            crate::ipc::ToggleSetting::GlobalHotkeys => "globalHotkeys",
+        };
+        let Ok(message) = serde_json::to_string(message) else {
+            return;
+        };
+        let script = format!(
+            "window.__frameToggleFailed && window.__frameToggleFailed(\"{setting}\", {value}, {message});"
+        );
+        let _ = self.webview.evaluate_script(&script);
+    }
+
     #[cfg(target_os = "macos")]
     fn push_steam_state(&self, state: &crate::steam::SteamUiState) {
         let Ok(json) = serde_json::to_string(state) else {
@@ -600,8 +616,12 @@ impl UiApp {
         let previews = PreviewRegistry::default();
         let language = Arc::new(RwLock::new(settings.language.clone()));
         let supervisor = WallpaperSupervisor::new();
+        #[cfg(not(target_os = "macos"))]
+        let tray_tooltip = "frame-rust";
+        #[cfg(target_os = "macos")]
+        let tray_tooltip = crate::platform::DISPLAY_NAME;
         let tray = SystemTrayIcon::new_with_ui_and_icon_and_labels(
-            "frame-rust",
+            tray_tooltip,
             Some(TRAY_LOGO_PNG),
             tray_labels_for_language(&settings.language),
         )
@@ -729,6 +749,10 @@ impl UiApp {
     /// Workshop downloads through DepotDownloader exist only on macOS (Windows uses Steam).
     #[cfg(windows)]
     fn handle_steam(&mut self, _req: UiRequest) {}
+
+    /// Settings switched without "Save & Apply" exist only on macOS.
+    #[cfg(windows)]
+    fn set_toggle(&mut self, _setting: crate::ipc::ToggleSetting, _value: bool) {}
 
     fn tr_ui(&self, key: &str, fallback: &str) -> String {
         tr_or(&self.settings.language, key, fallback).to_string()
@@ -1177,7 +1201,7 @@ impl UiApp {
                     kind: "info".into(),
                     message: self.tr_ui_fmt(
                         "toast.audioSilent",
-                        "No system audio reaches the wallpaper. Allow frame-rust under System Settings > Privacy & Security > Screen & System Audio Recording.",
+                        "No system audio reaches the wallpaper. Allow Frame Rust under System Settings > Privacy & Security > Screen & System Audio Recording.",
                         &[],
                     ),
                 };
@@ -1433,6 +1457,9 @@ impl UiApp {
             )
             .to_string(),
         };
+        // English fallbacks name `frame-rust`; the catalogs are already mapped.
+        #[cfg(target_os = "macos")]
+        let tip = crate::platform::display_name(&tip);
         if let Some(ref mut tray) = self.tray {
             tray.update_status(paused, muted, &tip);
         }
@@ -2974,6 +3001,7 @@ impl UiApp {
             | UiRequest::WorkshopDownload { .. }
             | UiRequest::WeFilesDownload
             | UiRequest::SteamCancel) => self.handle_steam(req),
+            UiRequest::SetToggle { setting, value } => self.set_toggle(setting, value),
             UiRequest::FetchWorkshop { query } => {
                 let tx = self.workshop_tx.clone();
                 let installed_ids: BTreeSet<String> =
@@ -3465,6 +3493,11 @@ fn shuffle_start_index(ticks_100ns: u64, nonce: u64) -> usize {
 #[cfg(target_os = "macos")]
 #[path = "macos/steam_app.rs"]
 mod steam_app;
+
+/// On/off settings saved as soon as they are switched (macOS).
+#[cfg(target_os = "macos")]
+#[path = "macos/settings_app.rs"]
+mod settings_app;
 
 #[cfg(test)]
 mod tests {

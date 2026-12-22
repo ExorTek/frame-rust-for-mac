@@ -48,11 +48,13 @@ It plays image, video, GIF, web, scene, Live2D and Music wallpapers behind the d
 
 **Install:**
 1. Download **`frame-rust-*-macos-arm64.dmg`** from the fork's [GitHub Releases](https://github.com/ExorTek/frame-rust-for-mac/releases). `SHA256SUMS-macos.txt` lists its checksum.
-2. Open the DMG and drag **frame-rust** into **Applications**.
-3. Open frame-rust. The app is ad-hoc signed, not notarized, so macOS blocks the first launch.
+2. Open the DMG and drag **Frame Rust** into **Applications**. Earlier builds were named
+   `frame-rust.app`; delete that copy after the first launch of the new one, which moves
+   "start at login" to the new app.
+3. Open Frame Rust. The app is ad-hoc signed, not notarized, so macOS blocks the first launch.
    Open **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to the
-   frame-rust message, and confirm. Alternatively, remove the download flag in Terminal:
-   `xattr -dr com.apple.quarantine /Applications/frame-rust.app`.
+   Frame Rust message, and confirm. Alternatively, remove the download flag in Terminal:
+   `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`.
 
 **Permissions** (asked only when a feature needs them):
 - **Audio recording:** audio-reactive scenes, web wallpapers and the Music visualizer read system audio. Nothing is recorded or sent.
@@ -73,7 +75,7 @@ frame-rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 ```sh
 # Needs Xcode, Rust stable, and meson, ninja and pkgconf (e.g. `brew install meson ninja pkgconf`).
 scripts/build-libmpv-macos.sh    # LGPL libmpv -> third_party/mpv/macos/
-scripts/package-macos.sh         # dist/frame-rust.app and dist/frame-rust-<tag>-macos-arm64.dmg
+scripts/package-macos.sh         # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-arm64.dmg
 ```
 
 ---

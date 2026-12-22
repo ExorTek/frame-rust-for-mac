@@ -3,7 +3,7 @@
 Status: accepted.
 
 ## Decision
-- `scripts/package-macos.sh` builds `frame-rust.app` and a DMG with tools that ship with macOS and
+- `scripts/package-macos.sh` builds `Frame Rust.app` and a DMG with tools that ship with macOS and
   Xcode only (`sips`, `iconutil`, `plutil`, `codesign`, `hdiutil`).
 - Bundle layout:
   - `Contents/MacOS/frame-rust` (the `frame-ui` binary, renamed as on Windows) and

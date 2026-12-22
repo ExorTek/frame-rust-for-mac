@@ -11,12 +11,23 @@ use crate::protocol::{TR_JSON, ZH_CN_JSON};
 
 fn zh_cn_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
-    CATALOG.get_or_init(|| serde_json::from_str(ZH_CN_JSON).unwrap_or_default())
+    CATALOG.get_or_init(|| parse_catalog(ZH_CN_JSON))
 }
 
 fn tr_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
-    CATALOG.get_or_init(|| serde_json::from_str(TR_JSON).unwrap_or_default())
+    CATALOG.get_or_init(|| parse_catalog(TR_JSON))
+}
+
+/// Parses a catalog; on macOS its texts use the app's display name.
+fn parse_catalog(json: &str) -> HashMap<String, String> {
+    let catalog: HashMap<String, String> = serde_json::from_str(json).unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    let catalog = catalog
+        .into_iter()
+        .map(|(key, text)| (key, crate::platform::display_name(&text)))
+        .collect();
+    catalog
 }
 
 /// Looks up `key` in the catalog for `language`; returns `None` for English or missing keys.
@@ -49,6 +60,12 @@ pub fn tr_fmt(language: &str, key: &str, fallback: &str, args: &[(&str, &str)]) 
 mod tests {
     use super::*;
 
+    /// The product name as the catalogs show it on this platform.
+    #[cfg(not(target_os = "macos"))]
+    const NAME: &str = "frame-rust";
+    #[cfg(target_os = "macos")]
+    const NAME: &str = "Frame Rust";
+
     #[test]
     fn english_uses_fallback_and_bundled_catalogs_resolve() {
         assert_eq!(tr("en", "tray.exit"), None);
@@ -62,7 +79,7 @@ mod tests {
                 "frame-rust — {title}",
                 &[("title", "Aurora")]
             ),
-            "frame-rust — Aurora"
+            format!("{NAME} — Aurora")
         );
         assert_eq!(
             tr_fmt(
@@ -71,7 +88,7 @@ mod tests {
                 "frame-rust — {title} (Paused)",
                 &[("title", "Aurora")]
             ),
-            "frame-rust — Aurora (Duraklatıldı)"
+            format!("{NAME} — Aurora (Duraklatıldı)")
         );
 
         let missing: Vec<&String> = zh_cn_catalog()
@@ -82,5 +99,15 @@ mod tests {
             missing.is_empty(),
             "Turkish catalog missing keys from zh-CN: {missing:?}"
         );
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn macos_catalogs_use_the_display_name() {
+        assert_eq!(tr("tr", "tray.openUi"), Some("Frame Rust'ı Aç"));
+        assert_eq!(tr("zh-CN", "tray.openUi"), Some("打开 Frame Rust"));
+        for (key, text) in tr_catalog().iter().chain(zh_cn_catalog()) {
+            assert!(!text.contains("frame-rust"), "{key}: {text}");
+        }
     }
 }

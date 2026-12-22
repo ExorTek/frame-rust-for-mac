@@ -99,7 +99,7 @@ impl UiWindow {
         };
         // SAFETY: `Retained` owns the window, so AppKit must not release it again on close.
         unsafe { window.setReleasedWhenClosed(false) };
-        window.setTitle(&NSString::from_str(title));
+        window.setTitle(&NSString::from_str(&crate::platform::display_name(title)));
         window.setContentMinSize(NSSize::new(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT));
         window.center();
         let view = window.contentView().ok_or("window has no content view")?;
@@ -225,8 +225,13 @@ fn main_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
         bar.addItem(&holder);
         menu
     };
-    let app = submenu("frame-rust");
-    item(&app, "Hide frame-rust", sel!(hide:), "h");
+    let app = submenu(crate::platform::DISPLAY_NAME);
+    item(
+        &app,
+        &format!("Hide {}", crate::platform::DISPLAY_NAME),
+        sel!(hide:),
+        "h",
+    );
     // Cmd+Q closes the window like the red button; the menu bar icon has Exit.
     item(&app, "Close Window", sel!(performClose:), "q");
     let edit = submenu("Edit");

@@ -4,13 +4,15 @@
 <dict>
     <key>CFBundleIdentifier</key>
     <string>com.github.exortek.frame-rust</string>
+    <key>CFBundleDisplayName</key>
+    <string>Frame Rust</string>
     <key>CFBundleName</key>
-    <string>frame-rust</string>
+    <string>Frame Rust</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.2</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>frame-rust listens to system audio so that wallpapers can react to it. Nothing is recorded or sent.</string>
+    <string>Frame Rust listens to system audio so that wallpapers can react to it. Nothing is recorded or sent.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>frame-rust reads the current track from your music player and browser so that wallpapers can show it.</string>
+    <string>Frame Rust reads the current track from your music player and browser so that wallpapers can show it.</string>
 </dict>
 </plist>
