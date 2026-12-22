@@ -603,16 +603,18 @@ frame-rust, so no settings, LaunchAgent or permission grants exist.
 
 ### Checklist
 - [ ] **Checksum**: `shasum -a 256 -c SHA256SUMS-macos.txt` passes next to the DMG.
-- [ ] **Install**: the DMG shows `frame-rust.app` and an `Applications` link; dragging works.
+- [ ] **Install**: the DMG shows `Frame Rust.app` and an `Applications` link; dragging works.
 - [ ] **First launch**: macOS blocks it; **Open Anyway** in System Settings > Privacy & Security
   starts the manager. The app icon shows in Finder and the Dock.
-- [ ] **Bundle**: `codesign --verify --deep --strict /Applications/frame-rust.app` passes.
+- [ ] **Bundle**: `codesign --verify --deep --strict "/Applications/Frame Rust.app"` passes.
 - [ ] **Types**: image, video (proves `Contents/Frameworks/libmpv.2.dylib` loads), GIF, web, scene,
   Live2D and Music each play on every display.
 - [ ] **Pause**: a fullscreen app pauses the wallpaper; CPU and GPU are about 0%.
 - [ ] **Autostart**: with autostart on, `~/Library/LaunchAgents` points at
-  `/Applications/frame-rust.app/Contents/MacOS/frame-rust`; the wallpaper returns after a new login.
-- [ ] **Permissions**: the audio recording and Automation prompts name frame-rust and show its
+  `/Applications/Frame Rust.app/Contents/MacOS/frame-rust`; the wallpaper returns after a new login.
+- [ ] **Upgrade**: with an older `frame-rust.app` installed and autostart on, the first launch of
+  `Frame Rust.app` points `~/Library/LaunchAgents/io.github.exortek.frame-rust.plist` at the new app.
+- [ ] **Permissions**: the audio recording and Automation prompts name Frame Rust and show its
   usage text.
 - [ ] **Own web audio**: a web wallpaper with sound does not mute itself with "mute when another app
   plays audio" on (ADR 0006 cache path inside the bundle).
@@ -649,7 +651,9 @@ that does not.
   Installed and plays. The percentage rises during the download of a large single-file video,
   in the Discover bar, the inspector and Settings.
 - [ ] **Menu bar**: with **Keep running in the menu bar on close** on, closing the window keeps the
-  wallpaper and the menu bar icon; **Open frame-rust** reopens it. Off: closing quits.
+  wallpaper and the menu bar icon; **Open Frame Rust** reopens it. Off: closing quits.
+- [ ] **Instant switches**: **Keep running in the menu bar on close** and **Enable global shortcuts** take effect
+  without **Save & Apply** and keep their value after quitting and reopening.
 - [ ] **Download by ID or link**: a `https://steamcommunity.com/sharedfiles/filedetails/?id=<id>` link
   and a bare ID both download; `abc` and other links show an error.
 - [ ] **Signed out**: **Download** opens the QR dialog first, then downloads.
@@ -660,6 +664,8 @@ that does not.
 - [ ] **Restart**: after quitting and reopening, Download works without a new QR code.
 - [ ] **Sign out**: after **Sign Out**, Download asks for a new QR sign-in.
 - [ ] **Cancel**: closing the QR dialog or **Cancel** during a download leaves no `DepotDownloader`
-  process (`pgrep DepotDownloader`).
+  process (`pgrep DepotDownloader`), also when the download does not stop on its own within 5 s.
+- [ ] **Sign out during a download**: **Sign Out** while a download runs; after the job ends,
+  Download asks for a new QR sign-in.
 - [ ] **Delete**: a downloaded item can be deleted from Installed.
 - [ ] **STEAM_PATH**: `STEAM_PATH=~/WallpaperEngine` lists the items of that Steam-style folder.
