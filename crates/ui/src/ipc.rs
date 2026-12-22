@@ -368,6 +368,13 @@ pub enum UiRequest {
     WeFilesDownload,
     /// macOS: stop the running Steam job.
     SteamCancel,
+    /// macOS: save one on/off setting as soon as it is switched, without "Save & Apply".
+    SetToggle {
+        /// The setting.
+        setting: ToggleSetting,
+        /// Its new value.
+        value: bool,
+    },
     /// Install (and optionally immediately apply) a Free Open Catalog wallpaper by slug ID.
     InstallCatalogItem {
         /// Free Catalog slug ID (e.g. `"aurora-borealis"`).
@@ -462,6 +469,16 @@ pub enum UiRequest {
 
 fn default_true_ipc() -> bool {
     true
+}
+
+/// On/off settings that take effect without rebuilding the wallpaper (macOS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToggleSetting {
+    /// Keep running in the menu bar when the window closes.
+    CloseToTray,
+    /// System-wide hotkeys.
+    GlobalHotkeys,
 }
 
 /// Complete state payload pushed from Rust to `window.__frameReceiveState(...)`.
@@ -1266,7 +1283,7 @@ fn is_standalone_workshop_copy(canon_target: &Path) -> bool {
     let Some(steamapps) = content.ancestors().nth(3) else {
         return false;
     };
-    // The SteamCMD library of the macOS manager is ours, though SteamCMD writes Steam markers.
+    // The DepotDownloader library of the macOS manager is ours, even if Steam markers appear in it.
     #[cfg(target_os = "macos")]
     if frame_scene::macos_paths::frame_steam_root()
         .and_then(|root| std::fs::canonicalize(root).ok())
@@ -1527,6 +1544,23 @@ mod tests {
             req_auto,
             UiRequest::SetAutostart { enabled: true }
         ));
+
+        let req_toggle: UiRequest =
+            serde_json::from_str(r#"{"cmd":"setToggle","setting":"closeToTray","value":true}"#)
+                .unwrap();
+        assert!(matches!(
+            req_toggle,
+            UiRequest::SetToggle {
+                setting: ToggleSetting::CloseToTray,
+                value: true
+            }
+        ));
+        assert!(
+            serde_json::from_str::<UiRequest>(
+                r#"{"cmd":"setToggle","setting":"highPerfGpu","value":true}"#
+            )
+            .is_err()
+        );
 
         let req5: UiRequest = serde_json::from_str(
             r#"{"cmd":"fetchExternalSource","query":{"source":"wallhaven","search":"cyberpunk","sort":"toplist","resolution":"3840x2160","hideAnime":true,"page":1}}"#,
