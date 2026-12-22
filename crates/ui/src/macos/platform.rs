@@ -30,7 +30,7 @@ impl Drop for LoopPool {
 }
 
 /// Windows wording, its macOS i18n key and English text.
-const WORDING: [(&str, &str, &str, &str); 5] = [
+const WORDING: [(&str, &str, &str, &str); 11] = [
     (
         "settings.startWindows",
         "mac.settings.startAtLogin",
@@ -54,6 +54,42 @@ const WORDING: [(&str, &str, &str, &str); 5] = [
         "mac.inspector.showInFinder",
         "Open in File Explorer",
         "Show in Finder",
+    ),
+    (
+        "music.subtitle",
+        "mac.music.subtitle",
+        "Native low-power wallpaper reacting to Spotify, Apple Music, or any active Windows media session using local album art — zero network, zero WebView overhead.",
+        "Native low-power wallpaper reacting to Music, Spotify or YouTube Music using local album art — zero network, zero WebView overhead.",
+    ),
+    (
+        "music.excludeBrowsersHint",
+        "mac.music.excludeBrowsersHint",
+        "Skips Brave, Chrome, Edge, and Firefox when set to Any App (prevents YouTube tabs from hijacking the wallpaper).",
+        "Skips YouTube Music tabs in Safari, Chrome, Brave and Edge when set to Any App.",
+    ),
+    (
+        "music.vizToggleHint",
+        "mac.music.vizToggleHint",
+        "When disabled, WASAPI loopback capture and FFT analysis are completely stopped for lowest CPU usage.",
+        "When disabled, system audio capture and FFT analysis are completely stopped for lowest CPU usage.",
+    ),
+    (
+        "music.showArtHint",
+        "mac.music.showArtHint",
+        "Displays SMTC cover art directly from the player (no external cover lookup).",
+        "Displays the cover handed out by the Music app. Spotify and browser tabs show a placeholder.",
+    ),
+    (
+        "music.showControlsHint",
+        "mac.music.showControlsHint",
+        "Shows minimal Prev / Play-Pause / Next buttons directly on your desktop background (clickable when uncovered).",
+        "Shows minimal Prev / Play-Pause / Next buttons on your desktop for Music and Spotify (clickable when uncovered).",
+    ),
+    (
+        "music.disclaimer",
+        "mac.music.disclaimer",
+        "Runs 100% locally via Windows System Media Transport Controls (SMTC) and optional WASAPI loopback. No account sign-in, API keys, or external cover/lyrics lookups are used.",
+        "Runs 100% locally through AppleScript and an optional system audio tap. No account sign-in, API keys, or external cover/lyrics lookups are used.",
     ),
     ("", "", "(Ctrl+Alt+N)", "(Ctrl+Option+N)"),
 ];
@@ -91,5 +127,9 @@ mod tests {
         assert!(out.contains("frameui://localhost/macos.css"));
         assert!(out.contains("data-i18n=\"mac.settings.startAtLogin\""));
         assert!(!out.contains("Start with Windows"));
+        assert!(out.contains("data-i18n=\"mac.music.disclaimer\""));
+        for windows_only in ["WASAPI", "SMTC", "Windows media session"] {
+            assert!(!out.contains(windows_only), "{windows_only}");
+        }
     }
 }

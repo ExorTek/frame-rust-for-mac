@@ -18,4 +18,5 @@ The user grants Automation permission per app. YouTube Music gives less detail, 
   is fetched from the network.
 - YouTube Music: the tab title in Safari, Chrome, Brave and Edge. It is assumed to be playing, with
   no position, duration or artwork. Firefox cannot be scripted.
-- Transport control is not implemented; only the Music wallpaper (Phase 7b) needs it.
+- Transport control (Phase 7b): fixed scripts for previous, play/pause and next in Music and
+  Spotify, sent only while the app runs. Browser tabs cannot be controlled.

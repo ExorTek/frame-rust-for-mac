@@ -1,7 +1,7 @@
 //! Palette extraction, CPU pre-blur, tileable film-grain generation, and responsive stage
 //! layout geometry for [`MusicRenderer`](crate::music::MusicRenderer).
 
-use crate::music::MusicRenderConfig;
+use crate::music::{MusicRenderConfig, PALETTE_SAMPLE_SIZE};
 
 pub(crate) const GRAIN_SIZE: u32 = 128;
 
@@ -344,6 +344,42 @@ pub(crate) fn box_blur_rgba_inplace(
             }
         }
     }
+}
+
+/// Accent colors of an encoded cover as `#RRGGBB`, in the order of Wallpaper Engine's thumbnail
+/// event: primary, secondary, tertiary, text, high contrast. `None` if the image cannot be read.
+#[must_use]
+pub fn artwork_colors(encoded: &[u8]) -> Option<[String; 5]> {
+    let image = crate::music::decode_thumbnail_bounded(encoded)?;
+    let sample = image
+        .resize_exact(
+            PALETTE_SAMPLE_SIZE,
+            PALETTE_SAMPLE_SIZE,
+            image::imageops::FilterType::Triangle,
+        )
+        .to_rgba8();
+    Some(palette_colors(extract_palette(sample.as_raw())))
+}
+
+fn palette_colors(palette: MusicPalette) -> [String; 5] {
+    let hex = |c: [f32; 3]| {
+        let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        format!("#{r:02X}{g:02X}{b:02X}")
+    };
+    // Readable on the primary color.
+    let [r, g, b] = palette.accent;
+    let contrast = if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 {
+        [0.0; 3]
+    } else {
+        [1.0; 3]
+    };
+    [
+        hex(palette.accent),
+        hex(palette.mid),
+        hex(palette.base),
+        hex(palette.highlight),
+        hex(contrast),
+    ]
 }
 
 /// Extracts a 4-color harmonious palette (`base`, `mid`, `accent`, `highlight`) plus average

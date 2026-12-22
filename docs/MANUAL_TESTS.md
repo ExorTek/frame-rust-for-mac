@@ -561,3 +561,34 @@ cargo run --release -p frame-tools -- run-wallpaper <wallpaper>
   app plays, and returns about two seconds after it stops.
 - [x] **No self-mute**: a wallpaper with sound never mutes itself, also with two displays.
 - [x] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
+
+---
+
+## macOS Phase 7b: Music wallpaper
+
+Needs macOS 14.2 or later. Build both binaries (`cargo build --release -p frame-tools -p frame-ui`).
+The first use asks for the Automation permission, and with the visualizer on also for audio
+recording. Open the manager's **Music** tab and apply, or run:
+
+```sh
+cargo run --release -p frame-tools -- run-music
+```
+
+The buttons react to a click on the empty desktop. If macOS is set to reveal the desktop on a
+wallpaper click, the windows also move aside.
+
+### Checklist
+- [ ] **Apply**: **Apply to Desktop** shows the wallpaper; it is restored after restarting the manager.
+- [ ] **Music**: cover, title, artist, album and progress appear and follow track changes and pause.
+- [ ] **Spotify**: title and artist appear, with the placeholder instead of a cover.
+- [ ] **YouTube Music**: the tab title appears and there are no buttons.
+- [ ] **Buttons**: previous, play/pause and next work for Music and Spotify.
+- [ ] **Covered**: a click on a window above a button does not control the player.
+- [ ] **Visualizer**: all three styles move with the music; turned off, there is no audio permission
+  prompt.
+- [ ] **Settings**: backdrop, source and the show/hide toggles take effect on the running wallpaper.
+- [ ] **Text**: Turkish and other non-ASCII titles are drawn correctly.
+- [ ] **Web artwork**: a web wallpaper with a media thumbnail listener shows the Music cover and
+  colors, and drops them on a track without a cover.
+- [ ] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
+- [ ] **Displays**: two displays both draw; plugging and unplugging one works.

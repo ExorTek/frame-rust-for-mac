@@ -72,7 +72,7 @@ jobs:
 
   macos-check-and-test:
     name: macOS fmt + clippy + test (Metal)
-    runs-on: macos-15
+    runs-on: macos-14
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

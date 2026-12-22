@@ -119,6 +119,8 @@ fn main() -> ExitCode {
         "run-live2d" => macos::cmd_run_live2d(&args[1..]),
         #[cfg(windows)]
         "run-music" => music::cmd_run_music(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "run-music" => macos::cmd_run_music(&args[1..]),
         #[cfg(windows)]
         "run-web" => phase3::cmd_run_web(&args[1..]),
         #[cfg(windows)]
@@ -133,11 +135,11 @@ fn main() -> ExitCode {
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
-        | "bench-video" | "run-music" | "run-web" | "test-web-shim" | "run-app" => Err(format!(
+        | "bench-video" | "run-web" | "test-web-shim" | "run-app" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        "run-video" | "run-wallpaper" => Err(format!(
+        "run-video" | "run-wallpaper" | "run-music" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(target_os = "linux")]

@@ -25,7 +25,7 @@ use crate::music_palette::{
 use crate::text::load_system_font_candidates;
 
 const BACKDROP_BLUR_SIZE: u32 = 64;
-const PALETTE_SAMPLE_SIZE: u32 = 32;
+pub(crate) const PALETTE_SAMPLE_SIZE: u32 = 32;
 const MAX_ART_TEXTURE_SIZE: u32 = 512;
 const BLUR_RADIUS: usize = 4;
 const BLUR_PASSES: usize = 2;
@@ -666,6 +666,15 @@ impl MusicRenderer {
             last_step_at: now,
             hovered_control: None,
             needs_redraw: true,
+        }
+    }
+
+    /// Shows or hides the transport buttons, for sources that cannot be controlled.
+    pub fn set_show_controls(&mut self, show: bool) {
+        if self.config.show_controls != show {
+            self.config.show_controls = show;
+            self.hovered_control = None;
+            self.needs_redraw = true;
         }
     }
 
@@ -1646,7 +1655,7 @@ fn blend_pixel(out_rgba: &mut [u8], w: usize, x: usize, y: usize, rgb: [u8; 3], 
     out_rgba[idx + 3] = pa.round().clamp(0.0, 255.0) as u8;
 }
 
-fn decode_thumbnail_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
+pub(crate) fn decode_thumbnail_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(raw))
         .with_guessed_format()
         .ok()?;
@@ -1660,17 +1669,27 @@ fn decode_thumbnail_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
 
 fn load_music_fonts() -> (Option<Font>, Option<Font>) {
     // Prefer Segoe UI Semibold / Bold on Windows for crisp Apple-like editorial clarity.
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let reg_candidates = [
         r"C:\Windows\Fonts\seguisb.ttf",
         r"C:\Windows\Fonts\segoeui.ttf",
         r"C:\Windows\Fonts\arial.ttf",
     ];
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let bold_candidates = [
         r"C:\Windows\Fonts\segoeuib.ttf",
         r"C:\Windows\Fonts\seguisb.ttf",
         r"C:\Windows\Fonts\arialbd.ttf",
+    ];
+    #[cfg(target_os = "macos")]
+    let reg_candidates = [
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+    ];
+    #[cfg(target_os = "macos")]
+    let bold_candidates = [
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
     ];
     #[cfg(target_os = "linux")]
     let reg_candidates = [
