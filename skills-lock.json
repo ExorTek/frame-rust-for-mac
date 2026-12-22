@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "planwright": {
+      "commit": "afbd26f0c5b79511286af35f6a9b0b119d0852eb",
+      "computedHash": "6e629013d4359bda0fa08728c1e1a7cff9a5c8e431feeea1493fc7a9c1cc9c6f",
+      "skillPath": "skills/planwright/SKILL.md",
+      "source": "ExorTek/planwright",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
