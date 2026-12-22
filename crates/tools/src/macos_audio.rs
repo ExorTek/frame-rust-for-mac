@@ -6,11 +6,14 @@ use frame_audio::{
     MediaMetadataSnapshot, MediaPlaybackState as PlaybackState, OtherAudioMonitor,
     SmtcMediaMonitor, WasapiLoopbackCapture,
 };
-use frame_render::SceneRenderer;
-use frame_web::{MediaPlaybackState, MediaPropertiesEvent, MediaTimelineEvent, WebWallpaperView};
+use frame_render::{SceneRenderer, artwork_colors};
+use frame_web::{
+    MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
+    WebWallpaperView,
+};
 
 /// Line telling the manager that the audio recording permission looks missing.
-const SILENT_LINE: &str = "frame-audio-silent";
+pub(crate) const SILENT_LINE: &str = "frame-audio-silent";
 
 /// The audio capture and track monitor of one runner. Each starts only once something asks for it,
 /// so that macOS asks for permissions only when a wallpaper uses them.
@@ -21,6 +24,9 @@ pub(crate) struct Feeds {
     media_revision: u64,
     timeline_revision: u64,
     reported_silent: bool,
+    artwork_revision: u64,
+    /// The last cover sent to pages; `None` until a track had one.
+    artwork: Option<MediaThumbnailEvent>,
     /// Views that already have the silent spectrum.
     settled: HashSet<String>,
 }
@@ -101,6 +107,15 @@ impl Feeds {
         };
         let changed = media.snapshot_if_changed(&mut self.media_revision);
         let moved = media.timeline_if_changed(&mut self.timeline_revision);
+        let mut new_artwork = false;
+        if let Some(track) = &changed
+            && track.thumbnail_rev != self.artwork_revision
+        {
+            self.artwork_revision = track.thumbnail_rev;
+            // Also sent without a cover, which clears the previous one.
+            self.artwork = Some(thumbnail_event(track.thumbnail_bytes.as_deref()));
+            new_artwork = true;
+        }
         for view in views.values_mut() {
             if view.is_paused() || !view.wants_media() {
                 continue;
@@ -108,8 +123,12 @@ impl Feeds {
             let resync = view.take_media_resync_needed();
             if let Some(snapshot) = &changed {
                 push_track(view, snapshot);
+                if new_artwork || resync {
+                    push_artwork(view, self.artwork.as_ref());
+                }
             } else if resync {
                 push_track(view, &media.latest());
+                push_artwork(view, self.artwork.as_ref());
             } else if let Some((position, duration)) = moved {
                 log_error(view.push_media_timeline(MediaTimelineEvent { position, duration }));
             }
@@ -137,6 +156,62 @@ fn push_track(view: &WebWallpaperView, track: &MediaMetadataSnapshot) {
         duration: track.duration_sec,
     };
     log_error(view.push_media(&properties, state, timeline));
+}
+
+fn push_artwork(view: &WebWallpaperView, artwork: Option<&MediaThumbnailEvent>) {
+    if let Some(artwork) = artwork {
+        log_error(view.push_media_thumbnail(artwork));
+    }
+}
+
+/// The cover as a `data:` URI with its accent colors; an empty URI without a readable cover.
+fn thumbnail_event(cover: Option<&[u8]>) -> MediaThumbnailEvent {
+    let readable = cover.and_then(|bytes| {
+        let mime = match bytes {
+            [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+            [0x89, b'P', b'N', b'G', ..] => "image/png",
+            _ => return None,
+        };
+        let colors = artwork_colors(bytes)?;
+        Some((format!("data:{mime};base64,{}", base64(bytes)), colors))
+    });
+    let (thumbnail, colors) = readable.unwrap_or_else(|| {
+        let colors = ["#000000", "#000000", "#000000", "#FFFFFF", "#FFFFFF"];
+        (String::new(), colors.map(String::from))
+    });
+    let [
+        primary_color,
+        secondary_color,
+        tertiary_color,
+        text_color,
+        high_contrast_color,
+    ] = colors;
+    MediaThumbnailEvent {
+        thumbnail,
+        primary_color,
+        secondary_color,
+        tertiary_color,
+        text_color,
+        high_contrast_color,
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let mut group = [0; 4];
+        group[1..=chunk.len()].copy_from_slice(chunk);
+        let bits = u32::from_be_bytes(group);
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                char::from(TABLE[(bits >> (18 - 6 * i)) as usize & 63])
+            } else {
+                '='
+            });
+        }
+    }
+    out
 }
 
 fn log_error(result: frame_web::Result<()>) {
@@ -172,5 +247,31 @@ impl OtherAudioMute {
         self.monitor
             .as_ref()
             .is_some_and(OtherAudioMonitor::is_other_app_playing)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_pads_like_rfc_4648() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foob"), "Zm9vYg==");
+    }
+
+    #[test]
+    fn an_unreadable_cover_clears_the_thumbnail() {
+        for cover in [
+            None,
+            Some(&b"not an image"[..]),
+            Some(&[0xff, 0xd8, 0xff][..]),
+        ] {
+            let event = thumbnail_event(cover);
+            assert_eq!(event.thumbnail, "");
+            assert_eq!(event.text_color, "#FFFFFF");
+        }
     }
 }

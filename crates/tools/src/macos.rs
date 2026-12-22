@@ -28,6 +28,9 @@ use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute};
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
+#[path = "macos_music.rs"]
+mod music_wallpaper;
+
 const USAGE: &str =
     "usage: frame-tools run-image <file> [--scale fill|fit|stretch] [--seconds N] [--monitor ID]";
 const VIDEO_USAGE: &str = "usage: frame-tools run-video <file> [--scale fill|fit|stretch|center] \
@@ -1041,6 +1044,8 @@ enum Media {
     Scene(PathBuf),
     /// A `.model3.json` file or a Live2D project folder.
     Live2D(PathBuf),
+    /// The built-in Music wallpaper.
+    Music,
     /// A web wallpaper: its folder and the entry page inside it.
     Web {
         root: PathBuf,
@@ -1071,6 +1076,9 @@ fn resolve_media(path: &Path) -> Result<Media, String> {
     let path = path
         .canonicalize()
         .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    if frame_scene::is_music_wallpaper_dir(&path) {
+        return Ok(Media::Music);
+    }
     if !path.is_dir() {
         return media_for_file(&path).ok_or_else(|| unsupported("these"));
     }
@@ -1103,6 +1111,17 @@ fn resolve_media(path: &Path) -> Result<Media, String> {
     media_for_file(&entry)
         .filter(|_| entry.is_file())
         .ok_or_else(|| format!("no playable file in {}", path.display()))
+}
+
+/// Shows the Music wallpaper behind the desktop icons on every display until Ctrl-C.
+pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
+    let config_path = parse_str_flag(args, "--config")
+        .map(PathBuf::from)
+        .unwrap_or_else(AppSettings::default_path);
+    let settings = AppSettings::load_or_default(&config_path)?;
+    let mut options = RunOptions::from_args(args);
+    options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    music_wallpaper::run(&settings, target_fps(args, &settings), &options)
 }
 
 /// Shows the given (or saved) wallpaper; this is the worker the manager UI starts.
@@ -1180,6 +1199,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             };
             run_live2d(&setup, &options)
         }
+        Media::Music => music_wallpaper::run(&settings, target_fps(args, &settings), &options),
         Media::Web { root, entry } => {
             let fps = target_fps(args, &settings);
             let config = web_config(&root, &entry, &settings, &path, fps, !unmute);
@@ -1191,6 +1211,15 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_music_folder_is_the_music_wallpaper() {
+        let dir = std::env::temp_dir().join(format!("frame-tools-music-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(frame_scene::MUSIC_MANIFEST_FILE), "{}").unwrap();
+        assert_eq!(resolve_media(&dir), Ok(Media::Music));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn media_is_chosen_by_extension() {

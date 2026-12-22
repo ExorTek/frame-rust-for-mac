@@ -18,9 +18,10 @@ use crate::protocol::{
     WALLPAPER_PROTOCOL_SCHEME, guess_mime_type, percent_decode, resolve_safe_path,
 };
 use crate::shim::{
-    MediaPlaybackState, MediaPropertiesEvent, MediaTimelineEvent, build_audio_dispatch_js,
-    build_media_properties_js, build_preload_shim_js_with_options, build_resolve_random_file_js,
-    build_set_paused_js, project_properties_to_js_map,
+    MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
+    build_audio_dispatch_js, build_media_properties_js, build_media_thumbnail_js,
+    build_preload_shim_js_with_options, build_resolve_random_file_js, build_set_paused_js,
+    project_properties_to_js_map,
 };
 
 /// Configuration for creating a [`WebWallpaperView`].
@@ -318,6 +319,15 @@ impl WebWallpaperView {
             finite(timeline.position),
             finite(timeline.duration)
         ))
+    }
+
+    /// Sends the cover and its accent colors.
+    ///
+    /// # Errors
+    ///
+    /// The script cannot be queued.
+    pub fn push_media_thumbnail(&self, thumbnail: &MediaThumbnailEvent) -> Result<()> {
+        self.run(&build_media_thumbnail_js(thumbnail)?)
     }
 
     /// Mutes or unmutes the page.

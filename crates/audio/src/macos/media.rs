@@ -3,6 +3,7 @@
 //! No external data ever becomes part of a script. An app is only asked while its process runs, so
 //! nothing gets launched, and macOS asks for the Automation permission per app.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -40,6 +41,43 @@ const SPOTIFY_SCRIPT: &str = r#"tell application "Spotify"
     set t to current track
     return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round ((duration of t) / 1000)) & d & (round (player position))
 end tell"#;
+
+/// The fixed script for `command` on `source`, and the process that must be running. Browser tabs
+/// cannot be controlled.
+fn transport_script(
+    source: &str,
+    command: MediaTransportCommand,
+) -> Option<(&'static str, &'static str)> {
+    macro_rules! scripts {
+        ($app:literal) => {
+            (
+                $app,
+                match command {
+                    MediaTransportCommand::Previous => {
+                        concat!("tell application \"", $app, "\" to previous track")
+                    }
+                    MediaTransportCommand::PlayPause => {
+                        concat!("tell application \"", $app, "\" to playpause")
+                    }
+                    MediaTransportCommand::Next => {
+                        concat!("tell application \"", $app, "\" to next track")
+                    }
+                },
+            )
+        };
+    }
+    match source {
+        "AppleMusic" => Some(scripts!("Music")),
+        "Spotify" => Some(scripts!("Spotify")),
+        _ => None,
+    }
+}
+
+/// Whether [`SmtcMediaMonitor::send_transport`] can control the source of a snapshot.
+#[must_use]
+pub fn can_control(source_app_id: &str) -> bool {
+    transport_script(source_app_id, MediaTransportCommand::PlayPause).is_some()
+}
 
 const MUSIC_ARTWORK_SCRIPT: &str =
     r#"tell application "Music" to get raw data of artwork 1 of current track"#;
@@ -83,6 +121,8 @@ const BROWSERS: [(&str, &str, &str); 4] = [
     ),
 ];
 
+type Commands = VecDeque<MediaTransportCommand>;
+
 #[derive(Debug)]
 struct SharedState {
     snapshot: MediaMetadataSnapshot,
@@ -94,7 +134,8 @@ struct SharedState {
 pub struct SmtcMediaMonitor {
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    wake: Arc<(Mutex<()>, Condvar)>,
+    /// Commands wait here; the mutex also guards the condition variable.
+    wake: Arc<(Mutex<Commands>, Condvar)>,
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
@@ -114,7 +155,7 @@ impl SmtcMediaMonitor {
         exclude_browsers: bool,
     ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let wake = Arc::new((Mutex::new(()), Condvar::new()));
+        let wake = Arc::new((Mutex::new(Commands::new()), Condvar::new()));
         let paused = Arc::new(AtomicBool::new(false));
         let revision = Arc::new(AtomicU64::new(0));
         let timeline_revision = Arc::new(AtomicU64::new(0));
@@ -148,8 +189,13 @@ impl SmtcMediaMonitor {
         }
     }
 
-    /// Transport control is only used by the Music wallpaper, which macOS does not have yet.
-    pub const fn send_transport(&self, _cmd: MediaTransportCommand) {}
+    /// Controls the current track of Music or Spotify, on the monitor thread.
+    pub fn send_transport(&self, command: MediaTransportCommand) {
+        if let Ok(mut commands) = self.wake.0.lock() {
+            commands.push_back(command);
+            self.wake.1.notify_all();
+        }
+    }
 
     /// Stops asking the players while the wallpaper is paused.
     pub fn set_paused(&self, paused: bool) {
@@ -216,7 +262,7 @@ impl Drop for SmtcMediaMonitor {
 struct Worker {
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    wake: Arc<(Mutex<()>, Condvar)>,
+    wake: Arc<(Mutex<Commands>, Condvar)>,
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
@@ -230,6 +276,7 @@ impl Worker {
         let mut previous = MediaMetadataSnapshot::default();
         let mut held = 0;
         while !self.stop.load(Ordering::Acquire) {
+            self.run_commands(&previous.source_app_id);
             if self.paused.load(Ordering::Acquire) {
                 self.sleep();
                 continue;
@@ -267,11 +314,28 @@ impl Worker {
     }
 
     fn sleep(&self) {
-        // `stop` is checked under the lock, so that its notification cannot be missed.
+        // `stop` and the commands are checked under the lock, so that no notification is missed.
         if let Ok(guard) = self.wake.0.lock()
             && !self.stop.load(Ordering::Acquire)
+            && guard.is_empty()
         {
             let _ = self.wake.1.wait_timeout(guard, POLL_INTERVAL);
+        }
+    }
+
+    fn run_commands(&self, source: &str) {
+        let commands = self
+            .wake
+            .0
+            .lock()
+            .map(|mut commands| std::mem::take(&mut *commands))
+            .unwrap_or_default();
+        for command in commands {
+            if let Some((process, script)) = transport_script(source, command)
+                && self.is_running(process)
+            {
+                self.script(script, MAX_TEXT_BYTES);
+            }
         }
     }
 
@@ -468,6 +532,20 @@ mod tests {
         assert!(holds_previous(&track, &empty, &mut held));
         assert!(!holds_previous(&track, &empty, &mut held));
         assert!(!holds_previous(&empty, &empty, &mut held));
+    }
+
+    #[test]
+    fn only_music_and_spotify_take_transport_commands() {
+        assert_eq!(
+            transport_script("AppleMusic", MediaTransportCommand::Next),
+            Some(("Music", "tell application \"Music\" to next track"))
+        );
+        assert_eq!(
+            transport_script("Spotify", MediaTransportCommand::PlayPause),
+            Some(("Spotify", "tell application \"Spotify\" to playpause"))
+        );
+        assert!(!can_control("chrome"));
+        assert!(!can_control(""));
     }
 
     #[test]

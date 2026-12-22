@@ -1,0 +1,187 @@
+//! The Music wallpaper (`run-music`) on macOS: the shared `MusicRenderer`, fed by the Core Audio
+//! tap and the player queries, behind the desktop icons.
+
+use frame_audio::media::can_control;
+use frame_audio::{
+    MediaSourceFilter, MediaTransportCommand, SmtcMediaMonitor, WasapiLoopbackCapture,
+};
+use frame_render::{
+    MusicBackdropStyle, MusicControlButton, MusicRenderConfig, MusicRenderer, MusicVisualizerStyle,
+};
+use frame_scene::MusicWallpaperConfig;
+
+use super::*;
+use crate::macos_audio::SILENT_LINE;
+
+/// Poll interval while nothing moves and there are no buttons to click.
+const IDLE_POLL: Duration = Duration::from_millis(250);
+/// How often the progress bar moves while nothing else does.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(1);
+
+fn render_config(saved: &MusicWallpaperConfig) -> MusicRenderConfig {
+    MusicRenderConfig {
+        backdrop: MusicBackdropStyle::parse(&saved.backdrop_style),
+        visualizer_enabled: saved.visualizer_enabled,
+        visualizer_style: MusicVisualizerStyle::parse(&saved.visualizer_style),
+        show_album_art: saved.show_album_art,
+        show_track_info: saved.show_track_info,
+        show_progress: saved.show_progress,
+        show_controls: saved.show_controls,
+    }
+}
+
+fn transport(button: MusicControlButton) -> MediaTransportCommand {
+    match button {
+        MusicControlButton::Previous => MediaTransportCommand::Previous,
+        MusicControlButton::PlayPause => MediaTransportCommand::PlayPause,
+        MusicControlButton::Next => MediaTransportCommand::Next,
+    }
+}
+
+/// The button under `at`, in physical pixels of `monitor`.
+fn button_at(
+    renderer: &MusicRenderer,
+    host: &DesktopHost,
+    monitor: &str,
+    at: (i32, i32),
+) -> Option<MusicControlButton> {
+    let bounds = find(host, monitor)?.monitor().bounds;
+    renderer.hit_test_control(bounds.width(), bounds.height(), at.0 as f32, at.1 as f32)
+}
+
+pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Result<(), String> {
+    let config = render_config(&settings.music);
+    let stop = options.stop_flag()?;
+    // `targets` is declared after `host`, so it is dropped before the windows it draws into.
+    let mut host = open_host(options)?;
+    let (gpu, mut targets) = scene_targets(&host)?;
+    let mut renderer = MusicRenderer::new(&gpu, target_format(&targets)?, config);
+
+    let media = SmtcMediaMonitor::start_with_options(
+        MediaSourceFilter::parse(&settings.music.source_filter),
+        config.show_album_art || config.backdrop != MusicBackdropStyle::Minimal,
+        settings.music.exclude_browsers,
+    );
+    // Without the visualizer nothing is captured, so macOS does not ask for the permission.
+    let capture = config.visualizer_enabled.then(WasapiLoopbackCapture::start);
+
+    println!(
+        "Music wallpaper on {} monitor(s). Press Ctrl-C to stop.",
+        targets.len()
+    );
+    print_monitors(&host);
+
+    let frame = Duration::from_secs(1) / fps.clamp(1, 120);
+    let start = Instant::now();
+    let mut last_draw = start;
+    let mut media_revision = 0;
+    let mut timeline_revision = 0;
+    let mut reported_silent = false;
+    let mut pointer = Pointer::default();
+    let mut reveal = Reveal::new(options);
+    run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+        let started = Instant::now();
+        sync_targets(&gpu, host, events, &mut targets)?;
+
+        let all_paused = events.all_monitors_paused();
+        media.set_paused(all_paused);
+        if let Some(capture) = &capture {
+            capture.set_paused(all_paused);
+            if !reported_silent && capture.input_looks_blocked() {
+                println!("{SILENT_LINE}");
+                reported_silent = true;
+            }
+            if !all_paused {
+                renderer.update_spectrum(capture.snapshot());
+            }
+        }
+
+        let changed = media.snapshot_if_changed(&mut media_revision);
+        let moved = media.timeline_if_changed(&mut timeline_revision).is_some();
+        if let Some(snapshot) = changed.or_else(|| moved.then(|| media.latest())) {
+            let source = &snapshot.source_app_id;
+            renderer.set_show_controls(
+                config.show_controls && (source.is_empty() || can_control(source)),
+            );
+            renderer.update_media(&gpu, snapshot);
+        }
+
+        // Always fed, so that a click made while paused is not replayed later.
+        let clicks = pointer.update(events.cursor.as_ref(), host.left_button_down());
+        if config.show_controls {
+            let hovered = events
+                .cursor
+                .as_ref()
+                .and_then(|c| button_at(&renderer, host, &c.monitor_device, c.local_px));
+            renderer.set_hovered_control(hovered);
+            for event in clicks {
+                if event.kind == PointerKind::Button(true)
+                    && !is_paused(events, &event.monitor)
+                    && let Some(button) = button_at(&renderer, host, &event.monitor, event.at)
+                {
+                    media.send_transport(transport(button));
+                }
+            }
+        }
+
+        let changed = renderer.take_needs_redraw();
+        let continuous = renderer.needs_continuous_redraw();
+        let progress = config.show_progress
+            && renderer.is_playing()
+            && last_draw.elapsed() >= PROGRESS_INTERVAL;
+        let redraw = changed || continuous || progress;
+        // A paused display still gets its first frame, so it is not left blank.
+        let due: Vec<String> = targets
+            .iter()
+            .filter(|(name, t)| !t.drawn || (redraw && !is_paused(events, name)))
+            .map(|(name, _)| name.clone())
+            .collect();
+        if !due.is_empty() {
+            renderer.step_simulation();
+            last_draw = started;
+        }
+        for name in &due {
+            let Some(target) = targets.get_mut(name) else {
+                continue;
+            };
+            let time = start.elapsed().as_secs_f32();
+            match target.surface.render_music_frame(&gpu, &mut renderer, time) {
+                Ok(()) => target.drawn = true,
+                // No drawable right now, for example while the window is covered.
+                Err(RenderError::SurfaceAcquire(_)) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        if gpu.is_device_lost() {
+            return Err("GPU device lost".to_string());
+        }
+        reveal.update(host, targets.values().all(|t| t.drawn));
+        Ok(if all_paused {
+            POLL
+        } else if continuous {
+            frame.saturating_sub(started.elapsed())
+        } else if config.show_controls {
+            // Fast enough not to miss a click.
+            WEB_POLL
+        } else {
+            IDLE_POLL
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_settings_become_the_render_configuration() {
+        let saved = MusicWallpaperConfig {
+            visualizer_enabled: false,
+            backdrop_style: "minimal".into(),
+            ..MusicWallpaperConfig::default()
+        };
+        let config = render_config(&saved);
+        assert!(!config.visualizer_enabled);
+        assert_eq!(config.backdrop, MusicBackdropStyle::Minimal);
+    }
+}

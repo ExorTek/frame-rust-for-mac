@@ -614,5 +614,11 @@
   "yt.upToRes": "最高 {height}p",
   "yt.urlLabel": "YouTube 视频 URL",
   "yt.urlPlaceholder": "https://www.youtube.com/watch?v=... 或 https://youtu.be/...",
-  "yt.working": "正在处理…"
+  "yt.working": "正在处理…",
+  "mac.music.subtitle": "原生低功耗壁纸，跟随 Music、Spotify 或 YouTube Music，使用本地专辑封面：无网络请求，无 WebView 开销。",
+  "mac.music.excludeBrowsersHint": "选择“任意应用”时，忽略 Safari、Chrome、Brave 和 Edge 中的 YouTube Music 标签页。",
+  "mac.music.vizToggleHint": "关闭后会完全停止系统音频捕获和 FFT 分析，CPU 占用最低。",
+  "mac.music.showArtHint": "显示“音乐”应用提供的封面。Spotify 和浏览器标签页显示占位图。",
+  "mac.music.showControlsHint": "在桌面上为 Music 和 Spotify 显示简洁的上一首 / 播放暂停 / 下一首按钮（未被遮挡时可点击）。",
+  "mac.music.disclaimer": "通过 AppleScript 和可选的系统音频捕获完全在本地运行。无需登录账号或 API 密钥，也不联网查找封面或歌词。"
 }
