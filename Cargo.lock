@@ -969,6 +969,11 @@ dependencies = [
 name = "frame-audio"
 version = "2.4.0"
 dependencies = [
+ "objc2",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-foundation",
  "rodio",
  "tracing",
  "windows 0.101.0",

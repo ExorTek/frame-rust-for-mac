@@ -8,9 +8,8 @@
 #btn-header-update,
 .win-setting-card:has(#set-check-updates),
 
-/* Scene memory release (Phase 5), per-application rules, other-app audio (Phase 7). */
+/* Scene memory release (Phase 5), per-application rules. */
 .win-setting-card:has(#set-pause-free-mem),
-.win-setting-card:has(#set-mute-other-audio),
 .win-setting-card:has(#app-rule-exe),
 .settings-group-label[data-i18n="settings.group.appRules"],
 

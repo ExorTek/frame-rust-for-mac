@@ -4,6 +4,8 @@
 mod live2d;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_audio;
 #[cfg(windows)]
 mod music;
 #[cfg(windows)]
@@ -24,9 +26,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 #[cfg(any(windows, target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::thread;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::time::{Duration, Instant};
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -121,7 +123,7 @@ fn main() -> ExitCode {
         "run-web" => phase3::cmd_run_web(&args[1..]),
         #[cfg(windows)]
         "test-web-shim" => phase3::cmd_test_web_shim(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         "probe-audio" => cmd_probe_audio(&args[1..]),
         "list-library" => phase5::cmd_list_library(&args[1..]),
         "show-config" => phase5::cmd_show_config(&args[1..]),
@@ -131,11 +133,9 @@ fn main() -> ExitCode {
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
-        | "bench-video" | "run-music" | "run-web" | "test-web-shim" | "probe-audio" | "run-app" => {
-            Err(format!(
-                "{cmd} is unsupported on this platform; only headless commands are available"
-            ))
-        }
+        | "bench-video" | "run-music" | "run-web" | "test-web-shim" | "run-app" => Err(format!(
+            "{cmd} is unsupported on this platform; only headless commands are available"
+        )),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         "run-video" | "run-wallpaper" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
@@ -1405,14 +1405,15 @@ fn cmd_bench_video(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn cmd_probe_audio(args: &[String]) -> Result<(), String> {
     let seconds = parse_u64_flag(args, "--seconds", 2).clamp(1, 30);
     let mut cap = frame_audio::WasapiLoopbackCapture::start();
     let start = Instant::now();
     let mut max_peak = 0.0f32;
     let mut ticks = 0u32;
-    println!("Probing Windows WASAPI loopback audio for {seconds}s...");
+    println!("Probing system audio capture for {seconds}s...");
+    let others = frame_audio::OtherAudioMonitor::start();
     while start.elapsed() < Duration::from_secs(seconds) {
         thread::sleep(Duration::from_millis(200));
         let snap = cap.snapshot();
@@ -1422,16 +1423,17 @@ fn cmd_probe_audio(args: &[String]) -> Result<(), String> {
         let r_avg: f32 = r16.iter().sum::<f32>() / 16.0;
         ticks += 1;
         println!(
-            "  [{:2}] peak={:.4}  L_avg={:.4}  R_avg={:.4}  silent={}",
+            "  [{:2}] peak={:.4}  L_avg={:.4}  R_avg={:.4}  silent={}  other_app_playing={}",
             ticks,
             snap.peak,
             l_avg,
             r_avg,
-            snap.is_silent()
+            snap.is_silent(),
+            others.is_other_app_playing()
         );
     }
     cap.stop();
-    println!("WASAPI probe complete: ticks={ticks}, max_peak={max_peak:.4}");
+    println!("Audio probe complete: ticks={ticks}, max_peak={max_peak:.4}");
     Ok(())
 }
 

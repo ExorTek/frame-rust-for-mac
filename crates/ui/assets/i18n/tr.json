@@ -487,6 +487,7 @@
   "toast.wallpaperStopped": "Duvar kağıdı durduruldu",
   "toast.workshopReadyCount": "{count} yeni Atölye duvar kağıdı hazır",
   "toast.workshopReadyTitle": "Atölye duvar kağıdı hazır: {title}",
+  "toast.audioSilent": "Sistem sesi duvar kağıdına ulaşmıyor. Sistem Ayarları > Gizlilik ve Güvenlik > Ekran ve Sistem Sesi Kaydı bölümünden frame-rust için izin verin.",
   "toast.workshopUpdated": "Steam Atölye kitaplığı güncellendi",
   "tray.exit": "Çıkış",
   "tray.mute": "Sessize Al",

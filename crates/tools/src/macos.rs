@@ -25,6 +25,7 @@ use frame_video::{
 use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
+use crate::macos_audio::{Feeds, OtherAudioMute};
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
 const USAGE: &str =
@@ -285,13 +286,14 @@ pub(crate) fn cmd_run_video(args: &[String]) -> Result<(), String> {
         volume,
         ..VideoPlayerConfig::default()
     };
-    run_video(&path, &config, unmute, &RunOptions::from_args(args))
+    run_video(&path, &config, unmute, false, &RunOptions::from_args(args))
 }
 
 fn run_video(
     path: &Path,
     config: &VideoPlayerConfig,
     unmute: bool,
+    mute_on_other_audio: bool,
     options: &RunOptions,
 ) -> Result<(), String> {
     let lib = MpvLibrary::load(None).map_err(|e| e.to_string())?;
@@ -305,6 +307,8 @@ fn run_video(
         players.insert(window.monitor().device_name.clone(), player);
     }
     route_audio(&host, &mut players, unmute)?;
+    let mut other = OtherAudioMute::new(unmute && mute_on_other_audio);
+    let mut other_playing = false;
 
     println!(
         "Video wallpaper `{}` on {} monitor(s). Press Ctrl-C to stop.",
@@ -330,8 +334,11 @@ fn run_video(
                 players.insert(monitor.device_name.clone(), player);
             }
         }
-        if !events.topology_diff.is_empty() {
-            route_audio(host, &mut players, unmute)?;
+        other.set_paused(events.all_monitors_paused());
+        let playing = other.active();
+        if unmute && (!events.topology_diff.is_empty() || playing != other_playing) {
+            other_playing = playing;
+            route_audio(host, &mut players, !playing)?;
         }
         for (name, player) in &players {
             for event in player.drain_events_detailed() {
@@ -387,16 +394,16 @@ fn start_player(
     Ok(player)
 }
 
-/// With `--unmute`, exactly one player has sound: the primary display's, else any.
+/// Exactly one player has sound if `audible`: the primary display's, else any. Without it, and at
+/// the start without `--unmute`, players keep their muted default.
 fn route_audio(
     host: &DesktopHost,
     players: &mut HashMap<String, VideoPlayer>,
-    unmute: bool,
+    audible: bool,
 ) -> Result<(), String> {
-    if !unmute {
-        return Ok(());
-    }
-    let owner = audio_owner(host, |name| players.contains_key(name));
+    let owner = audible
+        .then(|| audio_owner(host, |name| players.contains_key(name)))
+        .flatten();
     for (name, player) in players {
         player
             .set_muted(owner.as_ref() != Some(name))
@@ -536,7 +543,11 @@ fn log_view_error(result: frame_web::Result<()>) {
 }
 
 /// Shows a web wallpaper behind the desktop icons; `config.muted` silences every display.
-fn run_web(config: &WebWallpaperConfig, options: &RunOptions) -> Result<(), String> {
+fn run_web(
+    config: &WebWallpaperConfig,
+    mute_on_other_audio: bool,
+    options: &RunOptions,
+) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `views` is declared after `host`, so it is dropped before the windows it lives in.
     let mut host = open_host(options)?;
@@ -555,6 +566,8 @@ fn run_web(config: &WebWallpaperConfig, options: &RunOptions) -> Result<(), Stri
     );
     print_monitors(&host);
 
+    let mut other = OtherAudioMute::new(!config.muted && mute_on_other_audio);
+    let mut feeds = Feeds::default();
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
@@ -574,11 +587,17 @@ fn run_web(config: &WebWallpaperConfig, options: &RunOptions) -> Result<(), Stri
         }
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
+        other.set_paused(events.all_monitors_paused());
+        let muted = config.muted || other.active();
         for (name, view) in &mut views {
             // One view's failed script must not stop the other displays.
             log_view_error(view.pump_ipc());
-            log_view_error(view.set_muted(config.muted || owner.as_ref() != Some(name)));
+            log_view_error(view.set_muted(muted || owner.as_ref() != Some(name)));
             log_view_error(view.set_paused(revealed && is_paused(events, name)));
+        }
+        feeds.set_paused(events.all_monitors_paused());
+        if !events.all_monitors_paused() {
+            feeds.feed_web(&mut views);
         }
         for event in pointer.update(events.cursor.as_ref(), host.left_button_down()) {
             // A release always goes through, so no page is left with the button held.
@@ -620,8 +639,8 @@ struct SceneTarget {
     drawn: bool,
 }
 
-/// Renders a scene behind the desktop icons on every display. Scene sound, audio reactivity and
-/// media metadata are not fed on macOS yet.
+/// Renders a scene behind the desktop icons on every display. Scene sound is not played on macOS
+/// yet.
 fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `targets` is declared after `host`, so it is dropped before the windows it draws into.
@@ -680,6 +699,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let speed = display.playback_speed.clamp(0.25, 2.0);
     let mut time = 0.0f32;
     let mut last_frame: Option<Instant> = None;
+    let mut feeds = Feeds::default();
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
@@ -708,6 +728,11 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
                     renderer.dispatch_cursor_up(x, y);
                 }
             }
+        }
+
+        feeds.set_paused(events.all_monitors_paused());
+        if !events.all_monitors_paused() {
+            feeds.feed_scene(&renderer);
         }
 
         // A paused display still gets its first frame, so it is not left blank.
@@ -1127,7 +1152,13 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
                 speed: f64::from(display.playback_speed),
                 ..VideoPlayerConfig::default()
             };
-            run_video(&file, &config, unmute, &options)
+            run_video(
+                &file,
+                &config,
+                unmute,
+                settings.mute_on_other_audio,
+                &options,
+            )
         }
         Media::Scene(scene) => {
             let setup = SceneSetup {
@@ -1152,7 +1183,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
         Media::Web { root, entry } => {
             let fps = target_fps(args, &settings);
             let config = web_config(&root, &entry, &settings, &path, fps, !unmute);
-            run_web(&config, &options)
+            run_web(&config, settings.mute_on_other_audio, &options)
         }
     }
 }

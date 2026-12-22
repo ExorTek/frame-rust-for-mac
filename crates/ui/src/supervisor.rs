@@ -857,6 +857,10 @@ impl WallpaperSupervisor {
                     {
                         crate::macos_worker::signal(name);
                     }
+                    #[cfg(target_os = "macos")]
+                    if line == crate::macos_worker::SILENT_AUDIO_LINE {
+                        crate::macos_worker::report_silent_audio();
+                    }
                     if let Some(tel) = StreamTelemetry::parse_line(&line)
                         && let Ok(mut guard) = sink.lock()
                     {

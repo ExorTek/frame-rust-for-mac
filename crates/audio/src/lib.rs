@@ -4,11 +4,16 @@
 pub mod fft;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg_attr(not(windows), path = "media_unsupported.rs")]
+#[cfg_attr(target_os = "macos", path = "macos/media.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "media_unsupported.rs")]
 pub mod media;
 mod media_types;
 pub mod sound;
-#[cfg_attr(not(windows), path = "wasapi_unsupported.rs")]
+#[cfg(target_os = "macos")]
+#[path = "macos/subprocess.rs"]
+mod subprocess;
+#[cfg_attr(target_os = "macos", path = "macos/mod.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "wasapi_unsupported.rs")]
 pub mod wasapi;
 
 pub use fft::{AudioSpectrumSnapshot, BANDS_PER_CHANNEL, FFT_SIZE, SpectrumAnalyzer};

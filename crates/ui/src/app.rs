@@ -1132,6 +1132,19 @@ impl UiApp {
                 self.advance_playlist();
             }
 
+            #[cfg(target_os = "macos")]
+            if self.session.is_some() && crate::macos_worker::take_silent_audio() {
+                let toast = UiToast {
+                    kind: "info".into(),
+                    message: self.tr_ui_fmt(
+                        "toast.audioSilent",
+                        "No system audio reaches the wallpaper. Allow frame-rust under System Settings > Privacy & Security > Screen & System Audio Recording.",
+                        &[],
+                    ),
+                };
+                self.push_state_to_ui(Some(toast));
+            }
+
             // 7. Poll background wallpaper worker liveness + periodic RAM telemetry while visible.
             if self.supervisor.poll() {
                 self.sync_tray_tooltip();
