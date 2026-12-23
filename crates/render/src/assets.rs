@@ -31,7 +31,7 @@ impl SceneAssetSource {
         let mut pkg = None;
         let scene_dir = if scene_path.is_dir() {
             if let Some(pkg_path) = find_scene_pkg_in_dir(scene_path) {
-                pkg = Some(PkgArchive::open(&pkg_path).map_err(|e| {
+                pkg = Some(open_scene_pkg(scene_path, &pkg_path).map_err(|e| {
                     RenderError::SceneAsset(format!("open {}: {e}", pkg_path.display()))
                 })?);
             }
@@ -133,8 +133,7 @@ impl SceneAssetSource {
 
         // 2. Loose scene directory.
         if let Some(dir) = &self.scene_dir
-            && let Some(full) = find_scene_file(dir, &norm)
-            && let Ok(bytes) = fs::read(&full)
+            && let Some(bytes) = read_scene_file(dir, &norm)
         {
             return Some(bytes);
         }
@@ -419,6 +418,35 @@ fn texture_candidates(tex_ref: &str) -> Vec<String> {
 /// A [`find_asset_file`] in the wallpaper's own folder: a symlink must not lead out of it.
 fn find_scene_file(scene_dir: &Path, relative: &str) -> Option<PathBuf> {
     find_asset_file(scene_dir, relative).filter(|p| frame_scene::is_inside_dir(scene_dir, p))
+}
+
+/// Reads a [`find_scene_file`]. On macOS the file is checked after it is opened, so it cannot be
+/// swapped for a symlink that leads out of `scene_dir` between the check and the read.
+fn read_scene_file(scene_dir: &Path, relative: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        let full = find_asset_file(scene_dir, relative)?;
+        frame_scene::read_inside_dir(scene_dir, &full).ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        fs::read(find_scene_file(scene_dir, relative)?).ok()
+    }
+}
+
+/// Opens a `.pkg` found by [`find_scene_pkg_in_dir`]; on macOS it is read as in
+/// [`read_scene_file`].
+fn open_scene_pkg(scene_dir: &Path, pkg_path: &Path) -> std::result::Result<PkgArchive, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let bytes = frame_scene::read_inside_dir(scene_dir, pkg_path).map_err(|e| e.to_string())?;
+        PkgArchive::from_bytes(bytes).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = scene_dir;
+        PkgArchive::open(pkg_path).map_err(|e| e.to_string())
+    }
 }
 
 /// Resolve virtual WE asset filenames without changing the native scene or Steam root path.

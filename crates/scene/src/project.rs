@@ -173,6 +173,65 @@ pub fn is_inside_dir(root: &Path, path: &Path) -> bool {
     }
 }
 
+/// Opens `path` for reading only if the file that was opened is the one [`is_inside_dir`] would
+/// accept. Closes the gap between checking a path and reading it: a file swapped for a symlink
+/// that leads out of `root` after the check is refused, because the opened file's `(dev, ino)`
+/// no longer matches the canonical path inside `root`. When `root` cannot be canonicalized, only
+/// a symlink at `path` is refused, as in [`is_inside_dir`].
+///
+/// Not covered: a parent folder swapped for a symlink between the canonicalization and the
+/// metadata read, and a hard link inside `root` to a file outside it (as in [`is_inside_dir`]).
+///
+/// # Errors
+///
+/// The error of opening `path`, or `PermissionDenied` when the opened file is not the one inside
+/// `root`.
+#[cfg(target_os = "macos")]
+pub fn open_inside_dir(root: &Path, path: &Path) -> std::io::Result<fs::File> {
+    let file = fs::File::open(path)?;
+    check_opened(root, path, &file.metadata()?)?;
+    Ok(file)
+}
+
+/// Reads the whole file at `path` through [`open_inside_dir`].
+///
+/// # Errors
+///
+/// See [`open_inside_dir`]; also any read error.
+#[cfg(target_os = "macos")]
+pub fn read_inside_dir(root: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open_inside_dir(root, path)?.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Whether `opened` is the file at `path` with every symlink resolved, and that file is inside
+/// `root`.
+#[cfg(target_os = "macos")]
+fn check_opened(root: &Path, path: &Path, opened: &fs::Metadata) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let expected = match root.canonicalize() {
+        Ok(root) => {
+            let canonical = path.canonicalize()?;
+            // `canonical` has no symlinks; one swapped in as its last part is not followed.
+            canonical
+                .starts_with(&root)
+                .then(|| canonical.symlink_metadata())
+        }
+        // A symlink's own metadata never matches the file it leads to.
+        Err(_) => Some(path.symlink_metadata()),
+    }
+    .transpose()?;
+    if expected.is_some_and(|e| (e.dev(), e.ino()) == (opened.dev(), opened.ino())) {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("`{}` leaves the wallpaper folder", path.display()),
+        ))
+    }
+}
+
 impl WallpaperProject {
     /// Loads and parses `<dir>/project.json` (with JSONC comment/trailing-comma tolerance).
     pub fn load_from_dir(dir: &Path) -> Result<Self> {
@@ -181,20 +240,25 @@ impl WallpaperProject {
             path: path.clone(),
             source,
         };
+        #[cfg(not(target_os = "macos"))]
         if path.exists() && !is_inside_dir(dir, &path) {
             return Err(io_error(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "project.json is a link that leaves the wallpaper folder",
             )));
         }
+        #[cfg(not(target_os = "macos"))]
+        let file = fs::File::open(&path);
+        // The file is checked after it is opened, so it cannot be swapped after the check.
+        #[cfg(target_os = "macos")]
+        let file = open_inside_dir(dir, &path);
         let mut content = String::new();
         // One byte over the cap is read, so a file that grows after a size check is still caught.
-        fs::File::open(&path)
-            .and_then(|file| {
-                file.take(MAX_PROJECT_JSON_BYTES + 1)
-                    .read_to_string(&mut content)
-            })
-            .map_err(io_error)?;
+        file.and_then(|file| {
+            file.take(MAX_PROJECT_JSON_BYTES + 1)
+                .read_to_string(&mut content)
+        })
+        .map_err(io_error)?;
         if content.len() as u64 > MAX_PROJECT_JSON_BYTES {
             return Err(ProjectError::TooLarge { path });
         }
@@ -568,6 +632,69 @@ mod tests {
         // A missing entry keeps its path, so the caller reports it as missing.
         assert_eq!(missing.unwrap(), dir.join("missing.mp4"));
         assert!(loaded.is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_file_is_opened_only_inside_the_folder() {
+        use std::os::unix::fs::symlink;
+        let root = temp_dir("open-inside");
+        let dir = root.join("item");
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        fs::write(root.join("secret.tex"), "secret").unwrap();
+        fs::write(dir.join("sub/a.tex"), "inside").unwrap();
+        symlink(dir.join("sub/a.tex"), dir.join("in.tex")).unwrap();
+        symlink(root.join("secret.tex"), dir.join("out.tex")).unwrap();
+        symlink(&root, dir.join("up")).unwrap();
+
+        let inside = read_inside_dir(&dir, &dir.join("sub/a.tex"));
+        let linked_in = read_inside_dir(&dir, &dir.join("in.tex"));
+        let linked_out = read_inside_dir(&dir, &dir.join("out.tex"));
+        let dir_out = read_inside_dir(&dir, &dir.join("up/secret.tex"));
+        let missing = read_inside_dir(&dir, &dir.join("missing.tex"));
+        // A swap between the check and the read: the opened file is the one outside, while the
+        // path, checked afterwards, is a plain file inside.
+        let opened = fs::metadata(root.join("secret.tex")).unwrap();
+        let swapped = check_opened(&dir, &dir.join("sub/a.tex"), &opened);
+        let same = check_opened(
+            &dir,
+            &dir.join("sub/a.tex"),
+            &fs::metadata(dir.join("sub/a.tex")).unwrap(),
+        );
+        fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(inside.unwrap(), b"inside");
+        assert_eq!(linked_in.unwrap(), b"inside");
+        let denied = std::io::ErrorKind::PermissionDenied;
+        assert_eq!(linked_out.unwrap_err().kind(), denied);
+        assert_eq!(dir_out.unwrap_err().kind(), denied);
+        assert_eq!(missing.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(swapped.unwrap_err().kind(), denied);
+        assert!(same.is_ok());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_root_that_cannot_be_resolved_refuses_only_symlinks() {
+        use std::os::unix::fs::symlink;
+        let root = temp_dir("open-unresolved");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.tex"), "a").unwrap();
+        symlink(root.join("a.tex"), root.join("link.tex")).unwrap();
+        let gone = root.join("gone");
+        let plain = check_opened(
+            &gone,
+            &root.join("a.tex"),
+            &fs::metadata(root.join("a.tex")).unwrap(),
+        );
+        let link = check_opened(
+            &gone,
+            &root.join("link.tex"),
+            &fs::metadata(root.join("a.tex")).unwrap(),
+        );
+        fs::remove_dir_all(&root).unwrap();
+        assert!(plain.is_ok());
+        assert!(link.is_err());
     }
 
     #[test]
