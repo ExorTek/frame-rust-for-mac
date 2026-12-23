@@ -1,32 +1,14 @@
 //! Developer CLI utilities (desktop embedding probes, GPU swapchain
 //! benchmarks, Phase 1 animated color runner, Phase 2 video runner, and future format tools).
 
-#[cfg(any(windows, target_os = "linux"))]
-mod audio_owner;
-#[cfg(windows)]
-mod clone_show;
-#[cfg(target_os = "linux")]
-mod linux;
 mod live2d;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 mod macos_audio;
-#[cfg(any(windows, target_os = "linux"))]
-mod music;
-#[cfg(any(windows, target_os = "linux"))]
-mod own_music;
-#[cfg(any(windows, target_os = "linux"))]
-mod phase3;
 mod phase4a;
 mod phase4b;
 mod phase5;
-#[cfg(any(windows, target_os = "linux"))]
-mod present_stall;
-#[cfg(windows)]
-mod stall_watch;
-#[cfg(any(windows, target_os = "linux"))]
-mod stream;
 
 #[cfg(any(windows, target_os = "linux"))]
 use std::collections::HashMap;

@@ -1,10 +1,6 @@
 //! Windows desktop wallpaper window hosting (Progman/WorkerW embedding,
 //! multi-monitor lifecycle, DPI handling, fullscreen/battery pause, and input forwarding).
 
-#[cfg(windows)]
-pub mod app_embed;
-#[cfg(windows)]
-pub mod embed;
 #[cfg_attr(
     not(any(windows, target_os = "linux", target_os = "macos")),
     path = "error_unsupported.rs"
@@ -13,23 +9,13 @@ pub mod error;
 #[cfg_attr(not(windows), path = "host_unsupported.rs")]
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub mod host;
-#[cfg(windows)]
-pub mod icons;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod input;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod monitor;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod pause;
-#[cfg(windows)]
-pub mod raii;
-#[cfg(windows)]
-pub mod tray;
-#[cfg(windows)]
-pub mod window;
 
-#[cfg(target_os = "linux")]
-mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 

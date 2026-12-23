@@ -2,8 +2,6 @@
 //! LGPL-2.1 `libmpv`: D3D11VA zero-copy on Windows, the OpenGL render API on Linux and macOS.
 
 pub mod error;
-#[cfg(target_os = "linux")]
-mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg_attr(
@@ -16,8 +14,6 @@ pub mod player;
 #[cfg(target_os = "macos")]
 mod render_api;
 pub mod scaling;
-#[cfg(target_os = "linux")]
-mod stream_options;
 
 pub use error::{Result, VideoError};
 #[cfg(target_os = "linux")]

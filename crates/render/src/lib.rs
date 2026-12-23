@@ -1,34 +1,23 @@
 //! `wgpu` rendering pipeline, multi-pass effects, render targets, and
 //! Wallpaper Engine shader translation via `naga`.
 
-#[cfg(windows)]
-pub mod adapter;
 pub mod animated_color;
 pub mod assets;
 pub mod compare;
 pub mod context;
-#[cfg(windows)]
-mod d3d11_blt;
 pub mod error;
 mod hlsl_implicit;
 pub mod image_wallpaper;
 pub mod live2d;
 pub mod music;
 pub mod music_palette;
-#[cfg(target_os = "linux")]
-#[path = "linux/music_text.rs"]
-mod music_text;
 pub mod particles;
 pub mod puppet;
 pub mod scene_renderer;
-#[cfg(windows)]
-pub mod shared_present;
 mod spritesheet;
 pub mod text;
 pub mod texture;
 pub mod timeline;
-#[cfg(windows)]
-mod video_share;
 #[cfg_attr(target_os = "linux", path = "linux/video_tex.rs")]
 #[cfg_attr(
     not(any(windows, target_os = "linux")),

@@ -2,8 +2,6 @@
 //! Wallpaper Engine's 128-band stereo audio array format.
 
 pub mod fft;
-#[cfg(target_os = "linux")]
-mod linux;
 #[cfg_attr(target_os = "macos", path = "macos/media.rs")]
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "media_unsupported.rs")]
 pub mod media;

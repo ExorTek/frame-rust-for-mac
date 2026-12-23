@@ -2,14 +2,8 @@
 //! Wallpaper Engine Web API compatibility layer.
 
 pub mod error;
-#[cfg(any(windows, target_os = "linux"))]
-pub mod host;
-#[cfg(target_os = "linux")]
-mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos_host;
-#[cfg(any(windows, target_os = "linux"))]
-pub mod media_host;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod protocol;
 pub mod shim;

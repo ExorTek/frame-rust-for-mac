@@ -1,6 +1,6 @@
 # 0001: macOS support as per-platform modules
 
-Status: accepted, 2026-12-22.
+Status: superseded by 0009 (2026-12-23). Accepted 2026-12-22.
 
 ## Decision
 Keep the existing crate workspace. Add macOS code in separate modules behind `cfg(target_os = "macos")`, following the Linux host.

@@ -1,0 +1,10 @@
+# Shared paths where the fork keeps its own version on every upstream merge (ADR 0009).
+# `cargo xtask sync-upstream` resets them to ours; port wanted upstream changes by hand.
+# Add a file here once the fork has diverged from upstream on purpose. Same glob rules as
+# `removed-paths.txt`.
+
+README.md
+CONTRIBUTING.md
+SECURITY.md
+.github/PULL_REQUEST_TEMPLATE.md
+.github/workflows/ci.yml

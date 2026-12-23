@@ -19,7 +19,8 @@ cargo xtask ci
 ```
 
 `cargo xtask ci` runs `cargo fmt --all -- --check`, Clippy with `-D warnings` and the workspace
-tests. CI runs the same on macOS only; Windows and Linux are built and tested upstream.
+tests, after `check-removed` (no Windows or Linux paths tracked). CI runs the same on macOS only;
+Windows and Linux are built and tested upstream.
 
 ### Dev mode
 
@@ -54,8 +55,10 @@ builds ignore the variable.
   or disassemble or patch proprietary binaries.
 - **No copyrighted assets:** never commit Wallpaper Engine assets, default shaders, Workshop
   wallpapers or proprietary SDK binaries. Keep local test files in gitignored folders.
-- **Platform code:** macOS code goes in separate modules behind `cfg(target_os = "macos")`. Do not
-  change Windows or Linux behavior.
+- **Platform code:** this fork is macOS only ([ADR 0009](docs/adr/0009-macos-only-fork.md)). Put
+  macOS logic in `macos/` modules behind `cfg(target_os = "macos")`, with small hooks in shared
+  files. Do not add Windows or Linux code; leave the upstream `cfg(windows)` and Linux hunks in
+  shared files as they are.
 - **Unsafe and native handles:** every `unsafe` block needs a `// SAFETY:` comment (enforced by
   Clippy). Wrap native handles in RAII types with `Drop`.
 - **Focused pull requests:** one fix or feature per pull request. For visual or UI changes, add a

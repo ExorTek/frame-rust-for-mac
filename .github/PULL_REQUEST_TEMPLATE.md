@@ -7,7 +7,7 @@ Closes #(issue)
 ## Verification
 
 - [ ] `cargo xtask ci` passes on macOS (`fmt --check`, `clippy -- -D warnings`, `test --workspace`)
-- [ ] Windows and Linux behavior unchanged (macOS code behind `cfg(target_os = "macos")`)
+- [ ] No Windows or Linux code added; macOS logic in `macos/` modules with small hooks in shared files
 - [ ] No Wallpaper Engine assets, Workshop files, or proprietary SDK binaries added
 - [ ] Contributions are original/clean-room and licensed under `GPL-3.0-only`
 - [ ] Visual/UI changes verified locally (attach before/after screenshots if applicable)
