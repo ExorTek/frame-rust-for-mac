@@ -7,6 +7,7 @@ use frame_audio::{
     SmtcMediaMonitor, WasapiLoopbackCapture,
 };
 use frame_render::{SceneRenderer, artwork_colors};
+use frame_scene::{AppRuleAction, AppSettings};
 use frame_web::{
     MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
     WebWallpaperView,
@@ -256,17 +257,44 @@ fn log_error(result: frame_web::Result<()>) {
     }
 }
 
+/// The "mute when another app plays audio" setting and the apps it never counts.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct OtherAudioSettings {
+    pub(crate) enabled: bool,
+    /// Bundle IDs of the apps with a Keep Running rule.
+    pub(crate) exempt: Vec<String>,
+}
+
+impl OtherAudioSettings {
+    pub(crate) fn from_settings(settings: &AppSettings) -> Self {
+        Self {
+            enabled: settings.mute_on_other_audio,
+            exempt: settings
+                .app_rules
+                .iter()
+                .filter(|r| r.action == AppRuleAction::KeepRunning)
+                .map(|r| r.exe_name.clone())
+                .collect(),
+        }
+    }
+}
+
 /// "Mute when another app plays audio", for a wallpaper that has sound.
 pub(crate) struct OtherAudioMute {
     enabled: bool,
+    exempt: Vec<String>,
     monitor: Option<OtherAudioMonitor>,
 }
 
 impl OtherAudioMute {
-    pub(crate) fn new(enabled: bool) -> Self {
+    /// Listens only when the wallpaper is `audible` and the setting is on.
+    pub(crate) fn new(settings: &OtherAudioSettings, audible: bool) -> Self {
+        let enabled = audible && settings.enabled;
+        let exempt = settings.exempt.clone();
         Self {
             enabled,
-            monitor: enabled.then(OtherAudioMonitor::start),
+            monitor: enabled.then(|| OtherAudioMonitor::start_ignoring(exempt.clone())),
+            exempt,
         }
     }
 
@@ -275,7 +303,7 @@ impl OtherAudioMute {
         if paused {
             self.monitor = None;
         } else if self.enabled && self.monitor.is_none() {
-            self.monitor = Some(OtherAudioMonitor::start());
+            self.monitor = Some(OtherAudioMonitor::start_ignoring(self.exempt.clone()));
         }
     }
 
@@ -289,6 +317,30 @@ impl OtherAudioMute {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_keep_running_rules_are_exempt_from_other_audio() {
+        let rule = |id: &str, action| frame_scene::AppRule {
+            exe_name: id.to_string(),
+            action,
+        };
+        let settings = AppSettings {
+            mute_on_other_audio: true,
+            app_rules: vec![
+                rule("com.apple.safari", AppRuleAction::KeepRunning),
+                rule("com.apple.music", AppRuleAction::Mute),
+                rule("com.apple.textedit", AppRuleAction::Pause),
+            ],
+            ..AppSettings::default()
+        };
+        assert_eq!(
+            OtherAudioSettings::from_settings(&settings),
+            OtherAudioSettings {
+                enabled: true,
+                exempt: vec!["com.apple.safari".to_string()],
+            }
+        );
+    }
 
     #[test]
     fn cover_colors_become_scenescript_vectors() {
