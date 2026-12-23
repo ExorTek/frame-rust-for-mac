@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use frame_desktop_host::{
     CursorSnapshot, DesktopHost, DesktopHostConfig, FullscreenPauseScope, HostFrameEvents,
-    PausePolicy, WallpaperWindow,
+    PausePolicy, ShortClicks, WallpaperWindow,
 };
 use frame_render::{
     GpuContext, GpuContextConfig, ImageFit, ImageFlip, ImageSurface, ImageWallpaper,
@@ -442,6 +442,9 @@ fn is_paused(events: &HostFrameEvents, monitor: &str) -> bool {
         .is_some_and(|reason| reason.is_paused())
 }
 
+/// At most this many short clicks are sent per poll, so a stalled poll cannot flood a page.
+const MAX_SHORT_CLICKS: u32 = 3;
+
 /// Turns cursor samples into the mouse events of the web views.
 #[derive(Default)]
 struct Pointer {
@@ -449,6 +452,8 @@ struct Pointer {
     /// The monitor and position of a press that started on the empty desktop.
     drag: Option<(String, i32, i32)>,
     last_sent: Option<(String, i32, i32, u8)>,
+    /// Whether the last sample was shown to the page: on the desktop or held there.
+    hover: bool,
 }
 
 /// One mouse event for the view of `monitor`.
@@ -461,6 +466,14 @@ struct PointerEvent {
     short: bool,
 }
 
+impl PointerEvent {
+    /// Whether the event reaches a display that is `paused`. A release always goes through, so
+    /// nothing is left with the button held; a short click is sent whole or not at all.
+    fn reaches(&self, paused: bool) -> bool {
+        !paused || (self.kind == PointerKind::Button(false) && !self.short)
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum PointerKind {
     Move(u8),
@@ -468,13 +481,14 @@ enum PointerKind {
 }
 
 impl Pointer {
-    /// `short_click` is a press and release that both fell between two polls: `Some(true)` when
-    /// it was on the empty desktop.
+    /// `clicks` are the presses and releases no poll saw (see [`ShortClicks`]). Moves are sent
+    /// only on the empty desktop or while a press from there is held, plus one when the cursor
+    /// leaves, so the page's hover state settles.
     fn update(
         &mut self,
         cursor: Option<&CursorSnapshot>,
         down: bool,
-        short_click: Option<bool>,
+        clicks: ShortClicks,
     ) -> Vec<PointerEvent> {
         let mut events = Vec::new();
         let event = |monitor: &str, at, kind| PointerEvent {
@@ -483,13 +497,26 @@ impl Pointer {
             kind,
             short: false,
         };
-        let pressed = down && !self.was_down;
+        let repress = down && self.was_down && clicks.repress;
+        let pressed = down && (!self.was_down || repress);
         self.was_down = down;
+        // The held press ended before the new one started.
+        if repress && let Some((monitor, x, y)) = self.drag.take() {
+            events.push(event(&monitor, (x, y), PointerKind::Button(false)));
+        }
+        // Short clicks came before a press that is down now.
+        if pressed {
+            self.short_clicks(&mut events, cursor, clicks);
+        }
         if let Some(c) = cursor {
             let (x, y) = c.local_px;
             if pressed && c.over_desktop {
                 // The page's hover target must be current before the button goes down.
-                events.push(event(&c.monitor_device, (x, y), PointerKind::Move(0)));
+                let hovered = (c.monitor_device.clone(), x, y, 0);
+                if self.last_sent.as_ref() != Some(&hovered) {
+                    events.push(event(&c.monitor_device, (x, y), PointerKind::Move(0)));
+                    self.last_sent = Some(hovered);
+                }
                 events.push(event(&c.monitor_device, (x, y), PointerKind::Button(true)));
                 self.drag = Some((c.monitor_device.clone(), x, y));
             }
@@ -499,35 +526,55 @@ impl Pointer {
                 (drag.1, drag.2) = (x, y);
             }
             // Only the monitor that saw the press sees the button held.
-            let buttons =
-                u8::from(down && self.drag.as_ref().is_some_and(|d| d.0 == c.monitor_device));
-            let sample = (c.monitor_device.clone(), x, y, buttons);
-            if self.last_sent.as_ref() != Some(&sample) {
-                events.push(event(&c.monitor_device, (x, y), PointerKind::Move(buttons)));
+            let held_here = down && self.drag.as_ref().is_some_and(|d| d.0 == c.monitor_device);
+            let shown = c.over_desktop || held_here;
+            let sample = (c.monitor_device.clone(), x, y, u8::from(held_here));
+            if (shown || self.hover) && self.last_sent.as_ref() != Some(&sample) {
+                events.push(event(
+                    &c.monitor_device,
+                    (x, y),
+                    PointerKind::Move(sample.3),
+                ));
                 self.last_sent = Some(sample);
             }
+            self.hover = shown;
         }
-        if !down && let Some((monitor, x, y)) = self.drag.take() {
-            events.push(event(&monitor, (x, y), PointerKind::Button(false)));
-        }
-        if short_click == Some(true)
-            && !down
-            && let Some(c) = cursor
-        {
-            let at = c.local_px;
-            let sample = (c.monitor_device.clone(), at.0, at.1, 0);
-            if self.last_sent.as_ref() != Some(&sample) {
-                events.push(event(&c.monitor_device, at, PointerKind::Move(0)));
-                self.last_sent = Some(sample);
+        if !down {
+            if let Some((monitor, x, y)) = self.drag.take() {
+                events.push(event(&monitor, (x, y), PointerKind::Button(false)));
             }
-            for down in [true, false] {
-                events.push(PointerEvent {
-                    short: true,
-                    ..event(&c.monitor_device, at, PointerKind::Button(down))
-                });
-            }
+            // Short clicks came after a release.
+            self.short_clicks(&mut events, cursor, clicks);
         }
         events
+    }
+
+    /// One press and release pair per short click on the desktop, at most [`MAX_SHORT_CLICKS`].
+    fn short_clicks(
+        &mut self,
+        events: &mut Vec<PointerEvent>,
+        cursor: Option<&CursorSnapshot>,
+        clicks: ShortClicks,
+    ) {
+        let Some(c) = cursor.filter(|_| clicks.on_desktop && clicks.count > 0) else {
+            return;
+        };
+        let at = c.local_px;
+        let event = |kind, short| PointerEvent {
+            monitor: c.monitor_device.clone(),
+            at,
+            kind,
+            short,
+        };
+        let sample = (c.monitor_device.clone(), at.0, at.1, 0);
+        if self.last_sent.as_ref() != Some(&sample) {
+            events.push(event(PointerKind::Move(0), false));
+            self.last_sent = Some(sample);
+        }
+        for _ in 0..clicks.count.min(MAX_SHORT_CLICKS) {
+            events.push(event(PointerKind::Button(true), true));
+            events.push(event(PointerKind::Button(false), true));
+        }
     }
 }
 
@@ -645,14 +692,11 @@ fn run_web(
         for event in pointer.update(
             events.cursor.as_ref(),
             host.left_button_down(),
-            host.take_short_click(),
+            host.take_short_clicks(),
         ) {
-            // A release always goes through, so no page is left with the button held. A short
-            // click is sent whole or not at all.
-            let release = event.kind == PointerKind::Button(false) && !event.short;
             let Some(view) = views
                 .get(&event.monitor)
-                .filter(|v| release || !v.is_paused())
+                .filter(|v| event.reaches(v.is_paused()))
             else {
                 continue;
             };
@@ -858,12 +902,9 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         for event in pointer.update(
             events.cursor.as_ref(),
             host.left_button_down(),
-            host.take_short_click(),
+            host.take_short_clicks(),
         ) {
-            // A release always goes through, so no script is left with the button held. A short
-            // click is sent whole or not at all.
-            let release = event.kind == PointerKind::Button(false) && !event.short;
-            if !release && is_paused(events, &event.monitor) {
+            if !event.reaches(is_paused(events, &event.monitor)) {
                 continue;
             }
             let Some(window) = find(host, &event.monitor) else {
@@ -1070,25 +1111,25 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         } = current(&mut bundle)?;
         sync_targets(gpu, host, events, targets)?;
 
-        if let Some(cursor) = &events.cursor {
-            renderer.set_mouse_norm(cursor.normalized_xy.0, cursor.normalized_xy.1);
-        }
         for event in pointer.update(
             events.cursor.as_ref(),
             host.left_button_down(),
-            host.take_short_click(),
+            host.take_short_clicks(),
         ) {
-            if event.kind != PointerKind::Button(true) || is_paused(events, &event.monitor) {
-                continue;
-            }
             let Some(window) = find(host, &event.monitor) else {
                 continue;
             };
             let bounds = window.monitor().bounds;
-            renderer.dispatch_cursor_down(
-                event.at.0 as f32 / bounds.width().max(1) as f32,
-                event.at.1 as f32 / bounds.height().max(1) as f32,
-            );
+            let x = event.at.0 as f32 / bounds.width().max(1) as f32;
+            let y = event.at.1 as f32 / bounds.height().max(1) as f32;
+            match event.kind {
+                // The model follows the cursor only over the desktop (see `Pointer`).
+                PointerKind::Move(_) => renderer.set_mouse_norm(x, y),
+                PointerKind::Button(true) if !is_paused(events, &event.monitor) => {
+                    renderer.dispatch_cursor_down(x, y);
+                }
+                PointerKind::Button(_) => {}
+            }
         }
 
         // A paused display still gets its first frame, so it is not left blank.
@@ -1475,6 +1516,34 @@ mod tests {
         assert_eq!(media, Ok(Media::Live2D(expected)));
     }
 
+    const NO_CLICKS: ShortClicks = ShortClicks {
+        count: 0,
+        on_desktop: false,
+        repress: false,
+    };
+
+    fn clicks(count: u32, on_desktop: bool, repress: bool) -> ShortClicks {
+        ShortClicks {
+            count,
+            on_desktop,
+            repress,
+        }
+    }
+
+    fn kinds(events: Vec<PointerEvent>) -> Vec<PointerKind> {
+        events.into_iter().map(|e| e.kind).collect()
+    }
+
+    fn buttons(events: &[PointerEvent]) -> Vec<(bool, bool)> {
+        events
+            .iter()
+            .filter_map(|e| match e.kind {
+                PointerKind::Button(down) => Some((down, e.short)),
+                PointerKind::Move(_) => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn a_click_on_the_desktop_reaches_the_page_and_is_released() {
         let cursor = |x, over_desktop| CursorSnapshot {
@@ -1484,25 +1553,21 @@ mod tests {
             normalized_xy: (0.0, 0.0),
             over_desktop,
         };
-        let kinds = |events: Vec<PointerEvent>| events.into_iter().map(|e| e.kind).collect();
         let mut pointer = Pointer::default();
         let step = |pointer: &mut Pointer, c: CursorSnapshot, down| -> Vec<PointerKind> {
-            kinds(pointer.update(Some(&c), down, None))
+            kinds(pointer.update(Some(&c), down, NO_CLICKS))
         };
         assert_eq!(
-            step(&mut pointer, cursor(1, false), false),
+            step(&mut pointer, cursor(1, true), false),
             [PointerKind::Move(0)]
         );
+        // The hover target is already current, so the press needs no move first.
         assert_eq!(
             step(&mut pointer, cursor(1, true), true),
-            [
-                PointerKind::Move(0),
-                PointerKind::Button(true),
-                PointerKind::Move(1)
-            ]
+            [PointerKind::Button(true), PointerKind::Move(1)]
         );
         assert_eq!(
-            step(&mut pointer, cursor(2, false), false),
+            step(&mut pointer, cursor(2, true), false),
             [PointerKind::Move(0), PointerKind::Button(false)]
         );
         // A press on another window is not forwarded.
@@ -1512,9 +1577,37 @@ mod tests {
         // Dragging onto another monitor does not report the button as held there.
         let other = CursorSnapshot {
             monitor_device: "2".into(),
-            ..cursor(5, false)
+            ..cursor(5, true)
         };
         assert_eq!(step(&mut pointer, other, true), [PointerKind::Move(0)]);
+    }
+
+    #[test]
+    fn hover_moves_stop_off_the_desktop_after_one_last_move() {
+        let cursor = |x, over_desktop| CursorSnapshot {
+            over_desktop,
+            ..desktop_cursor(x)
+        };
+        let mut pointer = Pointer::default();
+        assert_eq!(
+            kinds(pointer.update(Some(&cursor(1, true)), false, NO_CLICKS)),
+            [PointerKind::Move(0)]
+        );
+        // Leaving the desktop: one move, so the page's hover settles, then none.
+        let left = pointer.update(Some(&cursor(2, false)), false, NO_CLICKS);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].at, (2, 0));
+        assert_eq!(
+            pointer.update(Some(&cursor(3, false)), false, NO_CLICKS),
+            []
+        );
+        assert_eq!(
+            pointer.update(Some(&cursor(4, false)), false, NO_CLICKS),
+            []
+        );
+        // Back on the desktop, moves resume.
+        let back = pointer.update(Some(&cursor(5, true)), false, NO_CLICKS);
+        assert_eq!(kinds(back), [PointerKind::Move(0)]);
     }
 
     fn desktop_cursor(x: i32) -> CursorSnapshot {
@@ -1523,15 +1616,15 @@ mod tests {
             screen_xy: (x, 0),
             local_px: (x, 0),
             normalized_xy: (0.0, 0.0),
-            over_desktop: false,
+            over_desktop: true,
         }
     }
 
     #[test]
     fn a_short_click_on_the_desktop_sends_down_and_up() {
         let mut pointer = Pointer::default();
-        pointer.update(Some(&desktop_cursor(1)), false, None);
-        let events = pointer.update(Some(&desktop_cursor(3)), false, Some(true));
+        pointer.update(Some(&desktop_cursor(1)), false, NO_CLICKS);
+        let events = pointer.update(Some(&desktop_cursor(3)), false, clicks(1, true, false));
         let kinds: Vec<_> = events.iter().map(|e| &e.kind).collect();
         assert_eq!(
             kinds,
@@ -1543,49 +1636,67 @@ mod tests {
         );
         assert!(events.iter().all(|e| e.at == (3, 0) && e.monitor == "1"));
         // The move is not sent twice on the next poll.
-        assert_eq!(pointer.update(Some(&desktop_cursor(3)), false, None), []);
+        assert_eq!(
+            pointer.update(Some(&desktop_cursor(3)), false, NO_CLICKS),
+            []
+        );
+    }
+
+    #[test]
+    fn each_short_click_sends_one_pair_up_to_the_cap() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), false, NO_CLICKS);
+        let pair = [(true, true), (false, true)];
+        let events = pointer.update(Some(&desktop_cursor(1)), false, clicks(2, true, false));
+        assert_eq!(buttons(&events), pair.repeat(2));
+        let events = pointer.update(Some(&desktop_cursor(1)), false, clicks(3, true, false));
+        assert_eq!(buttons(&events), pair.repeat(3));
+        // A stalled poll cannot flood the page.
+        let events = pointer.update(Some(&desktop_cursor(1)), false, clicks(40, true, false));
+        assert_eq!(buttons(&events), pair.repeat(MAX_SHORT_CLICKS as usize));
+    }
+
+    #[test]
+    fn short_clicks_before_a_held_press_come_first() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), false, NO_CLICKS);
+        let events = pointer.update(Some(&desktop_cursor(1)), true, clicks(2, true, false));
+        assert_eq!(
+            buttons(&events),
+            [
+                (true, true),
+                (false, true),
+                (true, true),
+                (false, true),
+                (true, false)
+            ]
+        );
     }
 
     #[test]
     fn a_short_click_off_the_desktop_sends_nothing() {
         let mut pointer = Pointer::default();
-        pointer.update(Some(&desktop_cursor(1)), false, None);
+        pointer.update(Some(&desktop_cursor(1)), false, NO_CLICKS);
         assert_eq!(
-            pointer.update(Some(&desktop_cursor(1)), false, Some(false)),
+            pointer.update(Some(&desktop_cursor(1)), false, clicks(2, false, false)),
             []
         );
-        assert_eq!(pointer.update(None, false, Some(true)), []);
+        assert_eq!(pointer.update(None, false, clicks(1, true, false)), []);
     }
 
     #[test]
     fn a_short_click_while_the_button_is_held_is_ignored() {
         let mut pointer = Pointer::default();
-        let held = CursorSnapshot {
-            over_desktop: true,
-            ..desktop_cursor(1)
-        };
-        pointer.update(Some(&held), true, None);
-        let events = pointer.update(Some(&held), true, Some(true));
-        assert!(
-            events
-                .iter()
-                .all(|e| !matches!(e.kind, PointerKind::Button(_)))
-        );
+        pointer.update(Some(&desktop_cursor(1)), true, NO_CLICKS);
+        let events = pointer.update(Some(&desktop_cursor(1)), true, clicks(1, true, false));
+        assert_eq!(buttons(&events), []);
     }
 
     #[test]
     fn a_short_click_after_a_release_follows_the_release() {
         let mut pointer = Pointer::default();
-        let held = CursorSnapshot {
-            over_desktop: true,
-            ..desktop_cursor(1)
-        };
-        pointer.update(Some(&held), true, None);
-        let kinds: Vec<_> = pointer
-            .update(Some(&desktop_cursor(1)), false, Some(true))
-            .into_iter()
-            .map(|e| e.kind)
-            .collect();
+        pointer.update(Some(&desktop_cursor(1)), true, NO_CLICKS);
+        let kinds = kinds(pointer.update(Some(&desktop_cursor(1)), false, clicks(1, true, false)));
         assert_eq!(
             kinds,
             [
@@ -1595,6 +1706,86 @@ mod tests {
                 PointerKind::Button(false)
             ]
         );
+    }
+
+    #[test]
+    fn a_repress_while_held_sends_up_then_down() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), true, NO_CLICKS);
+        pointer.update(Some(&desktop_cursor(2)), true, NO_CLICKS);
+        let events = pointer.update(Some(&desktop_cursor(6)), true, clicks(0, false, true));
+        assert_eq!(buttons(&events), [(false, false), (true, false)]);
+        // The release is where the held press was last seen, the new press where it is now.
+        let at: Vec<_> = events
+            .iter()
+            .filter(|e| matches!(e.kind, PointerKind::Button(_)))
+            .map(|e| e.at)
+            .collect();
+        assert_eq!(at, [(2, 0), (6, 0)]);
+        // The new press is held.
+        assert_eq!(
+            kinds(pointer.update(Some(&desktop_cursor(7)), true, NO_CLICKS)),
+            [PointerKind::Move(1)]
+        );
+        // Short clicks between the release and the new press come between them.
+        let events = pointer.update(Some(&desktop_cursor(7)), true, clicks(1, true, true));
+        assert_eq!(
+            buttons(&events),
+            [(false, false), (true, true), (false, true), (true, false)]
+        );
+    }
+
+    #[test]
+    fn a_repress_on_another_monitor_releases_on_the_first() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), true, NO_CLICKS);
+        let other = CursorSnapshot {
+            monitor_device: "2".into(),
+            ..desktop_cursor(9)
+        };
+        let events = pointer.update(Some(&other), true, clicks(0, false, true));
+        let presses: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e.kind {
+                PointerKind::Button(down) => Some((down, e.monitor.as_str(), e.at)),
+                PointerKind::Move(_) => None,
+            })
+            .collect();
+        assert_eq!(presses, [(false, "1", (1, 0)), (true, "2", (9, 0))]);
+    }
+
+    #[test]
+    fn a_repress_off_the_desktop_only_releases() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), true, NO_CLICKS);
+        let off = CursorSnapshot {
+            over_desktop: false,
+            ..desktop_cursor(4)
+        };
+        let events = pointer.update(Some(&off), true, clicks(0, false, true));
+        assert_eq!(buttons(&events), [(false, false)]);
+        assert_eq!(pointer.update(Some(&off), false, NO_CLICKS), []);
+    }
+
+    #[test]
+    fn a_paused_display_gets_only_plain_releases() {
+        let event = |kind, short| PointerEvent {
+            monitor: "1".into(),
+            at: (0, 0),
+            kind,
+            short,
+        };
+        for (kind, short) in [
+            (PointerKind::Move(0), false),
+            (PointerKind::Button(true), false),
+            (PointerKind::Button(true), true),
+            (PointerKind::Button(false), true),
+        ] {
+            assert!(!event(kind, short).reaches(true));
+        }
+        assert!(event(PointerKind::Button(false), false).reaches(true));
+        assert!(event(PointerKind::Button(true), true).reaches(false));
+        assert!(event(PointerKind::Move(0), false).reaches(false));
     }
 
     struct FakeBundle {

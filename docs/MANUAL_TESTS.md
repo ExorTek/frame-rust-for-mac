@@ -716,3 +716,30 @@ Upstream changes merged in `a36e09a` that touch the macOS build.
   renderer.` appears in the worker log, the wallpaper comes back within a second. After 3 losses
   within 60 s, the worker exits as before.
 - [ ] **Memory table**: fill in the Phase 8 "Memory" table above (carried over).
+
+## macOS Phase 12: input polish, file safety, first test release
+
+### Checklist
+- [ ] **Double and triple tap**: a quick double tap on the empty desktop reaches a web page as two
+  `mousedown`/`mouseup`/`click` sequences (the shim does not send `dblclick`, as before). A triple
+  tap gives three clicks to a scene with `cursorClick` or `cursorDown`. Many taps in a row never send more than three clicks per
+  poll and never leave a button held.
+- [ ] **Press, release, press while dragging**: in a web page that draws while the button is held,
+  press, drag, release and press again quickly. The first stroke ends and a new one starts; no
+  stroke joins the two.
+- [ ] **Hover behind windows**: move the cursor over a Finder or Safari window that covers the
+  wallpaper. A web page's hover effect and a scene's cursor effect stop near the window's edge and
+  do not follow the cursor under it. Back on the empty desktop, they follow the cursor again. The menu
+  bar and the Dock count as not on the desktop. A Live2D model stops following the cursor while it
+  is over a window; Music wallpaper buttons do not highlight under a window.
+- [ ] **Window check cost**: with a web or scene wallpaper running, move the cursor around for
+  30 s. Activity Monitor shows no CPU rise for the wallpaper process compared with Phase 11.
+  With the cursor still, CPU is as before.
+- [ ] **Symlinks**: in a copy of a scene folder, replace a texture with a symlink to a file outside
+  the folder; the texture is reported as missing. Do the same with `project.json` and the scene's
+  `.pkg`: the item is refused or shown as invalid. A symlink to a file inside the folder still works.
+- [ ] **Release**: the owner pushes `v2.5.3-mac.1`. "Release (macOS)" finishes, the Windows job in
+  `release.yml` is skipped, the prerelease holds the DMG and `SHA256SUMS-macos.txt`, and
+  `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify <dmg> --repo
+  ExorTek/frame-rust-for-mac` pass. The DMG from the release installs and runs.
+- [ ] **Memory table**: fill in the Phase 8 "Memory" table above (carried over).

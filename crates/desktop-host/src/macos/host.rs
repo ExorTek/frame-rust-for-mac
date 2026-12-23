@@ -10,7 +10,7 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
 
-use super::input::{PressState, cursor_snapshot};
+use super::input::{PressState, ShortClicks, WindowCache, cursor_snapshot};
 use super::monitor::{Screen, screens};
 use super::pause::{application_windows, monitor_state, system_state};
 use super::window::WallpaperWindow;
@@ -39,6 +39,8 @@ pub struct DesktopHost {
     last_pause_check: Instant,
     /// Primary button state, as of the last poll; see `cursor_snapshot`.
     press: Cell<PressState>,
+    /// Application windows, cached for the hover check.
+    window_cache: WindowCache,
     /// Set while windows created with `start_hidden` have not been revealed.
     hidden: Cell<bool>,
 }
@@ -81,6 +83,7 @@ impl DesktopHost {
             safe_tops,
             last_pause_check: Instant::now(),
             press: Cell::new(PressState::default()),
+            window_cache: WindowCache::default(),
             monitors_cache,
             hidden,
         };
@@ -124,7 +127,12 @@ impl DesktopHost {
             Ok(HostFrameEvents {
                 topology_diff: diff,
                 pause_states: Arc::clone(&self.pause_states),
-                cursor: cursor_snapshot(self.mtm, &self.monitors_cache, &self.press),
+                cursor: cursor_snapshot(
+                    self.mtm,
+                    &self.monitors_cache,
+                    &self.press,
+                    &mut self.window_cache,
+                ),
                 ..HostFrameEvents::default()
             })
         })
@@ -136,13 +144,12 @@ impl DesktopHost {
         self.press.get().press.is_some()
     }
 
-    /// A press and release that both fell between the last two polls, taken once: `Some(true)`
-    /// when it was on the empty desktop.
-    pub fn take_short_click(&self) -> Option<bool> {
+    /// The presses and releases that fell between the last two polls, taken once.
+    pub fn take_short_clicks(&self) -> ShortClicks {
         let mut state = self.press.get();
-        let click = state.short_click.take();
+        let clicks = std::mem::take(&mut state.short);
         self.press.set(state);
-        click
+        clicks
     }
 
     /// Runs the main run loop for `timeout`, which is what delivers `WKWebView` callbacks.

@@ -134,12 +134,13 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
         let clicks = pointer.update(
             events.cursor.as_ref(),
             host.left_button_down(),
-            host.take_short_click(),
+            host.take_short_clicks(),
         );
         if config.show_controls {
             let hovered = events
                 .cursor
                 .as_ref()
+                .filter(|c| c.over_desktop)
                 .and_then(|c| button_at(renderer, host, &c.monitor_device, c.local_px));
             renderer.set_hovered_control(hovered);
             for event in clicks {

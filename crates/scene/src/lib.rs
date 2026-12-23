@@ -44,6 +44,8 @@ pub use project::{
     ComboOption, MAX_PROJECT_JSON_BYTES, ProjectError, ProjectGeneral, ProjectProperty, Result,
     WallpaperProject, WallpaperType, is_inside_dir,
 };
+#[cfg(target_os = "macos")]
+pub use project::{open_inside_dir, read_inside_dir};
 pub use scene::{
     BoundPropertyValue, CameraPathKeyframe, CameraPathTrack, CameraPathsFile, DynamicValue,
     EffectPassOverride, OrthogonalProjection, SceneCamera, SceneDocument, SceneEffect,
