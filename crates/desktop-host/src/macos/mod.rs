@@ -10,6 +10,7 @@ mod tray;
 mod window;
 
 pub use host::DesktopHost;
+pub use input::ShortClicks;
 pub use monitor::enumerate_monitors;
 pub use tray::{SystemTrayIcon, TrayLabels};
 pub use window::WallpaperWindow;
