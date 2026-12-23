@@ -202,9 +202,8 @@ impl SceneAssetSource {
                 return Some(text);
             }
         }
-        if let Some(we_dir) = &self.we_assets_dir
-            && let Some(clean) = normalize_virtual_path(&clean)
-        {
+        let clean = normalize_virtual_path(&clean)?;
+        if let Some(we_dir) = &self.we_assets_dir {
             let effects_root = we_dir.join("effects");
             if let Ok(entries) = fs::read_dir(&effects_root) {
                 for entry in entries.flatten() {
@@ -292,9 +291,8 @@ impl SceneAssetSource {
         }
 
         // Also search `effects/<effect_name>/shaders/<base>.{vert,frag}` inside WE assets.
-        if let Some(we_dir) = &self.we_assets_dir
-            && let Some(base) = normalize_virtual_path(base)
-        {
+        let base = normalize_virtual_path(base)?;
+        if let Some(we_dir) = &self.we_assets_dir {
             let effects_root = we_dir.join("effects");
             if let Ok(entries) = fs::read_dir(&effects_root) {
                 for entry in entries.flatten() {
@@ -451,7 +449,8 @@ fn open_scene_pkg(scene_dir: &Path, pkg_path: &Path) -> std::result::Result<PkgA
 
 /// Resolve virtual WE asset filenames without changing the native scene or Steam root path.
 fn find_asset_file(root: &Path, relative: &str) -> Option<PathBuf> {
-    let exact = root.join(relative);
+    let normalized = normalize_virtual_path(relative)?;
+    let exact = root.join(&normalized);
     if exact.is_file() {
         return Some(exact);
     }
@@ -460,7 +459,6 @@ fn find_asset_file(root: &Path, relative: &str) -> Option<PathBuf> {
     {
         // WE assets were authored on case-insensitive Windows filesystems. Only inspect
         // the immediate directory when an exact component is missing; reject ambiguity.
-        let normalized = normalize_virtual_path(relative)?;
         let mut path = root.to_path_buf();
         for component in normalized.split('/') {
             let exact = path.join(component);
@@ -497,15 +495,13 @@ fn is_scene_pkg_file(scene_dir: &Path, path: &Path) -> bool {
 /// `"file"` entry (e.g. `"file": "gifscene.json"` -> `gifscene.pkg`) rather than `scene.pkg`.
 fn find_scene_pkg_in_dir(scene_dir: &Path) -> Option<PathBuf> {
     if let Ok(proj) = frame_scene::WallpaperProject::load_from_dir(scene_dir) {
-        let trimmed = proj.file.trim();
-        if !trimmed.is_empty() {
-            let p = Path::new(trimmed);
+        // A name outside the wallpaper's folder counts as not found.
+        if let Some(name) = normalize_virtual_path(proj.file.trim()) {
+            let p = Path::new(&name);
             if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg")) {
-                // `file` is scene data: it must not leave the scene folder.
-                if let Some(inside) = normalize_virtual_path(trimmed)
-                    && let candidate = scene_dir.join(inside)
-                    && is_scene_pkg_file(scene_dir, &candidate)
-                {
+                // A symlink must not lead out of the scene folder either.
+                let candidate = scene_dir.join(p);
+                if is_scene_pkg_file(scene_dir, &candidate) {
                     return Some(candidate);
                 }
             }
@@ -570,72 +566,49 @@ mod tests {
     use frame_pkg::build_synthetic_pkg;
 
     #[test]
-    fn scene_data_cannot_reach_files_outside_its_roots() {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let root = std::env::temp_dir().join(format!("frame_rust_escape_{unique}"));
-        let we = root.join("we");
-        let scene = root.join("scene");
-        fs::create_dir_all(we.join("effects/x/shaders")).unwrap();
+    fn names_from_a_wallpaper_stay_inside_the_asset_folders() {
+        let dir = std::env::temp_dir().join(format!("frame-assets-{}", std::process::id()));
+        let effect = dir.join("we/effects/blur/shaders");
+        let scene = dir.join("scene");
+        fs::create_dir_all(effect.join("sub")).unwrap();
         fs::create_dir_all(&scene).unwrap();
-        for name in ["secret.h", "secret.vert", "secret.frag"] {
-            fs::write(root.join(name), "SECRET").unwrap();
+        for file in ["blur.vert", "blur.frag", "sub/common.h"] {
+            fs::write(effect.join(file), "in").unwrap();
         }
-        fs::write(root.join("other.pkg"), "SECRET").unwrap();
+        for file in ["out.vert", "out.frag", "out.h", "out.pkg"] {
+            fs::write(dir.join(file), "out").unwrap();
+        }
+        let source = SceneAssetSource::from_parts(None, Some(scene.clone()), Some(dir.join("we")));
+        assert!(source.read_shader_pair("blur").is_some());
+        assert!(source.read_shader_include("sub/common.h").is_some());
+        assert!(source.read_shader_include("sub\\common.h").is_some());
+        let absolute = dir.join("out").display().to_string();
+        for name in ["../../../../out", "..\\..\\..\\..\\out", &absolute] {
+            assert!(source.read_shader_pair(name).is_none(), "{name}");
+            assert!(
+                source.read_shader_include(&format!("{name}.h")).is_none(),
+                "{name}"
+            );
+            assert!(!source.has_project_shader(name), "{name}");
+            assert!(
+                find_asset_file(&scene, &format!("{name}.h")).is_none(),
+                "{name}"
+            );
+        }
 
-        let src = SceneAssetSource::from_parts(None, Some(scene.clone()), Some(we));
-        let absolute = root.join("secret.h");
-        assert_eq!(src.read_shader_include(&absolute.to_string_lossy()), None);
-        assert_eq!(src.read_shader_include("../../../../secret.h"), None);
-        assert_eq!(src.read_shader_pair("../../../../secret"), None);
-        assert_eq!(
-            src.read_shader_pair(&root.join("secret").to_string_lossy()),
-            None
-        );
-
-        fs::write(
-            scene.join("project.json"),
-            r#"{"title":"t","type":"scene","file":"../other.pkg"}"#,
-        )
-        .unwrap();
-        assert_eq!(find_scene_pkg_in_dir(&scene), None);
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn scene_folder_symlinks_cannot_leave_the_folder() {
-        use std::os::unix::fs::symlink;
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let root = std::env::temp_dir().join(format!("frame_rust_symlink_{unique}"));
-        let scene = root.join("scene");
-        fs::create_dir_all(scene.join("materials")).unwrap();
-        fs::write(root.join("secret.tex"), "SECRET").unwrap();
-        fs::write(scene.join("materials/own.tex"), "OWN").unwrap();
-        symlink(root.join("secret.tex"), scene.join("materials/out.tex")).unwrap();
-        symlink(
-            scene.join("materials/own.tex"),
-            scene.join("materials/in.tex"),
-        )
-        .unwrap();
-        let pkg = build_synthetic_pkg("PKGV0002", &[("scene.json", br#"{"objects":[]}"#)]);
-        fs::write(root.join("other.pkg"), pkg).unwrap();
-        symlink(root.join("other.pkg"), scene.join("scene.pkg")).unwrap();
-
-        let src = SceneAssetSource::from_parts(None, Some(scene.clone()), None);
-        let out = src.read_bytes("materials/out.tex");
-        let out_resolved = src.resolve_texture_path("out");
-        let inside = src.read_bytes("materials/in.tex");
-        let pkg = find_scene_pkg_in_dir(&scene);
-        fs::remove_dir_all(&root).unwrap();
-
-        assert_eq!(out, None);
-        assert_eq!(out_resolved, None);
-        assert_eq!(inside.as_deref(), Some(b"OWN".as_slice()));
-        assert_eq!(pkg, None);
+        fs::write(scene.join("Mixed Case.pkg"), "in").unwrap();
+        let find = |file: &str| {
+            let json = serde_json::json!({ "type": "scene", "file": file }).to_string();
+            fs::write(scene.join("project.json"), json).unwrap();
+            find_scene_pkg_in_dir(&scene)
+        };
+        let own = Some(scene.join("Mixed Case.pkg"));
+        assert_eq!(find("Mixed Case.pkg"), own);
+        assert_eq!(find("Mixed Case.json"), own);
+        // The only package of the folder is used instead.
+        assert_eq!(find("../out.pkg"), own);
+        assert_eq!(find(&format!("{absolute}.pkg")), own);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

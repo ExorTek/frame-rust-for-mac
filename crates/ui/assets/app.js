@@ -1127,7 +1127,7 @@
     const typeArr = [...f.types];
     const primaryType = typeArr.length === 1 ? typeArr[0] : "";
     if (typeArr.length > 1) {
-      for (const t of typeArr) extraTags.push(t);
+      for (const type of typeArr) extraTags.push(type);
     }
 
     post({
@@ -4373,8 +4373,9 @@
     const locateAssetsBtn = document.getElementById("btn-locate-we-assets");
     if (locateAssetsBtn) {
       locateAssetsBtn.addEventListener("click", () => {
+        state.settingsTab = "system";
+        renderSettingsTab();
         switchView("settings");
-        switchSettingsTab("general");
       });
     }
     document.getElementById("btn-browse-dir").addEventListener("click", () => post({ cmd: "browseFolder", target: "extraDir" }));
