@@ -2626,3 +2626,8 @@ html[dir="rtl"] * { letter-spacing: normal !important; }
 /* Arabic: wrap the source tabs and keep numbers in reading order */
 html[dir="rtl"] #discover-source-pivot { flex-shrink: 1; min-width: 0; max-width: 100%; }
 html[dir="rtl"] .discover-command-bar { flex-wrap: wrap; height: auto; }
+
+/* Fork: the pre-release update channel is offered on macOS only. */
+html:not([data-platform="macos"]) .win-setting-card:has(#set-include-prereleases) {
+  display: none;
+}

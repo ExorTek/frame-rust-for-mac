@@ -21,6 +21,22 @@ cargo xtask ci
 `cargo xtask ci` runs `cargo fmt --all -- --check`, Clippy with `-D warnings` and the workspace
 tests. CI runs the same on macOS only; Windows and Linux are built and tested upstream.
 
+### Dev mode
+
+```sh
+cargo xtask dev
+```
+
+`cargo xtask dev` builds `frame-ui` and `frame-tools` (debug) and starts `frame-ui` with
+`FRAME_UI_DEV=1`. It polls `crates/` and rebuilds on a Rust change. It then stops the old app and
+starts the new one. A failed build keeps the old app running. Arguments after `dev` go to
+`frame-ui`.
+
+With `FRAME_UI_DEV=1`, macOS debug builds read the web UI from the source tree in place of the
+embedded copies: `crates/ui/assets/` and `crates/ui/src/macos/platform.css`. A CSS edit swaps the
+styles without a reload. An HTML, JS or i18n edit reloads the page and loses the page state. Release
+builds ignore the variable.
+
 ## Pull request workflow
 
 - **Branch:** work on a `feat/...`, `fix/...` or `docs/...` branch in your fork and open the pull

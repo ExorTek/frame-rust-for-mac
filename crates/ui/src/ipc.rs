@@ -240,6 +240,9 @@ pub enum UiRequest {
         /// Automatically check GitHub Releases for updates on startup.
         #[serde(default)]
         check_for_updates: Option<bool>,
+        /// Also offer GitHub pre-releases as updates.
+        #[serde(default)]
+        include_prereleases: Option<bool>,
         /// Playlist auto-rotation interval in minutes (`0` = disabled).
         playlist_interval_minutes: Option<u32>,
         /// Rotate only through Favorite wallpapers.
@@ -788,6 +791,8 @@ pub struct UiSettingsDto {
     pub sync_windows_lockscreen: bool,
     /// Automatically check GitHub Releases for newer versions on startup.
     pub check_for_updates: bool,
+    /// Also offer GitHub pre-releases as updates.
+    pub include_prereleases: bool,
     /// Whether the user has completed or skipped the first-run setup wizard.
     pub onboarding_completed: bool,
     /// Whether the user has dismissed the Steam Workshop first-visit info guide.
@@ -840,6 +845,7 @@ impl From<&AppSettings> for UiSettingsDto {
             sync_windows_wallpaper: s.sync_windows_wallpaper,
             sync_windows_lockscreen: s.sync_windows_lockscreen,
             check_for_updates: s.check_for_updates,
+            include_prereleases: s.include_prereleases,
             onboarding_completed: s.onboarding_completed,
             workshop_notice_dismissed: s.workshop_notice_dismissed,
             playlist_interval_minutes: s.playlist_interval_minutes,

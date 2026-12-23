@@ -23,6 +23,13 @@ use windows::Win32::Networking::WinHttp::{
 #[cfg(windows)]
 use windows::core::PCWSTR;
 
+/// macOS update checks against the fork's releases (DMG into `~/Downloads`, opened in Finder).
+#[cfg(target_os = "macos")]
+#[path = "macos/updater.rs"]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{check_for_updates, current_mac_version, download_dmg_with_progress};
+
 /// GitHub repository queried for official releases.
 pub const GITHUB_REPO_OWNER: &str = "aliumutidiz";
 /// GitHub repository name queried for official releases.
@@ -149,14 +156,31 @@ pub fn parse_semver(raw: &str) -> Option<SemVer> {
     })
 }
 
-/// Queries GitHub Releases API for the latest official `frame-rust` release.
+/// GitHub API path of the release check for `owner/name`: `/releases/latest` (the newest stable
+/// release), or the release list when pre-releases are included.
 #[must_use]
-pub fn check_for_updates() -> UpdateCheckResult {
-    let path = format!("/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases/latest");
+pub fn releases_api_path(owner: &str, name: &str, include_prereleases: bool) -> String {
+    if include_prereleases {
+        format!("/repos/{owner}/{name}/releases?per_page=20")
+    } else {
+        format!("/repos/{owner}/{name}/releases/latest")
+    }
+}
+
+/// Queries GitHub Releases API for the latest `frame-rust` release, or with
+/// `include_prereleases` for the newest release including pre-releases.
+#[cfg(not(target_os = "macos"))]
+#[must_use]
+pub fn check_for_updates(include_prereleases: bool) -> UpdateCheckResult {
+    let path = releases_api_path(GITHUB_REPO_OWNER, GITHUB_REPO_NAME, include_prereleases);
     match winhttp_https_get_bytes("api.github.com", &path, true) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
-            parse_github_release_json(&text, CURRENT_VERSION)
+            if include_prereleases {
+                parse_github_release_list_json(&text, CURRENT_VERSION)
+            } else {
+                parse_github_release_json(&text, CURRENT_VERSION)
+            }
         }
         Err(err) => UpdateCheckResult {
             current_version: CURRENT_VERSION.to_string(),
@@ -176,30 +200,53 @@ pub fn check_for_updates() -> UpdateCheckResult {
     }
 }
 
+/// Parses a GitHub `/releases` list payload, picks the newest non-draft release (pre-releases
+/// included; the API lists the newest first) and compares it against `current_version`.
+#[must_use]
+pub fn parse_github_release_list_json(json: &str, current_version: &str) -> UpdateCheckResult {
+    match serde_json::from_str::<Vec<GithubRelease>>(json) {
+        Ok(list) => match list.into_iter().find(|r| !r.draft) {
+            Some(release) => release_check_result(release, current_version),
+            None => release_parse_error(current_version, "no published GitHub release".into()),
+        },
+        Err(err) => release_parse_error(
+            current_version,
+            format!("failed to parse GitHub release metadata: {err}"),
+        ),
+    }
+}
+
+fn release_parse_error(current_version: &str, error: String) -> UpdateCheckResult {
+    UpdateCheckResult {
+        current_version: current_version.to_string(),
+        latest_version: None,
+        update_available: false,
+        msi_url: None,
+        msi_name: None,
+        msi_size_bytes: None,
+        msi_sha256: None,
+        sha256sums_url: None,
+        release_url: Some(format!(
+            "https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases"
+        )),
+        release_notes: String::new(),
+        error: Some(error),
+    }
+}
+
 /// Parses a GitHub Releases API JSON payload and compares it against `current_version`.
 #[must_use]
 pub fn parse_github_release_json(json: &str, current_version: &str) -> UpdateCheckResult {
-    let parsed: GithubRelease = match serde_json::from_str(json) {
-        Ok(r) => r,
-        Err(err) => {
-            return UpdateCheckResult {
-                current_version: current_version.to_string(),
-                latest_version: None,
-                update_available: false,
-                msi_url: None,
-                msi_name: None,
-                msi_size_bytes: None,
-                msi_sha256: None,
-                sha256sums_url: None,
-                release_url: Some(format!(
-                    "https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases"
-                )),
-                release_notes: String::new(),
-                error: Some(format!("failed to parse GitHub release metadata: {err}")),
-            };
-        }
-    };
+    match serde_json::from_str::<GithubRelease>(json) {
+        Ok(release) => release_check_result(release, current_version),
+        Err(err) => release_parse_error(
+            current_version,
+            format!("failed to parse GitHub release metadata: {err}"),
+        ),
+    }
+}
 
+fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateCheckResult {
     if parsed.draft {
         return UpdateCheckResult {
             current_version: current_version.to_string(),
@@ -1071,12 +1118,53 @@ fn winhttp_https_get_bytes_streaming<F>(
 where
     F: FnMut(u64, u64),
 {
-    Err("update checks are not supported on macOS yet".to_string())
+    Err("update checks are not supported on this platform".to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RELEASE_LIST: &str = r#"[
+        {"tag_name": "v1.3.0-rc1", "draft": true, "prerelease": true, "assets": []},
+        {"tag_name": "v1.2.0-beta", "draft": false, "prerelease": true,
+         "html_url": "https://github.com/aliumutidiz/frame-rust/releases/tag/v1.2.0-beta",
+         "assets": []},
+        {"tag_name": "v1.1.0", "draft": false, "prerelease": false, "assets": []}
+    ]"#;
+
+    #[test]
+    fn release_path_follows_the_prerelease_setting() {
+        assert_eq!(
+            releases_api_path("o", "r", false),
+            "/repos/o/r/releases/latest"
+        );
+        assert_eq!(
+            releases_api_path("o", "r", true),
+            "/repos/o/r/releases?per_page=20"
+        );
+    }
+
+    #[test]
+    fn release_list_picks_the_newest_published_release() {
+        let res = parse_github_release_list_json(RELEASE_LIST, "1.1.0");
+        assert!(res.error.is_none());
+        assert_eq!(res.latest_version.as_deref(), Some("v1.2.0-beta"));
+        assert!(res.update_available);
+    }
+
+    #[test]
+    fn release_list_without_published_releases_is_an_error() {
+        let drafts = r#"[{"tag_name": "v9.0.0", "draft": true, "assets": []}]"#;
+        let res = parse_github_release_list_json(drafts, "1.0.0");
+        assert!(res.error.is_some());
+        assert!(!res.update_available);
+        assert!(
+            parse_github_release_list_json("{}", "1.0.0")
+                .error
+                .is_some()
+        );
+    }
 
     #[test]
     fn semver_ordering_handles_prerelease_and_major_bumps() {
@@ -1210,7 +1298,7 @@ mod tests {
     #[test]
     #[ignore = "live network test hitting GitHub Releases"]
     fn live_updater_downloads_and_verifies_latest_release_msi() {
-        let info = check_for_updates();
+        let info = check_for_updates(false);
         assert!(
             info.error.is_none(),
             "check_for_updates failed: {:?}",

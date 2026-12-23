@@ -165,6 +165,23 @@ mod tests {
     }
 
     #[test]
+    fn every_catalog_has_the_prerelease_setting() {
+        for (language, catalog) in [
+            ("zh-CN", zh_cn_catalog()),
+            ("tr", tr_catalog()),
+            ("es", es_catalog()),
+            ("ar", ar_catalog()),
+        ] {
+            for key in [
+                "settings.includePrereleases",
+                "settings.includePrereleasesDesc",
+            ] {
+                assert!(catalog.contains_key(key), "{language} catalog misses {key}");
+            }
+        }
+    }
+
+    #[test]
     fn every_catalog_names_the_wallpaper_engine_property_keys() {
         for (language, catalog) in [
             ("zh-CN", zh_cn_catalog()),

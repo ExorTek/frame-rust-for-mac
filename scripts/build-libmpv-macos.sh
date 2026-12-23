@@ -83,7 +83,8 @@ meson_static harfbuzz -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dca
 meson_static libass -Dfontconfig=disabled -Dcoretext=enabled -Dlibunibreak=disabled
 meson_static dav1d -Denable_tools=false -Denable_tests=false
 
-# Local files only: no network protocols. No GPL, nonfree or version3 code.
+# Local files only: no network protocols. No GPL, nonfree or version3 code. The one encoder,
+# mjpeg, lets `vo=image` write video thumbnails (`frame-tools video-thumb`).
 rm -rf "$work/build/ffmpeg"
 mkdir -p "$work/build/ffmpeg"
 (
@@ -93,7 +94,7 @@ mkdir -p "$work/build/ffmpeg"
         --enable-static --disable-shared --enable-pic \
         --disable-programs --disable-doc --disable-debug \
         --disable-network --disable-autodetect --disable-avdevice \
-        --disable-encoders --disable-muxers \
+        --disable-encoders --enable-encoder=mjpeg --disable-muxers \
         --enable-pthreads --enable-zlib --enable-iconv --enable-libdav1d \
         --enable-videotoolbox --enable-audiotoolbox
     make -j"$jobs"
@@ -142,6 +143,8 @@ fail() { echo "error: $1" >&2; exit 1; }
 for flag in CONFIG_GPL CONFIG_NONFREE CONFIG_VERSION3; do
     grep -q "#define $flag 0" "$work/build/ffmpeg/config.h" || fail "FFmpeg $flag is not 0"
 done
+grep -q "#define CONFIG_MJPEG_ENCODER 1" "$work/build/ffmpeg/config_components.h" ||
+    fail "FFmpeg has no mjpeg encoder (video thumbnails need it)"
 grep -q "#define HAVE_GPL 0" "$work/build/mpv/config.h" || fail "mpv was built with GPL code"
 [[ "$(lipo -archs "$dylib")" == arm64 ]] || fail "dylib is not arm64 only"
 vtool -show-build "$dylib" | grep -q "minos 14.0" || fail "minimum macOS version is not 14.0"

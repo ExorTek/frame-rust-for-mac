@@ -1,14 +1,12 @@
 /* Controls hidden on macOS until their feature exists there. */
 
-/* Online sources, YouTube import and updates. Discover shows only the Steam Workshop,
+/* Online sources and YouTube import. Discover shows only the Steam Workshop,
    downloaded through DepotDownloader (ADR 0008). */
 #discover-source-pivot,
 .ws-guide-actions,
 .folder-tab[data-view="youtube"],
 #ob-btn-discover,
 #ob-sources-note,
-#btn-header-update,
-.win-setting-card:has(#set-check-updates),
 
 /* Scene memory release (Phase 5), per-application rules. */
 .win-setting-card:has(#set-pause-free-mem),

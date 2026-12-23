@@ -46,7 +46,8 @@ mpv_dir="$root/third_party/mpv/macos"
 [[ -d "$mpv_dir/licenses" ]] || die "missing $mpv_dir/licenses; run scripts/build-libmpv-macos.sh"
 
 echo "==> building release binaries"
-cargo build --release --locked -p frame-ui -p frame-tools
+# The update check compares releases with the tag this build was packaged from.
+FRAME_MAC_TAG="$tag" cargo build --release --locked -p frame-ui -p frame-tools
 
 dist="$root/dist"
 app_name="Frame Rust.app"
