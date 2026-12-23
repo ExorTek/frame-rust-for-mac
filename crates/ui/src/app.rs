@@ -1095,17 +1095,16 @@ impl UiApp {
             while let Ok(dl_res) = self.install_update_rx.try_recv() {
                 self.update_download_in_flight = false;
                 match dl_res {
-                    // macOS opens the verified disk image in Finder; the user drags the app.
+                    // macOS opens the verified disk image in Finder and quits, so the user can
+                    // drag the new app into Applications over this one.
                     #[cfg(target_os = "macos")]
                     Ok(dmg_path) => {
-                        tracing::info!(dmg = %dmg_path.display(), "update disk image opened");
-                        self.push_state_to_ui(Some(UiToast {
-                            kind: "info".into(),
-                            message: self.tr_ui(
-                                "mac.toast.updateOpened",
-                                "Update saved to Downloads and opened. Quit Frame Rust, then drag it into Applications.",
-                            ),
-                        }));
+                        tracing::info!(
+                            dmg = %dmg_path.display(),
+                            "update disk image opened; quitting so the app can be replaced"
+                        );
+                        self.running = false;
+                        break;
                     }
                     #[cfg(not(target_os = "macos"))]
                     Ok(msi_path) => {

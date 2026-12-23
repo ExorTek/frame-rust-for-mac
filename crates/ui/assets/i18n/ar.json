@@ -715,7 +715,6 @@
   "mac.update.opened": "تم فتح صورة القرص",
   "mac.update.dragToApplications": "أغلق Frame Rust ثم اسحبه إلى مجلد التطبيقات",
   "mac.update.downloadOpen": "تنزيل وفتح",
-  "mac.toast.updateOpened": "حُفظ التحديث في التنزيلات وفُتح. أغلق Frame Rust ثم اسحبه إلى مجلد التطبيقات.",
   "steam.bar.installing": "جارٍ تجهيز أداة تنزيل Steam (في أول استخدام فقط)…",
   "steam.title": "Steam Workshop",
   "steam.signIn": "تسجيل الدخول عبر Steam",

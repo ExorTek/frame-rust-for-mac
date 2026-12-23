@@ -734,7 +734,6 @@
   "mac.update.opened": "Imagen de disco abierta",
   "mac.update.dragToApplications": "Cierra Frame Rust y arrástralo a Aplicaciones",
   "mac.update.downloadOpen": "Descargar y abrir",
-  "mac.toast.updateOpened": "Actualización guardada en Descargas y abierta. Cierra Frame Rust y arrástralo a Aplicaciones.",
   "steam.bar.installing": "Preparando el descargador de Steam (solo la primera vez)…",
   "steam.title": "Steam Workshop",
   "steam.signIn": "Iniciar sesión con Steam",
