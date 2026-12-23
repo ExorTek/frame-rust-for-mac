@@ -377,6 +377,17 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
+    #[cfg(target_os = "macos")]
+    fn push_running_apps(&self, apps: &[crate::running_apps::RunningApp]) {
+        let Ok(json) = serde_json::to_string(apps) else {
+            return;
+        };
+        let script = format!(
+            "window.__frameReceiveRunningApps && window.__frameReceiveRunningApps({json});"
+        );
+        let _ = self.webview.evaluate_script(&script);
+    }
+
     fn push_external_page(&self, page: &ExternalSourcePageResult) {
         let Ok(json) = serde_json::to_string(page) else {
             return;
@@ -3054,6 +3065,12 @@ impl UiApp {
                             "Removed imported wallpaper from library",
                         ),
                     }));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            UiRequest::ListRunningApps => {
+                if let Some(ref session) = self.session {
+                    session.push_running_apps(&crate::running_apps::running_apps());
                 }
             }
             req @ (UiRequest::SteamStatus

@@ -25,7 +25,7 @@ use frame_video::{
 use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
-use crate::macos_audio::{Feeds, OtherAudioMute};
+use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
 #[path = "macos_music.rs"]
@@ -299,14 +299,21 @@ pub(crate) fn cmd_run_video(args: &[String]) -> Result<(), String> {
         volume,
         ..VideoPlayerConfig::default()
     };
-    run_video(&path, &config, unmute, false, &RunOptions::from_args(args))
+    let other_audio = OtherAudioSettings::default();
+    run_video(
+        &path,
+        &config,
+        unmute,
+        &other_audio,
+        &RunOptions::from_args(args),
+    )
 }
 
 fn run_video(
     path: &Path,
     config: &VideoPlayerConfig,
     unmute: bool,
-    mute_on_other_audio: bool,
+    other_audio: &OtherAudioSettings,
     options: &RunOptions,
 ) -> Result<(), String> {
     let lib = MpvLibrary::load(None).map_err(|e| e.to_string())?;
@@ -320,8 +327,8 @@ fn run_video(
         players.insert(window.monitor().device_name.clone(), player);
     }
     route_audio(&host, &mut players, unmute)?;
-    let mut other = OtherAudioMute::new(unmute && mute_on_other_audio);
-    let mut other_playing = false;
+    let mut other = OtherAudioMute::new(other_audio, unmute);
+    let mut silenced = false;
 
     println!(
         "Video wallpaper `{}` on {} monitor(s). Press Ctrl-C to stop.",
@@ -348,10 +355,11 @@ fn run_video(
             }
         }
         other.set_paused(events.all_monitors_paused());
-        let playing = other.active();
-        if unmute && (!events.topology_diff.is_empty() || playing != other_playing) {
-            other_playing = playing;
-            route_audio(host, &mut players, !playing)?;
+        // Another app's sound or a Mute rule for the front app.
+        let silence = other.active() || events.app_rule_mute;
+        if unmute && (!events.topology_diff.is_empty() || silence != silenced) {
+            silenced = silence;
+            route_audio(host, &mut players, !silence)?;
         }
         for (name, player) in &players {
             for event in player.drain_events_detailed() {
@@ -635,7 +643,7 @@ fn log_view_error(result: frame_web::Result<()>) {
 /// Shows a web wallpaper behind the desktop icons; `config.muted` silences every display.
 fn run_web(
     config: &WebWallpaperConfig,
-    mute_on_other_audio: bool,
+    other_audio: &OtherAudioSettings,
     options: &RunOptions,
 ) -> Result<(), String> {
     let stop = options.stop_flag()?;
@@ -656,7 +664,7 @@ fn run_web(
     );
     print_monitors(&host);
 
-    let mut other = OtherAudioMute::new(!config.muted && mute_on_other_audio);
+    let mut other = OtherAudioMute::new(other_audio, !config.muted);
     let mut feeds = Feeds::default();
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
@@ -678,7 +686,7 @@ fn run_web(
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
         other.set_paused(events.all_monitors_paused());
-        let muted = config.muted || other.active();
+        let muted = config.muted || other.active() || events.app_rule_mute;
         for (name, view) in &mut views {
             // One view's failed script must not stop the other displays.
             log_view_error(view.pump_ipc());
@@ -1401,13 +1409,8 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
         }
         Media::Video(file) => {
             let config = video_config(&display, volume);
-            run_video(
-                &file,
-                &config,
-                unmute,
-                settings.mute_on_other_audio,
-                &options,
-            )
+            let other_audio = OtherAudioSettings::from_settings(&settings);
+            run_video(&file, &config, unmute, &other_audio, &options)
         }
         Media::Scene(scene) => {
             let setup = SceneSetup {
@@ -1433,7 +1436,8 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
         Media::Web { root, entry } => {
             let fps = target_fps(args, &settings);
             let config = web_config(&root, &entry, &settings, &path, fps, !unmute);
-            run_web(&config, settings.mute_on_other_audio, &options)
+            let other_audio = OtherAudioSettings::from_settings(&settings);
+            run_web(&config, &other_audio, &options)
         }
     }
 }

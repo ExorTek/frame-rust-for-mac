@@ -54,6 +54,11 @@ mod dev_assets;
 #[path = "macos/worker.rs"]
 mod macos_worker;
 
+/// Running apps for the per-app rule picker.
+#[cfg(target_os = "macos")]
+#[path = "macos/running_apps.rs"]
+pub mod running_apps;
+
 #[cfg(target_os = "macos")]
 #[path = "macos/curl.rs"]
 pub(crate) mod curl;

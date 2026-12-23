@@ -362,6 +362,10 @@ pub enum UiRequest {
         /// Steam Workshop `publishedfileid`.
         id: String,
     },
+    /// macOS: send the running apps for the per-app rule picker
+    /// (`window.__frameReceiveRunningApps`).
+    #[cfg(target_os = "macos")]
+    ListRunningApps,
     /// macOS: send the Steam state (`window.__frameReceiveSteam`).
     SteamStatus,
     /// macOS: start the QR sign-in with the Steam Mobile App.

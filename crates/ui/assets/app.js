@@ -416,6 +416,7 @@
     extraDirsDraft: [],
     settingsTab: "quality",
     appRulesDraft: [],
+    runningApps: [],
     playlistsDraft: [],
     activePlaylistIdDraft: null,
     toastTimer: null,
@@ -3231,7 +3232,70 @@
     });
   }
 
+  // macOS: rules name bundle IDs, picked from the running apps or typed in.
+  function setupMacAppPicker(input) {
+    // The placeholder is set in `renderMacAppPicker`, so the Windows one is not restored.
+    delete input.dataset.i18nPlaceholder;
+    const row = document.createElement("div");
+    row.className = "rule-add-row";
+    row.id = "app-rule-picker";
+    const sel = document.createElement("select");
+    sel.id = "app-rule-running";
+    sel.className = "win-select";
+    sel.addEventListener("change", () => {
+      if (sel.value) input.value = sel.value;
+      input.focus();
+    });
+    const refresh = document.createElement("button");
+    refresh.type = "button";
+    refresh.id = "btn-refresh-running-apps";
+    refresh.className = "win-btn";
+    refresh.addEventListener("click", () => post({ cmd: "listRunningApps" }));
+    row.append(sel, refresh);
+    const addRow = input.closest(".rule-add-row");
+    addRow.parentNode.insertBefore(row, addRow);
+    renderMacAppPicker();
+    post({ cmd: "listRunningApps" });
+  }
+
+  function renderMacAppPicker() {
+    const sel = document.getElementById("app-rule-running");
+    if (!sel) return;
+    const label = t("mac.appRules.pick", "Choose a running app");
+    sel.setAttribute("aria-label", label);
+    const refresh = document.getElementById("btn-refresh-running-apps");
+    if (refresh) refresh.textContent = t("mac.appRules.refresh", "Refresh");
+    const input = document.getElementById("app-rule-exe");
+    if (input) input.placeholder = t("mac.appRules.placeholder", "Bundle ID, e.g. com.apple.Safari");
+    const apps = state.runningApps || [];
+    const prev = sel.value;
+    sel.innerHTML = "";
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = label;
+    sel.appendChild(first);
+    apps.forEach((app) => {
+      const opt = document.createElement("option");
+      opt.value = app.bundleId;
+      opt.textContent = `${app.name} (${app.bundleId})`;
+      sel.appendChild(opt);
+    });
+    sel.value = apps.some((app) => app.bundleId === prev) ? prev : "";
+  }
+
+  function runningAppName(bundleId) {
+    const id = String(bundleId || "").toLowerCase();
+    const app = (state.runningApps || []).find((a) => String(a.bundleId).toLowerCase() === id);
+    return app ? app.name : "";
+  }
+
+  window.__frameReceiveRunningApps = function (apps) {
+    state.runningApps = Array.isArray(apps) ? apps : [];
+    renderAppRules();
+  };
+
   function renderAppRules() {
+    if (IS_MAC) renderMacAppPicker();
     const list = document.getElementById("app-rules-list");
     if (!list) return;
     list.innerHTML = "";
@@ -3252,6 +3316,13 @@
       li.className = "dir-item";
       const main = document.createElement("div");
       main.className = "rule-item-main";
+      const appName = IS_MAC ? runningAppName(rule.exe_name) : "";
+      if (appName) {
+        const name = document.createElement("span");
+        name.className = "rule-app-name";
+        name.textContent = appName;
+        main.appendChild(name);
+      }
       const code = document.createElement("code");
       code.textContent = rule.exe_name;
       const badge = document.createElement("span");
@@ -3276,9 +3347,16 @@
   function addOrUpdateAppRule(exeRaw, action) {
     let exe = String(exeRaw || "").trim();
     if (!exe) return;
-    exe = exe.split(/[\\/]/).pop().trim().toLowerCase();
-    if (!exe) return;
-    if (!exe.endsWith(".exe")) exe += ".exe";
+    if (IS_MAC) {
+      // A bundle ID, stored lowercased like `normalize_exe_name` does.
+      exe = exe.toLowerCase();
+      const picker = document.getElementById("app-rule-running");
+      if (picker) picker.value = "";
+    } else {
+      exe = exe.split(/[\\/]/).pop().trim().toLowerCase();
+      if (!exe) return;
+      if (!exe.endsWith(".exe")) exe += ".exe";
+    }
     const existing = state.appRulesDraft.find((r) => r.exe_name.toLowerCase() === exe);
     if (existing) {
       existing.action = action;
@@ -3609,6 +3687,8 @@
       if (window.__frameYouTubeTabOpened) window.__frameYouTubeTabOpened();
     } else if (viewName === "displays") {
       requestAnimationFrame(renderDisplays);
+    } else if (viewName === "settings" && IS_MAC) {
+      post({ cmd: "listRunningApps" });
     }
   }
 
@@ -4175,6 +4255,7 @@
 
     const ruleExeInp = document.getElementById("app-rule-exe");
     const ruleActionSel = document.getElementById("app-rule-action");
+    if (IS_MAC) setupMacAppPicker(ruleExeInp);
     document.getElementById("btn-add-app-rule").addEventListener("click", () => {
       addOrUpdateAppRule(ruleExeInp.value, ruleActionSel.value || "pause");
       ruleExeInp.value = "";

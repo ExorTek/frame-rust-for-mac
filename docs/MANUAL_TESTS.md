@@ -796,3 +796,29 @@ the live release `v2.5.3-mac.1`.
 - [x] **Pre-releases on**: after **Save & Apply**, **Check Now** offers the newest published
   release, pre-releases included (with no newer pre-release, the same `v2.5.3-mac.1`).
 - [x] **Up to date**: a build packaged as `v2.5.3-mac.1` shows "Up to date" in Settings.
+
+## macOS Phase 15b: per-app rules
+
+Needs two displays (one is enough for the items marked "one display"), a video wallpaper with
+sound, and Safari, TextEdit and a music or video app (for example Music or QuickTime Player).
+
+### Checklist
+- [ ] **Group shown**: Settings shows "Per-Application Rules". The Windows quick chips
+  (`chrome.exe`, `obs64.exe`, ...) are not shown.
+- [ ] **Picker**: the list shows running Dock apps by name and bundle ID, sorted by name, without
+  Frame. Open a new app and press **Refresh**: it appears.
+- [ ] **Free text**: typing `com.apple.TextEdit` while TextEdit is closed adds the rule as
+  `com.apple.textedit`, with no `.exe` suffix. Adding the same app again only changes its action.
+- [ ] **Pause** (one display): a Pause rule for TextEdit. With TextEdit in front, every display
+  pauses within about a second. Clicking the desktop resumes it.
+- [ ] **Keep Running**: turn on "Pause on fullscreen". A Keep Running rule for Safari. A
+  fullscreen Safari window keeps its own display running. A fullscreen window of another app on the
+  other display still pauses that display.
+- [ ] **Mute** (one display): a Mute rule for the music app. With it in front, the wallpaper
+  sound stops. With another app in front, the sound comes back.
+- [ ] **Keep Running sound**: turn on "mute when another app plays audio". Music from an app with
+  a Keep Running rule does not mute the wallpaper. Music from an app without a rule still mutes it.
+  Safari playing a video counts as Safari.
+- [ ] **Case**: a rule saved in `settings.json` as `COM.APPLE.TEXTEDIT` still matches.
+- [ ] **Remove**: removing a rule stops its effect after the toast, without restarting the app.
+- [ ] **No rules**: with every rule removed, pause and sound behave as in Phase 15a.

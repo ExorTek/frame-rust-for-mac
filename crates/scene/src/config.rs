@@ -41,7 +41,8 @@ pub enum AppRuleAction {
 /// Per-application playback/audio rule (matched case-insensitively by `.exe` filename).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppRule {
-    /// Executable basename (e.g. `"chrome.exe"`, `"obs64.exe"`, `"vlc.exe"`).
+    /// Executable basename (e.g. `"chrome.exe"`, `"obs64.exe"`, `"vlc.exe"`); on macOS, a bundle ID
+    /// (e.g. `"com.apple.safari"`).
     pub exe_name: String,
     /// Rule behavior when this application is in the foreground.
     #[serde(default)]
@@ -970,6 +971,13 @@ fn normalize_alignment(raw: &str) -> String {
     }
 }
 
+/// On macOS a rule names a bundle ID (`com.apple.safari`), matched ignoring case.
+#[cfg(target_os = "macos")]
+fn normalize_exe_name(raw: &str) -> String {
+    raw.trim().to_ascii_lowercase()
+}
+
+#[cfg(not(target_os = "macos"))]
 fn normalize_exe_name(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -1141,6 +1149,28 @@ mod tests {
         assert!(cfg.wallpaper_audio.is_empty());
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_app_rules_keep_bundle_ids_without_an_exe_suffix() {
+        let rule = |id: &str, action| AppRule {
+            exe_name: id.to_string(),
+            action,
+        };
+        let mut cfg = AppSettings {
+            app_rules: vec![
+                rule("  com.apple.TextEdit ", AppRuleAction::Pause),
+                rule("COM.APPLE.TEXTEDIT", AppRuleAction::Mute),
+                rule("com.apple.Safari", AppRuleAction::KeepRunning),
+                rule("   ", AppRuleAction::Pause),
+            ],
+            ..AppSettings::default()
+        };
+        cfg.sanitize();
+        let ids: Vec<_> = cfg.app_rules.iter().map(|r| r.exe_name.as_str()).collect();
+        assert_eq!(ids, ["com.apple.textedit", "com.apple.safari"]);
+        assert_eq!(cfg.app_rules[0].action, AppRuleAction::Pause);
+    }
+
     #[test]
     fn sanitizes_app_rules_display_overrides_and_playlists() {
         let mut cfg = AppSettings {
@@ -1178,11 +1208,14 @@ mod tests {
         cfg.sanitize();
 
         assert_eq!(cfg.display_mode, "span");
-        assert_eq!(cfg.app_rules.len(), 2);
-        assert_eq!(cfg.app_rules[0].exe_name, "chrome.exe");
-        assert_eq!(cfg.app_rules[0].action, AppRuleAction::KeepRunning);
-        assert_eq!(cfg.app_rules[1].exe_name, "vlc.exe");
-        assert_eq!(cfg.app_rules[1].action, AppRuleAction::Mute);
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(cfg.app_rules.len(), 2);
+            assert_eq!(cfg.app_rules[0].exe_name, "chrome.exe");
+            assert_eq!(cfg.app_rules[0].action, AppRuleAction::KeepRunning);
+            assert_eq!(cfg.app_rules[1].exe_name, "vlc.exe");
+            assert_eq!(cfg.app_rules[1].action, AppRuleAction::Mute);
+        }
 
         let disp = cfg.display_override_for_path(wp);
         assert_eq!(disp.alignment, "contain");

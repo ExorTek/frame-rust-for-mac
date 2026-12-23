@@ -1,10 +1,12 @@
 //! Pause signals on macOS: covering windows, locked session, Low Power Mode and battery.
 //!
-//! Every monitor is evaluated on its own, so `FullscreenPauseScope` is treated as `PerMonitor`
-//! and per-application rules are not supported yet.
+//! Every monitor is evaluated on its own, so `FullscreenPauseScope` is treated as `PerMonitor`.
+//! Per-application rules match the bundle ID of the front app (`NSWorkspace.frontmostApplication`).
 
 use std::ptr::NonNull;
 
+use objc2::msg_send;
+use objc2_app_kit::NSWorkspace;
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
     CGSessionCopyCurrentDictionary, CGWindowListCopyWindowInfo, CGWindowListOption,
@@ -12,8 +14,8 @@ use objc2_core_graphics::{
 };
 use objc2_foundation::NSProcessInfo;
 
-use crate::{MonitorInfo, PauseReason};
-use crate::{PausePolicy, PauseSignals, PixelRect, evaluate_pause_states};
+use crate::{AppRuleBehavior, MonitorInfo, PauseReason};
+use crate::{PausePolicy, PauseSignals, PixelRect, evaluate_app_rule_mute, evaluate_pause_states};
 
 /// Windows fainter than this are click-through overlays, not something covering the desktop.
 const MIN_ALPHA: f64 = 0.06;
@@ -51,45 +53,112 @@ pub(crate) fn in_points(monitor: &MonitorInfo) -> MonitorInfo {
     }
 }
 
-/// Decides one monitor's state. `windows` are application window bounds in global points.
+/// A normal application window: its owner process and its bounds in global points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AppWindow {
+    pub(crate) pid: i32,
+    pub(crate) bounds: PixelRect,
+}
+
+/// The app in front: its process ID and its lowercased bundle ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FrontApp {
+    pub(crate) pid: i32,
+    pub(crate) bundle_id: String,
+}
+
+fn front_rule(front: Option<&FrontApp>, policy: &PausePolicy) -> Option<AppRuleBehavior> {
+    let id = &front?.bundle_id;
+    policy
+        .app_rules
+        .iter()
+        .find(|r| r.exe_name.eq_ignore_ascii_case(id))
+        .map(|r| r.behavior)
+}
+
+fn rule_signals(front: Option<&FrontApp>, system: SystemState) -> PauseSignals {
+    PauseSignals {
+        session_locked: system.session_locked,
+        battery_saver_active: system.low_power,
+        on_battery_power: system.on_battery,
+        exclusive_fullscreen: false,
+        foreground_window: None,
+        foreground_exe: front.map(|f| f.bundle_id.clone()),
+        maximized_monitors: Vec::new(),
+    }
+}
+
+/// Whether a Mute rule matches the app in front.
+pub(crate) fn app_rule_mute(front: Option<&FrontApp>, policy: &PausePolicy) -> bool {
+    evaluate_app_rule_mute(&rule_signals(front, SystemState::default()), policy)
+}
+
+/// Decides one monitor's state. `windows` are application windows, front to back.
+///
+/// A Keep Running rule applies only to a monitor whose work area a window of the front app
+/// covers; any other monitor is decided as if no rule matched.
 pub(crate) fn monitor_state(
     monitor: &MonitorInfo,
     safe_top: i32,
-    windows: &[PixelRect],
+    windows: &[AppWindow],
+    front: Option<&FrontApp>,
     system: SystemState,
     policy: &PausePolicy,
 ) -> PauseReason {
     let mut area = in_points(monitor);
     area.bounds.top += safe_top;
     let tolerance = policy.fullscreen_tolerance_px;
-    let maximized = windows
-        .iter()
-        .any(|w| area.work_area.is_covered_by(*w, tolerance));
-    let signals = PauseSignals {
-        session_locked: system.session_locked,
-        battery_saver_active: system.low_power,
-        on_battery_power: system.on_battery,
-        exclusive_fullscreen: false,
-        foreground_window: windows
+    let covering = |rect: PixelRect| {
+        windows
             .iter()
-            .find(|w| area.bounds.is_covered_by(**w, tolerance))
-            .map(|w| (area.handle, *w)),
-        foreground_exe: None,
-        maximized_monitors: if maximized { vec![area.handle] } else { vec![] },
+            .find(move |w| rect.is_covered_by(w.bounds, tolerance))
     };
+    let maximized = covering(area.work_area).is_some();
+    let keep_running = front_rule(front, policy) == Some(AppRuleBehavior::KeepRunning);
+    let front_window = front.and_then(|f| {
+        windows
+            .iter()
+            .find(|w| w.pid == f.pid && area.work_area.is_covered_by(w.bounds, tolerance))
+    });
+    let mut signals = rule_signals(front, system);
+    if keep_running {
+        match front_window {
+            Some(w) => signals.foreground_window = Some((area.handle, w.bounds)),
+            None => signals.foreground_exe = None,
+        }
+    }
+    if signals.foreground_window.is_none() {
+        signals.foreground_window = covering(area.bounds).map(|w| (area.handle, w.bounds));
+    }
+    if maximized {
+        signals.maximized_monitors.push(area.handle);
+    }
     evaluate_pause_states(std::slice::from_ref(&area), &signals, policy)
         .first()
         .map_or(PauseReason::Active, |(_, reason)| *reason)
+}
+
+/// The front app, or `None` when it is this process or has no bundle ID.
+pub(crate) fn frontmost_app() -> Option<FrontApp> {
+    let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    // `processIdentifier` is gated behind the `libc` feature of objc2-app-kit.
+    // SAFETY: `processIdentifier` takes no arguments and returns a `pid_t`, which is `i32`.
+    let pid: i32 = unsafe { msg_send![&*app, processIdentifier] };
+    if u32::try_from(pid).ok() == Some(std::process::id()) {
+        return None;
+    }
+    let bundle_id = app.bundleIdentifier()?.to_string().to_ascii_lowercase();
+    Some(FrontApp { pid, bundle_id })
 }
 
 fn value(dict: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<f64> {
     dict.get(key)?.downcast_ref::<CFNumber>()?.as_f64()
 }
 
-/// Bounds of the normal application windows on screen, front to back, in global points.
+/// The normal application windows on screen, front to back, with bounds in global points.
 ///
 /// Reads only owner, layer, alpha and bounds, which need no Screen Recording permission.
-pub(crate) fn application_windows() -> Vec<PixelRect> {
+pub(crate) fn application_windows() -> Vec<AppWindow> {
     let option =
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
     let Some(list) = CGWindowListCopyWindowInfo(option, kCGNullWindowID) else {
@@ -118,12 +187,15 @@ pub(crate) fn application_windows() -> Vec<PixelRect> {
             let bounds = unsafe { bounds.cast_unchecked::<CFString, CFType>() };
             let left = value(bounds, &x)?.round() as i32;
             let top = value(bounds, &y)?.round() as i32;
-            Some(PixelRect::new(
-                left,
-                top,
-                left + value(bounds, &width)?.round() as i32,
-                top + value(bounds, &height)?.round() as i32,
-            ))
+            Some(AppWindow {
+                pid: pid as i32,
+                bounds: PixelRect::new(
+                    left,
+                    top,
+                    left + value(bounds, &width)?.round() as i32,
+                    top + value(bounds, &height)?.round() as i32,
+                ),
+            })
         })
         .collect()
 }
@@ -165,6 +237,7 @@ pub(crate) fn system_state() -> SystemState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::AppPauseRule;
 
     /// A 2x laptop panel with a 38 pt camera housing and a Dock at the bottom.
     fn laptop() -> MonitorInfo {
@@ -181,13 +254,169 @@ mod tests {
 
     fn state(monitor: &MonitorInfo, safe_top: i32, window: PixelRect) -> PauseReason {
         let policy = PausePolicy::default();
+        let windows = [AppWindow {
+            pid: 1,
+            bounds: window,
+        }];
         monitor_state(
             monitor,
             safe_top,
-            &[window],
+            &windows,
+            None,
             SystemState::default(),
             &policy,
         )
+    }
+
+    /// A 1x display to the right of [`laptop`], with the menu bar at the top.
+    fn external() -> MonitorInfo {
+        MonitorInfo {
+            device_name: "2".into(),
+            handle: 2,
+            bounds: PixelRect::new(1512, 0, 3432, 1080),
+            work_area: PixelRect::new(1512, 25, 3432, 1080),
+            dpi_x: 96,
+            dpi_y: 96,
+            is_primary: false,
+        }
+    }
+
+    const SAFARI: i32 = 10;
+    const OTHER: i32 = 20;
+
+    fn front(pid: i32, bundle_id: &str) -> FrontApp {
+        FrontApp {
+            pid,
+            bundle_id: bundle_id.into(),
+        }
+    }
+
+    fn with_rules(rules: &[(&str, AppRuleBehavior)]) -> PausePolicy {
+        PausePolicy {
+            app_rules: rules
+                .iter()
+                .map(|(id, behavior)| AppPauseRule {
+                    exe_name: (*id).into(),
+                    behavior: *behavior,
+                })
+                .collect(),
+            ..PausePolicy::default()
+        }
+    }
+
+    /// Both displays' states, laptop first.
+    fn both(
+        windows: &[AppWindow],
+        front: Option<&FrontApp>,
+        policy: &PausePolicy,
+    ) -> [PauseReason; 2] {
+        let system = SystemState::default();
+        [
+            monitor_state(&laptop(), 38, windows, front, system, policy),
+            monitor_state(&external(), 0, windows, front, system, policy),
+        ]
+    }
+
+    #[test]
+    fn pause_rule_in_front_pauses_every_monitor() {
+        let policy = with_rules(&[("com.apple.textedit", AppRuleBehavior::Pause)]);
+        let textedit = front(OTHER, "com.apple.textedit");
+        assert_eq!(
+            both(&[], Some(&textedit), &policy),
+            [PauseReason::AppRulePause; 2]
+        );
+    }
+
+    #[test]
+    fn keep_running_keeps_only_the_monitors_its_windows_cover() {
+        let policy = with_rules(&[("com.apple.safari", AppRuleBehavior::KeepRunning)]);
+        let safari = front(SAFARI, "com.apple.safari");
+        let windows = [
+            AppWindow {
+                pid: SAFARI,
+                bounds: PixelRect::new(0, 38, 1512, 982),
+            },
+            AppWindow {
+                pid: OTHER,
+                bounds: PixelRect::new(1512, 0, 3432, 1080),
+            },
+        ];
+        assert_eq!(
+            both(&windows, Some(&safari), &policy),
+            [PauseReason::Active, PauseReason::BorderlessFullscreen]
+        );
+
+        let zoomed = [AppWindow {
+            pid: SAFARI,
+            bounds: PixelRect::new(0, 38, 1512, 906),
+        }];
+        assert_eq!(
+            both(&zoomed, Some(&safari), &policy),
+            [PauseReason::Active; 2]
+        );
+    }
+
+    #[test]
+    fn mute_rule_sets_app_rule_mute_and_keeps_rendering() {
+        let policy = with_rules(&[("com.apple.music", AppRuleBehavior::Mute)]);
+        let music = front(OTHER, "com.apple.music");
+        assert!(app_rule_mute(Some(&music), &policy));
+        assert_eq!(both(&[], Some(&music), &policy), [PauseReason::Active; 2]);
+        assert!(!app_rule_mute(
+            Some(&front(SAFARI, "com.apple.safari")),
+            &policy
+        ));
+    }
+
+    #[test]
+    fn rules_match_bundle_ids_ignoring_case() {
+        let policy = with_rules(&[
+            ("COM.APPLE.TEXTEDIT", AppRuleBehavior::Pause),
+            ("Com.Apple.Music", AppRuleBehavior::Mute),
+        ]);
+        let textedit = front(OTHER, "com.apple.textedit");
+        assert_eq!(
+            both(&[], Some(&textedit), &policy),
+            [PauseReason::AppRulePause; 2]
+        );
+        assert!(app_rule_mute(
+            Some(&front(OTHER, "com.apple.music")),
+            &policy
+        ));
+    }
+
+    #[test]
+    fn no_front_app_changes_nothing() {
+        let policy = with_rules(&[
+            ("com.apple.textedit", AppRuleBehavior::Pause),
+            ("com.apple.safari", AppRuleBehavior::KeepRunning),
+            ("com.apple.music", AppRuleBehavior::Mute),
+        ]);
+        let windows = [AppWindow {
+            pid: SAFARI,
+            bounds: PixelRect::new(1512, 0, 3432, 1080),
+        }];
+        let expected = both(&windows, None, &PausePolicy::default());
+        assert_eq!(
+            expected,
+            [PauseReason::Active, PauseReason::BorderlessFullscreen]
+        );
+        assert_eq!(both(&windows, None, &policy), expected);
+        assert!(!app_rule_mute(None, &policy));
+    }
+
+    #[test]
+    fn front_app_without_a_rule_changes_nothing() {
+        let policy = with_rules(&[("com.apple.safari", AppRuleBehavior::KeepRunning)]);
+        let windows = [AppWindow {
+            pid: OTHER,
+            bounds: PixelRect::new(1512, 0, 3432, 1080),
+        }];
+        let finder = front(OTHER, "com.apple.finder");
+        assert_eq!(
+            both(&windows, Some(&finder), &policy),
+            both(&windows, None, &PausePolicy::default())
+        );
     }
 
     #[test]
@@ -252,7 +481,7 @@ mod tests {
             pause_on_battery: true,
             ..PausePolicy::default()
         };
-        let reason = |system| monitor_state(&laptop(), 38, &[], system, &policy);
+        let reason = |system| monitor_state(&laptop(), 38, &[], None, system, &policy);
         assert_eq!(reason(locked), PauseReason::SessionLocked);
         assert_eq!(reason(battery), PauseReason::OnBattery);
         assert_eq!(reason(SystemState::default()), PauseReason::Active);
