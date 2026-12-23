@@ -14,8 +14,8 @@ body:
   - type: input
     id: system
     attributes:
-      label: Windows version & monitor setup
-      placeholder: e.g. Windows 11 24H2 (26100), 1920x1080 + 2560x1440 (125% DPI)
+      label: macOS version, Mac & display setup
+      placeholder: e.g. macOS 15.2, MacBook Pro M3, built-in Retina + 2560x1440 external
     validations:
       required: true
 

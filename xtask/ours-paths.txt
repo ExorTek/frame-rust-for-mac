@@ -8,3 +8,5 @@ CONTRIBUTING.md
 SECURITY.md
 .github/PULL_REQUEST_TEMPLATE.md
 .github/workflows/ci.yml
+.github/ISSUE_TEMPLATE/**
+docs/MANUAL_TESTS.md

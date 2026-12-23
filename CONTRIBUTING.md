@@ -1,9 +1,14 @@
 # Contributing to Frame Rust for macOS
 
 Bug reports, rendering fixes and macOS improvements are welcome. This fork holds the macOS port of
-[`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). Windows and Linux changes
-belong upstream: open those issues and pull requests at
+[`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust) and contains only macOS code.
+Windows and Linux changes belong upstream: open those issues and pull requests at
 [aliumutidiz/frame-rust](https://github.com/aliumutidiz/frame-rust).
+
+Upstream features, interface changes and platform-independent fixes (scenes, Live2D, shaders,
+Workshop) reach the fork selectively, one `sync/upstream-*` pull request at a time
+(`cargo xtask sync-upstream`, [ADR 0009](docs/adr/0009-macos-only-fork.md)). A fix that is not tied
+to macOS is best sent upstream first, so both projects get it.
 
 ## Development setup
 

@@ -10,6 +10,9 @@ linux/**
 scripts/build-release.ps1
 
 # Docs
+docs/PROGRESS.md
+docs/releases/**
+docs/assets/benchmark-*.svg
 docs/linux/**
 docs/linux.md
 docs/research/24h2-wgpu-experiment.md

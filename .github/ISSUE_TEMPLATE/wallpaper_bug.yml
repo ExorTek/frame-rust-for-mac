@@ -38,9 +38,9 @@ body:
   - type: input
     id: system
     attributes:
-      label: Windows version & GPU
-      description: Helpful for DX12/shader or multi-monitor issues.
-      placeholder: e.g. Windows 11 24H2, RX 7800 XT / RTX 4060, 2 monitors
+      label: macOS version & Mac
+      description: Helpful for Metal/shader or multi-display issues.
+      placeholder: e.g. macOS 15.2, MacBook Air M2, 2 displays
 
   - type: textarea
     id: details
