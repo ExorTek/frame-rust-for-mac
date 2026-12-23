@@ -684,7 +684,7 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
     let host_cfg = DesktopHostConfig {
         composition_hint,
         pause_policy,
-        enable_raw_mouse_input: true,
+        enable_raw_mouse_input: cfg!(windows),
         synthetic_host: synthetic,
         target_monitor: parse_str_flag(args, "--monitor").map(str::to_string),
         ..DesktopHostConfig::default()
@@ -757,6 +757,9 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
         }
 
         let elapsed_sec = start.elapsed().as_secs_f32();
+        #[cfg(target_os = "linux")]
+        let cursor = host.sample_cursor_now().cloned();
+        #[cfg(windows)]
         let cursor = host.last_cursor().cloned();
 
         for win in host.windows() {
@@ -1138,13 +1141,10 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     };
 
     #[cfg(windows)]
-    if ready_event.is_some() {
-        let delay = stall_watch::start_delay(env::var("FRAME_RUST_START_DELAY_MS").ok().as_deref());
-        if !delay.is_zero() {
-            eprintln!("waiting {delay:?} before the first player (FRAME_RUST_START_DELAY_MS)");
-            thread::sleep(delay);
-        }
-    }
+    eprintln!(
+        "match windows wallpaper={} lock screen={}",
+        saved_settings.sync_windows_wallpaper, saved_settings.sync_windows_lockscreen
+    );
 
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     // Clone mode can decode once and show that picture on every display (#85).
@@ -1347,20 +1347,29 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         }
 
         #[cfg(windows)]
+        {
+            let moved = host.take_moved_behind_icons();
+            if moved > 0 {
+                eprintln!(
+                    "t={:.1}s moved {moved} wallpaper window(s) back behind the icons",
+                    start.elapsed().as_secs_f32()
+                );
+            }
+        }
+        #[cfg(windows)]
         if trace.due(start.elapsed()) {
             for (name, player) in &players {
                 let stats = player.query_stats();
                 eprintln!(
-                    "[{name}] t={}s position={:?} duration={:?} pause={:?} ready={} fps={:?} dropped={:?} vo={:?} hwdec={:?}",
+                    "[{name}] t={}s position={:?} pause={:?} fps={:?} dropped={:?} decoder/delayed/mistimed={:?} hwdec={:?} in_front={:?}",
                     start.elapsed().as_secs(),
                     player.position_secs(),
-                    player.duration_secs(),
                     events.pause_states.get(name),
-                    player.is_video_ready(),
                     stats.estimated_fps,
                     stats.dropped_frames,
-                    stats.active_vo,
+                    player.late_frames(),
                     stats.active_hwdec,
+                    host.classes_in_front(name),
                 );
             }
         }
@@ -2034,14 +2043,14 @@ fn print_help() {
           video-thumb <video> <out.jpg>
           probe-libmpv [--mpv-dll <path>]
         Desktop commands (Wayland, see docs/linux.md):
-          run-wallpaper [id-or-title-or-path] [--monitor NAME] [--fps N] [--volume 0..100] [--mute|--unmute] [--high-perf] [--we-assets <path>] [--config <path>] [--save] [--seconds N]
+          run-wallpaper [id-or-title-or-path] [--monitor NAME] [--fps N] [--volume 0..100] [--mute|--unmute] [--high-perf] [--we-assets <path>] [--config <path>] [--save] [--seconds N] [--interactive|--no-interactive]
           run-color [--fps N] [--seconds N] [--monitor NAME] [--no-pause]
           run-scene <scene-dir-or-pkg> [--fps N] [--seconds N] [--monitor NAME] [--we-assets <path>] [--no-pause] [--high-perf] [--mute] [--volume 0..100]
           run-live2d <model3-or-dir> [--fps N] [--seconds N] [--monitor NAME] [--high-perf] [--no-pause] [--no-tray]
           run-music [--source all|spotify|apple_music] [--fps N] [--seconds N] [--monitor NAME] [--no-visualizer] [--viz-style bars|mirror|wave] [--backdrop blur|gradient|minimal] [--exclude-browsers]
           run-video <video-gif-image-or-project-dir> [--seconds N] [--monitor NAME] [--scale fill|fit|stretch|center] [--backend software] [--unmute] [--volume 0..100] [--no-pause]
           run-stream <stream-project-dir> [--monitor NAME] [--unmute] [--seconds N] (needs yt-dlp)
-          run-web <web-dir-or-html> [--fps N] [--seconds N] [--monitor NAME] [--no-pause]
+          run-web <web-dir-or-html> [--fps N] [--seconds N] [--monitor NAME] [--no-pause] [--interactive|--no-interactive]
           test-web-shim [--seconds N]
           probe-desktop
           bench-video <video> [--seconds N] [--monitor NAME]

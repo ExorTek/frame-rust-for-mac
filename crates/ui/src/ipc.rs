@@ -260,6 +260,8 @@ pub enum UiRequest {
         /// Let web wallpapers redirect to `https://` websites (Linux only; absent elsewhere).
         #[serde(default)]
         allow_web_redirects: Option<bool>,
+        #[serde(default)]
+        allow_web_pointer_input: Option<bool>,
         /// Match static Windows desktop wallpaper to a still of the active live wallpaper (#57).
         #[serde(default)]
         sync_windows_wallpaper: Option<bool>,
@@ -886,6 +888,7 @@ pub struct UiSettingsDto {
     pub single_decode_clone: bool,
     /// Web wallpapers may redirect to `https://` websites (read by the Linux web host only).
     pub allow_web_redirects: bool,
+    pub allow_web_pointer_input: bool,
     /// Minimize UI window to system tray on close (`X`).
     pub close_to_tray: bool,
     pub hide_desktop_icons_minutes: u32,
@@ -949,6 +952,7 @@ impl From<&AppSettings> for UiSettingsDto {
             high_perf_gpu: s.high_perf_gpu,
             single_decode_clone: s.single_decode_clone,
             allow_web_redirects: s.allow_web_redirects,
+            allow_web_pointer_input: s.allow_web_pointer_input,
             close_to_tray: s.close_to_tray,
             hide_desktop_icons_minutes: s.hide_desktop_icons_minutes,
             start_with_windows: s.start_with_windows,
@@ -2045,6 +2049,32 @@ mod tests {
         assert!(auto_of(format!(
             r#"{{"cmd":"saveSettings",{body},"auto":true}}"#
         )));
+    }
+
+    #[test]
+    fn web_pointer_input_toggle_round_trips_through_manager_settings() {
+        let request: UiRequest = serde_json::from_str(
+            r#"{"cmd":"saveSettings","target_fps":30,"master_volume":50,"muted":false,"pause_on_fullscreen":true,"pause_on_maximized":false,"pause_on_battery_saver":true,"high_perf_gpu":false,"allow_web_pointer_input":true,"extra_library_dirs":[]}"#,
+        )
+        .unwrap();
+        let UiRequest::SaveSettings {
+            allow_web_pointer_input,
+            ..
+        } = request
+        else {
+            panic!("not a saveSettings request");
+        };
+        assert_eq!(allow_web_pointer_input, Some(true));
+        let settings = AppSettings {
+            allow_web_pointer_input: allow_web_pointer_input.unwrap(),
+            ..AppSettings::default()
+        };
+        let dto = UiSettingsDto::from(&settings);
+        assert!(dto.allow_web_pointer_input);
+        assert_eq!(
+            serde_json::to_value(dto).unwrap()["allowWebPointerInput"],
+            true
+        );
     }
 
     #[test]
