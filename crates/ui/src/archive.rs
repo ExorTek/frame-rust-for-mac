@@ -777,7 +777,6 @@ mod tests {
     fn every_video_extension_is_accepted_everywhere() {
         let tmp =
             std::env::temp_dir().join(format!("frame-rust-video-ext-test-{}", std::process::id()));
-        let dialogs = [include_str!("window.rs"), include_str!("linux/window.rs")];
         for ext in frame_scene::VIDEO_EXTENSIONS {
             let _ = fs::remove_dir_all(&tmp);
             fs::create_dir_all(&tmp).unwrap();
@@ -804,9 +803,6 @@ mod tests {
                 frame_scene::WallpaperType::Video,
                 "{ext}"
             );
-            for dialog in dialogs {
-                assert_eq!(dialog.matches(&format!("*.{ext};")).count(), 2, "{ext}");
-            }
         }
         let _ = fs::remove_dir_all(&tmp);
     }

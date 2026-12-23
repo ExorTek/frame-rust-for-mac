@@ -18,16 +18,12 @@ pub mod catalog;
 #[cfg_attr(target_os = "macos", path = "macos/hotkeys.rs")]
 pub mod hotkeys;
 pub mod i18n;
-#[cfg(windows)]
-mod icons;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(target_os = "linux", path = "linux/instance.rs")]
 #[cfg_attr(target_os = "macos", path = "macos/instance.rs")]
 pub mod instance;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod ipc;
-#[cfg(target_os = "linux")]
-mod linux;
 pub mod protocol;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod settings_diff;
