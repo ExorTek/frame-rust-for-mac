@@ -37,7 +37,7 @@ const MUSIC_SCRIPT: &str = r#"tell application "Music"
     set p to player position
     if du is missing value then set du to 0
     if p is missing value then set p to 0
-    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round du) & d & (round p)
+    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round du) & d & p
 end tell"#;
 
 const SPOTIFY_SCRIPT: &str = r#"tell application "Spotify"
@@ -51,29 +51,36 @@ const SPOTIFY_SCRIPT: &str = r#"tell application "Spotify"
     set p to player position
     if du is missing value then set du to 0
     if p is missing value then set p to 0
-    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round (du / 1000)) & d & (round p)
+    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round (du / 1000)) & d & p
 end tell"#;
+
+/// What the monitor thread sends. Play/pause goes out as the target state, so a command that is
+/// sent twice or crosses a slow player does not undo itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Command {
+    Previous,
+    Next,
+    Play,
+    Pause,
+    /// `playpause`, for a player whose state is not known.
+    Toggle,
+}
 
 /// The fixed script for `command` on `source`, and the process that must be running. Browser tabs
 /// cannot be controlled.
-fn transport_script(
-    source: &str,
-    command: MediaTransportCommand,
-) -> Option<(&'static str, &'static str)> {
+fn transport_script(source: &str, command: Command) -> Option<(&'static str, &'static str)> {
     macro_rules! scripts {
         ($app:literal) => {
             (
                 $app,
                 match command {
-                    MediaTransportCommand::Previous => {
+                    Command::Previous => {
                         concat!("tell application \"", $app, "\" to previous track")
                     }
-                    MediaTransportCommand::PlayPause => {
-                        concat!("tell application \"", $app, "\" to playpause")
-                    }
-                    MediaTransportCommand::Next => {
-                        concat!("tell application \"", $app, "\" to next track")
-                    }
+                    Command::Next => concat!("tell application \"", $app, "\" to next track"),
+                    Command::Play => concat!("tell application \"", $app, "\" to play"),
+                    Command::Pause => concat!("tell application \"", $app, "\" to pause"),
+                    Command::Toggle => concat!("tell application \"", $app, "\" to playpause"),
                 },
             )
         };
@@ -88,7 +95,7 @@ fn transport_script(
 /// Whether [`SmtcMediaMonitor::send_transport`] can control the source of a snapshot.
 #[must_use]
 pub fn can_control(source_app_id: &str) -> bool {
-    transport_script(source_app_id, MediaTransportCommand::PlayPause).is_some()
+    transport_script(source_app_id, Command::Toggle).is_some()
 }
 
 const MUSIC_ARTWORK_SCRIPT: &str =
@@ -133,7 +140,29 @@ const BROWSERS: [(&str, &str, &str); 4] = [
     ),
 ];
 
-type Commands = VecDeque<MediaTransportCommand>;
+/// Commands waiting for the monitor thread.
+#[derive(Debug, Default)]
+struct Commands {
+    commands: VecDeque<Command>,
+    /// The player state before the queued Play or Pause: a click back to it cancels the command.
+    base: Option<MediaPlaybackState>,
+}
+
+impl Commands {
+    /// Queues `target`, replacing a queued Play or Pause; `before` is the state the click left.
+    fn set_state(&mut self, before: MediaPlaybackState, target: MediaPlaybackState) {
+        self.commands
+            .retain(|c| !matches!(c, Command::Play | Command::Pause));
+        let base = *self.base.get_or_insert(before);
+        if target == base {
+            self.base = None;
+        } else if target == MediaPlaybackState::Playing {
+            self.commands.push_back(Command::Play);
+        } else {
+            self.commands.push_back(Command::Pause);
+        }
+    }
+}
 
 #[derive(Debug)]
 struct SharedState {
@@ -141,17 +170,62 @@ struct SharedState {
     sampled_at: Instant,
 }
 
+/// The position at `now`, moved forward from the sample while playing.
+fn position_at(state: &SharedState, now: Instant) -> f64 {
+    let snapshot = &state.snapshot;
+    if snapshot.state == MediaPlaybackState::Playing && snapshot.duration_sec > 0.0 {
+        (snapshot.position_sec
+            + now
+                .saturating_duration_since(state.sampled_at)
+                .as_secs_f64())
+        .min(snapshot.duration_sec)
+    } else {
+        snapshot.position_sec
+    }
+}
+
+/// Shows the outcome of a play/pause click before the player confirms it: an `osascript` round
+/// trip takes up to a second. Returns whether the state changed.
+fn toggle_optimistically(state: &mut SharedState, now: Instant) -> bool {
+    if !can_control(&state.snapshot.source_app_id) {
+        return false;
+    }
+    match state.snapshot.state {
+        MediaPlaybackState::Playing => {
+            state.snapshot.position_sec = position_at(state, now);
+            state.snapshot.state = MediaPlaybackState::Paused;
+        }
+        MediaPlaybackState::Paused => state.snapshot.state = MediaPlaybackState::Playing,
+        MediaPlaybackState::Stopped => return false,
+    }
+    state.sampled_at = now;
+    true
+}
+
+/// The middle of a query: the player answers somewhere inside it.
+fn midpoint(start: Instant, end: Instant) -> Instant {
+    start + end.saturating_duration_since(start) / 2
+}
+
 /// Background monitor with the same surface as the Windows one.
 #[derive(Debug)]
 pub struct SmtcMediaMonitor {
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
-    /// Commands wait here; the mutex also guards the condition variable.
+    /// Commands wait here for the transport thread; the mutex also guards the condition variable.
     wake: Arc<(Mutex<Commands>, Condvar)>,
+    /// Commands sent so far, bumped under the `wake` lock. A query that sees it change was asked
+    /// before the command ran, so its answer is dropped.
+    commands_sent: Arc<AtomicU64>,
+    /// The `commands_sent` count the transport thread has finished. A query that starts while it
+    /// lags may see the player before the command, so its answer is dropped.
+    commands_done: Arc<AtomicU64>,
+    /// Asks the query thread for an answer now, after a command; guards its condition variable.
+    query_wake: Arc<(Mutex<bool>, Condvar)>,
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
-    thread: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl SmtcMediaMonitor {
@@ -166,55 +240,101 @@ impl SmtcMediaMonitor {
         fetch_artwork: bool,
         exclude_browsers: bool,
     ) -> Self {
-        let stop = Arc::new(AtomicBool::new(false));
-        let wake = Arc::new((Mutex::new(Commands::new()), Condvar::new()));
-        let paused = Arc::new(AtomicBool::new(false));
-        let revision = Arc::new(AtomicU64::new(0));
-        let timeline_revision = Arc::new(AtomicU64::new(0));
-        let shared = Arc::new(Mutex::new(SharedState {
-            snapshot: MediaMetadataSnapshot::default(),
-            sampled_at: Instant::now(),
-        }));
-        let worker = Worker {
-            paused: Arc::clone(&paused),
-            stop: Arc::clone(&stop),
-            wake: Arc::clone(&wake),
-            revision: Arc::clone(&revision),
-            timeline_revision: Arc::clone(&timeline_revision),
-            shared: Arc::clone(&shared),
-            source_filter,
-            fetch_artwork,
-            exclude_browsers,
-        };
-        let thread = thread::Builder::new()
-            .name("frame-audio-now-playing".to_string())
-            .spawn(move || worker.run())
-            .ok();
+        let mut monitor = Self::idle(MediaMetadataSnapshot::default());
+        let worker = monitor.worker(source_filter, fetch_artwork, exclude_browsers);
+        let transport = worker.clone();
+        // Commands get their own thread, so a click never waits for a query in progress.
+        monitor.threads = [
+            thread::Builder::new()
+                .name("frame-audio-now-playing".to_string())
+                .spawn(move || worker.run()),
+            thread::Builder::new()
+                .name("frame-audio-transport".to_string())
+                .spawn(move || transport.run_transport()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        monitor
+    }
+
+    /// A monitor holding `snapshot`, with no thread yet.
+    fn idle(snapshot: MediaMetadataSnapshot) -> Self {
         Self {
-            paused,
-            stop,
-            wake,
-            revision,
-            timeline_revision,
-            shared,
-            thread,
+            paused: Arc::new(AtomicBool::new(false)),
+            stop: Arc::new(AtomicBool::new(false)),
+            wake: Arc::new((Mutex::new(Commands::default()), Condvar::default())),
+            commands_sent: Arc::new(AtomicU64::new(0)),
+            commands_done: Arc::new(AtomicU64::new(0)),
+            query_wake: Arc::new((Mutex::new(false), Condvar::default())),
+            revision: Arc::new(AtomicU64::new(0)),
+            timeline_revision: Arc::new(AtomicU64::new(0)),
+            shared: Arc::new(Mutex::new(SharedState {
+                snapshot,
+                sampled_at: Instant::now(),
+            })),
+            threads: Vec::new(),
         }
     }
 
-    /// Controls the current track of Music or Spotify, on the monitor thread.
+    fn worker(
+        &self,
+        source_filter: MediaSourceFilter,
+        fetch_artwork: bool,
+        exclude_browsers: bool,
+    ) -> Worker {
+        Worker {
+            paused: Arc::clone(&self.paused),
+            stop: Arc::clone(&self.stop),
+            wake: Arc::clone(&self.wake),
+            commands_sent: Arc::clone(&self.commands_sent),
+            commands_done: Arc::clone(&self.commands_done),
+            query_wake: Arc::clone(&self.query_wake),
+            revision: Arc::clone(&self.revision),
+            timeline_revision: Arc::clone(&self.timeline_revision),
+            shared: Arc::clone(&self.shared),
+            source_filter,
+            fetch_artwork,
+            exclude_browsers,
+        }
+    }
+
+    /// Controls the current track of Music or Spotify, on the transport thread. Play/pause shows
+    /// its outcome at once and sends that outcome as the target state; clicks queued before the
+    /// thread runs them collapse to the last target.
     pub fn send_transport(&self, command: MediaTransportCommand) {
-        if let Ok(mut commands) = self.wake.0.lock() {
-            commands.push_back(command);
+        // Lock order: `shared`, then `wake`. The worker never holds both.
+        let Ok(mut shared) = self.shared.lock() else {
+            return;
+        };
+        let before = shared.snapshot.state;
+        let flipped = command == MediaTransportCommand::PlayPause
+            && toggle_optimistically(&mut shared, Instant::now());
+        if let Ok(mut pending) = self.wake.0.lock() {
+            self.commands_sent.fetch_add(1, Ordering::AcqRel);
+            match command {
+                MediaTransportCommand::Previous => pending.commands.push_back(Command::Previous),
+                MediaTransportCommand::Next => pending.commands.push_back(Command::Next),
+                MediaTransportCommand::PlayPause if flipped => {
+                    pending.set_state(before, shared.snapshot.state);
+                }
+                MediaTransportCommand::PlayPause => pending.commands.push_back(Command::Toggle),
+            }
             self.wake.1.notify_all();
+        }
+        drop(shared);
+        if flipped {
+            self.revision.fetch_add(1, Ordering::AcqRel);
+            self.timeline_revision.fetch_add(1, Ordering::AcqRel);
         }
     }
 
     /// Stops asking the players while the wallpaper is paused.
     pub fn set_paused(&self, paused: bool) {
         if self.paused.swap(paused, Ordering::AcqRel) != paused
-            && let Ok(_guard) = self.wake.0.lock()
+            && let Ok(_guard) = self.query_wake.0.lock()
         {
-            self.wake.1.notify_all();
+            self.query_wake.1.notify_all();
         }
     }
 
@@ -246,11 +366,7 @@ impl SmtcMediaMonitor {
             return MediaMetadataSnapshot::default();
         };
         let mut snapshot = shared.snapshot.clone();
-        if snapshot.state == MediaPlaybackState::Playing && snapshot.duration_sec > 0.0 {
-            snapshot.position_sec = (snapshot.position_sec
-                + shared.sampled_at.elapsed().as_secs_f64())
-            .min(snapshot.duration_sec);
-        }
+        snapshot.position_sec = position_at(&shared, Instant::now());
         snapshot
     }
 
@@ -259,7 +375,10 @@ impl SmtcMediaMonitor {
         if let Ok(_guard) = self.wake.0.lock() {
             self.wake.1.notify_all();
         }
-        if let Some(thread) = self.thread.take() {
+        if let Ok(_guard) = self.query_wake.0.lock() {
+            self.query_wake.1.notify_all();
+        }
+        for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
     }
@@ -271,10 +390,14 @@ impl Drop for SmtcMediaMonitor {
     }
 }
 
+#[derive(Clone)]
 struct Worker {
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     wake: Arc<(Mutex<Commands>, Condvar)>,
+    commands_sent: Arc<AtomicU64>,
+    commands_done: Arc<AtomicU64>,
+    query_wake: Arc<(Mutex<bool>, Condvar)>,
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
@@ -283,17 +406,25 @@ struct Worker {
     exclude_browsers: bool,
 }
 
+/// The command counts when a query began.
+#[derive(Debug, Clone, Copy)]
+struct QueryStart {
+    sent: u64,
+    done: u64,
+}
+
 impl Worker {
+    /// The query thread: asks the players every [`POLL_INTERVAL`], and soon after a command.
     fn run(&self) {
         let mut previous = MediaMetadataSnapshot::default();
         let mut held = 0;
         while !self.stop.load(Ordering::Acquire) {
-            self.run_commands(&previous.source_app_id);
             if self.paused.load(Ordering::Acquire) {
                 self.sleep();
                 continue;
             }
-            let mut next = self.query();
+            let start = self.query_start();
+            let (mut next, sampled_at) = self.query();
             if holds_previous(&previous, &next, &mut held) {
                 self.sleep();
                 continue;
@@ -307,48 +438,120 @@ impl Worker {
                     previous.thumbnail_bytes.is_some() || next.thumbnail_bytes.is_some(),
                 ));
             }
-            let changed = next.metadata_or_state_differs(&previous);
-            let moved = next.position_sec != previous.position_sec
-                || next.duration_sec != previous.duration_sec;
-            previous = next.clone();
-            if let Ok(mut shared) = self.shared.lock() {
-                shared.snapshot = next;
-                shared.sampled_at = Instant::now();
-            }
-            if changed {
-                self.revision.fetch_add(1, Ordering::AcqRel);
-            }
-            if moved {
-                self.timeline_revision.fetch_add(1, Ordering::AcqRel);
+            if self.publish(next.clone(), sampled_at, start) {
+                previous = next;
             }
             self.sleep();
         }
     }
 
-    fn sleep(&self) {
-        // `stop` and the commands are checked under the lock, so that no notification is missed.
-        if let Ok(guard) = self.wake.0.lock()
-            && !self.stop.load(Ordering::Acquire)
-            && guard.is_empty()
-        {
-            let _ = self.wake.1.wait_timeout(guard, POLL_INTERVAL);
+    /// The transport thread: runs commands as they come.
+    fn run_transport(&self) {
+        while let Some((commands, sent)) = self.wait_for_commands() {
+            let source = self
+                .shared
+                .lock()
+                .map(|shared| shared.snapshot.source_app_id.clone())
+                .unwrap_or_default();
+            for command in commands {
+                if let Some((process, script)) = transport_script(&source, command)
+                    && self.is_running(process)
+                {
+                    self.script(script, MAX_TEXT_BYTES);
+                }
+            }
+            self.commands_done.store(sent, Ordering::Release);
+            // The player has the command now: ask it for the outcome.
+            if let Ok(mut now) = self.query_wake.0.lock() {
+                *now = true;
+                self.query_wake.1.notify_all();
+            }
         }
     }
 
-    fn run_commands(&self, source: &str) {
-        let commands = self
-            .wake
+    /// Waits until a command was sent that is not done yet, then takes the queue. `None` on stop.
+    fn wait_for_commands(&self) -> Option<(Vec<Command>, u64)> {
+        let mut pending = self.wake.0.lock().ok()?;
+        loop {
+            if self.stop.load(Ordering::Acquire) {
+                return None;
+            }
+            // Clicks that cancel each other leave the queue empty but still count as sent.
+            if self.commands_sent.load(Ordering::Acquire)
+                != self.commands_done.load(Ordering::Acquire)
+            {
+                return Some(Self::take(&mut pending, &self.commands_sent));
+            }
+            pending = self.wake.1.wait(pending).ok()?;
+        }
+    }
+
+    /// The command counts now. `done` is read first: if they are equal, nothing was in flight.
+    fn query_start(&self) -> QueryStart {
+        let done = self.commands_done.load(Ordering::Acquire);
+        QueryStart {
+            sent: self.commands_sent.load(Ordering::Acquire),
+            done,
+        }
+    }
+
+    /// Shares `next`, unless a command was in flight when the query began or was sent after: then
+    /// the answer may predate the command and would undo its optimistic state. Compares with the
+    /// shared snapshot, which holds that state. Returns whether `next` was shared.
+    fn publish(&self, next: MediaMetadataSnapshot, sampled_at: Instant, start: QueryStart) -> bool {
+        let Ok(mut shared) = self.shared.lock() else {
+            return false;
+        };
+        // Checked under the `shared` lock: `send_transport` counts a command before it flips.
+        if start.done != start.sent || self.commands_sent.load(Ordering::Acquire) != start.sent {
+            return false;
+        }
+        let current = &shared.snapshot;
+        let changed = next.metadata_or_state_differs(current);
+        let moved =
+            next.position_sec != current.position_sec || next.duration_sec != current.duration_sec;
+        shared.snapshot = next;
+        shared.sampled_at = sampled_at;
+        drop(shared);
+        if changed {
+            self.revision.fetch_add(1, Ordering::AcqRel);
+        }
+        if moved {
+            self.timeline_revision.fetch_add(1, Ordering::AcqRel);
+        }
+        true
+    }
+
+    /// Waits for the next query: [`POLL_INTERVAL`], or less after a command.
+    fn sleep(&self) {
+        // `stop` and the flag are checked under the lock, so that no notification is missed.
+        if let Ok(mut now) = self.query_wake.0.lock() {
+            if !*now && !self.stop.load(Ordering::Acquire) {
+                now = match self.query_wake.1.wait_timeout(now, POLL_INTERVAL) {
+                    Ok((now, _)) => now,
+                    Err(_) => return,
+                };
+            }
+            *now = false;
+        }
+    }
+
+    /// Takes the queued commands, with the command count read when they were taken.
+    fn take(pending: &mut Commands, sent: &AtomicU64) -> (Vec<Command>, u64) {
+        pending.base = None;
+        (
+            pending.commands.drain(..).collect(),
+            sent.load(Ordering::Acquire),
+        )
+    }
+
+    #[cfg(test)]
+    fn take_commands(&self) -> (Vec<Command>, u64) {
+        self.wake
             .0
             .lock()
-            .map(|mut commands| std::mem::take(&mut *commands))
-            .unwrap_or_default();
-        for command in commands {
-            if let Some((process, script)) = transport_script(source, command)
-                && self.is_running(process)
-            {
-                self.script(script, MAX_TEXT_BYTES);
-            }
-        }
+            .map(|mut pending| Self::take(&mut pending, &self.commands_sent))
+            .unwrap_or_default()
     }
 
     fn command(&self, program: &str, args: &[&str], max_bytes: u64) -> Option<String> {
@@ -365,8 +568,9 @@ impl Worker {
             .is_some()
     }
 
-    /// The first playing source, else the first paused one, else nothing.
-    fn query(&self) -> MediaMetadataSnapshot {
+    /// The first playing source, else the first paused one, else nothing; with the time the
+    /// answer was sampled.
+    fn query(&self) -> (MediaMetadataSnapshot, Instant) {
         let mut paused = None;
         for (process, source, script) in [
             ("Music", "AppleMusic", MUSIC_SCRIPT),
@@ -375,12 +579,14 @@ impl Worker {
             if !self.source_filter.matches(source) || !self.is_running(process) {
                 continue;
             }
+            let started = Instant::now();
             let found = self
                 .script(script, MAX_TEXT_BYTES)
                 .and_then(|out| parse_player(&out, source));
+            let sampled_at = midpoint(started, Instant::now());
             match found {
-                Some(s) if s.state == MediaPlaybackState::Playing => return s,
-                Some(s) => paused = paused.or(Some(s)),
+                Some(s) if s.state == MediaPlaybackState::Playing => return (s, sampled_at),
+                Some(s) => paused = paused.or(Some((s, sampled_at))),
                 None => {}
             }
         }
@@ -393,11 +599,11 @@ impl Worker {
                     .script(script, MAX_TEXT_BYTES)
                     .and_then(|out| parse_tab_title(&out, source));
                 if let Some(snapshot) = found {
-                    return snapshot;
+                    return (snapshot, Instant::now());
                 }
             }
         }
-        paused.unwrap_or_default()
+        paused.unwrap_or_else(|| (MediaMetadataSnapshot::default(), Instant::now()))
     }
 
     /// Only Music hands out image bytes; Spotify gives a URL, and nothing is fetched from the net.
@@ -549,15 +755,249 @@ mod tests {
     #[test]
     fn only_music_and_spotify_take_transport_commands() {
         assert_eq!(
-            transport_script("AppleMusic", MediaTransportCommand::Next),
+            transport_script("AppleMusic", Command::Next),
             Some(("Music", "tell application \"Music\" to next track"))
         );
         assert_eq!(
-            transport_script("Spotify", MediaTransportCommand::PlayPause),
+            transport_script("Spotify", Command::Toggle),
             Some(("Spotify", "tell application \"Spotify\" to playpause"))
         );
         assert!(!can_control("chrome"));
         assert!(!can_control(""));
+    }
+
+    fn music(state: MediaPlaybackState, position_sec: f64) -> MediaMetadataSnapshot {
+        MediaMetadataSnapshot {
+            title: "Song".to_string(),
+            source_app_id: "AppleMusic".to_string(),
+            state,
+            position_sec,
+            duration_sec: 200.0,
+            ..Default::default()
+        }
+    }
+
+    fn shared(snapshot: MediaMetadataSnapshot, sampled_at: Instant) -> SharedState {
+        SharedState {
+            snapshot,
+            sampled_at,
+        }
+    }
+
+    #[test]
+    fn play_pause_flips_playing_to_paused_and_freezes_the_position() {
+        let sampled = Instant::now();
+        let now = sampled + Duration::from_millis(1500);
+        let mut state = shared(music(MediaPlaybackState::Playing, 10.0), sampled);
+        assert!(toggle_optimistically(&mut state, now));
+        assert_eq!(state.snapshot.state, MediaPlaybackState::Paused);
+        assert!((state.snapshot.position_sec - 11.5).abs() < 1e-9);
+        assert_eq!(state.sampled_at, now);
+    }
+
+    #[test]
+    fn play_pause_flips_paused_to_playing_and_restamps() {
+        let sampled = Instant::now();
+        let now = sampled + Duration::from_secs(30);
+        let mut state = shared(music(MediaPlaybackState::Paused, 10.0), sampled);
+        assert!(toggle_optimistically(&mut state, now));
+        assert_eq!(state.snapshot.state, MediaPlaybackState::Playing);
+        assert!((state.snapshot.position_sec - 10.0).abs() < 1e-9);
+        assert_eq!(state.sampled_at, now);
+    }
+
+    #[test]
+    fn play_pause_on_an_uncontrollable_or_empty_source_changes_nothing() {
+        let sampled = Instant::now();
+        let now = sampled + Duration::from_secs(1);
+        let tab = parse_tab_title("Song | YouTube Music\n", "chrome").unwrap();
+        for snapshot in [
+            tab,
+            MediaMetadataSnapshot::default(),
+            music(MediaPlaybackState::Stopped, 0.0),
+        ] {
+            let mut state = shared(snapshot.clone(), sampled);
+            assert!(!toggle_optimistically(&mut state, now));
+            assert_eq!(state.snapshot.state, snapshot.state);
+            assert_eq!(state.sampled_at, sampled);
+        }
+    }
+
+    #[test]
+    fn send_transport_bumps_revision_so_the_ui_sees_the_flip() {
+        let monitor = SmtcMediaMonitor::idle(music(MediaPlaybackState::Playing, 10.0));
+        let (mut rev, mut timeline) = (0, 0);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        let snapshot = monitor.snapshot_if_changed(&mut rev).unwrap();
+        assert_eq!(snapshot.state, MediaPlaybackState::Paused);
+        assert!(monitor.timeline_if_changed(&mut timeline).is_some());
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        let snapshot = monitor.snapshot_if_changed(&mut rev).unwrap();
+        assert_eq!(snapshot.state, MediaPlaybackState::Playing);
+        // Previous and Next do not guess the outcome.
+        monitor.send_transport(MediaTransportCommand::Next);
+        assert!(monitor.snapshot_if_changed(&mut rev).is_none());
+        assert_eq!(queued(&monitor), [Command::Next]);
+    }
+
+    fn spotify(state: MediaPlaybackState) -> MediaMetadataSnapshot {
+        MediaMetadataSnapshot {
+            source_app_id: "Spotify".to_string(),
+            ..music(state, 10.0)
+        }
+    }
+
+    fn queued(monitor: &SmtcMediaMonitor) -> Vec<Command> {
+        monitor
+            .wake
+            .0
+            .lock()
+            .unwrap()
+            .commands
+            .iter()
+            .copied()
+            .collect()
+    }
+
+    #[test]
+    fn play_pause_sends_the_target_state() {
+        let monitor = SmtcMediaMonitor::idle(spotify(MediaPlaybackState::Playing));
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        assert_eq!(queued(&monitor), [Command::Pause]);
+        assert_eq!(
+            transport_script("Spotify", Command::Pause),
+            Some(("Spotify", "tell application \"Spotify\" to pause"))
+        );
+        let monitor = SmtcMediaMonitor::idle(spotify(MediaPlaybackState::Paused));
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        assert_eq!(queued(&monitor), [Command::Play]);
+    }
+
+    #[test]
+    fn queued_play_pause_clicks_collapse_to_the_last_target() {
+        let monitor = SmtcMediaMonitor::idle(spotify(MediaPlaybackState::Playing));
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        assert!(
+            queued(&monitor).is_empty(),
+            "an even number of clicks sends nothing"
+        );
+        assert_eq!(monitor.latest().state, MediaPlaybackState::Playing);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        assert_eq!(queued(&monitor), [Command::Pause]);
+    }
+
+    #[test]
+    fn next_between_two_play_pause_clicks_is_kept_alone() {
+        let monitor = SmtcMediaMonitor::idle(spotify(MediaPlaybackState::Playing));
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        monitor.send_transport(MediaTransportCommand::Next);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        assert_eq!(queued(&monitor), [Command::Next]);
+    }
+
+    #[test]
+    fn play_pause_without_a_known_state_toggles() {
+        for snapshot in [
+            spotify(MediaPlaybackState::Stopped),
+            MediaMetadataSnapshot::default(),
+        ] {
+            let monitor = SmtcMediaMonitor::idle(snapshot);
+            monitor.send_transport(MediaTransportCommand::PlayPause);
+            assert_eq!(queued(&monitor), [Command::Toggle]);
+        }
+    }
+
+    #[test]
+    fn a_click_after_the_worker_took_the_queue_starts_a_new_target() {
+        let monitor = SmtcMediaMonitor::idle(spotify(MediaPlaybackState::Playing));
+        let worker = monitor.worker(MediaSourceFilter::All, false, false);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        let (taken, _) = worker.take_commands();
+        assert_eq!(taken, [Command::Pause]);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        assert_eq!(queued(&monitor), [Command::Play]);
+    }
+
+    #[test]
+    fn a_query_that_overlaps_a_command_is_dropped() {
+        let monitor = SmtcMediaMonitor::idle(music(MediaPlaybackState::Playing, 10.0));
+        let worker = monitor.worker(MediaSourceFilter::All, false, false);
+        let before = worker.query_start();
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        let mut rev = 0;
+        let _ = monitor.snapshot_if_changed(&mut rev);
+        let stale = music(MediaPlaybackState::Playing, 11.0);
+        assert!(!worker.publish(stale.clone(), Instant::now(), before));
+        assert_eq!(monitor.latest().state, MediaPlaybackState::Paused);
+        assert!(monitor.snapshot_if_changed(&mut rev).is_none());
+        // A query that started while the command was still running is dropped too.
+        let in_flight = worker.query_start();
+        assert!(!worker.publish(stale.clone(), Instant::now(), in_flight));
+        assert_eq!(monitor.latest().state, MediaPlaybackState::Paused);
+        // A query that started after the command finished is published.
+        let (_, sent) = worker.take_commands();
+        monitor.commands_done.store(sent, Ordering::Release);
+        let fresh = worker.query_start();
+        assert!(worker.publish(stale, Instant::now(), fresh));
+        assert_eq!(
+            monitor.snapshot_if_changed(&mut rev).unwrap().state,
+            MediaPlaybackState::Playing
+        );
+    }
+
+    #[test]
+    fn clicks_that_cancel_out_still_finish_on_the_transport_thread() {
+        let monitor = SmtcMediaMonitor::idle(spotify(MediaPlaybackState::Playing));
+        let worker = monitor.worker(MediaSourceFilter::All, false, false);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        monitor.send_transport(MediaTransportCommand::PlayPause);
+        let (commands, sent) = worker.wait_for_commands().unwrap();
+        assert!(commands.is_empty());
+        assert_eq!(sent, 2);
+    }
+
+    #[test]
+    fn the_transport_thread_runs_while_a_query_would_be_slow() {
+        let mut monitor = SmtcMediaMonitor::idle(MediaMetadataSnapshot::default());
+        let worker = monitor.worker(MediaSourceFilter::All, false, false);
+        monitor
+            .threads
+            .push(thread::spawn(move || worker.run_transport()));
+        // An empty snapshot has no controllable source, so the command runs no script.
+        monitor.send_transport(MediaTransportCommand::Next);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while monitor.commands_done.load(Ordering::Acquire) != 1 {
+            assert!(Instant::now() < deadline, "command not finished");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            *monitor.query_wake.0.lock().unwrap(),
+            "the query thread is woken"
+        );
+        monitor.stop();
+    }
+
+    #[test]
+    fn player_scripts_do_not_round_the_position() {
+        for script in [MUSIC_SCRIPT, SPOTIFY_SCRIPT] {
+            assert!(!script.contains("round p"), "{script}");
+            assert!(script.ends_with("& d & p\nend tell"), "{script}");
+        }
+    }
+
+    #[test]
+    fn exponent_positions_parse() {
+        assert!((seconds("1,2345E+4\n") - 12_345.0).abs() < 1e-9);
+        assert!((seconds("83,417") - 83.417).abs() < 1e-9);
+    }
+
+    #[test]
+    fn sample_time_is_the_middle_of_the_query() {
+        let start = Instant::now();
+        let end = start + Duration::from_millis(800);
+        assert_eq!(midpoint(start, end), start + Duration::from_millis(400));
+        assert_eq!(midpoint(end, start), end);
     }
 
     #[test]
