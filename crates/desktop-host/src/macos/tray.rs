@@ -1,6 +1,6 @@
 //! Menu bar status item with the same API as the Windows tray icon.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -32,6 +32,8 @@ pub struct TrayLabels {
     pub unmute: String,
     /// Advance to the next playlist/library wallpaper.
     pub next_wallpaper: String,
+    /// Switch to the next playlist; shown only while playlists exist.
+    pub next_playlist: String,
     /// Reload the active wallpaper.
     pub reload: String,
     /// Exit the application.
@@ -47,6 +49,7 @@ impl Default for TrayLabels {
             mute: "Mute".to_string(),
             unmute: "Unmute".to_string(),
             next_wallpaper: "Next Wallpaper".to_string(),
+            next_playlist: "Next Playlist".to_string(),
             reload: "Reload".to_string(),
             exit: "Exit".to_string(),
         }
@@ -54,13 +57,14 @@ impl Default for TrayLabels {
 }
 
 /// Menu item tags are indices into this table.
-const COMMANDS: [TrayCommand; 6] = [
+const COMMANDS: [TrayCommand; 7] = [
     TrayCommand::OpenUi,
     TrayCommand::NextWallpaper,
     TrayCommand::TogglePause,
     TrayCommand::ToggleMute,
     TrayCommand::Reload,
     TrayCommand::Exit,
+    TrayCommand::NextPlaylist,
 ];
 
 fn command_for_tag(tag: isize) -> Option<TrayCommand> {
@@ -103,6 +107,7 @@ pub struct SystemTrayIcon {
     labels: TrayLabels,
     paused: bool,
     muted: bool,
+    has_playlists: Cell<bool>,
 }
 
 impl SystemTrayIcon {
@@ -123,13 +128,14 @@ impl SystemTrayIcon {
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         app.finishLaunching();
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
-        let mut this = Self {
+        let this = Self {
             mtm,
             item,
             target: TrayTarget::new(mtm),
             labels,
             paused: false,
             muted: false,
+            has_playlists: Cell::new(false),
         };
         if let Some(button) = this.item.button(mtm) {
             let image = custom_icon_png
@@ -153,6 +159,13 @@ impl SystemTrayIcon {
         self.rebuild_menu();
     }
 
+    /// Whether the menu offers "Next Playlist".
+    pub fn set_has_playlists(&self, has_playlists: bool) {
+        if self.has_playlists.replace(has_playlists) != has_playlists {
+            self.rebuild_menu();
+        }
+    }
+
     /// Updates the pause and mute labels and the tooltip.
     pub fn update_status(&mut self, paused: bool, muted: bool, tooltip: &str) {
         if let Some(button) = self.item.button(self.mtm) {
@@ -169,12 +182,13 @@ impl SystemTrayIcon {
         std::mem::take(&mut *self.target.ivars().borrow_mut())
     }
 
-    fn rebuild_menu(&mut self) {
+    fn rebuild_menu(&self) {
         let menu = NSMenu::new(self.mtm);
         let l = &self.labels;
         let entries = [
             (TrayCommand::OpenUi, &l.open_ui),
             (TrayCommand::NextWallpaper, &l.next_wallpaper),
+            (TrayCommand::NextPlaylist, &l.next_playlist),
             (
                 TrayCommand::TogglePause,
                 if self.paused { &l.resume } else { &l.pause },
@@ -187,6 +201,9 @@ impl SystemTrayIcon {
             (TrayCommand::Exit, &l.exit),
         ];
         for (command, title) in entries {
+            if command == TrayCommand::NextPlaylist && !self.has_playlists.get() {
+                continue;
+            }
             if command == TrayCommand::Exit {
                 menu.addItem(&NSMenuItem::separatorItem(self.mtm));
             }
@@ -224,7 +241,8 @@ mod tests {
     fn menu_tags_round_trip_to_commands() {
         assert_eq!(command_for_tag(0), Some(TrayCommand::OpenUi));
         assert_eq!(command_for_tag(5), Some(TrayCommand::Exit));
-        assert_eq!(command_for_tag(6), None);
+        assert_eq!(command_for_tag(6), Some(TrayCommand::NextPlaylist));
+        assert_eq!(command_for_tag(7), None);
         assert_eq!(command_for_tag(-1), None);
     }
 }

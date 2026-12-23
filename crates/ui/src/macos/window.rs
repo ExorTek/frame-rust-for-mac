@@ -319,6 +319,15 @@ pub fn pick_wallpaper_file_dialog(_owner: Option<DialogOwner>, language: &str) -
     )
 }
 
+/// Asks for a music file to play with a wallpaper.
+#[must_use]
+pub fn pick_music_file_dialog(_owner: Option<DialogOwner>, language: &str) -> Option<PathBuf> {
+    open_panel(
+        false,
+        crate::i18n::tr_or(language, "dialog.musicTitle", "Choose Music"),
+    )
+}
+
 /// Asks for a folder.
 #[must_use]
 pub fn pick_folder_dialog(_owner: Option<DialogOwner>, title: &str) -> Option<PathBuf> {
@@ -335,3 +344,65 @@ pub fn read_windows_accent_palette() -> WindowsAccentPalette {
         text_on_accent: "#081018".to_string(),
     }
 }
+
+/// Stand-in for the Windows OLE apartment guard: macOS needs no per-thread setup.
+pub struct ComApartmentGuard;
+
+impl ComApartmentGuard {
+    /// Nothing to initialize on macOS.
+    #[must_use]
+    pub fn init_sta() -> Self {
+        Self
+    }
+}
+
+/// Takes the WebView2-only builder options, so the shared builder code compiles on macOS.
+pub trait WebViewBuilderCompat: Sized {
+    /// No-op: the page draws its own dark theme.
+    fn with_theme(self, theme: wry::Theme) -> Self {
+        let _ = theme;
+        self
+    }
+    /// No-op: WKWebView serves the custom scheme directly.
+    fn with_https_scheme(self, enabled: bool) -> Self {
+        let _ = enabled;
+        self
+    }
+    /// No-op: Chromium switches do not apply to WKWebView.
+    fn with_additional_browser_args<S: Into<String>>(self, args: S) -> Self {
+        drop(args.into());
+        self
+    }
+    /// No-op: WKWebView has no browser accelerator keys to turn off.
+    fn with_browser_accelerator_keys(self, enabled: bool) -> Self {
+        let _ = enabled;
+        self
+    }
+    /// No-op on macOS.
+    fn with_default_context_menus(self, enabled: bool) -> Self {
+        let _ = enabled;
+        self
+    }
+}
+
+impl WebViewBuilderCompat for wry::WebViewBuilder<'_> {}
+
+/// The WebView2 memory hint, which WKWebView does not take.
+#[derive(Debug, Clone, Copy)]
+pub enum MemoryUsageLevel {
+    /// Window visible.
+    Normal,
+    /// Window hidden.
+    Low,
+}
+
+/// Takes the WebView2 memory hint on macOS.
+pub trait WebViewCompat {
+    /// No-op: WKWebView manages its own memory.
+    fn set_memory_usage_level(&self, level: MemoryUsageLevel) -> wry::Result<()> {
+        let _ = level;
+        Ok(())
+    }
+}
+
+impl WebViewCompat for wry::WebView {}

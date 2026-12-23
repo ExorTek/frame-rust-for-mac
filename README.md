@@ -82,9 +82,9 @@ Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 | **Live2D** | Cubism 3/4/5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking. |
 | **Music** | Now-playing wallpaper with cover, track info, buttons and a visualizer. |
 
-**Manager app:** per-display and clone layouts, playlists, favorites, horizontal and vertical flip, per-wallpaper properties, a menu bar item, start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
+**Manager app:** per-display and clone layouts, playlists, favorites, horizontal and vertical flip, per-wallpaper properties, **Try on desktop** (a wallpaper plays for a short time, then goes back unless you keep it), **Browse Folder** (pick wallpapers from any folder with previews), a menu bar item with **Next Playlist**, start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
 
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import.
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import, music added to a wallpaper, one decode for cloned video, hiding desktop icons when idle.
 
 ## Known limitations
 

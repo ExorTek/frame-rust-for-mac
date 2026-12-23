@@ -84,6 +84,10 @@ pub struct WorkshopQuery {
     /// When `true`, excludes items tagged `Anime` via Steam's `excludedtags[]` query parameter.
     #[serde(default)]
     pub hide_anime: bool,
+    /// Number the page chose for this request; the answer carries it back, so that an answer to an
+    /// old search is not taken for a new one.
+    #[serde(default)]
+    pub request: u64,
     /// 1-based page number.
     #[serde(default = "default_page")]
     pub page: u32,
@@ -147,6 +151,7 @@ pub struct WorkshopPageResult {
 
 #[cfg(windows)]
 /// RAII wrapper around a WinHTTP `HINTERNET` (`*mut c_void`) handle.
+#[cfg(windows)]
 struct OwnedWinHttp(*mut c_void);
 
 #[cfg(windows)]
@@ -419,6 +424,7 @@ pub fn parse_published_file_details_json(
 
 /// Launches a validated `steam://` or `https://` URI using Win32 `ShellExecuteW` so the
 /// target application (Steam client or default browser) activates cleanly in the foreground.
+#[cfg(any(windows, target_os = "macos"))]
 pub fn open_external_uri(uri: &str) -> Result<(), String> {
     let trimmed = uri.trim();
     if !(trimmed.starts_with("steam://") || trimmed.starts_with("https://")) {
@@ -449,6 +455,12 @@ fn open_with_system(trimmed: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Launches a validated `steam://` or `https://` URI with `xdg-open` (no shell involved).
+#[cfg(target_os = "linux")]
+pub fn open_external_uri(uri: &str) -> Result<(), String> {
+    crate::linux::open::open_uri(uri)
 }
 
 /// Opens a Steam Workshop item directly in the user's installed Steam client via `steam://` URI
@@ -651,6 +663,62 @@ impl WorkshopFolderWatcher {
         }
         out
     }
+}
+
+#[cfg(target_os = "linux")]
+fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
+    use crate::linux::http::{self, HttpError};
+
+    let options = http::Options {
+        user_agent: concat!(
+            "frame-rust/",
+            env!("CARGO_PKG_VERSION"),
+            " (X11; Linux x86_64)"
+        ),
+        accept: None,
+        accept_on_redirect: false,
+        max_bytes: 4 * 1024 * 1024,
+        truncate: true,
+        redirects: Some(checked_redirect),
+    };
+    let mut body = Vec::with_capacity(128 * 1024);
+    http::get(host, path, &options, |chunk, _| {
+        body.extend_from_slice(chunk);
+        Ok(())
+    })
+    .map_err(|err| match err {
+        HttpError::Status(status) => format!("Steam Workshop returned HTTP {status}"),
+        other => format!("Failed to reach Steam Workshop: {other}"),
+    })?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+#[cfg(target_os = "linux")]
+fn winhttp_https_post_form(host: &str, path: &str, form_body: &str) -> Result<String, String> {
+    use crate::linux::http::{self, HttpError};
+
+    let user_agent = concat!(
+        "frame-rust/",
+        env!("CARGO_PKG_VERSION"),
+        " (X11; Linux x86_64)"
+    );
+    let body = http::post_form(host, path, user_agent, form_body, 4 * 1024 * 1024).map_err(
+        |err| match err {
+            HttpError::Status(status) => format!("Steam Workshop returned HTTP {status}"),
+            other => format!("Failed to reach Steam Workshop: {other}"),
+        },
+    )?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+/// Redirects may only stay on `https://steamcommunity.com`.
+#[cfg(target_os = "linux")]
+fn checked_redirect(url: &str) -> Result<(String, String), String> {
+    url.strip_prefix("https://")
+        .and_then(|rest| rest.strip_prefix(STEAM_HOST))
+        .filter(|path| path.starts_with('/'))
+        .map(|path| (STEAM_HOST.to_string(), path.to_string()))
+        .ok_or_else(|| format!("refusing redirect outside Steam Community: `{url}`"))
 }
 
 #[cfg(windows)]
@@ -1118,7 +1186,7 @@ pub fn detect_workshop_dir(we_assets_override: Option<&Path>) -> Option<PathBuf>
     None
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn open_with_system(uri: &str) -> Result<(), String> {
     // `uri` was checked to start with `steam://` or `https://`, so it is never read as an option.
     std::process::Command::new("/usr/bin/open")
@@ -1164,6 +1232,7 @@ mod tests {
     #[test]
     fn builds_encoded_workshop_browse_url() {
         let q = WorkshopQuery {
+            request: 0,
             sort: "trend".into(),
             search: "cyberpunk cat".into(),
             wallpaper_type: "Scene".into(),
@@ -1182,6 +1251,7 @@ mod tests {
         assert!(!url.contains("excludedtags"));
 
         let q_no_anime = WorkshopQuery {
+            request: 0,
             hide_anime: true,
             ..q
         };
@@ -1194,6 +1264,7 @@ mod tests {
     fn parses_escaped_steam_ssr_workshop_json() {
         let sample = r#"window.__SSR = "{\"eresult\":1,\"current_page\":1,\"total_pages\":50,\"total_count\":1500,\"results\":[{\"publishedfileid\":\"3085606089\",\"title\":\"Stray Feline\",\"short_description\":\"Cat in rain\",\"preview_url\":\"https://images.steamusercontent.com/ugc/1/2/\",\"file_size\":\"41943040\",\"subscriptions\":9500,\"tags\":[{\"tag\":\"Scene\",\"display_name\":\"Scene\"},{\"tag\":\"2560 x 1440\",\"display_name\":\"2560 x 1440\"},{\"tag\":\"Everyone\",\"display_name\":\"Everyone\"}]},{\"publishedfileid\":\"9999999999\",\"title\":\"Anime Test\",\"short_description\":\"Test\",\"preview_url\":\"\",\"file_size\":\"1000\",\"subscriptions\":10,\"tags\":[{\"tag\":\"Scene\",\"display_name\":\"Scene\"},{\"tag\":\"Anime\",\"display_name\":\"Anime\"}]}]}";"#;
         let q = WorkshopQuery {
+            request: 0,
             sort: "trend".into(),
             search: String::new(),
             wallpaper_type: String::new(),
@@ -1274,6 +1345,7 @@ mod tests {
             required_tags: Vec::new(),
             hide_anime: false,
             page: 1,
+            request: 0,
         };
         let mut installed = BTreeSet::new();
         installed.insert("3493548690".to_string());

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
+#[cfg(target_os = "macos")]
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -248,20 +249,32 @@ impl WallpaperProject {
             )));
         }
         #[cfg(not(target_os = "macos"))]
-        let file = fs::File::open(&path);
+        let read = crate::read_text_file(&path, MAX_PROJECT_JSON_BYTES);
         // The file is checked after it is opened, so it cannot be swapped after the check.
         #[cfg(target_os = "macos")]
-        let file = open_inside_dir(dir, &path);
-        let mut content = String::new();
-        // One byte over the cap is read, so a file that grows after a size check is still caught.
-        file.and_then(|file| {
+        let read = open_inside_dir(dir, &path).and_then(|file| {
+            if !file.metadata()?.is_file() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "not a regular file",
+                ));
+            }
+            let mut content = String::new();
+            // One byte over the cap is read, so a file that grows after a size check is caught.
             file.take(MAX_PROJECT_JSON_BYTES + 1)
-                .read_to_string(&mut content)
-        })
-        .map_err(io_error)?;
-        if content.len() as u64 > MAX_PROJECT_JSON_BYTES {
-            return Err(ProjectError::TooLarge { path });
-        }
+                .read_to_string(&mut content)?;
+            if content.len() as u64 > MAX_PROJECT_JSON_BYTES {
+                return Err(std::io::ErrorKind::FileTooLarge.into());
+            }
+            Ok(content)
+        });
+        let content = match read {
+            Ok(content) => content,
+            Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
+                return Err(ProjectError::TooLarge { path });
+            }
+            Err(e) => return Err(io_error(e)),
+        };
         let clean = crate::jsonc::sanitize_jsonc(&content);
         serde_json::from_str(&clean).map_err(|source| ProjectError::Parse {
             path: Some(path),
@@ -330,7 +343,8 @@ impl WallpaperProject {
             return match ext.as_str() {
                 "json" | "pkg" => WallpaperType::Scene,
                 "html" | "htm" => WallpaperType::Web,
-                "mp4" | "mkv" | "webm" | "mov" | "avi" | "gif" => WallpaperType::Video,
+                "gif" => WallpaperType::Video,
+                e if crate::VIDEO_EXTENSIONS.contains(&e) => WallpaperType::Video,
                 "exe" => WallpaperType::Application,
                 _ => parsed,
             };

@@ -13,6 +13,8 @@ pub mod error;
 #[cfg_attr(not(windows), path = "host_unsupported.rs")]
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub mod host;
+#[cfg(windows)]
+pub mod icons;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod input;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -62,7 +64,7 @@ pub use pause::{
 #[cfg(windows)]
 pub use pause::{query_battery_saver_active, query_on_battery_power, sample_live_pause_signals};
 #[cfg(windows)]
-pub use tray::{SystemTrayIcon, TrayLabels};
+pub use tray::SystemTrayIcon;
 #[cfg(windows)]
 pub use window::{Synthetic24h2Host, WallpaperWindow};
 
@@ -76,12 +78,12 @@ pub use macos::{
 #[cfg(target_os = "linux")]
 pub use linux::{
     DesktopEmbedTarget, DesktopHierarchySnapshot, DesktopHost, EmbeddedAppWallpaper, EmbeddingMode,
-    NativeWindowHandle, Synthetic24h2Host, SystemTrayIcon, WallpaperWindow,
-    enable_per_monitor_dpi_awareness, enumerate_monitors, inspect_desktop_hierarchy,
-    list_top_level_shell_windows, lower_process_priority_below_normal,
+    NamedEvent, NativeWindowHandle, Synthetic24h2Host, SystemTrayIcon, WallpaperWindow,
+    compositor_connection_lost, enable_per_monitor_dpi_awareness, enumerate_monitors,
+    inspect_desktop_hierarchy, list_top_level_shell_windows, lower_process_priority_below_normal,
     lower_process_tree_priority_below_normal, poll_left_mouse_button, probe_and_prepare_desktop,
-    refresh_desktop_surface, signal_named_event, trim_process_tree_working_sets,
-    trim_process_working_set,
+    refresh_desktop_surface, set_tray_wake_handler, signal_named_event, take_tray_activation_token,
+    trim_process_tree_working_sets, trim_process_working_set, trim_webview_children_working_sets,
 };
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -177,6 +179,8 @@ pub enum TrayCommand {
     OpenUi,
     /// User clicked "Next Wallpaper" in UI mode.
     NextWallpaper,
+    /// User clicked "Next Playlist" (offered once a playlist has wallpapers).
+    NextPlaylist,
     /// User clicked "Pause Wallpaper" / "Resume Wallpaper".
     TogglePause,
     /// User clicked "Mute Audio" / "Unmute Audio".
@@ -463,6 +467,47 @@ pub fn signal_named_event(name: &str) {
         if let Ok(handle) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR::from_raw(wide.as_ptr())) {
             let _ = SetEvent(handle);
             let _ = CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+/// User-visible native tray menu labels. English defaults match the historical menu text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayLabels {
+    /// Primary menu item reopening the UI window.
+    pub open_ui: String,
+    /// Pause toggle label when playback is running.
+    pub pause: String,
+    /// Pause toggle label when playback is paused.
+    pub resume: String,
+    /// Mute toggle label when audio is unmuted.
+    pub mute: String,
+    /// Mute toggle label when audio is muted.
+    pub unmute: String,
+    /// Advance to the next playlist/library wallpaper.
+    pub next_wallpaper: String,
+    /// Switch the rotation to the next playlist.
+    pub next_playlist: String,
+    /// Reload the active wallpaper.
+    pub reload: String,
+    /// Exit the application.
+    pub exit: String,
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+impl Default for TrayLabels {
+    fn default() -> Self {
+        Self {
+            open_ui: "Open frame-rust".to_string(),
+            pause: "Pause".to_string(),
+            resume: "Resume".to_string(),
+            mute: "Mute".to_string(),
+            unmute: "Unmute".to_string(),
+            next_wallpaper: "Next Wallpaper".to_string(),
+            next_playlist: "Next Playlist".to_string(),
+            reload: "Reload".to_string(),
+            exit: "Exit".to_string(),
         }
     }
 }

@@ -1,19 +1,31 @@
 //! Developer CLI utilities (desktop embedding probes, GPU swapchain
 //! benchmarks, Phase 1 animated color runner, Phase 2 video runner, and future format tools).
 
+#[cfg(any(windows, target_os = "linux"))]
+mod audio_owner;
+#[cfg(windows)]
+mod clone_show;
+#[cfg(target_os = "linux")]
+mod linux;
 mod live2d;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 mod macos_audio;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod music;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+mod own_music;
+#[cfg(any(windows, target_os = "linux"))]
 mod phase3;
 mod phase4a;
 mod phase4b;
 mod phase5;
+#[cfg(any(windows, target_os = "linux"))]
+mod present_stall;
 #[cfg(windows)]
+mod stall_watch;
+#[cfg(any(windows, target_os = "linux"))]
 mod stream;
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -78,12 +90,21 @@ fn main() -> ExitCode {
         eprintln!("Worker panic at {loc}: {msg}");
     }));
 
-    let args: Vec<String> = env::args().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    linux::init_logging();
+
+    // Lossy, so that a file name that is not Unicode is reported as missing instead of a panic.
+    let args: Vec<String> = env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let cmd = args.first().map(String::as_str).unwrap_or("help");
 
     let result = match cmd {
         #[cfg(windows)]
         "probe-desktop" => cmd_probe_desktop(),
+        #[cfg(target_os = "linux")]
+        "probe-desktop" => linux::cmd_probe_desktop(),
         #[cfg(windows)]
         "test-gdi-embed" => {
             let secs = parse_u64_flag(&args[1..], "--seconds", 2);
@@ -103,12 +124,14 @@ fn main() -> ExitCode {
         "run-video" => cmd_run_video(&args[1..]),
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         "video-thumb" => cmd_video_thumb(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         "run-stream" => stream::cmd_run_stream(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         "probe-libmpv" => stream::cmd_probe_libmpv(&args[1..]),
         #[cfg(windows)]
         "bench-video" => cmd_bench_video(&args[1..]),
+        #[cfg(target_os = "linux")]
+        "bench-video" => linux::cmd_bench_video(&args[1..]),
         "pkg-extract" => phase4a::cmd_pkg_extract(&args[1..]),
         "tex-to-png" => phase4a::cmd_tex_to_png(&args[1..]),
         "scene-dump" => phase4a::cmd_scene_dump(&args[1..]),
@@ -124,22 +147,24 @@ fn main() -> ExitCode {
         "run-live2d" => live2d::cmd_run_live2d(&args[1..]),
         #[cfg(target_os = "macos")]
         "run-live2d" => macos::cmd_run_live2d(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         "run-music" => music::cmd_run_music(&args[1..]),
         #[cfg(target_os = "macos")]
         "run-music" => macos::cmd_run_music(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         "run-web" => phase3::cmd_run_web(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         "test-web-shim" => phase3::cmd_test_web_shim(&args[1..]),
-        #[cfg(any(windows, target_os = "macos"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         "probe-audio" => cmd_probe_audio(&args[1..]),
         "list-library" => phase5::cmd_list_library(&args[1..]),
         "show-config" => phase5::cmd_show_config(&args[1..]),
         #[cfg(windows)]
         "run-app" => phase5::cmd_run_app(&args[1..]),
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
+        #[cfg(windows)]
+        "icon-guard" => cmd_icon_guard(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
         "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "bench-video"
         | "run-web" | "test-web-shim" | "run-app" => Err(format!(
@@ -150,10 +175,20 @@ fn main() -> ExitCode {
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(target_os = "linux")]
-        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "bench-video" | "run-music"
-        | "run-web" | "test-web-shim" | "probe-audio" | "run-app" | "run-wallpaper" => Err(
-            format!("{cmd} is unsupported on this platform; only headless commands are available"),
-        ),
+        "test-gdi-embed" => Err(format!(
+            "{cmd} is unsupported on this platform: GDI is Windows-only (use `run-color` to test \
+             wallpaper placement)"
+        )),
+        #[cfg(target_os = "linux")]
+        "bench-wgpu-24h2" => Err(format!(
+            "{cmd} is unsupported on this platform: it compares Windows 11 24H2 swapchain styles; \
+             Linux always renders with Vulkan on Wayland"
+        )),
+        #[cfg(target_os = "linux")]
+        "run-app" => Err(format!(
+            "{cmd} is unsupported on this platform. {}",
+            linux::APP_UNSUPPORTED
+        )),
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
@@ -165,9 +200,20 @@ fn main() -> ExitCode {
         }
     };
 
+    // The host turns a dead compositor into a quit request, and renderers fail in various ways;
+    // report either as the one real cause.
+    #[cfg(target_os = "linux")]
+    let result = if frame_desktop_host::compositor_connection_lost() {
+        Err("lost connection to the compositor".to_owned())
+    } else {
+        result
+    };
+
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
+            #[cfg(target_os = "linux")]
+            linux::mute_log();
             eprintln!("Error: {err}");
             ExitCode::FAILURE
         }
@@ -226,6 +272,23 @@ pub(crate) fn install_ctrlc_flag() -> Result<Arc<AtomicBool>, String> {
     })
     .map_err(|e| format!("failed to install Ctrl-C handler: {e}"))?;
     Ok(stop)
+}
+
+/// Formats a desktop host error for the terminal; `target` is the `--monitor` argument.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn host_error(
+    err: frame_desktop_host::DesktopHostError,
+    target: Option<&str>,
+) -> String {
+    #[cfg(target_os = "linux")]
+    {
+        linux::host_error(&err, target)
+    }
+    #[cfg(windows)]
+    {
+        let _ = target;
+        err.to_string()
+    }
 }
 
 #[cfg(windows)]
@@ -626,7 +689,8 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
         target_monitor: parse_str_flag(args, "--monitor").map(str::to_string),
         ..DesktopHostConfig::default()
     };
-    let mut host = DesktopHost::new(host_cfg).map_err(|e| e.to_string())?;
+    let mut host =
+        DesktopHost::new(host_cfg).map_err(|e| host_error(e, parse_str_flag(args, "--monitor")))?;
 
     let gpu_cfg = GpuContextConfig {
         #[cfg(windows)]
@@ -654,6 +718,8 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
     let start = Instant::now();
     let mut last_pause_check = Instant::now();
     let mut rendered_frames: u64 = 0;
+    let mut unpainted = unpainted_monitors(&host);
+    let mut stalls = present_stall::PresentStalls::default();
 
     while !stop.load(Ordering::Acquire) {
         if let Some(secs) = max_seconds
@@ -675,6 +741,7 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
 
         if !events.topology_diff.is_empty() || events.explorer_reattached {
             bundle.sync_with_host(&host)?;
+            unpainted = unpainted_monitors(&host);
         }
 
         if bundle.gpu.is_device_lost() {
@@ -683,7 +750,7 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
             bundle = RenderBundle::build(&host, gpu_cfg)?;
         }
 
-        if events.all_monitors_paused() {
+        if events.all_monitors_paused() && unpainted.is_empty() {
             // Zero GPU submission and kernel-level sleep when every monitor is paused.
             host.wait_for_events(250);
             continue;
@@ -695,7 +762,7 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
         for win in host.windows() {
             let name = &win.monitor().device_name;
             let paused = events.pause_states.get(name).is_some_and(|r| r.is_paused());
-            if paused {
+            if paused && !unpainted.contains(name) {
                 continue;
             }
             let cursor_norm = cursor.as_ref().and_then(|c| {
@@ -705,16 +772,27 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
                     None
                 }
             });
-            if let Some(surface) = bundle.surfaces.get(name)
-                && let Err(err) = surface.render_animated_frame(
+            if let Some(surface) = bundle.surfaces.get(name) {
+                let outcome = surface.render_animated_frame(
                     &bundle.gpu,
                     &bundle.pipeline,
                     elapsed_sec,
                     cursor_norm,
-                )
-            {
-                eprintln!("Render warning on {name}: {err}");
+                );
+                stalls.observe(name, &outcome);
+                match outcome {
+                    Ok(()) => {
+                        unpainted.remove(name);
+                    }
+                    Err(err) => eprintln!("Render warning on {name}: {err}"),
+                }
             }
+        }
+        if stalls.recover(&mut host, |name| {
+            bundle.surfaces.remove(name);
+        })? {
+            bundle.sync_with_host(&host)?;
+            unpainted = unpainted_monitors(&host);
         }
         rendered_frames += 1;
 
@@ -751,6 +829,20 @@ pub(crate) fn start_other_audio_monitor() -> frame_audio::OtherAudioMonitor {
         .map(|r| r.exe_name)
         .collect();
     frame_audio::OtherAudioMonitor::start_ignoring(exempt)
+}
+
+/// Monitors owed one frame even while paused: all of them at the start and after every monitor
+/// change, because a new or resized Wayland surface shows nothing (or a stale picture) until it
+/// is painted. Always empty on Windows, where the runners behave as before.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn unpainted_monitors(host: &DesktopHost) -> std::collections::HashSet<String> {
+    if !cfg!(target_os = "linux") {
+        return std::collections::HashSet::new();
+    }
+    host.windows()
+        .iter()
+        .map(|w| w.monitor().device_name.clone())
+        .collect()
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -843,8 +935,27 @@ fn resolve_video_input(raw_path: &str) -> Result<(PathBuf, Option<String>), Stri
 fn linux_video_backend_label(backend: MpvRenderBackend) -> &'static str {
     match backend {
         MpvRenderBackend::SoftwareFallback => "libmpv/EGL (hwdec=no)",
-        _ => "libmpv/EGL (hwdec=auto-safe)",
+        _ => "libmpv/EGL (hardware decoding)",
     }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+/// `frame-tools icon-guard --pid <ui> --marker <file>`: shows the desktop icons again if the app
+/// that hid them exits while its marker file is still there (#113).
+#[cfg(windows)]
+fn cmd_icon_guard(args: &[String]) -> Result<(), String> {
+    let pid = parse_opt_u64_flag(args, "--pid")
+        .and_then(|pid| u32::try_from(pid).ok())
+        .ok_or_else(|| "missing --pid for `icon-guard`".to_string())?;
+    let marker = parse_str_flag(args, "--marker")
+        .map(Path::new)
+        .ok_or_else(|| "missing --marker for `icon-guard`".to_string())?;
+    frame_desktop_host::icons::wait_for_process_exit(pid);
+    if marker.exists() {
+        frame_desktop_host::icons::set_desktop_icons_visible(true);
+        let _ = std::fs::remove_file(marker);
+    }
+    Ok(())
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -860,22 +971,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             .and_then(|n| n.to_str())
             .is_some_and(|n| n.eq_ignore_ascii_case(frame_scene::STREAM_MANIFEST_FILE))
     {
-        #[cfg(windows)]
-        {
-            return stream::cmd_run_stream(args);
-        }
-        #[cfg(not(windows))]
-        {
-            return Err(
-                "YouTube stream wallpapers (`run-stream`) are currently supported on Windows only."
-                    .to_string(),
-            );
-        }
+        return stream::cmd_run_stream(args);
     }
     let flag_args = &args[1..];
 
     let (media_path, project_title) = resolve_video_input(input)?;
-    if !media_path.exists() {
+    if !media_path.is_file() {
         return Err(format!(
             "video media file not found: `{}`",
             media_path.display()
@@ -885,6 +986,14 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let scale_str = parse_str_flag(flag_args, "--scale").unwrap_or("fill");
     let scale_mode = VideoScaleMode::parse(scale_str)
         .ok_or_else(|| format!("invalid --scale `{scale_str}` (use fill|fit|stretch|center)"))?;
+
+    #[cfg(target_os = "linux")]
+    if linux::is_animated_webp(&media_path) {
+        let page = linux::animated_webp_page(&media_path, scale_str)?;
+        let mut web_args = vec![page.to_string_lossy().into_owned()];
+        web_args.extend_from_slice(flag_args);
+        return phase3::cmd_run_web(&web_args);
+    }
 
     let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("gpu-next-zero-copy");
     let backend = MpvRenderBackend::parse(backend_str).ok_or_else(|| {
@@ -928,6 +1037,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())
             .unwrap_or_default();
     let display_ov = saved_settings.display_override_for_path(Path::new(input));
+    // Without a pin libmpv takes the default adapter, often the discrete GPU (#114).
+    #[cfg(windows)]
+    let d3d11_adapter = d3d11_adapter.or_else(|| {
+        let high_perf = has_flag(flag_args, "--high-perf") || saved_settings.high_perf_gpu;
+        frame_render::adapter::video_adapter_name(high_perf)
+    });
     // Only WebView2 takes a CSS filter / transform. libmpv gets the same settings as its own properties.
     #[cfg(windows)]
     let css_filter = display_ov.to_css_filter();
@@ -969,6 +1084,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             span_all,
             ready_event.as_deref(),
             max_seconds,
+            own_music::OwnMusic::start(flag_args, muted || synthetic),
         );
     };
     // Linux has no WebView2 media path: libmpv plays videos, GIFs and still images.
@@ -989,7 +1105,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         start_hidden: false,
         span_all_monitors: span_all,
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| host_error(e, parse_str_flag(flag_args, "--monitor")))?;
 
     let scaling_quality = if has_flag(flag_args, "--fast-scaling") {
         VideoScalingQuality::Fast
@@ -1001,11 +1117,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         VideoScalingQuality::Fast
     };
 
+    // Every player starts muted; the loop unmutes the one that carries the sound.
     let player_cfg = VideoPlayerConfig {
         backend,
         scale_mode,
         scaling_quality,
-        muted,
+        muted: true,
         volume,
         speed,
         brightness: ((display_ov.brightness - 1.0) * 100.0) as f64,
@@ -1021,7 +1138,33 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     };
 
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
-    for win in host.windows() {
+    // Clone mode can decode once and show that picture on every display (#85).
+    #[cfg(windows)]
+    let mut clone_show = (saved_settings.single_decode_clone
+        && saved_settings.display_mode.eq_ignore_ascii_case("clone")
+        && !span_all
+        && clone_show::can_share(
+            &clone_show::display_sizes(&host),
+            scale_mode == VideoScaleMode::Center,
+        ))
+    .then(|| clone_show::CloneShow::new(&host));
+    #[cfg(windows)]
+    let single_decode = clone_show.is_some();
+    #[cfg(not(windows))]
+    let single_decode = false;
+    #[cfg(windows)]
+    if let (Some(show), Some(win)) = (&clone_show, host.windows().first()) {
+        let player = show
+            .player(&mpv_lib, &player_cfg, &media_path)
+            .map_err(|e| e.to_string())?;
+        players.insert(win.monitor().device_name.clone(), player);
+        println!(
+            "Clone mode: one decoder for {} displays.",
+            host.windows().len()
+        );
+    }
+    // One player per display otherwise.
+    for win in host.windows().iter().filter(|_| !single_decode) {
         let player = VideoPlayer::attach_to_window(
             &mpv_lib,
             win,
@@ -1051,6 +1194,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         scale_mode,
     );
 
+    // Linux windows map with their first frame (see below), so they are revealed right away.
+    #[cfg(target_os = "linux")]
+    if ready_event.is_some() {
+        host.reveal_windows();
+    }
+    #[cfg(windows)]
     if let Some(ev) = ready_event.as_deref() {
         // Wait for mpv to configure its video output and decode the first frame before signaling
         // readiness so the UI only shows "Applied" once playback is live (#91/#86).
@@ -1064,6 +1213,9 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
                     all_ready = false;
                 }
             }
+            if let (Some(show), Some(player)) = (clone_show.as_mut(), players.values().next()) {
+                all_ready &= show.update(&host, player);
+            }
             if all_ready {
                 break;
             }
@@ -1071,6 +1223,9 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         }
         frame_desktop_host::signal_named_event(ev);
     }
+    // Linux windows map with their first frame, so the ready event waits for it.
+    #[cfg(target_os = "linux")]
+    let mut first_frame = linux::FirstFrameGate::new(ready_event.clone(), &media_path);
     frame_desktop_host::lower_process_priority_below_normal();
 
     let mut other_audio_mon = watch_other_audio.then(start_other_audio_monitor);
@@ -1079,6 +1234,10 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let mut last_pause_check = Instant::now();
     let mut logged_stats = false;
     let mut was_all_paused = false;
+    let mut audio_owner = audio_owner::AudioOwner::default();
+    let mut own_music = own_music::OwnMusic::start(flag_args, muted || synthetic);
+    #[cfg(windows)]
+    let mut stall_watches: HashMap<String, stall_watch::StallWatch> = HashMap::new();
 
     while !stop.load(Ordering::Acquire) {
         if let Some(secs) = max_seconds
@@ -1097,7 +1256,20 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             break;
         }
 
-        if !events.topology_diff.is_empty() {
+        #[cfg(windows)]
+        if let Some(show) = clone_show.as_mut()
+            && !events.topology_diff.is_empty()
+        {
+            show.reset();
+            // The one player lives on even if the display it was filed under is gone.
+            if let Some(first) = host.windows().first()
+                && let Some(key) = players.keys().next().cloned()
+                && let Some(player) = players.remove(&key)
+            {
+                players.insert(first.monitor().device_name.clone(), player);
+            }
+        }
+        if !events.topology_diff.is_empty() && !single_decode {
             for removed in &events.topology_diff.removed {
                 players.remove(removed);
             }
@@ -1135,13 +1307,77 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             .as_ref()
             .is_some_and(OtherAudioMonitor::is_other_app_playing);
         let eff_muted = muted || events.app_rule_mute || other_audio_active;
+        #[cfg(target_os = "linux")]
+        first_frame.poll(&players)?;
+        let is_paused = |name: &str| {
+            if single_decode {
+                events.all_monitors_paused()
+            } else {
+                events.pause_states.get(name).is_some_and(|r| r.is_paused())
+            }
+        };
+        let audible = audio_owner.update(
+            host.windows(),
+            |name| players.contains_key(name),
+            |name| is_paused(name),
+        );
         for (name, player) in &mut players {
             let _ = player.drain_events();
-            let should_pause = events.pause_states.get(name).is_some_and(|r| r.is_paused());
+            let should_pause = is_paused(name);
             if let Err(err) = player.set_paused(should_pause) {
                 eprintln!("Pause update warning on {name}: {err}");
             }
-            let _ = player.set_muted(eff_muted);
+            // Added music plays instead of the video's own sound.
+            let _ = player
+                .set_muted(own_music.is_some() || eff_muted || audible != Some(name.as_str()));
+        }
+        if let Some(music) = own_music.as_mut() {
+            music.update(events.all_monitors_paused(), eff_muted);
+        }
+
+        // A video that stops moving is built again, which pause and play did by hand (#91).
+        #[cfg(windows)]
+        for win in host.windows() {
+            let name = &win.monitor().device_name;
+            let Some(player) = players.get(name) else {
+                continue;
+            };
+            let playing =
+                !is_paused(name) && player.duration_secs().is_some_and(|secs| secs >= 1.0);
+            let position = player.position_secs();
+            let watch = stall_watches.entry(name.clone()).or_default();
+            if !watch.needs_rebuild(Instant::now(), playing, position) {
+                continue;
+            }
+            eprintln!(
+                "[{name}] video stopped at {position:?} s, building the player again: {:?}",
+                player.query_stats()
+            );
+            players.remove(name);
+            let rebuilt = if let Some(show) = clone_show.as_mut() {
+                show.reset();
+                show.player(&mpv_lib, &player_cfg, &media_path)
+            } else {
+                VideoPlayer::attach_to_window(
+                    &mpv_lib,
+                    win,
+                    win.monitor().bounds.width(),
+                    win.monitor().bounds.height(),
+                    player_cfg.clone(),
+                )
+                .and_then(|player| player.load_file(&media_path).map(|()| player))
+            };
+            match rebuilt {
+                Ok(player) => {
+                    players.insert(name.clone(), player);
+                }
+                Err(err) => eprintln!("[{name}] could not build the player again: {err}"),
+            }
+        }
+
+        #[cfg(windows)]
+        if let (Some(show), Some(player)) = (clone_show.as_mut(), players.values().next()) {
+            show.update(&host, player);
         }
 
         if !logged_stats && start.elapsed() >= Duration::from_millis(1200) {
@@ -1171,7 +1407,10 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
 
         // Video decoding/presentation runs on mpv's own GPU thread; host thread sleeps
         // cleanly in the OS kernel with ~0.0% CPU usage!
+        #[cfg(windows)]
         host.wait_for_events(500);
+        #[cfg(target_os = "linux")]
+        host.wait_for_events(if first_frame.pending() { 20 } else { 500 });
     }
 
     if let Some(ref mut mon) = other_audio_mon {
@@ -1206,6 +1445,7 @@ fn run_media_with_builtin_webview(
     span_all_monitors: bool,
     ready_event: Option<&str>,
     max_seconds: Option<u64>,
+    mut own_music: Option<own_music::OwnMusic>,
 ) -> Result<(), String> {
     let _ = enable_per_monitor_dpi_awareness();
     let stop = install_ctrlc_flag()?;
@@ -1228,13 +1468,17 @@ fn run_media_with_builtin_webview(
     };
     let vol_norm = (volume / 100.0).clamp(0.0, 1.0);
     let mut views: HashMap<String, frame_web::MediaWallpaperView> = HashMap::new();
+    let mut audio_owner = audio_owner::AudioOwner::default();
+    let audible = audio_owner
+        .update(host.windows(), |_| true, |_| false)
+        .map(str::to_string);
     for win in host.windows() {
         let cfg = frame_web::MediaWallpaperConfig {
             media_path: media_path.to_path_buf(),
             width: win.monitor().bounds.width(),
             height: win.monitor().bounds.height(),
             object_fit: object_fit.to_string(),
-            muted: muted || synthetic,
+            muted: muted || synthetic || audible.as_deref() != Some(&win.monitor().device_name),
             volume: vol_norm,
             speed,
             css_filter: css_filter.clone(),
@@ -1270,8 +1514,9 @@ fn run_media_with_builtin_webview(
     }
     frame_desktop_host::lower_process_priority_below_normal();
 
-    let mut other_audio_mon = (watch_other_audio && !frame_web::is_image_media_path(media_path))
-        .then(start_other_audio_monitor);
+    let mut other_audio_mon = (watch_other_audio
+        && (!frame_web::is_image_media_path(media_path) || own_music.is_some()))
+    .then(start_other_audio_monitor);
     let start = Instant::now();
     let pause_poll_interval = Duration::from_millis(500);
     let mut last_pause_check = Instant::now();
@@ -1306,7 +1551,7 @@ fn run_media_with_builtin_webview(
                         width: win.monitor().bounds.width(),
                         height: win.monitor().bounds.height(),
                         object_fit: object_fit.to_string(),
-                        muted: muted || synthetic,
+                        muted: true,
                         volume: vol_norm,
                         speed,
                         css_filter: css_filter.clone(),
@@ -1322,10 +1567,18 @@ fn run_media_with_builtin_webview(
             .as_ref()
             .is_some_and(OtherAudioMonitor::is_other_app_playing);
         let eff_muted = muted || synthetic || events.app_rule_mute || other_audio_active;
+        let audible = audio_owner.update(
+            host.windows(),
+            |name| views.contains_key(name),
+            |name| events.pause_states.get(name).is_some_and(|r| r.is_paused()),
+        );
         for (name, view) in &mut views {
             let should_pause = events.pause_states.get(name).is_some_and(|r| r.is_paused());
             view.set_paused(should_pause);
-            view.set_muted(eff_muted);
+            view.set_muted(own_music.is_some() || eff_muted || audible != Some(name.as_str()));
+        }
+        if let Some(music) = own_music.as_mut() {
+            music.update(events.all_monitors_paused(), eff_muted);
         }
         if !did_post_load_trim && start.elapsed() >= Duration::from_secs(4) {
             did_post_load_trim = true;
@@ -1361,7 +1614,7 @@ fn cmd_bench_video(args: &[String]) -> Result<(), String> {
         .ok_or_else(|| "missing <video-or-project-dir> argument for `bench-video`".to_string())?;
     let flag_args = &args[1..];
     let (media_path, _) = resolve_video_input(input)?;
-    if !media_path.exists() {
+    if !media_path.is_file() {
         return Err(format!(
             "video media file not found: `{}`",
             media_path.display()
@@ -1463,13 +1716,18 @@ fn cmd_bench_video(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn cmd_probe_audio(args: &[String]) -> Result<(), String> {
     let seconds = parse_u64_flag(args, "--seconds", 2).clamp(1, 30);
     let mut cap = frame_audio::WasapiLoopbackCapture::start();
     let start = Instant::now();
     let mut max_peak = 0.0f32;
     let mut ticks = 0u32;
+    #[cfg(windows)]
+    println!("Probing Windows WASAPI loopback audio for {seconds}s...");
+    #[cfg(target_os = "linux")]
+    println!("Probing PulseAudio/PipeWire loopback audio for {seconds}s...");
+    #[cfg(target_os = "macos")]
     println!("Probing system audio capture for {seconds}s...");
     let others = frame_audio::OtherAudioMonitor::start();
     while start.elapsed() < Duration::from_secs(seconds) {
@@ -1491,6 +1749,11 @@ fn cmd_probe_audio(args: &[String]) -> Result<(), String> {
         );
     }
     cap.stop();
+    #[cfg(target_os = "linux")]
+    println!("Loopback probe complete: ticks={ticks}, max_peak={max_peak:.4}");
+    #[cfg(windows)]
+    println!("WASAPI probe complete: ticks={ticks}, max_peak={max_peak:.4}");
+    #[cfg(target_os = "macos")]
     println!("Audio probe complete: ticks={ticks}, max_peak={max_peak:.4}");
     Ok(())
 }
@@ -1738,14 +2001,24 @@ fn print_help() {
           compare <ref> <cand> [--diff-out <png>]
           list-library [--extra-dir <path>] [--type <kind>] [--we-assets <path>]
           show-config [--config <path>]
+          video-thumb <video> <out.jpg>
+          probe-libmpv [--mpv-dll <path>]
         Desktop commands (Wayland, see docs/linux.md):
+          run-wallpaper [id-or-title-or-path] [--monitor NAME] [--fps N] [--volume 0..100] [--mute|--unmute] [--high-perf] [--we-assets <path>] [--config <path>] [--save] [--seconds N]
           run-color [--fps N] [--seconds N] [--monitor NAME] [--no-pause]
           run-scene <scene-dir-or-pkg> [--fps N] [--seconds N] [--monitor NAME] [--we-assets <path>] [--no-pause] [--high-perf] [--mute] [--volume 0..100]
           run-live2d <model3-or-dir> [--fps N] [--seconds N] [--monitor NAME] [--high-perf] [--no-pause] [--no-tray]
-          run-video <video-gif-image-or-project-dir> [--seconds N] [--monitor NAME] [--backend software] [--mute]
+          run-music [--source all|spotify|apple_music] [--fps N] [--seconds N] [--monitor NAME] [--no-visualizer] [--viz-style bars|mirror|wave] [--backdrop blur|gradient|minimal] [--exclude-browsers]
+          run-video <video-gif-image-or-project-dir> [--seconds N] [--monitor NAME] [--scale fill|fit|stretch|center] [--backend software] [--unmute] [--volume 0..100] [--no-pause]
+          run-stream <stream-project-dir> [--monitor NAME] [--unmute] [--seconds N] (needs yt-dlp)
+          run-web <web-dir-or-html> [--fps N] [--seconds N] [--monitor NAME] [--no-pause]
+          test-web-shim [--seconds N]
+          probe-desktop
+          bench-video <video> [--seconds N] [--monitor NAME]
+        Diagnostics:
+          probe-audio [--seconds N]
         Unsupported commands:
-          probe-desktop, test-gdi-embed, bench-wgpu-24h2, bench-video, run-web,
-          test-web-shim, probe-audio, run-app, run-wallpaper"
+          test-gdi-embed, bench-wgpu-24h2, run-app"
     );
 }
 
@@ -1763,7 +2036,7 @@ mod tests {
         ] {
             assert_eq!(
                 linux_video_backend_label(backend),
-                "libmpv/EGL (hwdec=auto-safe)"
+                "libmpv/EGL (hardware decoding)"
             );
         }
         assert_eq!(

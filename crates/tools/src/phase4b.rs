@@ -26,14 +26,31 @@ use frame_desktop_host::{
 };
 #[cfg(any(windows, target_os = "linux"))]
 use frame_render::SceneMonitorSurface;
+#[cfg(any(windows, target_os = "linux"))]
+use frame_render::ScriptSoundOp;
 use frame_render::{
     Dx12PresentationMode, GpuContext, GpuContextConfig, GpuPowerProfile, GraphicsBackendPreference,
     SceneAlignment, SceneAssetSource, SceneQualityConfig, SceneRenderer, compare_png_files,
 };
 
+#[cfg(any(windows, target_os = "linux"))]
+use crate::present_stall::PresentStalls;
 use crate::{has_flag, parse_str_flag};
 #[cfg(any(windows, target_os = "linux"))]
 use crate::{install_ctrlc_flag, parse_opt_u64_flag, parse_u64_flag};
+
+/// Passes what SceneScript asked of sound layers on to the player.
+#[cfg(any(windows, target_os = "linux"))]
+fn apply_sound_ops(player: &mut SceneSoundPlayer, ops: Vec<ScriptSoundOp>) {
+    for op in ops {
+        match op {
+            ScriptSoundOp::Play(name) => player.play(&name),
+            ScriptSoundOp::Stop(name) => player.stop_layer(&name),
+            ScriptSoundOp::Pause(name) => player.pause_layer(&name),
+            ScriptSoundOp::Volume(name, volume) => player.set_layer_volume(&name, volume),
+        }
+    }
+}
 
 /// `frame-tools render-scene <scene-dir-or-pkg> --out <out.png> [--size WxH] [--time 0.0] [--we-assets <path>]`
 pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
@@ -553,7 +570,8 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
         start_hidden: ready_event.is_some(),
         span_all_monitors: span_all,
     };
-    let mut host = DesktopHost::new(host_cfg).map_err(|e| e.to_string())?;
+    let mut host = DesktopHost::new(host_cfg)
+        .map_err(|e| crate::host_error(e, parse_str_flag(args, "--monitor")))?;
     let dx12_presentation = resolve_dx12_presentation(presentation_flag, host.embed_target().mode)?;
 
     let gpu_cfg = GpuContextConfig {
@@ -629,13 +647,24 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     let mut smtc_monitor = bundle.renderer.uses_media().then(SmtcMediaMonitor::start);
     let mut media_rev = 0u64;
     let master_vol = (volume_pct as f32 / 100.0).clamp(0.0, 1.0);
-    let sound_specs = bundle.renderer.take_sound_specs();
+    // Added music plays instead of the scene's own sounds, at the wallpaper's volume.
+    let own_music = crate::own_music::music_layer(args).map(|mut layer| {
+        layer.volume = 1.0;
+        layer
+    });
+    let sound_specs = match &own_music {
+        Some(layer) => vec![layer.clone()],
+        None => bundle.renderer.take_sound_specs(),
+    };
     // Skip spinning up the sound decoding/playback thread completely when managed by `frame-ui`
     // (`--no-tray`) and muted/zero-volume — zero extra RAM and CPU.
     let spawn_sound =
         !synthetic && !sound_specs.is_empty() && !(no_tray && (muted || volume_pct == 0));
     let mut sound_player = spawn_sound
         .then(|| SceneSoundPlayer::start(sound_specs, if muted { 0.0 } else { master_vol }, muted));
+    if let Some(ref mut sp) = sound_player {
+        apply_sound_ops(sp, bundle.renderer.take_sound_ops());
+    }
     let mut other_audio_mon =
         (!synthetic && saved_settings.mute_on_other_audio && sound_player.is_some())
             .then(crate::start_other_audio_monitor);
@@ -670,6 +699,8 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     let mut priority_lowered = false;
     let mut windows_revealed = ready_event.is_none();
     let mut next_frame = Instant::now();
+    let mut unpainted = crate::unpainted_monitors(&host);
+    let mut stalls = PresentStalls::default();
     let mut prev_lbutton_down = false;
     let mut prev_cursor_xy: Option<(i32, i32)> = None;
     // Enable hardware-latched Raw Input button capture on-demand for interactive scenes
@@ -707,7 +738,9 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             if let Some(ref mut t) = tray {
                 for cmd in t.poll_commands() {
                     match cmd {
-                        TrayCommand::OpenUi | TrayCommand::NextWallpaper => {}
+                        TrayCommand::OpenUi
+                        | TrayCommand::NextWallpaper
+                        | TrayCommand::NextPlaylist => {}
                         TrayCommand::TogglePause => {
                             manual_paused = !manual_paused;
                             t.update_status(
@@ -746,7 +779,10 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                                 we_assets.as_deref(),
                                 preset_dir.as_deref(),
                             )?;
-                            let specs = rebuilt.renderer.take_sound_specs();
+                            let specs = match &own_music {
+                                Some(layer) => vec![layer.clone()],
+                                None => rebuilt.renderer.take_sound_specs(),
+                            };
                             sound_player = (!specs.is_empty()).then(|| {
                                 SceneSoundPlayer::start(
                                     specs,
@@ -754,6 +790,9 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                                     manual_paused,
                                 )
                             });
+                            if let Some(ref mut sp) = sound_player {
+                                apply_sound_ops(sp, rebuilt.renderer.take_sound_ops());
+                            }
                             bundle_opt = Some(rebuilt);
                             media_rev = 0;
                             static_frame_painted = false;
@@ -779,8 +818,22 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             if !ev.topology_diff.is_empty() || ev.explorer_reattached {
                 if let Some(ref mut b) = bundle_opt {
                     b.sync_with_host(&host)?;
+                } else if cfg!(target_os = "linux") {
+                    // Unloaded by the free-memory pause: reload to paint the changed monitors;
+                    // the pause branch below unloads again.
+                    let mut rebuilt = SceneRenderBundle::build(
+                        &host,
+                        gpu_cfg,
+                        &scene_path,
+                        we_assets.as_deref(),
+                        preset_dir.as_deref(),
+                    )?;
+                    let _ = rebuilt.renderer.take_sound_specs();
+                    bundle_opt = Some(rebuilt);
+                    media_rev = 0;
                 }
                 static_frame_painted = false;
+                unpainted = crate::unpainted_monitors(&host);
             }
             if bundle_opt.as_ref().is_some_and(|b| b.gpu.is_device_lost()) {
                 println!("GPU device lost detected; recreating scene GPU context...");
@@ -794,19 +847,30 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 )?;
                 // Sound player owns its decoded tracks independently; drop redundant reloaded bytes.
                 let _ = rebuilt.renderer.take_sound_specs();
+                if let Some(ref sp) = sound_player {
+                    rebuilt.renderer.adopt_sound_states(&sp.layer_states());
+                }
                 bundle_opt = Some(rebuilt);
                 static_frame_painted = false;
+                unpainted = crate::unpainted_monitors(&host);
             }
             if manual_paused || ev.all_monitors_paused() {
                 let since = *paused_since.get_or_insert(now);
-                if !windows_revealed {
+                if !windows_revealed || !unpainted.is_empty() {
                     // Paint one initial frame even if another window is maximized so the
                     // replacement wallpaper is already visible underneath before retiring the old worker.
                     if let Some(ref b) = bundle_opt {
                         for win in host.windows() {
                             let dev = &win.monitor().device_name;
-                            if let Some(surf) = b.surfaces.get(dev) {
-                                let _ = surf.render_scene_frame(&b.gpu, &b.renderer, 0.0, None);
+                            if windows_revealed && !unpainted.contains(dev) {
+                                continue;
+                            }
+                            if let Some(surf) = b.surfaces.get(dev)
+                                && surf
+                                    .render_scene_frame(&b.gpu, &b.renderer, sim_time_sec, None)
+                                    .is_ok()
+                            {
+                                unpainted.remove(dev);
                             }
                         }
                     }
@@ -869,6 +933,9 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                         preset_dir.as_deref(),
                     )?;
                     let _ = rebuilt.renderer.take_sound_specs();
+                    if let Some(ref sp) = sound_player {
+                        rebuilt.renderer.adopt_sound_states(&sp.layer_states());
+                    }
                     bundle_opt = Some(rebuilt);
                     media_rev = 0;
                 }
@@ -899,12 +966,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             if now >= next_frame {
                 break ev;
             }
-            let wait_ms = (next_frame - now).as_millis().min(250) as u32;
-            if wait_ms > 0 {
-                host.wait_for_events(wait_ms);
-            } else {
-                std::thread::yield_now();
-            }
+            host.wait_for_frame((next_frame - now).min(Duration::from_millis(250)));
         };
 
         let Some(bundle) = bundle_opt.as_mut() else {
@@ -994,7 +1056,9 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             let dev = &win.monitor().device_name;
             if events.pause_states.get(dev).is_some_and(|r| r.is_paused()) {
                 all_rendered = false;
-                continue;
+                if !unpainted.contains(dev) {
+                    continue;
+                }
             }
             let cursor_norm = cursor.as_ref().and_then(|c| {
                 if c.monitor_device == *dev {
@@ -1004,8 +1068,14 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 }
             });
             if let Some(surf) = bundle.surfaces.get(dev) {
-                match surf.render_scene_frame(&bundle.gpu, &bundle.renderer, elapsed, cursor_norm) {
-                    Ok(()) => any_rendered = true,
+                let outcome =
+                    surf.render_scene_frame(&bundle.gpu, &bundle.renderer, elapsed, cursor_norm);
+                stalls.observe(dev, &outcome);
+                match outcome {
+                    Ok(()) => {
+                        any_rendered = true;
+                        unpainted.remove(dev);
+                    }
                     Err(err) => {
                         all_rendered = false;
                         eprintln!("Monitor {dev} render warning: {err}");
@@ -1014,6 +1084,13 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             } else {
                 all_rendered = false;
             }
+        }
+        if stalls.recover(&mut host, |dev| {
+            bundle.surfaces.remove(dev);
+        })? {
+            bundle.sync_with_host(&host)?;
+            static_frame_painted = false;
+            unpainted = crate::unpainted_monitors(&host);
         }
         if any_rendered {
             rendered_frames += 1;
@@ -1036,9 +1113,12 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 }
             }
         }
+        // Drained without a player too, or the queue would only grow.
+        let sound_ops = bundle.renderer.take_sound_ops();
         if let Some(ref mut sp) = sound_player {
-            for sfx_name in bundle.renderer.take_sound_triggers() {
-                sp.trigger_layer(&sfx_name);
+            apply_sound_ops(sp, sound_ops);
+            for (name, playing) in sp.playing_changes() {
+                bundle.renderer.set_sound_playing(&name, playing);
             }
         }
     }

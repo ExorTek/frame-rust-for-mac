@@ -25,7 +25,8 @@ pub enum DesktopHostError {
     AppEmbed(String),
     /// The named feature has no implementation on this operating system yet.
     Unsupported(&'static str),
-    /// The GNOME Shell extension that places wallpaper windows is not installed or not enabled.
+    /// The GNOME Shell extension that places wallpaper windows is not serving: it is missing,
+    /// switched off, not loaded until the next login, or does not support this GNOME version.
     GnomeExtensionMissing,
     /// AppKit was used from a thread other than the main thread.
     #[cfg(target_os = "macos")]
@@ -57,9 +58,11 @@ impl fmt::Display for DesktopHostError {
             Self::Unsupported(feature) => write!(f, "{feature} is not supported on macOS yet"),
             #[cfg(target_os = "macos")]
             Self::NotMainThread => write!(f, "the desktop host must run on the main thread"),
+            // At most 160 bytes: the manager shortens longer worker errors.
             Self::GnomeExtensionMissing => write!(
                 f,
-                "frame-rust GNOME Shell extension is not installed or not enabled: see docs/linux/GNOME.md"
+                "frame-rust GNOME Shell extension is not ready: missing, switched off, waiting for \
+                 a new login, or not made for this GNOME version"
             ),
             Self::Wayland(reason) => write!(f, "Wayland error: {reason}"),
         }
@@ -107,10 +110,13 @@ mod tests {
 
     #[test]
     fn gnome_extension_missing_points_to_the_install_guide() {
+        let text = DesktopHostError::GnomeExtensionMissing.to_string();
         assert_eq!(
-            DesktopHostError::GnomeExtensionMissing.to_string(),
-            "frame-rust GNOME Shell extension is not installed or not enabled: see docs/linux/GNOME.md"
+            text,
+            "frame-rust GNOME Shell extension is not ready: missing, switched off, waiting for a \
+             new login, or not made for this GNOME version"
         );
+        assert!(text.len() <= 160, "{} bytes", text.len());
     }
 
     #[test]
