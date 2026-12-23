@@ -54,6 +54,49 @@ pub struct ShortClicks {
     pub repress: bool,
 }
 
+/// How long a press seen down waits for its counter step. The counter steps about 0.35-0.45 s
+/// after the button state shows the press (measured 2026-12-23, hardware and posted clicks).
+const UNCOUNTED_MAX_AGE: Duration = Duration::from_millis(1500);
+/// How long a short click waits for its press to show in the button state, for when the counter
+/// steps first.
+const UNSEEN_MAX_AGE: Duration = Duration::from_millis(200);
+
+/// Presses counted on one side only, waiting for the other side to catch up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Unmatched {
+    count: u32,
+    /// When the oldest one was added.
+    since: Option<Instant>,
+}
+
+impl Unmatched {
+    fn add(&mut self, count: u32, now: Instant) {
+        if count > 0 {
+            self.count += count;
+            self.since.get_or_insert(now);
+        }
+    }
+
+    /// Takes up to `count`; returns how many were taken.
+    fn take(&mut self, count: u32) -> u32 {
+        let taken = count.min(self.count);
+        self.count -= taken;
+        if self.count == 0 {
+            self.since = None;
+        }
+        taken
+    }
+
+    fn expire(&mut self, now: Instant, max_age: Duration) {
+        if self
+            .since
+            .is_some_and(|since| now.saturating_duration_since(since) >= max_age)
+        {
+            *self = Self::default();
+        }
+    }
+}
+
 /// The primary button as seen by the polls.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct PressState {
@@ -62,39 +105,68 @@ pub(crate) struct PressState {
     pub(crate) press: Option<bool>,
     /// The system's left-mouse-down counter at the last poll.
     count: Option<u32>,
+    /// Presses sent when the button showed them, whose counter step has not come yet.
+    uncounted: Unmatched,
+    /// Short clicks sent from a counter step, whose press the button state has not shown yet.
+    unseen: Unmatched,
+    /// The button holds a press that was already sent as a short click.
+    held_short: bool,
     /// What the last poll found between itself and the poll before.
     pub(crate) short: ShortClicks,
 }
 
-/// The next [`PressState`] from the button state and the mouse-down counter at this poll.
-/// `over_desktop` is asked at most once.
+/// The next [`PressState`] from the button state and the mouse-down counter at this poll, made at
+/// `now`. `over_desktop` is asked at most once. The two sources do not move together: the button
+/// state usually shows a press first, so a press is sent as soon as either side shows it, and
+/// the other side's late report of the same press is ignored.
 fn press_update(
     state: PressState,
     count: u32,
     down: bool,
+    now: Instant,
     over_desktop: impl FnOnce() -> bool,
 ) -> PressState {
-    let new_presses = state.count.map_or(0, |last| count.wrapping_sub(last));
+    let mut uncounted = state.uncounted;
+    let mut unseen = state.unseen;
+    uncounted.expire(now, UNCOUNTED_MAX_AGE);
+    unseen.expire(now, UNSEEN_MAX_AGE);
+    let stepped = state.count.map_or(0, |last| count.wrapping_sub(last));
+    // Steps for presses already sent are not new.
+    let new_presses = stepped - uncounted.take(stepped);
     let mut over = Some(over_desktop);
     let mut decide = || over.take().is_some_and(|f| f());
+    let held_short = down
+        && state.press.is_none()
+        && new_presses == 0
+        && (state.held_short || unseen.take(1) == 1);
     // The press that is down now is not a short click.
     let (press, repress, short) = match (down, state.press) {
         (false, _) => (None, false, new_presses),
         (true, Some(held)) if new_presses == 0 => (Some(held), false, 0),
-        // Every press steps the counter, so this one was counted by an earlier poll that did
-        // not see it down yet and sent it as a short click. It is not sent again.
-        (true, None) if new_presses == 0 && state.count.is_some() => (None, false, 0),
+        // The counter showed this press first, and it was sent as a short click.
+        (true, None) if held_short => (None, false, 0),
+        (true, None) if new_presses == 0 => {
+            // The counter has not stepped for it yet; at the first poll it may have already.
+            if state.count.is_some() {
+                uncounted.add(1, now);
+            }
+            (Some(decide()), false, 0)
+        }
         (true, held) => (
             Some(decide()),
             held.is_some(),
             new_presses.saturating_sub(1),
         ),
     };
+    unseen.add(short, now);
     // The short clicks are taken to be where the press that is down now was decided.
     let on_desktop = short > 0 && if down { press == Some(true) } else { decide() };
     PressState {
         press,
         count: Some(count),
+        uncounted,
+        unseen,
+        held_short,
         short: ShortClicks {
             count: short,
             on_desktop,
@@ -165,7 +237,7 @@ pub(crate) fn cursor_snapshot(
     let down = CGEventSource::button_state(source, CGMouseButton::Left);
     let count = CGEventSource::counter_for_event_type(source, CGEventType::LeftMouseDown);
     let now = Instant::now();
-    let next = press_update(state.get(), count, down, || {
+    let next = press_update(state.get(), count, down, now, || {
         cursor.as_ref().is_some_and(|c| {
             let windows = windows.fresh(c.screen_xy, now, window_bounds);
             hover_over_desktop(c.screen_xy, monitors, windows)
@@ -221,92 +293,152 @@ mod tests {
         }
     }
 
+    fn base() -> Instant {
+        static BASE: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+        *BASE
+    }
+
+    fn at(ms: u64) -> Instant {
+        base() + Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn a_press_seen_before_its_counter_step_is_sent_at_once() {
+        let state = press_update(PressState::default(), 7, false, at(0), || true);
+        // The button shows the press; the counter steps about 0.4 s later.
+        let state = press_update(state, 7, true, at(33), || true);
+        assert_eq!(
+            (state.press, state.short),
+            (Some(true), ShortClicks::default())
+        );
+        let state = press_update(state, 7, false, at(100), || panic!("not asked"));
+        assert_eq!((state.press, state.short), (None, ShortClicks::default()));
+        // The late step belongs to the press already sent.
+        let state = press_update(state, 8, false, at(450), || panic!("not asked"));
+        assert_eq!(state.short, ShortClicks::default());
+        // The next press is a new one.
+        let state = press_update(state, 8, true, at(900), || true);
+        assert_eq!(state.press, Some(true));
+    }
+
+    #[test]
+    fn a_late_counter_step_while_held_is_not_a_repress() {
+        let state = press_update(PressState::default(), 7, false, at(0), || true);
+        let state = press_update(state, 7, true, at(33), || true);
+        let state = press_update(state, 8, true, at(450), || panic!("decided once"));
+        assert_eq!(
+            (state.press, state.short),
+            (Some(true), ShortClicks::default())
+        );
+    }
+
+    #[test]
+    fn a_counter_step_never_seen_for_a_press_stops_being_owed() {
+        let state = press_update(PressState::default(), 7, false, at(0), || true);
+        let state = press_update(state, 7, true, at(33), || true);
+        let state = press_update(state, 7, false, at(100), || panic!("not asked"));
+        let state = press_update(state, 8, false, at(3000), || true);
+        assert_eq!(state.short, clicks(1, true));
+    }
+
+    #[test]
+    fn a_press_well_after_a_short_click_is_a_new_press() {
+        let state = press_update(PressState::default(), 7, false, at(0), || true);
+        let state = press_update(state, 8, false, at(33), || true);
+        assert_eq!(state.short, clicks(1, true));
+        let state = press_update(state, 8, false, at(400), || panic!("not asked"));
+        let state = press_update(state, 8, true, at(1000), || true);
+        assert_eq!(state.press, Some(true));
+    }
+
     #[test]
     fn the_first_poll_only_records_the_counter() {
-        let state = press_update(PressState::default(), 40, false, || panic!("not asked"));
+        let state = press_update(PressState::default(), 40, false, base(), || {
+            panic!("not asked")
+        });
         assert_eq!(state.short, ShortClicks::default());
         assert_eq!(state.press, None);
     }
 
     #[test]
     fn a_counter_step_while_up_is_a_short_click() {
-        let state = press_update(PressState::default(), 7, false, || true);
-        let state = press_update(state, 8, false, || true);
+        let state = press_update(PressState::default(), 7, false, base(), || true);
+        let state = press_update(state, 8, false, base(), || true);
         assert_eq!(state.short, clicks(1, true));
         assert_eq!(state.press, None);
-        let state = press_update(state, 8, false, || panic!("not asked"));
+        let state = press_update(state, 8, false, base(), || panic!("not asked"));
         assert_eq!(state.short, ShortClicks::default());
-        let state = press_update(state, 9, false, || false);
+        let state = press_update(state, 9, false, base(), || false);
         assert_eq!(state.short, clicks(1, false));
     }
 
     #[test]
     fn several_presses_between_polls_are_each_a_short_click() {
-        let state = press_update(PressState::default(), 7, false, || true);
-        let state = press_update(state, 9, false, || true);
+        let state = press_update(PressState::default(), 7, false, base(), || true);
+        let state = press_update(state, 9, false, base(), || true);
         assert_eq!(state.short, clicks(2, true));
-        let state = press_update(state, 12, false, || true);
+        let state = press_update(state, 12, false, base(), || true);
         assert_eq!(state.short, clicks(3, true));
     }
 
     #[test]
     fn the_counter_may_wrap() {
-        let state = press_update(PressState::default(), u32::MAX, false, || true);
+        let state = press_update(PressState::default(), u32::MAX, false, base(), || true);
         assert_eq!(
-            press_update(state, 0, false, || true).short,
+            press_update(state, 0, false, base(), || true).short,
             clicks(1, true)
         );
-        let state = press_update(PressState::default(), u32::MAX - 1, false, || true);
+        let state = press_update(PressState::default(), u32::MAX - 1, false, base(), || true);
         assert_eq!(
-            press_update(state, 1, false, || true).short,
+            press_update(state, 1, false, base(), || true).short,
             clicks(3, true)
         );
     }
 
     #[test]
     fn a_held_press_is_decided_once_and_is_not_a_short_click() {
-        let state = press_update(PressState::default(), 1, false, || true);
-        let state = press_update(state, 2, true, || true);
+        let state = press_update(PressState::default(), 1, false, base(), || true);
+        let state = press_update(state, 2, true, base(), || true);
         assert_eq!(
             (state.press, state.short),
             (Some(true), ShortClicks::default())
         );
-        let state = press_update(state, 2, true, || panic!("decided once"));
+        let state = press_update(state, 2, true, base(), || panic!("decided once"));
         assert_eq!(state.press, Some(true));
         // The release of a press that was seen down is not a short click.
-        let state = press_update(state, 2, false, || panic!("not asked"));
+        let state = press_update(state, 2, false, base(), || panic!("not asked"));
         assert_eq!((state.press, state.short), (None, ShortClicks::default()));
     }
 
     #[test]
     fn short_clicks_after_a_seen_release_are_counted() {
-        let state = press_update(PressState::default(), 1, false, || true);
-        let state = press_update(state, 2, true, || true);
-        let state = press_update(state, 4, false, || true);
+        let state = press_update(PressState::default(), 1, false, base(), || true);
+        let state = press_update(state, 2, true, base(), || true);
+        let state = press_update(state, 4, false, base(), || true);
         assert_eq!((state.press, state.short), (None, clicks(2, true)));
     }
 
     #[test]
     fn short_clicks_before_a_held_press_are_counted() {
-        let state = press_update(PressState::default(), 1, false, || true);
-        let state = press_update(state, 4, true, || true);
+        let state = press_update(PressState::default(), 1, false, base(), || true);
+        let state = press_update(state, 4, true, base(), || true);
         assert_eq!((state.press, state.short), (Some(true), clicks(2, true)));
     }
 
     #[test]
     fn a_press_seen_after_its_short_click_is_not_a_new_press() {
-        let state = press_update(PressState::default(), 7, false, || true);
+        let state = press_update(PressState::default(), 7, false, base(), || true);
         // The counter stepped before the button state showed the press.
-        let state = press_update(state, 8, false, || true);
+        let state = press_update(state, 8, false, base(), || true);
         assert_eq!(state.short, clicks(1, true));
-        let state = press_update(state, 8, true, || panic!("already decided"));
+        let state = press_update(state, 8, true, base(), || panic!("already decided"));
         assert_eq!((state.press, state.short), (None, ShortClicks::default()));
-        let state = press_update(state, 8, true, || panic!("already decided"));
+        let state = press_update(state, 8, true, base(), || panic!("already decided"));
         assert_eq!(state.press, None);
-        let state = press_update(state, 8, false, || panic!("not asked"));
+        let state = press_update(state, 8, false, base(), || panic!("not asked"));
         assert_eq!((state.press, state.short), (None, ShortClicks::default()));
         // The next real press is seen again.
-        let state = press_update(state, 9, true, || true);
+        let state = press_update(state, 9, true, base(), || true);
         assert_eq!(
             (state.press, state.short),
             (Some(true), ShortClicks::default())
@@ -315,7 +447,7 @@ mod tests {
 
     #[test]
     fn a_press_held_at_the_first_poll_is_a_press() {
-        let state = press_update(PressState::default(), 7, true, || true);
+        let state = press_update(PressState::default(), 7, true, base(), || true);
         assert_eq!(
             (state.press, state.short),
             (Some(true), ShortClicks::default())
@@ -324,10 +456,10 @@ mod tests {
 
     #[test]
     fn a_release_and_press_while_held_is_a_repress() {
-        let state = press_update(PressState::default(), 1, false, || true);
-        let state = press_update(state, 2, true, || true);
+        let state = press_update(PressState::default(), 1, false, base(), || true);
+        let state = press_update(state, 2, true, base(), || true);
         // The new press is decided again: it may be somewhere else.
-        let state = press_update(state, 3, true, || false);
+        let state = press_update(state, 3, true, base(), || false);
         assert_eq!(state.press, Some(false));
         assert_eq!(
             state.short,
@@ -337,7 +469,7 @@ mod tests {
                 repress: true,
             }
         );
-        let state = press_update(state, 5, true, || true);
+        let state = press_update(state, 5, true, base(), || true);
         assert_eq!(state.press, Some(true));
         assert_eq!(
             state.short,
@@ -347,7 +479,7 @@ mod tests {
                 repress: true,
             }
         );
-        let state = press_update(state, 5, true, || panic!("decided once"));
+        let state = press_update(state, 5, true, base(), || panic!("decided once"));
         assert_eq!(state.short, ShortClicks::default());
     }
 
