@@ -84,7 +84,7 @@ Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 
 **Manager app:** per-display and clone layouts, playlists, favorites, horizontal and vertical flip, per-wallpaper properties, a menu bar item, start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
 
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, per-app rules, scene memory release, other online sources, YouTube import.
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import.
 
 ## Known limitations
 
