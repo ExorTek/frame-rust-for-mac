@@ -23,6 +23,12 @@
 .win-setting-card:has(#ob-sync-win-wallpaper),
 .win-setting-card:has(#ob-sync-win-lockscreen),
 
+/* Upstream 3.0 features the macOS worker does not run yet: one decode for cloned video
+   (#85), hiding desktop icons (#113) and music added to a wallpaper (#118). */
+.win-setting-card:has(#set-single-decode),
+.win-setting-card:has(#set-hide-icons),
+#wp-music-row,
+
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {
   display: none !important;

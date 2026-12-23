@@ -975,7 +975,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             }
         }
         // Nothing plays them, and the renderer queues them until they are taken.
-        drop(renderer.take_sound_triggers());
+        drop(renderer.take_sound_ops());
         reveal.update(host, targets.values().all(|t| t.drawn));
         Ok(if due.is_empty() && !gpu.is_device_lost() {
             POLL
@@ -1490,7 +1490,11 @@ mod tests {
     fn a_music_folder_is_the_music_wallpaper() {
         let dir = std::env::temp_dir().join(format!("frame-tools-music-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(frame_scene::MUSIC_MANIFEST_FILE), "{}").unwrap();
+        std::fs::write(
+            dir.join(frame_scene::MUSIC_MANIFEST_FILE),
+            r#"{"kind":"now_playing"}"#,
+        )
+        .unwrap();
         assert_eq!(resolve_media(&dir), Ok(Media::Music));
         std::fs::remove_dir_all(dir).unwrap();
     }

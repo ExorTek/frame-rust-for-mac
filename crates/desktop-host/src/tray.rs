@@ -37,9 +37,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PCWSTR;
 
-pub use crate::TrayCommand;
 use crate::error::{Result, last_win32_err, win32_err};
 use crate::raii::{OwnedHwnd, WindowClassGuard};
+pub use crate::{TrayCommand, TrayLabels};
 
 const WM_TRAY_CALLBACK: u32 = WM_APP + 42;
 const TRAY_ICON_UID: u32 = 1;
@@ -50,6 +50,7 @@ const CMD_TOGGLE_MUTE: usize = 1002;
 const CMD_RELOAD: usize = 1003;
 const CMD_EXIT: usize = 1004;
 const CMD_NEXT_WALLPAPER: usize = 1005;
+const CMD_NEXT_PLAYLIST: usize = 1006;
 
 // Native Windows 11 dark context menu palette (Win32 COLORREF is 0x00BBGGRR).
 const COLOR_MENU_BG: COLORREF = COLORREF(0x002B_2B2B); // #2b2b2b
@@ -59,42 +60,6 @@ const COLOR_MENU_TEXT: COLORREF = COLORREF(0x00F3_F3F3); // #f3f3f3
 const COLOR_MENU_CHECK: COLORREF = COLORREF(0x00E0_E0E0); // #e0e0e0
 
 static NEXT_TRAY_CLASS_ID: AtomicUsize = AtomicUsize::new(1);
-
-/// User-visible native tray menu labels. English defaults match the historical menu text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrayLabels {
-    /// Primary menu item reopening the UI window.
-    pub open_ui: String,
-    /// Pause toggle label when playback is running.
-    pub pause: String,
-    /// Pause toggle label when playback is paused.
-    pub resume: String,
-    /// Mute toggle label when audio is unmuted.
-    pub mute: String,
-    /// Mute toggle label when audio is muted.
-    pub unmute: String,
-    /// Advance to the next playlist/library wallpaper.
-    pub next_wallpaper: String,
-    /// Reload the active wallpaper.
-    pub reload: String,
-    /// Exit the application.
-    pub exit: String,
-}
-
-impl Default for TrayLabels {
-    fn default() -> Self {
-        Self {
-            open_ui: "Open frame-rust".to_string(),
-            pause: "Pause".to_string(),
-            resume: "Resume".to_string(),
-            mute: "Mute".to_string(),
-            unmute: "Unmute".to_string(),
-            next_wallpaper: "Next Wallpaper".to_string(),
-            reload: "Reload".to_string(),
-            exit: "Exit".to_string(),
-        }
-    }
-}
 
 #[derive(Debug, Clone)]
 struct TrayMenuItem {
@@ -120,6 +85,7 @@ struct TraySharedState {
     has_ui: bool,
     paused: bool,
     muted: bool,
+    has_playlists: bool,
     labels: TrayLabels,
     tooltip: String,
     taskbar_created_msg: u32,
@@ -254,8 +220,8 @@ impl SystemTrayIcon {
         Self::new_internal(tooltip, false, None, TrayLabels::default())
     }
 
-    /// Creates a tray icon configured for the desktop GUI app (`Open frame-rust` menu item and
-    /// left double-click reopening the UI window).
+    /// Creates a tray icon configured for the desktop GUI app: a left click opens the UI window,
+    /// a right click the menu.
     pub fn new_with_ui(tooltip: &str) -> Result<Self> {
         Self::new_internal(tooltip, true, None, TrayLabels::default())
     }
@@ -311,6 +277,7 @@ impl SystemTrayIcon {
             has_ui,
             paused: false,
             muted: false,
+            has_playlists: false,
             labels,
             tooltip: tooltip.to_string(),
             taskbar_created_msg,
@@ -379,6 +346,11 @@ impl SystemTrayIcon {
     /// Replaces the native menu labels (e.g. after switching UI language).
     pub fn set_labels(&mut self, labels: TrayLabels) {
         self.state.borrow_mut().labels = labels;
+    }
+
+    /// Whether the menu offers "Next Playlist".
+    pub fn set_has_playlists(&self, has_playlists: bool) {
+        self.state.borrow_mut().has_playlists = has_playlists;
     }
 
     /// Updates menu checkmarks (`paused`, `muted`) and refreshes the tray tooltip text.
@@ -505,6 +477,7 @@ fn build_menu_items(
     has_ui: bool,
     paused: bool,
     muted: bool,
+    has_playlists: bool,
     labels: &TrayLabels,
 ) -> Vec<TrayMenuItem> {
     let mut items = Vec::with_capacity(8);
@@ -550,6 +523,15 @@ fn build_menu_items(
             checked: false,
             label: encode_wide(&labels.next_wallpaper),
         });
+        if has_playlists {
+            items.push(TrayMenuItem {
+                id: CMD_NEXT_PLAYLIST,
+                is_separator: false,
+                is_primary: false,
+                checked: false,
+                label: encode_wide(&labels.next_playlist),
+            });
+        }
     }
     items.push(TrayMenuItem {
         id: CMD_RELOAD,
@@ -654,17 +636,26 @@ unsafe extern "system" fn tray_wnd_proc(
 
         if msg == WM_TRAY_CALLBACK {
             let event = (lparam.0 as u32) & 0xFFFF;
-            if event == WM_LBUTTONDBLCLK {
+            let has_ui = state_cell.borrow().has_ui;
+            // With a window to open, a left click opens it and the menu stays on the right
+            // button (#93). A double click arrives as two releases; one request is enough.
+            if has_ui && event == WM_LBUTTONUP {
                 let mut st = state_cell.borrow_mut();
-                let cmd = if st.has_ui {
-                    TrayCommand::OpenUi
-                } else {
-                    TrayCommand::TogglePause
-                };
-                st.queue.push_back(cmd);
+                if st.queue.back() != Some(&TrayCommand::OpenUi) {
+                    st.queue.push_back(TrayCommand::OpenUi);
+                }
                 return LRESULT(0);
             }
-            // Both left-click and right-click open the matte-dark tray menu.
+            if event == WM_LBUTTONDBLCLK {
+                if !has_ui {
+                    state_cell
+                        .borrow_mut()
+                        .queue
+                        .push_back(TrayCommand::TogglePause);
+                }
+                return LRESULT(0);
+            }
+            // Workers have no window: both buttons open their menu.
             if event == WM_RBUTTONUP || event == WM_LBUTTONUP {
                 let cmd = show_dark_tray_menu(hwnd, state_cell);
                 if let Some(cmd) = cmd {
@@ -772,11 +763,17 @@ fn show_dark_tray_menu(hwnd: HWND, state_cell: &RefCell<TraySharedState>) -> Opt
     }
     let dpi = dpi_at_point(pt);
 
-    let (has_ui, paused, muted, labels) = {
+    let (has_ui, paused, muted, has_playlists, labels) = {
         let st = state_cell.borrow();
-        (st.has_ui, st.paused, st.muted, st.labels.clone())
+        (
+            st.has_ui,
+            st.paused,
+            st.muted,
+            st.has_playlists,
+            st.labels.clone(),
+        )
     };
-    let items = build_menu_items(has_ui, paused, muted, &labels);
+    let items = build_menu_items(has_ui, paused, muted, has_playlists, &labels);
     let item_count = items.len();
 
     let render_state = ActiveMenuRenderState {
@@ -852,6 +849,7 @@ fn show_dark_tray_menu(hwnd: HWND, state_cell: &RefCell<TraySharedState>) -> Opt
     match chosen.0 as usize {
         CMD_OPEN_UI => Some(TrayCommand::OpenUi),
         CMD_NEXT_WALLPAPER => Some(TrayCommand::NextWallpaper),
+        CMD_NEXT_PLAYLIST => Some(TrayCommand::NextPlaylist),
         CMD_TOGGLE_PAUSE => Some(TrayCommand::TogglePause),
         CMD_TOGGLE_MUTE => Some(TrayCommand::ToggleMute),
         CMD_RELOAD => Some(TrayCommand::Reload),
@@ -879,8 +877,31 @@ mod tests {
     }
 
     #[test]
+    fn a_left_click_asks_for_the_window_once_even_when_doubled() {
+        use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
+        let Ok(mut tray) = SystemTrayIcon::new_with_ui("frame-rust click test") else {
+            return;
+        };
+        for event in [WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_LBUTTONUP] {
+            // SAFETY: The tray's own message window, on its own thread.
+            unsafe {
+                SendMessageW(
+                    tray.hwnd.raw(),
+                    WM_TRAY_CALLBACK,
+                    Some(WPARAM(0)),
+                    Some(LPARAM(event as isize)),
+                );
+            }
+        }
+        assert_eq!(tray.poll_commands(), [TrayCommand::OpenUi]);
+    }
+
+    #[test]
     fn dark_tray_menu_items_reflect_ui_pause_and_mute_state() {
-        let items = build_menu_items(true, true, true, &TrayLabels::default());
+        let with_playlists = build_menu_items(true, false, false, true, &TrayLabels::default());
+        assert_eq!(with_playlists.len(), 9);
+        assert_eq!(with_playlists[5].id, CMD_NEXT_PLAYLIST);
+        let items = build_menu_items(true, true, true, false, &TrayLabels::default());
         assert_eq!(items.len(), 8);
         assert_eq!(items[0].id, CMD_OPEN_UI);
         assert!(items[0].is_primary);
@@ -912,10 +933,11 @@ mod tests {
             mute: "静音".to_string(),
             unmute: "取消静音".to_string(),
             next_wallpaper: "下一张壁纸".to_string(),
+            next_playlist: "下一个播放列表".to_string(),
             reload: "重新加载".to_string(),
             exit: "退出".to_string(),
         };
-        let items = build_menu_items(true, false, false, &localized);
+        let items = build_menu_items(true, false, false, false, &localized);
         assert_eq!(items[0].label, encode_wide("打开 frame-rust"));
         assert_eq!(items[2].label, encode_wide("暂停"));
         assert_eq!(items[3].label, encode_wide("静音"));

@@ -13,11 +13,15 @@ mod macos;
 pub mod mpv_ffi;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod player;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 mod render_api;
 pub mod scaling;
+#[cfg(target_os = "linux")]
+mod stream_options;
 
 pub use error::{Result, VideoError};
+#[cfg(target_os = "linux")]
+pub use linux::SoftwareVideo;
 pub use mpv_ffi::MpvLibrary;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use mpv_ffi::{
@@ -31,6 +35,18 @@ pub use player::{
     VideoScalingQuality,
 };
 pub use scaling::{MpvScalingOptions, VideoScaleMode};
+
+/// Says whether the user asked for the discrete GPU, for players created afterwards.
+///
+/// On Linux, video is otherwise decoded on the GPU that renders it, so that a hybrid laptop's
+/// NVIDIA GPU stays unused; with `true` NVDEC is preferred. No-op elsewhere (the Windows player
+/// takes its adapter from [`VideoPlayerConfig::d3d11_adapter`]).
+pub fn set_high_performance(enabled: bool) {
+    #[cfg(target_os = "linux")]
+    linux::set_high_performance(enabled);
+    #[cfg(not(target_os = "linux"))]
+    let _ = enabled;
+}
 
 /// Returns the crate identifier for smoke testing the workspace layout.
 #[must_use]

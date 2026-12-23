@@ -146,6 +146,9 @@ pub struct VideoPlayerConfig {
     pub stream_mode: bool,
     /// When `stream_mode` is true and this is `false`, disables audio track decoding (`aid=no`).
     pub stream_include_audio: bool,
+    /// Draw into a composition swapchain of this size instead of into a window, for the host to
+    /// show (Windows only, #85). See [`VideoPlayer::compose`].
+    pub composition_size: Option<(u32, u32)>,
 }
 
 /// Returns the `libmpv` video filter (`vf`) string for requested horizontal/vertical flip (#93).
@@ -188,9 +191,18 @@ impl Default for VideoPlayerConfig {
             d3d11_adapter: None,
             stream_mode: false,
             stream_include_audio: false,
+            composition_size: None,
         }
     }
 }
+
+/// The mpv property counting frames the video output dropped.
+#[cfg(windows)]
+const DROPPED_FRAMES_PROPERTY: &str = "vo-drop-frame-count";
+/// The mpv property counting frames the video output dropped; mpv 0.41 no longer has the older
+/// name `vo-drop-frame-count`.
+#[cfg(not(windows))]
+const DROPPED_FRAMES_PROPERTY: &str = "frame-drop-count";
 
 /// Live runtime telemetry reported by `libmpv` (used by benchmarks and diagnostics).
 #[derive(Debug, Clone, Default)]
@@ -323,6 +335,27 @@ impl VideoPlayer {
         }
     }
 
+    /// Returns `true` once the first video frame has been swapped into the Wayland window, which
+    /// is when the window becomes visible with picture content.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub fn first_frame_presented(&self) -> bool {
+        self.render
+            .as_ref()
+            .is_some_and(crate::linux::RenderThread::first_frame_presented)
+    }
+
+    /// Returns `true` once a stream connection was refused because its TLS certificate could not
+    /// be verified. Updated while events are drained.
+    ///
+    /// libmpv routes FFmpeg's messages to only one of the cores in a process, so with several
+    /// players only one of them reports this.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub fn certificate_failed(&self) -> bool {
+        self.handle.certificate_failed()
+    }
+
     /// Resizes the drawing surface to `width` x `height` physical pixels.
     ///
     /// No-op on Windows (mpv follows its window). On Linux the render thread resizes the
@@ -357,8 +390,13 @@ impl VideoPlayer {
     ) -> Result<Self> {
         let handle = lib.create_handle()?;
 
-        // Attach directly to our embedded monitor HWND (`wid`).
-        handle.set_option_i64("wid", hwnd as i64)?;
+        if let Some((width, height)) = config.composition_size {
+            handle.set_option_string("d3d11-output-mode", "composition")?;
+            handle.set_option_string("d3d11-composition-size", &format!("{width}x{height}"))?;
+        } else {
+            // Attach directly to our embedded monitor HWND (`wid`).
+            handle.set_option_i64("wid", hwnd as i64)?;
+        }
 
         // Strip all interactive player bloat for minimal RAM, CPU, and startup latency.
         for (opt, val) in [
@@ -500,6 +538,8 @@ impl VideoPlayer {
         if !path.exists() {
             return Err(VideoError::MediaFileNotFound(path.to_path_buf()));
         }
+        #[cfg(target_os = "linux")]
+        crate::linux::prepare_colors(&self.handle, path);
         let path_str = path.to_string_lossy();
         self.handle.command(&["loadfile", &path_str, "replace"])
     }
@@ -641,6 +681,37 @@ impl VideoPlayer {
         self.handle.drain_events()
     }
 
+    /// Creates a player that belongs to no window: it draws into a swapchain of
+    /// `config.composition_size`, read with [`Self::display_swapchain`].
+    #[cfg(windows)]
+    pub fn compose(lib: &Arc<MpvLibrary>, config: VideoPlayerConfig) -> Result<Self> {
+        if config.composition_size.is_none() {
+            return Err(VideoError::Render("no composition size".to_string()));
+        }
+        Self::attach_to_hwnd(lib, 0, config)
+    }
+
+    /// The `IDXGISwapChain*` of a composing player, once its video output is up.
+    #[must_use]
+    pub fn display_swapchain(&self) -> Option<isize> {
+        self.handle
+            .get_property_i64("display-swapchain")
+            .filter(|&ptr| ptr != 0)
+            .map(|ptr| ptr as isize)
+    }
+
+    /// Position in the file in seconds (`time-pos`), `None` before the first frame.
+    #[must_use]
+    pub fn position_secs(&self) -> Option<f64> {
+        self.handle.get_property_f64("time-pos")
+    }
+
+    /// Length of the file in seconds, `None` when unknown or for still images.
+    #[must_use]
+    pub fn duration_secs(&self) -> Option<f64> {
+        self.handle.get_property_f64("duration")
+    }
+
     /// Returns `true` once mpv's video output (`vo-configured`) and decoded video dimensions are
     /// ready, meaning frame 1 is available for display (#91).
     #[must_use]
@@ -661,7 +732,7 @@ impl VideoPlayer {
             video_width: self.handle.get_property_i64("video-params/w"),
             video_height: self.handle.get_property_i64("video-params/h"),
             estimated_fps: self.handle.get_property_f64("estimated-vf-fps"),
-            dropped_frames: self.handle.get_property_i64("vo-drop-frame-count"),
+            dropped_frames: self.handle.get_property_i64(DROPPED_FRAMES_PROPERTY),
             cache_speed_bps: self.handle.get_property_i64("cache-speed"),
             cache_duration_secs: self.handle.get_property_f64("demuxer-cache-duration"),
             video_bitrate_bps: self.handle.get_property_f64("video-bitrate"),
@@ -688,6 +759,24 @@ mod tests {
         assert!(opts.contains(&("gpu-api", "d3d11")));
         assert!(opts.contains(&("hwdec", "d3d11va")));
         assert!(opts.contains(&("d3d11va-zero-copy", "yes")));
+    }
+
+    /// Needs `libmpv`. An unknown name reads as `None`, which shows as "no frames dropped".
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_libmpv_has_the_dropped_frames_property() {
+        let Ok(lib) = MpvLibrary::load(None) else {
+            eprintln!("SKIPPED: libmpv is not installed");
+            return;
+        };
+        let handle = lib.create_handle().unwrap();
+        handle.initialize().unwrap();
+        let properties = handle.get_property_string("property-list").unwrap();
+        assert!(
+            properties
+                .split(',')
+                .any(|name| name == DROPPED_FRAMES_PROPERTY)
+        );
     }
 
     #[cfg(target_os = "linux")]

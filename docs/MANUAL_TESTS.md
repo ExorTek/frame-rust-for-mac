@@ -672,6 +672,30 @@ that does not.
 - [ ] **Delete**: a downloaded item can be deleted from Installed.
 - [ ] **STEAM_PATH**: `STEAM_PATH=~/WallpaperEngine` lists the items of that Steam-style folder.
 
+## macOS upstream v3.0.0
+
+Upstream v3.0.0 (`d5a396c`) merged on `sync/upstream-v3.0.0`.
+
+### Checklist
+- [ ] **Look**: the window shows the blurred running wallpaper behind glass panes; Library,
+  Discover, Now Playing and Settings read well and nothing overlaps.
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the Music
+  wallpaper each start and show the "Applied" toast once.
+- [ ] **Try on desktop**: **Try** in the inspector plays the wallpaper with the Keep / Go back bar;
+  **Go back** restores the previous wallpaper, **Keep** saves the new one, and the countdown goes
+  back on its own.
+- [ ] **Browse Folder**: **Browse Folder** lists a folder of images and videos with previews; adding
+  one puts it in the library. A dropped folder opens the same picker.
+- [ ] **Menu bar**: with two playlists, the menu shows **Next Playlist** and it switches playlist.
+  Without playlists the item is gone.
+- [ ] **Hidden on macOS**: Settings shows no single decode, hide desktop icons or Quit card, and the
+  inspector has no music row.
+- [ ] **Show in Finder**: **Open Folder** in the inspector selects the wallpaper folder in Finder.
+- [ ] **Steam Workshop**: a Workshop download still uses DepotDownloader and plays; an installed
+  item shows **Try** in Discover.
+- [ ] **Earlier phases**: app rules with the running app picker (15b) and the update settings with
+  pre-releases (15a) still work.
+
 ## macOS upstream v2.5.3
 
 Upstream changes merged in `a36e09a` that touch the macOS build.
@@ -822,3 +846,33 @@ sound, and Safari, TextEdit and a music or video app (for example Music or Quick
 - [ ] **Case**: a rule saved in `settings.json` as `COM.APPLE.TEXTEDIT` still matches.
 - [ ] **Remove**: removing a rule stops its effect after the toast, without restarting the app.
 - [ ] **No rules**: with every rule removed, pause and sound behave as in Phase 15a.
+
+## Scene sounds and video GPU (#115, #114)
+
+- [ ] `2725249413`: exactly one background track plays (which one depends on the time of day).
+- [ ] `3353695150`: one song plays; its buttons switch tracks without the old one going on.
+- [ ] A scene with plain looping ambient sounds (`3846170330`) sounds as before.
+- [ ] Mute and unmute, and a fullscreen pause, leave the same track playing.
+- [ ] On a two-GPU PC, a video wallpaper uses the GPU chosen in Settings (Task Manager, per-process GPU column).
+
+## Frame pacing, new look and requests (#92, #113, #118, #120)
+
+- [ ] A scene with slow particles or fog (`1960765686`) and a Live2D model move evenly, without hitches.
+- [ ] Inspector buttons stay inside the panel in every language; the playing card shows an accent line and caption.
+- [ ] Download something from Discover: the bottom right shows speed and total, and the panel has values.
+- [ ] Now Playing tab: every option changes the preview; Apply shows the same layout on the desktop.
+- [ ] Your own music: choose a file for a video, an image, a scene and a web wallpaper. It loops, replaces the wallpaper's sound, stops on mute and on a fullscreen pause, and Remove brings the old sound back.
+- [ ] Tray, with a playlist that has wallpapers: Next Playlist goes through the lists and back to all wallpapers.
+- [ ] Hide desktop icons (1 minute): they disappear when idle and return at the first mouse move. End `frame-rust` from Task Manager while they are hidden: they return. With "Show desktop icons" off in Explorer they never appear.
+- [ ] Apply a wallpaper (also the Music one), press Stop, quit from the tray and start again: nothing plays. Apply one: it is back after the next restart. With a playlist timer set, Stop stays stopped.
+
+## Single-decode Clone mode (#85)
+
+Needs two displays of the same aspect ratio.
+
+- [ ] Display mode Clone, Settings → "Clone: decode video once" on: both displays show the video.
+- [ ] Task Manager shows one video decode load, not two.
+- [ ] A fullscreen app on one display leaves the video running; on both displays it pauses.
+- [ ] Unplug and replug a display, then change a resolution: the picture returns on both.
+- [ ] Switch wallpapers ten times: no black screen, no freeze.
+- [ ] Turn the setting off: playback is as before.

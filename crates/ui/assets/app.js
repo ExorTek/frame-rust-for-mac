@@ -30,6 +30,7 @@
     Workshop: "source.workshop",
     "WE Preset": "source.wePreset",
     Custom: "source.custom",
+    Imported: "source.imported",
   };
   const RATING_KEYS = {
     Everyone: "rating.everyone",
@@ -70,9 +71,15 @@
 
   function t(key, fallback, vars) {
     const dict = i18n.translations;
-    const raw = dict && Object.prototype.hasOwnProperty.call(dict, key)
+    let raw = dict && Object.prototype.hasOwnProperty.call(dict, key)
       ? dict[key]
       : (fallback != null ? fallback : key);
+    if (document.documentElement.dataset.platform === "linux") {
+      const linux = dict
+        ? dict[`linux.${key}`]
+        : (Object.prototype.hasOwnProperty.call(LINUX_TEXT_EN, key) ? LINUX_TEXT_EN[key] : undefined);
+      if (linux !== undefined) raw = linux;
+    }
     let out = raw != null ? String(raw) : "";
     if (vars) {
       out = out.replace(/\{(\w+)\}/g, (match, name) => (
@@ -84,8 +91,63 @@
 
   window.__frameT = t;
 
+  // English wording that differs on Linux. Other languages use `linux.<key>` catalog entries.
+  const LINUX_TEXT_EN = {
+    "drop.subtitle": "Supports MP4, MKV, WebM, GIF, PNG, JPG, HTML, and wallpaper project folders",
+    "header.importTitle": "Add local video, image, web, scene, or Live2D (.model3.json) wallpapers",
+    "inspector.openFolderTitle": "Open in File Manager",
+    "settings.startWindows": "Start at login",
+    "ob.startWindows": "Start at login",
+    "settings.pauseBatterySaver": "Pause in power saver mode",
+    "ob.pauseBatterySaver": "Pause in power saver mode",
+    "settings.appRulePlaceholder": "e.g. firefox, obs, vlc",
+    "settings.quickChrome": "chrome · Keep Running",
+    "settings.quickObs": "obs · Pause",
+    "settings.quickVlc": "vlc · Mute",
+    "settings.quickDiscord": "discord · Keep Running",
+    "yt.libmpvMissing": "libmpv not found (Download works; Direct Stream needs libmpv).",
+    "yt.libmpvNote": "Direct streaming requires <code>libmpv.so.2</code> (not found). Install your distribution's libmpv package, or use <strong>Download &amp; Save</strong> for shorter videos.",
+    "yt.toolMissingDetail": "Install yt-dlp with your package manager or pipx, put it on PATH or in ~/.local/bin, or set FRAME_YTDLP_PATH, then click Recheck Tools. frame-rust does not bundle yt-dlp.",
+    "yt.downloadFromGithubTitle": "Open the official yt-dlp GitHub Releases page",
+    "music.subtitle": "Wallpaper showing what Spotify or another media player on this computer is playing, with its album art. No web view.",
+    "music.vizToggleHint": "When off, the system sound is not captured or analysed, for the lowest CPU use.",
+    "music.showArtHint": "Shows the cover the player names: a local file, or downloaded from its https address.",
+    "music.disclaimer": "Track details come from the media player on this computer over MPRIS. Album art is read from the file or https address the player names. No account, API key or lyrics lookup.",
+  };
+
+  /** Applies Linux wording and defaults once the backend reports `platform: "linux"`. */
+  function applyPlatform(platform) {
+    const root = document.documentElement;
+    if (platform !== "linux" || root.dataset.platform === "linux") return;
+    root.dataset.platform = "linux";
+    for (const chip of document.querySelectorAll("#app-rule-chips .quick-chip")) {
+      // OBS is `obs64.exe` on Windows but `obs` here.
+      chip.dataset.quickExe = chip.dataset.quickExe.replace(/\.exe$/i, "").toLowerCase()
+        .replace(/^obs64$/, "obs");
+    }
+    for (const el of document.querySelectorAll("[data-linux-only]")) el.hidden = false;
+    for (const el of document.querySelectorAll("[data-windows-only]")) el.hidden = true;
+    // Spanning one wallpaper across monitors is not supported on Linux yet.
+    for (const el of document.querySelectorAll('[data-display-mode="span"]')) el.hidden = true;
+    const cmd = document.querySelector(".yt-cmd-chip");
+    if (cmd) cmd.textContent = "pipx install yt-dlp";
+    captureI18nDefaults();
+    applyTranslations();
+  }
+
   function typeLabel(value) {
     const key = TYPE_KEYS[value];
+    return key ? t(key, value) : (value || "");
+  }
+
+  // Labels of the properties written into generated project.json files.
+  const PROP_LABEL_KEYS = {
+    "Background Color": "prop.backgroundColor",
+    "Background Image": "prop.backgroundImage",
+  };
+
+  function propLabel(value) {
+    const key = PROP_LABEL_KEYS[value];
     return key ? t(key, value) : (value || "");
   }
 
@@ -182,6 +244,7 @@
         t(el.dataset.i18nAriaLabel, saved.ariaLabel != null ? saved.ariaLabel : (el.getAttribute("aria-label") || ""))
       );
     }
+    renderSetupNotice();
     if (typeof window.__frameYouTubeLanguageChanged === "function") {
       window.__frameYouTubeLanguageChanged();
     }
@@ -195,7 +258,7 @@
       return Promise.resolve(i18n.catalogs[language]);
     }
     if (!i18n.loading[language]) {
-      i18n.loading[language] = fetch(`https://frameui.localhost/i18n/${language}.json`)
+      i18n.loading[language] = fetch(`i18n/${language}.json`)
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.json();
@@ -222,6 +285,8 @@
       document.documentElement.lang = DEFAULT_LANGUAGE;
       document.documentElement.dir = DEFAULT_LANGUAGE === "ar" ? "rtl" : "ltr";
       applyTranslations();
+      // The filter checkboxes are built from script, so data-i18n does not reach them.
+      buildFilterDrawers();
       if (state.settings) renderAll();
       return;
     }
@@ -232,6 +297,8 @@
     i18n.language = target;
     i18n.translations = catalog;
     applyTranslations();
+    // The filter checkboxes are built from script, so data-i18n does not reach them.
+    buildFilterDrawers();
     if (state.settings) renderAll();
   }
 
@@ -242,7 +309,9 @@
   }
 
   const WE_TYPES = ["Scene", "Video", "Web", "Application"];
-  const LIB_TYPES = ["Scene", "Video", "Web", "Application", "Live2D", "Image"];
+  // Still images and loose GIF files are library types of their own; without them they are counted
+  // but filtered out.
+  const LIB_TYPES = ["Scene", "Video", "Web", "Application", "Live2D", "GIF", "Image"];
   const WE_RATINGS = ["Everyone", "Questionable", "Mature"];
   const WE_RESOLUTIONS = [
     "1920 x 1080",
@@ -352,6 +421,8 @@
     },
     motionbgs: {
       label: "MotionBGs",
+      noteKey: "discover.motionbgs.note",
+      note: "Animated live wallpaper from MotionBGs. It belongs to its creator and may not be free to reuse.",
       placeholderKey: "discover.motionbgs.placeholder",
       placeholder: "Search free 4K live wallpapers on MotionBGs (e.g. anime, nature, cyberpunk)…",
       loadingKey: "discover.motionbgs.loading",
@@ -363,14 +434,14 @@
     },
     wallsflow: {
       label: "Wallsflow",
-      placeholderKey: "discover.wallsflow.placeholder",
-      placeholder: "Search free live wallpapers on Wallsflow (e.g. anime, games, space)…",
+      noteKey: "discover.wallsflow.note",
+      note: "Live wallpaper from Wallsflow. It belongs to its creator and may not be free to reuse.",
       loadingKey: "discover.wallsflow.loading",
       loadingText: "Loading Wallsflow live wallpapers…",
       emptyTitleKey: "discover.wallsflow.emptyTitle",
       emptyTitle: "No Wallsflow wallpapers found",
       emptySubKey: "discover.wallsflow.emptySub",
-      emptySub: "Try another keyword or clear the search to browse the latest wallpapers.",
+      emptySub: "Retry, or browse the latest wallpapers on wallsflow.com.",
     },
   };
 
@@ -414,6 +485,8 @@
     search: "",
     draftProps: {},
     extraDirsDraft: [],
+    // What the Settings form was last filled with, to tell unsaved edits from saved values.
+    shownSettings: {},
     settingsTab: "quality",
     appRulesDraft: [],
     runningApps: [],
@@ -511,6 +584,8 @@
 
   function normPath(p) {
     if (!p) return "";
+    // Linux paths are case-sensitive and may contain a backslash: match `normalize_wallpaper_key`.
+    if (document.documentElement.dataset.platform === "linux") return p.replace(/\/+$/, "") || "/";
     return p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
   }
 
@@ -568,10 +643,15 @@
     const el = document.getElementById("toast");
     if (!el) return;
     el.hidden = false;
+    // "setup": an error about the GNOME extension, removed when its state changes.
+    el.dataset.setup = kind === "setup" ? "1" : "";
+    if (kind === "setup") kind = "error";
     el.className = `toast is-${kind || "info"}`;
     el.textContent = message;
     if (state.toastTimer) clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
+    // A worker's failure reason is long; on Linux it stays up long enough to read.
+    const linuxError = kind === "error" && document.documentElement.dataset.platform === "linux";
+    state.toastTimer = setTimeout(() => { el.hidden = true; }, linuxError ? 15000 : 3600);
   }
 
   // macOS: an instant switch could not be applied or saved. Only that switch goes back, so other
@@ -586,7 +666,48 @@
     if (message) showToast("error", message);
   };
 
+  // GNOME Shell extension setup (Linux only; Rust never sends it elsewhere).
+  const SETUP_TEXT = {
+    notInstalled: ["setup.notInstalled", "Wallpapers need the frame-rust GNOME extension. Install the frame-rust package (or the extension files), then log out and back in."],
+    needsRelogin: ["setup.needsRelogin", "Log out and back in to finish setup."],
+    outdated: ["setup.outdated", "frame-rust was updated. Log out and back in to load its new GNOME extension. Until then, windows and the lock screen do not pause wallpapers."],
+    disabled: ["setup.disabled", "The frame-rust GNOME extension is turned off."],
+    allDisabled: ["setup.allDisabled", "All GNOME extensions are switched off. Turn them on in the Extensions app to show wallpapers."],
+    unsupported: ["setup.unsupported", "The frame-rust GNOME extension does not support this GNOME version."],
+    error: ["setup.error", "GNOME could not load the frame-rust extension. Check the Extensions app for details."],
+  };
+  let setupNotice = null;
+
+  function renderSetupNotice() {
+    const text = setupNotice && SETUP_TEXT[setupNotice.state];
+    for (const el of document.querySelectorAll("[data-setup-notice]")) {
+      el.hidden = !text;
+      if (!text) continue;
+      let message = t(text[0], text[1]);
+      if (setupNotice.enableFailed) {
+        message += " " + t("setup.enableFailed", "Enabling it did not work.");
+      }
+      el.querySelector("span").textContent = message;
+      el.querySelector("[data-setup-enable]").hidden = setupNotice.state !== "disabled";
+    }
+  }
+
+  window.__frameReceiveSetup = function (notice) {
+    const toast = document.getElementById("toast");
+    if (toast && toast.dataset.setup && setupNotice && setupNotice.state !== notice.state) {
+      toast.hidden = true;
+    }
+    setupNotice = notice;
+    renderSetupNotice();
+  };
+
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("#btn-quit-app")) post({ cmd: "quitApp" });
+    if (ev.target.closest("[data-setup-enable]")) post({ cmd: "enableGnomeExtension" });
+  });
+
   window.__frameReceiveState = function (snapshot) {
+    applyPlatform(snapshot.settings && snapshot.settings.platform);
     if (snapshot.accent) applyWindowsAccent(snapshot.accent);
     state.library = snapshot.library || [];
     state.scannedRoots = snapshot.scannedRoots || [];
@@ -622,7 +743,11 @@
     }
 
     if (state.settings) {
-      state.extraDirsDraft = [...(state.settings.extraLibraryDirs || [])];
+      const savedDirs = JSON.stringify(state.settings.extraLibraryDirs || []);
+      if (savedDirs !== state.shownSettings.extraDirs) {
+        state.shownSettings.extraDirs = savedDirs;
+        state.extraDirsDraft = JSON.parse(savedDirs);
+      }
       state.appRulesDraft = (state.settings.appRules || []).map((r) => ({ ...r }));
       state.playlistsDraft = (state.settings.playlists || []).map((p) => ({
         id: p.id,
@@ -671,7 +796,11 @@
   };
 
   window.__frameReceiveStatus = function (status) {
+    const pills = () => JSON.stringify([state.status.playingPaths, state.status.paused]);
+    const before = pills();
     state.status = status || state.status;
+    // A worker that died takes "Playing" off its card.
+    if (pills() !== before) renderGrid();
     renderTopLiveStatus();
     renderStatusbar();
     recordStreamNetworkTelemetry(state.status);
@@ -686,19 +815,7 @@
   };
 
   window.__frameReceiveWorkshop = function (res) {
-    state.workshop.loading = false;
-    state.workshop.loaded = true;
-    state.workshop.page = res.page || 1;
-    state.workshop.totalPages = res.totalPages || 1;
-    state.workshop.totalCount = res.totalCount || 0;
-    state.workshop.items = res.items || [];
-    state.workshop.error = res.error || null;
-    if (!state.workshop.items.some((i) => i.id === state.workshop.selectedId)) {
-      state.workshop.selectedId = state.workshop.items[0] ? state.workshop.items[0].id : null;
-    }
-    if (state.discoverSource === "workshop") {
-      renderWorkshop();
-    }
+    receivePage(state.workshop, res, res.query && res.query.request, renderWorkshop);
   };
 
   window.__frameReceiveSteam = function (steam) {
@@ -889,44 +1006,121 @@
   }
 
   window.__frameReceiveExternal = function (res) {
-    const src = res && res.source;
-    const ext = src && state.external[src];
-    if (!ext) return;
-    ext.loading = false;
-    ext.loaded = !res.error;
-    ext.page = res.page || 1;
-    ext.totalPages = res.totalPages || 1;
-    ext.totalCount = res.totalCount || 0;
-    ext.items = res.items || [];
-    ext.error = res.error || null;
+    const list = res && state.external[res.source];
+    if (!list) return;
     // If an HTML-scraped source returns empty/fails on an unfiltered page-1 browse (e.g. upstream
     // markup changed), auto-hide its tab and jump shortcuts for this session and fall back cleanly.
+    const src = res.source;
     const isScrapedSource = src === "motionbgs" || src === "wallsflow";
-    if (isScrapedSource && !ext.query && ext.page === 1 && (ext.error || ext.items.length === 0)) {
+    const isFirstPage = res.request === list.expect && !list.more;
+    if (isScrapedSource && isFirstPage && !list.search && (res.error || !(res.items || []).length)) {
+      sentPages.delete(res.request);
+      list.expect = 0;
+      takePage(list, res);
       document
         .querySelectorAll(`[data-discover-src="${src}"], [data-jump-src="${src}"]`)
         .forEach((btn) => {
           btn.hidden = true;
         });
-      const meta = EXTERNAL_SOURCE_META[src];
-      showToast("info", `${meta ? meta.label : src} is currently unavailable`);
+      showToast("info", t("toast.sourceUnavailable", "{source} is currently unavailable", {
+        source: EXTERNAL_SOURCE_META[src].label,
+      }));
       if (state.discoverSource === src) {
         setDiscoverSource("wallhaven");
       }
       return;
     }
-    if (!ext.items.some((i) => i.id === ext.selectedId)) {
-      ext.selectedId = ext.items[0] ? ext.items[0].id : null;
+    receivePage(list, res, res.request, () => renderExternalSource(src));
+  };
+
+  // "Try on desktop": Rust owns the countdown; the page only shows it.
+  let trying = null;
+  let tryDeadline = 0;
+  let tryTimer = null;
+
+  window.__frameReceiveTrial = function (view) {
+    const started = view && !view.downloading && (!trying || trying.id !== view.id);
+    trying = view || null;
+    if (trying) tryDeadline = Date.now() + trying.secondsLeft * 1000;
+    if (trying && !tryTimer) tryTimer = setInterval(renderTryBar, 500);
+    if (!trying && tryTimer) {
+      clearInterval(tryTimer);
+      tryTimer = null;
     }
-    if (state.discoverSource === src) {
-      renderExternalSource(src);
+    renderTryBar();
+    renderDiscoverTryButton();
+    // Tab then reaches Keep and Go back; no button is focused, so no key press can pick one.
+    if (started && document.activeElement && document.activeElement.matches(".btn-try")) {
+      document.getElementById("try-bar").focus();
     }
   };
 
+  function renderTryBar() {
+    const bar = document.getElementById("try-bar");
+    bar.hidden = !trying;
+    if (!trying) return;
+    const loading = Boolean(trying.downloading);
+    const title = loading
+      ? t("try.downloading", "Downloading {title}…", { title: trying.title })
+      : t("try.trying", "Trying {title}", { title: trying.title });
+    const titleEl = document.getElementById("try-title");
+    // Only a change is announced to screen readers.
+    if (titleEl.textContent !== title) titleEl.textContent = title;
+    const prog = loading && state.externalDownloadProgress.get(trying.downloading);
+    document.getElementById("try-sub").textContent = loading
+      ? (prog && prog.percent > 0 ? `${prog.percent}%` : "")
+      : t("try.countdown", "Going back in {seconds} s", {
+        seconds: Math.max(0, Math.ceil((tryDeadline - Date.now()) / 1000)),
+      });
+    document.getElementById("try-keep").hidden = loading;
+    document.getElementById("try-back").textContent = loading
+      ? t("try.cancel", "Cancel")
+      : t("try.goBack", "Go back");
+  }
+
+  // The selected Discover item, if it can be tried: not Wallsflow (apps only get a short clip)
+  // and not a Workshop item that is not installed.
+  function discoverTryItem() {
+    const src = state.discoverSource;
+    if (src === "free") return state.catalog.find((c) => c.id === state.catalogSelectedId);
+    if (src === "wallsflow") return null;
+    const list = isExternalDiscoverSource(src) ? state.external[src] : state.workshop;
+    const item = list && list.items.find((i) => i.id === list.selectedId);
+    return item && (isExternalDiscoverSource(src) || item.installed) ? item : null;
+  }
+
+  function renderDiscoverTryButton() {
+    const btn = document.getElementById("ws-btn-try");
+    const item = discoverTryItem();
+    btn.hidden = !item;
+    if (!item) return;
+    // Off while the item downloads; the bar below has Cancel. A button that turned into Cancel
+    // would cancel on a double click.
+    btn.disabled = state.downloadingExternalIds.has(item.id)
+      || Boolean(trying && trying.downloading === item.id);
+  }
+
+  function tryDiscoverItem() {
+    const item = discoverTryItem();
+    if (!item) return;
+    if (state.discoverSource === "free") {
+      post({ cmd: "tryCatalogItem", id: item.id });
+      return;
+    }
+    const local = item.installed && state.library.find((w) => w.id === item.id);
+    if (local) {
+      post({ cmd: "tryWallpaper", path: local.path, title: local.title });
+    } else if (isExternalDiscoverSource(state.discoverSource)) {
+      post({ cmd: "tryExternalWallpaper", item });
+    }
+  }
+
   window.__frameExternalDownloadProgress = function (prog) {
     if (!prog || !prog.id) return;
+    trackTransfer(`ext:${prog.id}`, prog.downloadedBytes);
     state.downloadingExternalIds.add(prog.id);
     state.externalDownloadProgress.set(prog.id, prog);
+    renderTryBar();
     if (isExternalDiscoverSource(state.discoverSource)) {
       renderExternalDownloadProgress(state.discoverSource);
     }
@@ -934,6 +1128,7 @@
 
   window.__frameExternalDownloadDone = function (id, ok) {
     if (id) {
+      endTransfer(`ext:${id}`);
       state.downloadingExternalIds.delete(id);
       state.externalDownloadProgress.delete(id);
     }
@@ -954,6 +1149,8 @@
 
   window.__frameUpdateProgress = function (prog) {
     state.updateProgress = prog || null;
+    if (prog && prog.stage === "downloading") trackTransfer("update", prog.downloadedBytes);
+    else endTransfer("update");
     if (prog && prog.stage && prog.stage !== "idle") {
       state.updateModalOpen = true;
     }
@@ -999,7 +1196,7 @@
       wsTypesEl.appendChild(makeCheckbox(typeLabel(type), state.workshop.filters.types.has(type), (checked) => {
         if (checked) state.workshop.filters.types.add(type); else state.workshop.filters.types.delete(type);
         updateFilterBadges();
-        fetchWorkshop(1);
+        fetchWorkshop();
       }));
     }
 
@@ -1016,7 +1213,7 @@
       inp.addEventListener("change", () => {
         state.workshop.filters.rating = r;
         updateFilterBadges();
-        fetchWorkshop(1);
+        fetchWorkshop();
       });
       const sp = document.createElement("span");
       sp.textContent = ratingLabel(r);
@@ -1035,7 +1232,7 @@
           if (box.dataset.val !== res) box.checked = false;
         });
         updateFilterBadges();
-        fetchWorkshop(1);
+        fetchWorkshop();
       }, res));
     }
 
@@ -1045,7 +1242,7 @@
       wsGenresEl.appendChild(makeCheckbox(genreLabel(g), state.workshop.filters.genres.has(g), (checked) => {
         if (checked) state.workshop.filters.genres.add(g); else state.workshop.filters.genres.delete(g);
         updateFilterBadges();
-        fetchWorkshop(1);
+        fetchWorkshop();
       }));
     }
   }
@@ -1110,11 +1307,212 @@
       : t("filter.results", "Filter Results");
   }
 
-  function fetchWorkshop(pageNum) {
-    state.workshop.loading = true;
-    state.workshop.error = null;
-    renderWorkshop();
+  /** Result pages already seen, so that paging back asks the site nothing. */
+  const PAGE_CACHE_MS = 10 * 60 * 1000;
+  const PAGE_CACHE_MAX = 20;
+  const pageCache = new Map();
 
+  /** Requests on their way, by the number their answer will carry. */
+  const sentPages = new Map();
+  let pageRequest = 0;
+  /** Pages one view may ask for by itself, without the user scrolling. */
+  const AUTO_PAGES = 8;
+
+  /** The list behind the Discover grid, or `null` (Free Catalog). */
+  function currentList() {
+    if (state.discoverSource === "workshop") return state.workshop;
+    return state.external[state.discoverSource] || null;
+  }
+
+  /**
+   * Asks for one page of `list`, or takes it from the cache (`fresh`, for Search and Retry, asks
+   * the site again). Only the answer to the latest request of a list is shown.
+   */
+  function requestPage(list, payload, receive, fresh) {
+    const key = JSON.stringify(payload);
+    const number = ++pageRequest;
+    list.expect = number;
+    const hit = pageCache.get(key);
+    if (!fresh && hit && Date.now() - hit.at < PAGE_CACHE_MS) {
+      const ids = new Set(state.library.map((w) => w.id));
+      hit.res.items.forEach((item) => { item.installed = ids.has(item.id); });
+      list.expect = 0;
+      takePage(list, hit.res);
+      receive();
+      return;
+    }
+    sentPages.set(number, { key, receive });
+    post({ cmd: payload.cmd, query: { ...payload.query, request: number } });
+  }
+
+  function receivePage(list, res, number, render) {
+    const sent = sentPages.get(number);
+    sentPages.delete(number);
+    if (sent && !res.error && (res.items || []).length) {
+      pageCache.delete(sent.key);
+      pageCache.set(sent.key, { at: Date.now(), res });
+      if (pageCache.size > PAGE_CACHE_MAX) pageCache.delete(pageCache.keys().next().value);
+    }
+    // An answer to an earlier search of this source: the list has moved on.
+    if (number !== list.expect) return;
+    list.expect = 0;
+    takePage(list, res);
+    if (currentList() === list) render();
+  }
+
+  /** Puts an answer into `list`: a new list's first page, or more for the one shown. */
+  function takePage(list, res) {
+    if (list.more) {
+      list.more = false;
+      if (res.error) {
+        list.moreError = res.error;
+        return;
+      }
+      // Sites shift items between pages while the user reads.
+      const seen = new Set(list.items.map((item) => item.id));
+      for (const item of res.items || []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          list.items.push(item);
+        }
+      }
+      list.page = list.asked;
+      list.totalPages = res.totalPages || 1;
+      return;
+    }
+    list.loading = false;
+    list.loaded = !res.error;
+    list.page = res.page || 1;
+    list.totalPages = res.totalPages || 1;
+    list.items = (res.items || []).slice();
+    list.error = res.error || null;
+    if (!list.items.some((i) => i.id === list.selectedId)) {
+      list.selectedId = list.items[0] ? list.items[0].id : null;
+    }
+  }
+
+  /** Empties `list` for a new search. */
+  function startList(list, payload) {
+    forgetCards(list);
+    list.payload = payload;
+    list.items = [];
+    list.page = 0;
+    list.totalPages = 1;
+    list.loading = true;
+    list.loaded = false;
+    list.error = null;
+    list.more = false;
+    list.moreError = null;
+    list.auto = 0;
+    list.scrollTop = 0;
+  }
+
+  /** Asks for the page after the last one of `list`. */
+  function loadMore(list, fresh) {
+    if (list.loading || list.more || !list.payload || list.page >= list.totalPages) return;
+    list.more = true;
+    list.moreError = null;
+    list.asked = list.page + 1;
+    const render = list === state.workshop ? renderWorkshop : () => renderExternalSource(list.payload.query.source);
+    const redraw = () => { if (currentList() === list) render(); };
+    redraw();
+    requestPage(list, { cmd: list.payload.cmd, query: { ...list.payload.query, page: list.asked } }, redraw, fresh);
+  }
+
+  /**
+   * Loads the next page when the cards do not fill the view, or when the user has scrolled to
+   * within a screen of their end.
+   */
+  function fillGrid() {
+    const scroller = document.getElementById("ws-grid-scroll");
+    const list = currentList();
+    if (!list || !scroller.clientHeight || list.loading || list.more || list.error || list.moreError) return;
+    if (list.page >= list.totalPages) return;
+    const below = document.getElementById("ws-grid").getBoundingClientRect().bottom
+      - scroller.getBoundingClientRect().bottom;
+    const near = scroller.scrollTop > 0 ? below < scroller.clientHeight : below < 0;
+    if (!near) return;
+    if (list.auto >= AUTO_PAGES) {
+      renderMore(list);
+      return;
+    }
+    list.auto += 1;
+    loadMore(list);
+  }
+
+  let fillQueued = false;
+  function scheduleFill() {
+    if (fillQueued) return;
+    fillQueued = true;
+    requestAnimationFrame(() => {
+      fillQueued = false;
+      fillGrid();
+    });
+  }
+
+  /** The line under the grid: a failed page, the end of the list, or a button to go on. */
+  function renderMore(list) {
+    const box = document.getElementById("ws-more");
+    const text = document.getElementById("ws-more-text");
+    const button = document.getElementById("ws-more-btn");
+    const shown = list && !list.loading && !list.error && !list.more && list.items.length > 0;
+    const failed = shown && Boolean(list.moreError);
+    const ended = shown && !failed && list.page >= list.totalPages;
+    const scroller = document.getElementById("ws-grid-scroll");
+    // The view asked for all it may by itself and still cannot be scrolled.
+    const stuck = shown && !failed && !ended && list.auto >= AUTO_PAGES && scroller.scrollHeight <= scroller.clientHeight;
+    box.hidden = !(failed || ended || stuck);
+    text.textContent = failed
+      ? t("discover.loadMoreError", "Couldn't load more")
+      : ended ? t("discover.thatsAll", "That's all") : "";
+    text.title = failed ? list.moreError : "";
+    button.hidden = !(failed || stuck);
+    button.textContent = failed ? t("common.retry", "Retry") : t("discover.loadMore", "Load more");
+  }
+
+  /** "36 shown", where Prev and Next used to be. */
+  function renderShownCount(list) {
+    document.getElementById("ws-page-label").textContent = list.items.length
+      ? t("discover.shownCount", "{count} shown", { count: list.items.length })
+      : "";
+  }
+
+  function wireEndlessGrid() {
+    const scroller = document.getElementById("ws-grid-scroll");
+    const atList = () => {
+      const list = currentList();
+      return list && list.items === shownItems ? list : null;
+    };
+    scroller.addEventListener("scroll", () => {
+      const list = atList();
+      if (!list || !scroller.clientHeight) return;
+      // Going further down is the user asking for more.
+      if (scroller.scrollTop > (list.scrollTop || 0)) list.auto = 0;
+      list.scrollTop = scroller.scrollTop;
+      scheduleFill();
+    }, { passive: true });
+    // Shown again, or another size: go back to the same place and see whether it is filled.
+    new ResizeObserver(() => {
+      const list = atList();
+      if (!list || !scroller.clientHeight) return;
+      scroller.scrollTop = list.scrollTop || 0;
+      list.auto = 0;
+      scheduleFill();
+    }).observe(scroller);
+    document.getElementById("ws-more-btn").addEventListener("click", () => {
+      const list = currentList();
+      if (!list) return;
+      list.auto = 0;
+      if (list.moreError) {
+        list.moreError = null;
+        loadMore(list, true);
+      } else {
+        loadMore(list);
+      }
+    });
+  }
+
+  function fetchWorkshop(fresh) {
     const f = state.workshop.filters;
     const extraTags = [];
     if (f.approved) extraTags.push("Approved");
@@ -1131,7 +1529,7 @@
       for (const type of typeArr) extraTags.push(type);
     }
 
-    post({
+    const payload = {
       cmd: "fetchWorkshop",
       query: {
         sort: document.getElementById("ws-sort").value || "trend",
@@ -1140,9 +1538,12 @@
         ageRating: f.rating || "Everyone",
         requiredTags: extraTags,
         hideAnime: Boolean(f.hideAnime),
-        page: Math.max(1, pageNum || 1),
+        page: 1,
       },
-    });
+    };
+    startList(state.workshop, payload);
+    renderWorkshop();
+    requestPage(state.workshop, payload, renderWorkshop, fresh);
   }
 
   function selectedWallpaper() {
@@ -1325,16 +1726,11 @@
     }
   }
 
-  function fetchExternalSource(src, pageNum) {
+  function fetchExternalSource(src, fresh) {
     const ext = state.external[src];
     if (!ext) return;
-    ext.loading = true;
-    ext.error = null;
-    ext.search = document.getElementById("ws-search-input").value.trim();
-    if (state.discoverSource === src) {
-      renderExternalSource(src);
-    }
-    post({
+    ext.search = src === "wallsflow" ? "" : document.getElementById("ws-search-input").value.trim();
+    const payload = {
       cmd: "fetchExternalSource",
       query: {
         source: src,
@@ -1342,9 +1738,13 @@
         sort: src === "wallhaven" ? (document.getElementById("ext-sort").value || "toplist") : "",
         resolution: src === "wallhaven" ? (document.getElementById("ext-res").value || "") : "",
         hideAnime: src === "wallhaven" ? Boolean(document.getElementById("ext-hide-anime").checked) : false,
-        page: Math.max(1, pageNum || 1),
+        page: 1,
       },
-    });
+    };
+    const render = () => { if (state.discoverSource === src) renderExternalSource(src); };
+    startList(ext, payload);
+    render();
+    requestPage(ext, payload, render, fresh);
   }
 
   function renderWorkshopGuideBanner() {
@@ -1397,10 +1797,10 @@
     const isExt = isExternalDiscoverSource(next);
     const isWh = next === "wallhaven";
 
-    document.getElementById("ws-search-wrap").hidden = isFree;
+    document.getElementById("ws-search-wrap").hidden = isFree || next === "wallsflow";
     document.getElementById("ws-id-wrap").hidden = !(IS_MAC && isWs);
     document.getElementById("ws-id-download").hidden = !(IS_MAC && isWs);
-    document.getElementById("ws-btn-search").hidden = isFree;
+    document.getElementById("ws-btn-search").hidden = isFree || next === "wallsflow";
     document.getElementById("btn-ws-filters").hidden = !isWs;
     document.getElementById("btn-ws-guide-help").hidden = !isWs;
     document.getElementById("ws-sort").hidden = !isWs;
@@ -1433,12 +1833,12 @@
       const btn = document.getElementById("btn-ws-filters");
       drawer.hidden = !btn.classList.contains("is-open");
       if (!state.workshop.loaded && !state.workshop.loading) {
-        fetchWorkshop(1);
+        fetchWorkshop();
       }
     }
 
     if (isExt && !state.external[next].loaded && !state.external[next].loading) {
-      fetchExternalSource(next, 1);
+      fetchExternalSource(next);
     }
 
     renderDiscover();
@@ -1478,24 +1878,12 @@
 
     loading.textContent = t(meta.loadingKey, meta.loadingText);
     loading.hidden = !ext.loading;
-    document.getElementById("ws-prev").disabled = ext.loading || ext.page <= 1;
-    document.getElementById("ws-next").disabled = ext.loading || ext.page >= ext.totalPages;
-    document.getElementById("ws-page-label").textContent =
-      ext.totalCount > 0
-        ? t("common.pageWithTotal", "Page {page} / {totalPages} ({total})", {
-          page: ext.page,
-          totalPages: Math.min(ext.totalPages, 999),
-          total: formatCount(ext.totalCount),
-        })
-        : ext.totalPages > 1
-          ? t("common.pageOf", "Page {page} / {totalPages}", {
-            page: ext.page,
-            totalPages: Math.min(ext.totalPages, 999),
-          })
-          : t("common.page", "Page {page}", { page: ext.page });
+    renderShownCount(ext);
 
-    grid.innerHTML = "";
+    grid.setAttribute("aria-busy", String(ext.loading));
     if (ext.loading) {
+      showSkeletonCards(grid);
+      renderMore(ext);
       empty.hidden = true;
       if (retryBtn) retryBtn.hidden = true;
       renderExternalInspector(src);
@@ -1503,6 +1891,8 @@
     }
 
     if (ext.error) {
+      clearGrid(grid);
+      renderMore(ext);
       empty.hidden = false;
       emptyTitle.textContent = t("discover.errorLoad", "Could not load {source}", { source: meta.label });
       emptySub.textContent = ext.error;
@@ -1512,28 +1902,25 @@
     }
 
     if (retryBtn) retryBtn.hidden = true;
-    empty.hidden = ext.items.length > 0;
+    empty.hidden = ext.items.length > 0 || ext.more || (ext.page < ext.totalPages && ext.auto < AUTO_PAGES);
     if (ext.items.length === 0) {
       emptyTitle.textContent = t(meta.emptyTitleKey, meta.emptyTitle);
       emptySub.textContent = t(meta.emptySubKey, meta.emptySub);
     }
 
-    const frag = document.createDocumentFragment();
-    for (const item of ext.items) {
+    showDiscoverCards(grid, ext, (item) => {
       const card = document.createElement("div");
       card.className = "wp-card";
-      if (item.id === ext.selectedId) card.classList.add("is-selected");
       card.tabIndex = 0;
 
       if (item.previewUrl) {
         const img = document.createElement("img");
         img.className = "wp-card-img";
-        img.loading = "lazy";
         img.decoding = "async";
         img.referrerPolicy = "no-referrer";
-        img.src = item.previewUrl;
         img.alt = item.title;
         card.appendChild(img);
+        window.FramePreviews.add(card, img, item.previewUrl, () => {});
       } else {
         const ph = document.createElement("div");
         ph.className = "wp-card-placeholder";
@@ -1541,21 +1928,10 @@
         card.appendChild(ph);
       }
 
-      const footer = document.createElement("div");
-      footer.className = "wp-card-footer";
-      if (item.installed) {
-        const dot = document.createElement("span");
-        dot.className = "card-live-dot";
-        dot.title = t("discover.downloadedInInstalled", "Downloaded in Installed");
-        footer.appendChild(dot);
-      }
-      const titleEl = document.createElement("div");
-      titleEl.className = "wp-card-title";
-      titleEl.textContent = item.title;
-      footer.appendChild(titleEl);
-      card.appendChild(footer);
+      finishDiscoverCard(card, item, t("discover.downloadedInInstalled", "Downloaded in Installed"));
 
       card.addEventListener("click", () => {
+        window.FramePreviews.retry(card);
         if (ext.selectedId !== item.id) {
           ext.selectedId = item.id;
           for (const el of grid.children) {
@@ -1570,10 +1946,11 @@
         triggerExternalPrimaryAction(item);
       });
 
-      frag.appendChild(card);
-    }
-    grid.appendChild(frag);
+      return card;
+    });
+    renderMore(ext);
     renderExternalInspector(src);
+    scheduleFill();
   }
 
   function renderExternalInspector(src) {
@@ -1596,8 +1973,8 @@
 
     const img = document.getElementById("ws-insp-preview");
     img.referrerPolicy = "no-referrer";
-    if (img.src !== item.previewUrl) img.src = item.previewUrl;
     img.alt = item.title;
+    stillPreview(img.parentElement, img, item.previewUrl);
     document.getElementById("ws-insp-title").textContent = item.title;
     document.getElementById("ws-insp-type").textContent = item.wallpaperType ? typeLabel(item.wallpaperType) : typeLabel("Video");
 
@@ -1609,11 +1986,16 @@
       resEl.hidden = true;
     }
 
-    document.getElementById("ws-insp-size").textContent =
+    // Without a size, the licence chip next to it says all there is.
+    const sizeEl = document.getElementById("ws-insp-size");
+    sizeEl.hidden = !(item.fileSizeBytes > 0) && !item.installed;
+    sizeEl.textContent =
       item.fileSizeBytes > 0 ? formatBytes(item.fileSizeBytes) : (item.license || t("common.free", "Free"));
     document.getElementById("ws-insp-subs").textContent =
       item.installed ? t("common.downloaded", "Downloaded") : (item.license || t("common.free", "Free"));
-    document.getElementById("ws-insp-desc").textContent = item.description || "";
+    document.getElementById("ws-insp-desc").textContent = meta.noteKey
+      ? t(meta.noteKey, meta.note)
+      : item.description || "";
     document.getElementById("ws-insp-id").textContent =
       `${item.author || meta.label} · ${item.license || t("common.open", "Open")} · ${t("common.idValue", "ID: {id}", { id: item.id })}`;
 
@@ -1631,6 +2013,7 @@
     const dlBtn = document.getElementById("ws-btn-steam-downloads");
     const hint = document.getElementById("ws-insp-hint");
     const isDownloading = state.downloadingExternalIds.has(item.id);
+    renderDiscoverTryButton();
 
     browserBtn.hidden = !item.sourceUrl;
     browserBtn.textContent = t("discover.source", "Source");
@@ -1642,10 +2025,16 @@
       subBtn.textContent = prog && prog.percent > 0 && prog.stage === "downloading"
         ? t("common.downloadingPctEllipsis", "Downloading {pct}%…", { pct: prog.percent })
         : t("common.downloading", "Downloading…");
-      hint.textContent = t("discover.hintSaving", "Saving to your local library — it will apply on your desktop automatically once ready.");
+      hint.textContent = trying && trying.downloading === item.id
+        ? t("try.hintDownloading", "Downloading to try it. It is saved only if you keep it.")
+        : t("discover.hintSaving", "Saving to your local library — it will apply on your desktop automatically once ready.");
     } else if (item.installed) {
       subBtn.textContent = t("discover.applyInstalled", "Apply Installed Wallpaper");
       hint.textContent = t("discover.hintSavedLocally", "Saved locally in your Installed library — works offline with zero re-downloading.");
+    } else if (item.source === "wallsflow") {
+      browserBtn.hidden = true;
+      subBtn.textContent = t("discover.wallsflow.open", "Open on Wallsflow");
+      hint.textContent = t("discover.wallsflow.hint", "Wallsflow offers the full video only on its own page. Download it there, then add it with Import.");
     } else {
       subBtn.textContent = t("discover.downloadApply", "Download & Apply");
       hint.textContent = t("discover.hintDownloadsFrom", "Downloads from {source} ({license}).", {
@@ -1731,6 +2120,11 @@
         return;
       }
     }
+    // Wallsflow has no download for apps to use; its own page has the button.
+    if (item.source === "wallsflow") {
+      post({ cmd: "openExternalUrl", url: item.sourceUrl });
+      return;
+    }
     state.downloadingExternalIds.add(item.id);
     state.externalDownloadProgress.set(item.id, {
       id: item.id,
@@ -1755,7 +2149,8 @@
     const retryBtn = document.getElementById("ws-btn-retry");
     if (retryBtn) retryBtn.hidden = true;
     loading.hidden = true;
-    grid.innerHTML = "";
+    clearGrid(grid);
+    renderMore(null);
     empty.hidden = state.catalog.length > 0;
 
     const frag = document.createDocumentFragment();
@@ -1815,13 +2210,14 @@
     body.hidden = false;
 
     const img = document.getElementById("ws-insp-preview");
-    if (img.src !== item.previewDataUri) img.src = item.previewDataUri;
+    plainPreview(img, item.previewDataUri);
     img.alt = item.title;
     document.getElementById("ws-insp-title").textContent = item.title;
     document.getElementById("ws-insp-type").textContent = typeLabel(item.wallpaperType);
     const resEl = document.getElementById("ws-insp-res");
     resEl.hidden = false;
     resEl.textContent = t("discover.freeMit", "Free · MIT");
+    document.getElementById("ws-insp-size").hidden = false;
     document.getElementById("ws-insp-size").textContent = item.audioReactive
       ? t("filter.audioResponsive", "Audio Reactive")
       : t("discover.interactive", "Interactive");
@@ -1846,6 +2242,7 @@
     const hint = document.getElementById("ws-insp-hint");
     const dlProg = document.getElementById("ws-dl-progress");
     if (dlProg) dlProg.hidden = true;
+    renderDiscoverTryButton();
     subBtn.disabled = false;
     browserBtn.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
@@ -1864,7 +2261,23 @@
     document.getElementById("nav-fav-count").textContent = String(favCount);
   }
 
+  /** Cross-fades the window backdrop to a blurred still of the running wallpaper. */
+  function renderBackdrop() {
+    const active = normPath(state.status.activePath);
+    const wp = (active && state.library.find((w) => w.normKey === active))
+      || state.library.find((w) => w.key === state.selectedKey);
+    const url = (wp && (wp.previewThumbUrl || wp.previewUrl)) || "";
+    const layers = document.querySelectorAll("#app-backdrop i");
+    if (layers.length !== 2 || state.backdropUrl === url) return;
+    state.backdropUrl = url;
+    const next = layers[0].classList.contains("is-on") ? 1 : 0;
+    if (url) layers[next].style.backgroundImage = `url("${url}")`;
+    layers[next].classList.toggle("is-on", Boolean(url));
+    layers[1 - next].classList.remove("is-on");
+  }
+
   function renderTopLiveStatus() {
+    renderBackdrop();
     const dot = document.getElementById("status-dot");
     const title = document.getElementById("live-title");
     const meta = document.getElementById("live-meta");
@@ -1886,9 +2299,18 @@
     } else if (state.status.state === "error") {
       title.textContent = t("status.workerError", "Worker error");
       meta.textContent = t("status.err", "ERR");
+      if (document.documentElement.dataset.platform === "linux" && state.status.lastError) {
+        meta.textContent = state.status.lastError;
+      }
     } else {
       title.textContent = t("status.noWallpaper", "No wallpaper");
       meta.textContent = t("status.idle", "Idle");
+    }
+
+    if (document.documentElement.dataset.platform === "linux") {
+      const failure = state.status.state === "error" ? state.status.lastError || "" : "";
+      meta.classList.toggle("is-error", Boolean(failure));
+      document.getElementById("live-pill").title = failure;
     }
 
     btnPause.disabled = !hasActive;
@@ -1910,6 +2332,12 @@
     return m ? m[1] : null;
   }
 
+  /** The type checkbox an item belongs to; project files do not agree on the letter case. */
+  function filterType(type) {
+    const wanted = String(type).toLowerCase();
+    return LIB_TYPES.find((known) => known.toLowerCase() === wanted) || type;
+  }
+
   function getFilteredLibrary() {
     const rawQ = state.search.trim();
     const q = rawQ.toLowerCase();
@@ -1927,7 +2355,7 @@
       if (f.mediaOnly && !w.mediaIntegration) return false;
       if (f.customizableOnly && (!w.properties || w.properties.length === 0)) return false;
       if (f.hideAnime && (w.tags || []).some((t) => String(t).toLowerCase() === "anime")) return false;
-      if (f.types.size > 0 && !f.types.has(w.wallpaperType)) return false;
+      if (f.types.size > 0 && !f.types.has(filterType(w.wallpaperType))) return false;
       if (f.ratings.size < WE_RATINGS.length) {
         const rating = w.contentRating || "Everyone";
         if (!f.ratings.has(rating)) return false;
@@ -1957,6 +2385,115 @@
   const libraryCardCache = new Map();
   let hoveredAnimCard = null;
   let hoverAnimTimer = null;
+
+  /**
+   * An animated picture repaints the window on every frame, and Workshop previews are mostly
+   * GIFs. This shows the first frame on a canvas, and puts `url` into `img` only while the
+   * pointer is on `host` and the window has focus. The first frame comes from a picture outside
+   * the document: WebKitGTK keeps advancing one that is in it, even while it is hidden.
+   */
+  function stillPreview(host, img, url, queued) {
+    let still = img._still;
+    if (!still) {
+      still = document.createElement("canvas");
+      still.className = `${img.className} still-preview`;
+      still.setAttribute("role", "img");
+      still._img = img;
+      img._still = still;
+      img.after(still);
+      host.addEventListener("mouseenter", () => playPreview(img, true));
+      host.addEventListener("mouseleave", () => playPreview(img, false));
+    }
+    still.setAttribute("aria-label", img.alt);
+    if (img._url === url) return;
+    img._url = url;
+    still.width = 0;
+    const first = new Image();
+    first.referrerPolicy = "no-referrer";
+    const paint = (source, width, height) => {
+      if (img._url !== url || !width) return;
+      // No larger than it is shown: a long list keeps hundreds of these.
+      const shown = (host.clientWidth || 384) * (window.devicePixelRatio || 1);
+      const scale = Math.min(1, shown / width);
+      still.width = Math.round(width * scale);
+      still.height = Math.round(height * scale);
+      // WebKitGTK shows a GPU canvas as blank once its page was hidden and shown again.
+      const software = document.documentElement.dataset.platform === "linux";
+      still.getContext("2d", { willReadFrequently: software })
+        .drawImage(source, 0, 0, still.width, still.height);
+    };
+    const draw = () => paint(first, first.naturalWidth, first.naturalHeight);
+    // A grid card (`host`) waits its turn; the inspector's one picture loads at once. Until it is
+    // there, and if it cannot be had, the inspector shows what the grid card already has.
+    if (queued) {
+      window.FramePreviews.add(host, first, url, draw, () => { still.width = 0; });
+    } else {
+      const card = loadedCardPicture(url);
+      if (card) paint(card, card.naturalWidth || card.width, card.naturalHeight || card.height);
+      let tries = 1;
+      first.onload = draw;
+      first.onerror = () => {
+        if (img._url !== url || tries >= INSPECTOR_TRIES) return;
+        tries += 1;
+        setTimeout(() => {
+          if (img._url !== url) return;
+          first.removeAttribute("src");
+          first.src = url;
+        }, 1000);
+      };
+      first.src = url;
+    }
+    playPreview(img, host.matches(":hover") && document.hasFocus());
+  }
+
+  /** How often the inspector asks for its large picture. */
+  const INSPECTOR_TRIES = 3;
+
+  /** The picture of `url` that a Discover card shows already, as an `img` or a drawn canvas. */
+  function loadedCardPicture(url) {
+    for (const el of document.querySelectorAll(".wp-card-img")) {
+      if (el._url === url && el._still && el._still.width > 0) return el._still;
+      if (el.getAttribute("src") === url && el.complete && el.naturalWidth > 0) return el;
+    }
+    return null;
+  }
+
+  /** Shows a picture that does not move in an `img` that `stillPreview` may have used before. */
+  function plainPreview(img, url) {
+    if (img._still) {
+      img._url = null;
+      img.onload = null;
+      img._still.hidden = true;
+      img.hidden = false;
+    }
+    if (img.src !== url) img.src = url;
+  }
+
+  function playPreview(img, on) {
+    if (!img._url) return;
+    const show = (moving) => {
+      img.hidden = !moving;
+      img._still.hidden = moving;
+    };
+    // The still frame stays until the moving picture is there, so nothing flashes empty.
+    img.onload = on ? () => show(true) : null;
+    show(false);
+    if (on) img.src = img._url;
+    else img.removeAttribute("src");
+  }
+
+  /** Stops every preview that is moving under the pointer; a window in the background gets no `mouseleave`. */
+  function stopMovingPreviews() {
+    stopHoverAnimation();
+    document.querySelectorAll(".still-preview").forEach((still) => playPreview(still._img, false));
+    const insp = document.getElementById("insp-preview");
+    if (insp.dataset.animSrc && insp.src === insp.dataset.animSrc) insp.src = insp.dataset.staticSrc;
+  }
+  window.addEventListener("blur", () => {
+    document.documentElement.classList.add("is-inactive");
+    stopMovingPreviews();
+  });
+  window.addEventListener("focus", () => document.documentElement.classList.remove("is-inactive"));
 
   function stopHoverAnimation(card) {
     if (hoverAnimTimer) {
@@ -2005,10 +2542,13 @@
 
     const footer = document.createElement("div");
     footer.className = "wp-card-footer";
+    const livePill = document.createElement("div");
+    livePill.className = "wp-card-live";
+    livePill.hidden = true;
     const liveDot = document.createElement("span");
-    liveDot.className = "card-live-dot";
     liveDot.hidden = true;
-    footer.appendChild(liveDot);
+    livePill.append(liveDot, document.createElement("span"));
+    card.appendChild(livePill);
     const titleEl = document.createElement("div");
     titleEl.className = "wp-card-title";
     footer.appendChild(titleEl);
@@ -2087,7 +2627,22 @@
     return card;
   }
 
-  function syncWallpaperCard(card, wp, activeNorm) {
+  // Line icons for tiles whose wallpaper has no preview picture.
+  const TYPE_ICONS = Object.fromEntries(Object.entries({
+    Scene: '<path d="M8 1.8L14 5L8 8.2L2 5L8 1.8Z"/><path d="M2 8L8 11.2L14 8"/><path d="M2 11L8 14.2L14 11"/>',
+    Web: '<circle cx="8" cy="8" r="6"/><path d="M2 8H14M8 2C10.4 4.4 10.4 11.6 8 14C5.6 11.6 5.6 4.4 8 2Z"/>',
+    Live2D: '<circle cx="8" cy="5.4" r="2.9"/><path d="M2.8 14C3.4 11 5.4 9.8 8 9.8C10.6 9.8 12.6 11 13.2 14"/>',
+  }).map(([type, body]) => [type, `<svg width="26" height="26" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`]));
+
+  function typePlaceholder(type) {
+    const ph = document.createElement("div");
+    ph.className = "wp-card-placeholder";
+    ph.innerHTML = TYPE_ICONS[type] || TYPE_ICONS.Scene;
+    ph.append(typeLabel(type));
+    return ph;
+  }
+
+  function syncWallpaperCard(card, wp) {
     card._wpData = wp;
     const { mediaSlot, favBtn, liveDot, titleEl } = card._refs;
     card.classList.toggle("is-selected", wp.key === state.selectedKey);
@@ -2111,6 +2666,10 @@
                 img.src = `${staticUrl}${sep}r=${Date.now()}`;
               }
             }, 1200);
+          } else if (card._refs.img === img) {
+            // No picture can be made of it: show the tile of its type, not a broken image.
+            mediaSlot.replaceChildren(typePlaceholder(card._wpData.wallpaperType));
+            card._refs.img = null;
           }
         });
         img.src = staticUrl;
@@ -2125,10 +2684,7 @@
     } else if (card._refs.placeholderType !== wp.wallpaperType || card._refs.thumbUrl !== null) {
       if (hoveredAnimCard === card) stopHoverAnimation(card);
       mediaSlot.innerHTML = "";
-      const ph = document.createElement("div");
-      ph.className = "wp-card-placeholder";
-      ph.textContent = typeLabel(wp.wallpaperType);
-      mediaSlot.appendChild(ph);
+      mediaSlot.appendChild(typePlaceholder(wp.wallpaperType));
       card._refs.img = null;
       card._refs.thumbUrl = null;
       card._refs.previewUrl = null;
@@ -2140,9 +2696,15 @@
       ? t("inspector.removeFavorite", "Remove from Favorites")
       : t("inspector.addFavorite", "Add to Favorites");
 
-    const isLive = Boolean(activeNorm && wp.normKey === activeNorm && state.status.state !== "stopped");
-    liveDot.hidden = !isLive;
-    liveDot.className = "card-live-dot" + (state.status.paused ? " is-paused" : "");
+    // Each display can run its own wallpaper; `activePath` names only one of them.
+    // Only a wallpaper with a live worker plays: an assigned one may have failed.
+    const isLive = Boolean(wp.normKey) && (state.status.playingPaths || []).some((p) => normPath(p) === wp.normKey);
+    liveDot.parentElement.hidden = !isLive;
+    liveDot.parentElement.parentElement.classList.toggle("is-playing", isLive);
+    liveDot.parentElement.parentElement.classList.toggle("is-paused", isLive && Boolean(state.status.paused));
+    liveDot.nextElementSibling.textContent = state.status.paused
+      ? t("status.paused", "Paused")
+      : t("library.playing", "Playing");
     if (titleEl.textContent !== wp.title) {
       titleEl.textContent = wp.title;
     }
@@ -2154,12 +2716,16 @@
     const emptyTitle = document.getElementById("empty-title");
     const emptySub = document.getElementById("empty-sub");
     const items = getFilteredLibrary();
-    const activeNorm = normPath(state.status.activePath);
 
     grid.className = `wallpaper-grid is-${state.density}`;
     empty.hidden = items.length > 0;
+    // A library with nothing in it offers the folder picker instead of filter advice.
+    document.getElementById("btn-empty-add").hidden = state.library.length > 0;
     if (items.length === 0) {
-      if (state.view === "favorites") {
+      if (state.library.length === 0) {
+        emptyTitle.textContent = t("library.firstTitle", "Your library is empty");
+        emptySub.textContent = t("library.firstSub", "Pick a folder, look through it, and add the wallpapers you like. Your files stay where they are.");
+      } else if (state.view === "favorites") {
         emptyTitle.textContent = t("library.noFavoritesTitle", "No favorite wallpapers yet");
         emptySub.textContent = t("library.noFavoritesSub", "Hover any wallpaper tile and click the star icon to pin favorites.");
       } else {
@@ -2195,13 +2761,103 @@
         card = createWallpaperCard(wp);
         libraryCardCache.set(wp.key, card);
       }
-      syncWallpaperCard(card, wp, activeNorm);
+      syncWallpaperCard(card, wp);
       if (card === cursor) {
         cursor = cursor.nextElementSibling;
       } else {
         grid.insertBefore(card, cursor);
       }
     }
+  }
+
+  /** Cards already built for a list of results, so that coming back to it keeps its pictures. */
+  const discoverCards = new WeakMap();
+  /** The items array whose cards are in the grid. */
+  let shownItems = null;
+
+  function showDiscoverCards(grid, list, create) {
+    const lang = state.settings && state.settings.language;
+    const scroller = document.getElementById("ws-grid-scroll");
+    let built = discoverCards.get(list.items);
+    if (built && built.lang !== lang) {
+      window.FramePreviews.forget(built.cards);
+      built = null;
+    }
+    if (!built) {
+      built = { lang, cards: [] };
+      discoverCards.set(list.items, built);
+    }
+    if (built.cards.length < list.items.length) {
+      window.FramePreviews.newPage(scroller);
+      for (let i = built.cards.length; i < list.items.length; i += 1) built.cards.push(create(list.items[i]));
+    }
+    built.cards.forEach((card, i) => {
+      const item = list.items[i];
+      card.classList.toggle("is-selected", item.id === list.selectedId);
+      card._installed.hidden = !item.installed;
+    });
+    // Cards already in place stay there, with the keyboard focus and the scroll position.
+    grid.querySelectorAll(".is-skeleton").forEach((card) => card.remove());
+    const kept = grid.childElementCount;
+    if (kept <= built.cards.length && built.cards.slice(0, kept).every((card, i) => grid.children[i] === card)) {
+      grid.append(...built.cards.slice(kept));
+    } else {
+      grid.replaceChildren(...built.cards);
+    }
+    if (list.more) {
+      const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+      const count = columns * 2 - (built.cards.length % columns || columns);
+      grid.append(...Array.from({ length: count }, skeletonCard));
+    }
+    if (shownItems !== list.items) {
+      shownItems = list.items;
+      scroller.scrollTop = list.scrollTop || 0;
+    }
+  }
+
+  function forgetCards(list) {
+    const built = list.items && discoverCards.get(list.items);
+    if (built) window.FramePreviews.forget(built.cards);
+  }
+
+  function clearGrid(grid) {
+    shownItems = null;
+    grid.replaceChildren();
+  }
+
+  function skeletonCard() {
+    const card = document.createElement("div");
+    card.className = "wp-card is-loading is-skeleton";
+    card.setAttribute("aria-hidden", "true");
+    return card;
+  }
+
+  /** Placeholders the size of real cards, shown while a list's first page is on its way. */
+  function showSkeletonCards(grid) {
+    shownItems = null;
+    document.getElementById("ws-grid-scroll").scrollTop = 0;
+    grid.replaceChildren(...Array.from({ length: 12 }, skeletonCard));
+  }
+
+  /** The parts every Discover card has besides its picture. */
+  function finishDiscoverCard(card, item, installedTitle) {
+    const broken = document.createElement("div");
+    broken.className = "wp-card-broken";
+    broken.textContent = t("discover.previewUnavailable", "Preview unavailable");
+    card.appendChild(broken);
+
+    const footer = document.createElement("div");
+    footer.className = "wp-card-footer";
+    const dot = document.createElement("span");
+    dot.className = "card-live-dot";
+    dot.title = installedTitle;
+    card._installed = dot;
+    footer.appendChild(dot);
+    const titleEl = document.createElement("div");
+    titleEl.className = "wp-card-title";
+    titleEl.textContent = item.title;
+    footer.appendChild(titleEl);
+    card.appendChild(footer);
   }
 
   function renderWorkshop() {
@@ -2215,19 +2871,12 @@
 
     loading.textContent = t("workshop.loading", "Loading Steam Workshop catalog…");
     loading.hidden = !ws.loading;
-    document.getElementById("ws-prev").disabled = ws.loading || ws.page <= 1;
-    document.getElementById("ws-next").disabled = ws.loading || ws.page >= ws.totalPages;
-    document.getElementById("ws-page-label").textContent =
-      ws.totalCount > 0
-        ? t("common.pageWithTotal", "Page {page} / {totalPages} ({total})", {
-          page: ws.page,
-          totalPages: Math.min(ws.totalPages, 999),
-          total: formatCount(ws.totalCount),
-        })
-        : t("common.page", "Page {page}", { page: ws.page });
+    renderShownCount(ws);
 
-    grid.innerHTML = "";
+    grid.setAttribute("aria-busy", String(ws.loading));
     if (ws.loading) {
+      showSkeletonCards(grid);
+      renderMore(ws);
       empty.hidden = true;
       if (retryBtn) retryBtn.hidden = true;
       renderWorkshopInspector();
@@ -2235,6 +2884,8 @@
     }
 
     if (ws.error) {
+      clearGrid(grid);
+      renderMore(ws);
       empty.hidden = false;
       emptyTitle.textContent = t("workshop.errorLoad", "Could not load Steam Workshop");
       emptySub.textContent = ws.error;
@@ -2244,28 +2895,25 @@
     }
 
     if (retryBtn) retryBtn.hidden = true;
-    empty.hidden = ws.items.length > 0;
+    empty.hidden = ws.items.length > 0 || ws.more || (ws.page < ws.totalPages && ws.auto < AUTO_PAGES);
     if (ws.items.length === 0) {
       emptyTitle.textContent = t("workshop.emptyTitle", "No matching Workshop wallpapers");
       emptySub.textContent = t("workshop.emptySub", "Try broadening your search keyword or resetting filters.");
     }
 
-    const frag = document.createDocumentFragment();
-    for (const item of ws.items) {
+    showDiscoverCards(grid, ws, (item) => {
       const card = document.createElement("div");
       card.className = "wp-card";
-      if (item.id === ws.selectedId) card.classList.add("is-selected");
       card.tabIndex = 0;
 
       if (item.previewUrl) {
         const img = document.createElement("img");
         img.className = "wp-card-img";
-        img.loading = "lazy";
         img.decoding = "async";
         img.referrerPolicy = "no-referrer";
-        img.src = item.previewUrl;
         img.alt = item.title;
         card.appendChild(img);
+        stillPreview(card, img, item.previewUrl, true);
       } else {
         const ph = document.createElement("div");
         ph.className = "wp-card-placeholder";
@@ -2273,21 +2921,10 @@
         card.appendChild(ph);
       }
 
-      const footer = document.createElement("div");
-      footer.className = "wp-card-footer";
-      if (item.installed) {
-        const dot = document.createElement("span");
-        dot.className = "card-live-dot";
-        dot.title = t("common.installedInLibrary", "Installed in library");
-        footer.appendChild(dot);
-      }
-      const titleEl = document.createElement("div");
-      titleEl.className = "wp-card-title";
-      titleEl.textContent = item.title;
-      footer.appendChild(titleEl);
-      card.appendChild(footer);
+      finishDiscoverCard(card, item, t("common.installedInLibrary", "Installed in library"));
 
       card.addEventListener("click", () => {
+        window.FramePreviews.retry(card);
         if (ws.selectedId !== item.id) {
           ws.selectedId = item.id;
           for (const el of grid.children) {
@@ -2302,10 +2939,11 @@
         triggerWorkshopPrimaryAction(item);
       });
 
-      frag.appendChild(card);
-    }
-    grid.appendChild(frag);
+      return card;
+    });
+    renderMore(ws);
     renderWorkshopInspector();
+    scheduleFill();
   }
 
   function renderWorkshopInspector() {
@@ -2326,8 +2964,8 @@
 
     const img = document.getElementById("ws-insp-preview");
     img.referrerPolicy = "no-referrer";
-    if (img.src !== item.previewUrl) img.src = item.previewUrl;
     img.alt = item.title;
+    stillPreview(img.parentElement, img, item.previewUrl);
     document.getElementById("ws-insp-title").textContent = item.title;
     document.getElementById("ws-insp-type").textContent = tagLabel(item.wallpaperType);
     const resEl = document.getElementById("ws-insp-res");
@@ -2337,6 +2975,7 @@
     } else {
       resEl.hidden = true;
     }
+    document.getElementById("ws-insp-size").hidden = false;
     document.getElementById("ws-insp-size").textContent = formatBytes(item.fileSizeBytes);
     document.getElementById("ws-insp-subs").textContent = t("workshop.subscribers", "{count} subs", {
       count: formatCount(item.subscriptions),
@@ -2359,6 +2998,7 @@
     const hint = document.getElementById("ws-insp-hint");
     const dlProg = document.getElementById("ws-dl-progress");
     if (dlProg) dlProg.hidden = true;
+    renderDiscoverTryButton();
     subBtn.disabled = false;
     browserBtn.hidden = false;
     browserBtn.textContent = t("workshop.browser", "Browser");
@@ -2425,9 +3065,10 @@
     if (!wp) return;
     const meta = wallpaperDeleteActionMeta(wp);
     if (meta.action === "deleteFromDisk") {
-      if (window.confirm(t("ctx.confirmDelete", "Permanently delete \"{title}\" from disk?", { title: wp.title }))) {
-        post({ cmd: "deleteDownloadedWallpaper", path: wp.path });
-      }
+      confirmDelete(
+        t("ctx.confirmDelete", "Permanently delete \"{title}\" from disk?", { title: wp.title }),
+        () => post({ cmd: "deleteDownloadedWallpaper", path: wp.path })
+      );
     } else if (meta.action === "removeImported") {
       post({ cmd: "removeImported", path: wp.path });
     } else {
@@ -2713,8 +3354,13 @@
   function renderWallpaperAudioControl(wp) {
     const card = document.getElementById("wp-audio-card");
     const supportsAudio = wp.wallpaperType === "Scene" || wp.wallpaperType === "Video" || wp.wallpaperType === "Web";
-    card.hidden = !supportsAudio;
-    if (!supportsAudio) return;
+    card.hidden = !supportsAudio && !wp.canAddMusic;
+    if (card.hidden) return;
+    // A picture has no sound of its own: switch and volume appear once music is added.
+    const hasSound = supportsAudio || Boolean(wp.musicName);
+    document.getElementById("wp-audio-row").hidden = !hasSound;
+    document.getElementById("wp-audio-vol-row").hidden = !hasSound;
+    document.getElementById("wp-music-row").hidden = !wp.canAddMusic;
 
     const enabledInp = document.getElementById("wp-audio-enabled");
     const subEl = document.getElementById("wp-audio-sub");
@@ -2727,6 +3373,11 @@
     const effectiveVol = wp.audioVolume != null
       ? Number(wp.audioVolume)
       : Number((state.settings && state.settings.masterVolume != null) ? state.settings.masterVolume : 100);
+
+    const nameEl = document.getElementById("wp-music-name");
+    nameEl.textContent = wp.musicName || t("inspector.ownMusicSub", "Plays instead of the wallpaper's sound");
+    nameEl.title = wp.musicName || "";
+    document.getElementById("wp-music-remove").hidden = !wp.musicName;
 
     enabledInp.checked = isEnabled;
     volInp.value = String(effectiveVol);
@@ -2769,7 +3420,7 @@
       return t(key, fallback);
     }
     const match = WE_PROPERTY_PREFIX.exec(label || "");
-    if (!match) return label;
+    if (!match) return propLabel(label);
     const words = match[1].replace(/_+/g, " ").trim();
     return words ? words.charAt(0).toUpperCase() + words.slice(1) : label;
   }
@@ -2778,6 +3429,8 @@
     const list = document.getElementById("props-list");
     const countEl = document.getElementById("props-count");
     const footer = document.getElementById("props-footer");
+    // Every commit redraws the list; a keyboard user stays on the control they changed.
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.propKey : null;
     list.innerHTML = "";
 
     const editableProps = wp.properties.filter((p) => p.propType !== "text");
@@ -2908,6 +3561,11 @@
       }
 
       list.appendChild(row);
+      const control = row.querySelector("input, select");
+      if (control) {
+        control.dataset.propKey = prop.key;
+        if (prop.key === focused) control.focus();
+      }
     }
   }
 
@@ -2935,8 +3593,8 @@
     for (const m of state.monitors) {
       minX = Math.min(minX, m.x);
       minY = Math.min(minY, m.y);
-      maxX = Math.max(maxX, m.x + m.width);
-      maxY = Math.max(maxY, m.y + m.height);
+      maxX = Math.max(maxX, m.x + m.mapWidth);
+      maxY = Math.max(maxY, m.y + m.mapHeight);
     }
     const spanW = Math.max(1, maxX - minX);
     const spanH = Math.max(1, maxY - minY);
@@ -2953,10 +3611,14 @@
 
       const rect = document.createElement("div");
       rect.className = "monitor-rect" + (m.isPrimary ? " is-primary" : "");
-      rect.style.left = `${Math.round(offsetX + (m.x - minX) * scale)}px`;
-      rect.style.top = `${Math.round(offsetY + (m.y - minY) * scale)}px`;
-      rect.style.width = `${Math.max(100, Math.round(m.width * scale))}px`;
-      rect.style.height = `${Math.max(66, Math.round(m.height * scale))}px`;
+      // Both edges are rounded, not the size, so that neighbouring monitors stay edge to edge.
+      // No minimum size: a tile wider than its monitor would cover the next one.
+      const left = Math.round(offsetX + (m.x - minX) * scale);
+      const top = Math.round(offsetY + (m.y - minY) * scale);
+      rect.style.left = `${left}px`;
+      rect.style.top = `${top}px`;
+      rect.style.width = `${Math.round(offsetX + (m.x + m.mapWidth - minX) * scale) - left}px`;
+      rect.style.height = `${Math.round(offsetY + (m.y + m.mapHeight - minY) * scale) - top}px`;
 
       if (wp && (wp.previewThumbUrl || wp.previewUrl)) {
         const img = document.createElement("img");
@@ -2971,6 +3633,15 @@
         <div class="monitor-rect-res">${m.width}×${m.height} · ${m.dpiPercent}%</div>`;
       rect.appendChild(info);
 
+      rect.tabIndex = 0;
+      rect.setAttribute("role", "button");
+      rect.title = t("displays.tileTooltip", "Choose the wallpaper for this display");
+      rect.setAttribute("aria-label", `${info.textContent.replace(/\s+/g, " ").trim()}. ${rect.title}`);
+      rect.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        rect.click();
+      });
       rect.addEventListener("click", () => {
         state.inspectorMonitorOverridden = true;
         switchView("installed");
@@ -3132,8 +3803,47 @@
     }
   }
 
+  // These controls save as soon as they change, so they always show the saved value.
+  const INSTANT_SETTINGS = ["set-start-windows", "set-active-playlist"];
+
+  function settingsFields() {
+    return [...document.querySelectorAll('input[id^="set-"], select[id^="set-"]')]
+      .filter((el) => !INSTANT_SETTINGS.includes(el.id));
+  }
+
+  /**
+   * Fills the Settings form without reverting unsaved edits: a state push (an app rule added,
+   * a wallpaper applied) only overwrites a control whose saved value changed.
+   */
   function renderSettings() {
     if (!state.settings) return;
+    const value = (el) => (el.type === "checkbox" ? el.checked : el.value);
+    const shown = state.shownSettings.fields || {};
+    const edited = settingsFields().filter((el) => el.id in shown && value(el) !== shown[el.id])
+      .map((el) => [el, value(el)]);
+    const draft = { ...state.qualityDraft };
+
+    fillSettingsForm();
+
+    const saved = Object.fromEntries(settingsFields().map((el) => [el.id, value(el)]));
+    for (const [el, unsaved] of edited) {
+      if (saved[el.id] !== shown[el.id]) continue;
+      if (el.type === "checkbox") el.checked = unsaved; else el.value = unsaved;
+    }
+    state.shownSettings.fields = saved;
+
+    const savedQuality = JSON.stringify(state.qualityDraft);
+    if (savedQuality === state.shownSettings.quality) state.qualityDraft = draft;
+    state.shownSettings.quality = savedQuality;
+
+    const volume = document.getElementById("set-volume");
+    updateSliderFill(volume);
+    document.getElementById("set-volume-val").textContent = `${volume.value}%`;
+    syncFpsPresetButtons(Number(document.getElementById("set-fps").value));
+    syncQualityPresetButtons();
+  }
+
+  function fillSettingsForm() {
     document.getElementById("settings-config-path").textContent = state.configPath;
     state.qualityDraft.preset = state.settings.qualityPreset || "high";
     state.qualityDraft.renderScalePercent = Number(state.settings.renderScalePercent || 100);
@@ -3173,7 +3883,10 @@
     updateSliderFill(volInp);
     document.getElementById("set-volume-val").textContent = `${state.settings.masterVolume}%`;
     document.getElementById("set-muted").checked = Boolean(state.settings.muted);
+    document.getElementById("set-allow-web-redirects").checked = Boolean(state.settings.allowWebRedirects);
     document.getElementById("set-close-tray").checked = Boolean(state.settings.closeToTray);
+    document.getElementById("set-single-decode").checked = Boolean(state.settings.singleDecodeClone);
+    document.getElementById("set-hide-icons").value = String(state.settings.hideDesktopIconsMinutes || 0);
     document.getElementById("set-start-windows").checked = Boolean(state.settings.startWithWindows);
     const syncDesktopEl = document.getElementById("set-sync-win-wallpaper");
     if (syncDesktopEl) syncDesktopEl.checked = Boolean(state.settings.syncWindowsWallpaper);
@@ -3294,6 +4007,39 @@
     renderAppRules();
   };
 
+  // WebKitGTK titles `window.confirm` "JavaScript - frameui://…", so Linux draws its own.
+  function confirmDelete(message, onConfirm) {
+    if (document.documentElement.dataset.platform !== "linux") {
+      if (window.confirm(message)) onConfirm();
+      return;
+    }
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirm-dialog";
+    const text = document.createElement("p");
+    text.textContent = message;
+    const form = document.createElement("form");
+    form.method = "dialog";
+    for (const [value, label] of [
+      ["cancel", t("yt.cancel", "Cancel")],
+      ["delete", t("ctx.deleteFromDisk", "Delete from Disk")],
+    ]) {
+      const button = document.createElement("button");
+      button.className = value === "delete" ? "win-btn is-danger" : "win-btn";
+      button.value = value;
+      button.textContent = label;
+      form.appendChild(button);
+    }
+    dialog.append(text, form);
+    // Keep Space and Enter on the buttons; the page's shortcuts must not see them.
+    dialog.addEventListener("keydown", (e) => e.stopPropagation());
+    dialog.addEventListener("close", () => {
+      if (dialog.returnValue === "delete") onConfirm();
+      dialog.remove();
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
   function renderAppRules() {
     if (IS_MAC) renderMacAppPicker();
     const list = document.getElementById("app-rules-list");
@@ -3355,7 +4101,9 @@
     } else {
       exe = exe.split(/[\\/]/).pop().trim().toLowerCase();
       if (!exe) return;
-      if (!exe.endsWith(".exe")) exe += ".exe";
+      if (document.documentElement.dataset.platform === "linux") exe = exe.replace(/\.exe$/, "");
+      else if (!exe.endsWith(".exe")) exe += ".exe";
+      if (!exe) return;
     }
     const existing = state.appRulesDraft.find((r) => r.exe_name.toLowerCase() === exe);
     if (existing) {
@@ -3803,22 +4551,22 @@
       document.getElementById("ws-search-clear").hidden = true;
       buildFilterDrawers();
       updateFilterBadges();
-      fetchWorkshop(1);
+      fetchWorkshop();
     });
     document.getElementById("ws-f-approved").addEventListener("change", (e) => {
       state.workshop.filters.approved = e.target.checked;
       updateFilterBadges();
-      fetchWorkshop(1);
+      fetchWorkshop();
     });
     document.getElementById("ws-f-audio").addEventListener("change", (e) => {
       state.workshop.filters.audio = e.target.checked;
       updateFilterBadges();
-      fetchWorkshop(1);
+      fetchWorkshop();
     });
     document.getElementById("ws-f-custom").addEventListener("change", (e) => {
       state.workshop.filters.customizable = e.target.checked;
       updateFilterBadges();
-      fetchWorkshop(1);
+      fetchWorkshop();
     });
     document.getElementById("ws-f-hide-anime").addEventListener("change", (e) => {
       state.workshop.filters.hideAnime = e.target.checked;
@@ -3827,13 +4575,13 @@
         buildFilterDrawers();
       }
       updateFilterBadges();
-      fetchWorkshop(1);
+      fetchWorkshop();
     });
     document.getElementById("ws-tags-clear").addEventListener("click", () => {
       state.workshop.filters.genres.clear();
       buildFilterDrawers();
       updateFilterBadges();
-      fetchWorkshop(1);
+      fetchWorkshop();
     });
 
     document.getElementById("btn-import").addEventListener("click", (e) => {
@@ -3880,6 +4628,7 @@
           navigator.clipboard.writeText(wp.id).then(() => showToast("info", t("toast.copiedId", "Copied ID: {id}", { id: wp.id })));
         }
       } else if (action === "resetProps") {
+        clearTimeout(state.propsCommitTimer);
         state.draftProps = {};
         post({ cmd: "resetWallpaperProperties", path: wp.path, apply_now: true });
       } else if (action === "removeImported") {
@@ -3887,9 +4636,7 @@
       } else if (action === "hideFromLibrary") {
         post({ cmd: "hideWallpaper", path: wp.path });
       } else if (action === "deleteFromDisk") {
-        if (window.confirm(t("ctx.confirmDelete", "Permanently delete \"{title}\" from disk?", { title: wp.title }))) {
-          post({ cmd: "deleteDownloadedWallpaper", path: wp.path });
-        }
+        triggerWallpaperDeleteOrRemove(wp);
       } else if (action === "togglePlaylist") {
         const pid = btn.dataset.playlistId;
         if (pid) toggleWallpaperInPlaylist(pid, wp);
@@ -3902,11 +4649,12 @@
 
     const wsSearchInp = document.getElementById("ws-search-input");
     const wsSearchClear = document.getElementById("ws-search-clear");
-    function runDiscoverSearch(pageNum) {
+    function runDiscoverSearch() {
+      // Search and Retry mean "ask the site again".
       if (isExternalDiscoverSource(state.discoverSource)) {
-        fetchExternalSource(state.discoverSource, pageNum || 1);
+        fetchExternalSource(state.discoverSource, true);
       } else if (state.discoverSource === "workshop") {
-        fetchWorkshop(pageNum || 1);
+        fetchWorkshop(true);
       }
     }
 
@@ -3916,35 +4664,20 @@
     wsSearchClear.addEventListener("click", () => {
       wsSearchInp.value = "";
       wsSearchClear.hidden = true;
-      runDiscoverSearch(1);
+      runDiscoverSearch();
     });
-    document.getElementById("ws-btn-search").addEventListener("click", () => runDiscoverSearch(1));
+    document.getElementById("ws-btn-search").addEventListener("click", () => runDiscoverSearch());
     const wsRetryBtn = document.getElementById("ws-btn-retry");
     if (wsRetryBtn) {
-      wsRetryBtn.addEventListener("click", () => runDiscoverSearch(1));
+      wsRetryBtn.addEventListener("click", () => runDiscoverSearch());
     }
-    wsSearchInp.addEventListener("keydown", (e) => { if (e.key === "Enter") runDiscoverSearch(1); });
-    document.getElementById("ws-sort").addEventListener("change", () => fetchWorkshop(1));
-    document.getElementById("ext-sort").addEventListener("change", () => fetchExternalSource("wallhaven", 1));
-    document.getElementById("ext-res").addEventListener("change", () => fetchExternalSource("wallhaven", 1));
-    document.getElementById("ext-hide-anime").addEventListener("change", () => fetchExternalSource("wallhaven", 1));
+    wsSearchInp.addEventListener("keydown", (e) => { if (e.key === "Enter") runDiscoverSearch(); });
+    document.getElementById("ws-sort").addEventListener("change", () => fetchWorkshop());
+    document.getElementById("ext-sort").addEventListener("change", () => fetchExternalSource("wallhaven"));
+    document.getElementById("ext-res").addEventListener("change", () => fetchExternalSource("wallhaven"));
+    document.getElementById("ext-hide-anime").addEventListener("change", () => fetchExternalSource("wallhaven"));
 
-    document.getElementById("ws-prev").addEventListener("click", () => {
-      if (isExternalDiscoverSource(state.discoverSource)) {
-        const ext = state.external[state.discoverSource];
-        if (ext && ext.page > 1) fetchExternalSource(state.discoverSource, ext.page - 1);
-      } else if (state.workshop.page > 1) {
-        fetchWorkshop(state.workshop.page - 1);
-      }
-    });
-    document.getElementById("ws-next").addEventListener("click", () => {
-      if (isExternalDiscoverSource(state.discoverSource)) {
-        const ext = state.external[state.discoverSource];
-        if (ext && ext.page < ext.totalPages) fetchExternalSource(state.discoverSource, ext.page + 1);
-      } else if (state.workshop.page < state.workshop.totalPages) {
-        fetchWorkshop(state.workshop.page + 1);
-      }
-    });
+    wireEndlessGrid();
     document.getElementById("ws-btn-subscribe").addEventListener("click", () => {
       if (state.discoverSource === "free") {
         const item = state.catalog.find((c) => c.id === state.catalogSelectedId);
@@ -4120,6 +4853,14 @@
 
     document.getElementById("btn-refresh").addEventListener("click", () => post({ cmd: "refreshLibrary" }));
     document.getElementById("btn-refresh-displays").addEventListener("click", () => post({ cmd: "refreshLibrary" }));
+    document.getElementById("btn-arrange-displays").addEventListener("click", () => post({ cmd: "openDisplaySettings" }));
+    // Linux reports monitor changes itself; elsewhere re-read them on the way back from Settings.
+    window.addEventListener("focus", () => {
+      if (document.documentElement.dataset.platform !== "linux"
+        && document.getElementById("view-displays").classList.contains("is-active")) {
+        post({ cmd: "bootstrap" });
+      }
+    });
     document.getElementById("btn-pause").addEventListener("click", () => post({ cmd: "togglePause" }));
     document.getElementById("btn-mute").addEventListener("click", () => post({ cmd: "toggleMute" }));
     document.getElementById("btn-reload").addEventListener("click", () => post({ cmd: "reloadWallpaper" }));
@@ -4309,6 +5050,19 @@
     });
 
     document.getElementById("btn-apply").addEventListener("click", () => applySelectedWallpaper(true));
+    document.getElementById("btn-try").addEventListener("click", () => {
+      const wp = selectedWallpaper();
+      if (!wp) return;
+      const monitorKey = document.getElementById("insp-monitor").value || "default";
+      post({ cmd: "tryWallpaper", path: wp.path, title: wp.title, monitor_key: monitorKey });
+    });
+    document.getElementById("ws-btn-try").addEventListener("click", tryDiscoverItem);
+    document.getElementById("try-keep").addEventListener("click", () => {
+      if (trying) post({ cmd: "tryKeep", id: trying.id });
+    });
+    document.getElementById("try-back").addEventListener("click", () => {
+      if (trying) post({ cmd: "tryGoBack", id: trying.id });
+    });
     document.getElementById("btn-stop").addEventListener("click", () => post({ cmd: "stopWallpaper" }));
     document.getElementById("btn-open-folder").addEventListener("click", () => {
       const wp = selectedWallpaper();
@@ -4324,6 +5078,8 @@
     document.getElementById("btn-save-props").addEventListener("click", () => {
       const wp = selectedWallpaper();
       if (!wp) return;
+      // Leaving a field for this button has already queued the same save.
+      clearTimeout(state.propsCommitTimer);
       post({ cmd: "saveWallpaperProperties", path: wp.path, overrides: state.draftProps, apply_now: true });
     });
 
@@ -4345,6 +5101,13 @@
         apply_now: true,
       });
     });
+
+    for (const [id, cmd] of [["wp-music-pick", "pickWallpaperMusic"], ["wp-music-remove", "clearWallpaperMusic"]]) {
+      document.getElementById(id).addEventListener("click", () => {
+        const wp = selectedWallpaper();
+        if (wp) post({ cmd, path: wp.path });
+      });
+    }
 
     wpAudioVol.addEventListener("input", () => {
       wpAudioVolVal.textContent = `${wpAudioVol.value}%`;
@@ -4372,6 +5135,7 @@
     document.getElementById("btn-reset-props").addEventListener("click", () => {
       const wp = selectedWallpaper();
       if (!wp) return;
+      clearTimeout(state.propsCommitTimer);
       state.draftProps = {};
       post({ cmd: "resetWallpaperProperties", path: wp.path, apply_now: true });
     });
@@ -4502,6 +5266,8 @@
       const weAssets = document.getElementById("set-we-assets").value.trim();
       const matchedPreset = detectMatchingQualityPreset();
       state.inspectorMonitorOverridden = false;
+      // Whatever the backend keeps after sanitizing is what the form should show.
+      state.shownSettings = {};
       post({
         cmd: "saveSettings",
         quality_preset: matchedPreset,
@@ -4523,7 +5289,13 @@
         default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
         global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
         high_perf_gpu: document.getElementById("set-gpu").value === "high",
+        // Linux-only setting; omitted elsewhere so the backend keeps its value.
+        allow_web_redirects: document.documentElement.dataset.platform === "linux"
+          ? document.getElementById("set-allow-web-redirects").checked
+          : undefined,
         close_to_tray: document.getElementById("set-close-tray").checked,
+        single_decode_clone: document.getElementById("set-single-decode").checked,
+        hide_desktop_icons_minutes: Number(document.getElementById("set-hide-icons").value) || 0,
         start_with_windows: document.getElementById("set-start-windows").checked,
         sync_windows_wallpaper: Boolean(document.getElementById("set-sync-win-wallpaper") && document.getElementById("set-sync-win-wallpaper").checked),
         sync_windows_lockscreen: Boolean(document.getElementById("set-sync-win-lockscreen") && document.getElementById("set-sync-win-lockscreen").checked),
@@ -4584,7 +5356,11 @@
           if (state.view !== "installed" && state.view !== "favorites") switchView("installed");
           searchInp.focus();
         }
-      } else if (e.key === " " && !typing && state.status.activePath) {
+      } else if ((e.key === "Enter" || e.key === " ") && e.target.matches(".wp-card")) {
+        // A focused card answers the keyboard like the button it looks like.
+        e.preventDefault();
+        e.target.click();
+      } else if (e.key === " " && !typing && !e.defaultPrevented && !e.target.closest("button, a, summary") && state.status.activePath) {
         e.preventDefault();
         post({ cmd: "togglePause" });
       }
@@ -4611,10 +5387,9 @@
     streamSessionOffset: 0,
     lastRawSessionBytes: 0,
     dlSessionBytes: 0,
-    dlActiveBytes: 0,
-    dlActiveSpeedText: "",
-    dlActive: false,
-    dlLastSeenAt: 0,
+    // Downloads under way, by key: { bytes, at, bps }.
+    transfers: new Map(),
+    timer: null,
   };
 
   function formatNetRate(bps) {
@@ -4659,59 +5434,94 @@
     return n;
   }
 
-  function recordStreamNetworkTelemetry(status) {
-    const tel = status && status.streamTelemetry;
-    const rawSession = Math.max(0, Number(status && status.sessionNetworkBytes) || 0);
-    netMon.lastRawSessionBytes = rawSession;
-    const dlBps = netMon.dlActive ? parseSpeedToBps(netMon.dlActiveSpeedText) : 0;
-    const streamBps = tel && !tel.paused ? Math.max(0, Number(tel.speedBps) || 0) : 0;
-    const totalBps = streamBps + dlBps;
+  function downloadBps() {
+    const now = Date.now();
+    let total = 0;
+    for (const t of netMon.transfers.values()) {
+      // A download that stopped reporting is not moving.
+      if (now - t.at < 3000) total += t.bps;
+    }
+    return total;
+  }
 
-    netMon.history.push(totalBps);
+  function currentNetBps(status) {
+    const tel = status && status.streamTelemetry;
+    const streamBps = tel && !tel.paused ? Math.max(0, Number(tel.speedBps) || 0) : 0;
+    return streamBps + downloadBps();
+  }
+
+  // One history point a second while anything moves, then until the chart has drained.
+  function sampleNetwork() {
+    const total = currentNetBps(state.status);
+    netMon.history.push(total);
     if (netMon.history.length > NET_HISTORY_MAX) {
       netMon.history.shift();
     }
-    if (totalBps > netMon.peakBps) netMon.peakBps = totalBps;
+    if (total > netMon.peakBps) netMon.peakBps = total;
+    const tel = state.status && state.status.streamTelemetry;
     if (tel && Number(tel.peakSpeedBps) > netMon.peakBps) {
       netMon.peakBps = Number(tel.peakSpeedBps);
     }
+    if (!netMon.transfers.size && !tel && netMon.history.every((v) => v === 0)) {
+      clearInterval(netMon.timer);
+      netMon.timer = null;
+    }
+    renderNetworkMonitor(state.status);
+  }
+
+  function startNetworkSampling() {
+    if (!netMon.timer) netMon.timer = setInterval(sampleNetwork, 1000);
+  }
+
+  /** Counts a download from its running byte total. `speedText` is used when the source has one. */
+  function trackTransfer(key, downloadedBytes, speedText) {
+    const bytes = Math.max(0, Number(downloadedBytes) || 0);
+    const now = Date.now();
+    const prev = netMon.transfers.get(key);
+    // A smaller total is a new file, as when yt-dlp moves from video to audio.
+    const added = prev && bytes >= prev.bytes ? bytes - prev.bytes : bytes;
+    netMon.dlSessionBytes += added;
+    let bps = prev ? prev.bps : 0;
+    if (speedText) {
+      bps = parseSpeedToBps(speedText);
+    } else if (prev && now - prev.at >= 200) {
+      bps = (added * 1000) / (now - prev.at);
+    }
+    // Keep the older time until enough has passed to measure a speed from.
+    const keep = !speedText && prev && now - prev.at < 200;
+    netMon.transfers.set(key, { bytes: keep ? prev.bytes : bytes, at: keep ? prev.at : now, bps });
+    if (keep) netMon.dlSessionBytes -= added;
+    startNetworkSampling();
+    renderNetworkMonitor(state.status);
+  }
+
+  function endTransfer(key) {
+    if (netMon.transfers.delete(key)) renderNetworkMonitor(state.status);
+  }
+
+  function recordStreamNetworkTelemetry(status) {
+    netMon.lastRawSessionBytes = Math.max(0, Number(status && status.sessionNetworkBytes) || 0);
+    if (status && status.streamTelemetry) startNetworkSampling();
     renderNetworkMonitor(status);
   }
 
   window.__frameRecordDownloadProgress = function (downloadedBytes, speedText, label) {
-    const cur = Math.max(0, Number(downloadedBytes) || 0);
-    if (!netMon.dlActive) {
-      netMon.dlActive = true;
-      netMon.dlActiveBytes = 0;
-    }
-    if (cur >= netMon.dlActiveBytes) {
-      netMon.dlSessionBytes += cur - netMon.dlActiveBytes;
-      netMon.dlActiveBytes = cur;
-    } else {
-      // New file/stream segment started inside yt-dlp.
-      netMon.dlSessionBytes += cur;
-      netMon.dlActiveBytes = cur;
-    }
-    netMon.dlActiveSpeedText = speedText || "";
-    netMon.dlLastSeenAt = Date.now();
+    trackTransfer("youtube", downloadedBytes, speedText);
     const note = document.getElementById("net-dl-note");
     if (note) {
+      const cur = Math.max(0, Number(downloadedBytes) || 0);
       const parts = [label || t("common.downloading", "Downloading")];
       if (cur > 0) parts.push(formatNetBytes(cur));
       if (speedText) parts.push(speedText);
       note.textContent = parts.join(" · ");
       note.hidden = false;
     }
-    renderNetworkMonitor(state.status);
   };
 
   window.__frameRecordDownloadDone = function () {
-    netMon.dlActive = false;
-    netMon.dlActiveBytes = 0;
-    netMon.dlActiveSpeedText = "";
     const note = document.getElementById("net-dl-note");
     if (note) note.hidden = true;
-    renderNetworkMonitor(state.status);
+    endTransfer("youtube");
   };
 
   function renderNetworkSparkline() {
@@ -4749,30 +5559,24 @@
     const tel = status && status.streamTelemetry;
     const pill = document.getElementById("btn-net-monitor");
     const pillText = document.getElementById("net-pill-text");
-    const dot = document.getElementById("net-dot");
-    const popDot = document.getElementById("net-pop-dot");
-    if (!pill || !pillText || !dot) return;
+    if (!pill || !pillText) return;
 
     const rawSession = Math.max(0, Number(status && status.sessionNetworkBytes) || 0);
     const streamSession = Math.max(0, rawSession - netMon.streamSessionOffset);
     const totalSession = streamSession + netMon.dlSessionBytes;
-    const dlBps = netMon.dlActive ? parseSpeedToBps(netMon.dlActiveSpeedText) : 0;
-    const curBps = (tel && !tel.paused ? Math.max(0, Number(tel.speedBps) || 0) : 0) + dlBps;
-    const isActive = Boolean((tel && !tel.paused) || netMon.dlActive);
-    const isPaused = Boolean(tel && tel.paused && !netMon.dlActive);
+    const curBps = currentNetBps(status);
+    const isActive = Boolean((tel && !tel.paused) || netMon.transfers.size);
 
-    dot.className = `net-dot${isActive ? " is-active" : isPaused ? " is-paused" : ""}`;
-    if (popDot) popDot.className = dot.className;
     pill.classList.toggle("is-active", isActive);
     pill.classList.toggle("is-open", netMon.open);
+    // Nothing used yet, nothing to show.
+    pill.hidden = !isActive && totalSession === 0 && !netMon.open;
 
     if (isActive) {
       const resTag = tel && tel.height ? ` ${tel.height}p` : "";
       pillText.textContent = `↓ ${formatNetRate(curBps)}${resTag} · ${formatNetBytes(totalSession)}`;
-    } else if (totalSession > 0) {
-      pillText.textContent = t("network.totalPill", "Net: {size}", { size: formatNetBytes(totalSession) });
     } else {
-      pillText.textContent = t("network.idlePill", "Net: Idle");
+      pillText.textContent = t("network.totalPill", "Net: {size}", { size: formatNetBytes(totalSession) });
     }
 
     if (!netMon.open) return;

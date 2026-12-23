@@ -26,7 +26,7 @@ use frame_scene::{
 };
 use frame_script::{
     LAYER_KEY_SEPARATOR, SceneScriptEngine, ScriptHandle, ScriptLayerInfo, ScriptLayerOp,
-    ScriptValue,
+    ScriptSoundOp, ScriptValue,
 };
 use serde_json::Value;
 
@@ -1848,7 +1848,9 @@ pub struct SceneRenderer {
     dynamic_templates: HashMap<String, DynamicAssetTemplate>,
     dynamic_nodes: RefCell<Vec<DynamicSceneNode>>,
     pending_layer_ops: RefCell<Vec<ScriptLayerOp>>,
-    pending_sound_triggers: RefCell<Vec<String>>,
+    pending_sound_ops: RefCell<Vec<ScriptSoundOp>>,
+    /// Scripts on the `volume` of sound layers, by layer name.
+    sound_volume_scripts: Vec<(String, ScriptedF32)>,
     dyn_seed_counter: Cell<u64>,
     sound_specs: Vec<SoundLayerSpec>,
     uses_audio: bool,
@@ -2468,6 +2470,7 @@ impl SceneRenderer {
         let mut node_obj_indices: Vec<usize> = Vec::new();
         let mut lights: Vec<SceneLight> = Vec::new();
         let mut sound_specs: Vec<SoundLayerSpec> = Vec::new();
+        let mut sound_volume_scripts: Vec<(String, ScriptedF32)> = Vec::new();
         let mut script_engine: Option<SceneScriptEngine> = None;
         let mut used_direct_swapchain_final = false;
         let mut named_layer_cursor = 0usize;
@@ -3340,11 +3343,18 @@ impl SceneRenderer {
                         obj.name
                     ));
                 } else {
-                    let volume = obj
-                        .volume
-                        .as_ref()
-                        .and_then(|d| dynamic_to_f32(d, &user_props))
-                        .unwrap_or(1.0);
+                    let volume = sound_volume(obj, &user_props);
+                    if let Some(script) = compile_sound_volume_script(
+                        &mut script_engine,
+                        (ortho_w, ortho_h),
+                        &user_props,
+                        &doc.objects,
+                        obj,
+                        volume,
+                        &mut stats,
+                    ) {
+                        sound_volume_scripts.push((obj.name.clone(), script));
+                    }
                     let mode = SoundPlaybackMode::parse_str(obj.playbackmode.as_deref());
                     let start_silent = obj.startsilent.unwrap_or(false);
                     let min_delay = obj.mintime.unwrap_or(1.0).max(0.0);
@@ -4602,11 +4612,11 @@ impl SceneRenderer {
         // Apply any cross-layer writes made during `init()` / `applyUserProperties()`
         // (e.g. selecting active character/background variants and initializing score labels).
         let mut initial_layer_ops = Vec::new();
-        let mut initial_sound_triggers = Vec::new();
+        let mut initial_sound_ops = Vec::new();
         if let Some(ref mut se) = script_engine {
             let ops = se.take_scene_ops();
             initial_layer_ops = ops.layer_ops;
-            initial_sound_triggers = ops.sound_triggers;
+            initial_sound_ops = ops.sound_ops;
             let init_muts = se.take_layer_mutations();
             apply_layer_mutations(&nodes, &mut [], &init_muts);
         }
@@ -4639,7 +4649,7 @@ impl SceneRenderer {
             None
         };
 
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         if let Some(error) = stats.unsupported_video_texture {
             return Err(RenderError::TextureUpload(error));
         }
@@ -4770,7 +4780,8 @@ impl SceneRenderer {
             dynamic_templates,
             dynamic_nodes: RefCell::new(Vec::new()),
             pending_layer_ops: RefCell::new(initial_layer_ops),
-            pending_sound_triggers: RefCell::new(initial_sound_triggers),
+            pending_sound_ops: RefCell::new(initial_sound_ops),
+            sound_volume_scripts,
             dyn_seed_counter: Cell::new(1),
             sound_specs,
             uses_audio,
@@ -4845,26 +4856,31 @@ impl SceneRenderer {
     /// Whether something on screen samples this video. Scenes with several versions stack them and
     /// leave all but one fully transparent; decoding those is wasted work.
     fn is_video_shown(&self, video: &Arc<GpuTexture>) -> bool {
-        let mut layers = self
-            .nodes
-            .iter()
-            .filter_map(|node| match node {
-                SceneNode::Image(layer) => Some(layer),
-                _ => None,
-            })
-            .filter(|layer| {
-                layer
-                    .passes
-                    .iter()
-                    .any(|pass| pass.textures.iter().any(|t| Arc::ptr_eq(t, video)))
-            })
-            .peekable();
-        // Sampled by something other than an image layer: assume it is visible.
-        layers.peek().is_none()
-            || layers.any(|layer| {
-                layer.visible.get()
-                    && (layer.fullscreen || layer.passes.len() > 1 || layer.alpha.get() > 1e-4)
-            })
+        // `video` itself, and one for each image layer slot that samples it.
+        let mut known_holders = 1;
+        for node in &self.nodes {
+            let SceneNode::Image(layer) = node else {
+                continue;
+            };
+            let slots = layer
+                .passes
+                .iter()
+                .flat_map(|pass| &pass.textures)
+                .filter(|t| Arc::ptr_eq(t, video))
+                .count();
+            if slots == 0 {
+                continue;
+            }
+            if layer.visible.get()
+                && (layer.fullscreen || layer.passes.len() > 1 || layer.alpha.get() > 1e-4)
+            {
+                return true;
+            }
+            known_holders += slots;
+        }
+        // Also held by a particle system, a model or a layer that scripts create: assume that is
+        // visible.
+        known_holders == 1 || Arc::strong_count(video) > known_holders
     }
 
     /// Conservatively returns `true` only when the scene has no scripts, video textures,
@@ -4940,9 +4956,28 @@ impl SceneRenderer {
         self.pointer_state.set(st);
     }
 
-    /// Drains any one-shot sound layer names triggered by SceneScript `layer.play()` calls.
-    pub fn take_sound_triggers(&self) -> Vec<String> {
-        std::mem::take(&mut *self.pending_sound_triggers.borrow_mut())
+    /// Drains what SceneScript asked sound layers to do since the last call.
+    pub fn take_sound_ops(&self) -> Vec<ScriptSoundOp> {
+        std::mem::take(&mut *self.pending_sound_ops.borrow_mut())
+    }
+
+    /// Tells a freshly built scene about sounds that kept playing while it was rebuilt. What its
+    /// scripts asked for at load is dropped, so the music is not started over.
+    pub fn adopt_sound_states(&self, states: &[(String, bool, f32)]) {
+        self.pending_sound_ops.borrow_mut().clear();
+        if let Some(se_cell) = &self.script_engine {
+            let mut se = se_cell.borrow_mut();
+            for (name, playing, volume) in states {
+                se.set_sound_state(name, *playing, *volume);
+            }
+        }
+    }
+
+    /// Tells scripts that a sound layer started or ended without one of their calls.
+    pub fn set_sound_playing(&self, name: &str, playing: bool) {
+        if let Some(se_cell) = &self.script_engine {
+            se_cell.borrow_mut().set_sound_playing(name, playing);
+        }
     }
 
     /// Dispatches live Windows SMTC media metadata and playback state to SceneScript listeners.
@@ -4952,9 +4987,7 @@ impl SceneRenderer {
             se.dispatch_media(snapshot);
             let ops = se.take_scene_ops();
             self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
-            self.pending_sound_triggers
-                .borrow_mut()
-                .extend(ops.sound_triggers);
+            self.pending_sound_ops.borrow_mut().extend(ops.sound_ops);
             let muts = se.take_layer_mutations();
             apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
         }
@@ -4968,9 +5001,7 @@ impl SceneRenderer {
             se.dispatch_thumbnail(colors);
             let ops = se.take_scene_ops();
             self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
-            self.pending_sound_triggers
-                .borrow_mut()
-                .extend(ops.sound_triggers);
+            self.pending_sound_ops.borrow_mut().extend(ops.sound_ops);
             let muts = se.take_layer_mutations();
             apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
         }
@@ -5000,9 +5031,7 @@ impl SceneRenderer {
             se.dispatch_cursor_down(world);
             let ops = se.take_scene_ops();
             self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
-            self.pending_sound_triggers
-                .borrow_mut()
-                .extend(ops.sound_triggers);
+            self.pending_sound_ops.borrow_mut().extend(ops.sound_ops);
             let muts = se.take_layer_mutations();
             apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
         }
@@ -5016,9 +5045,7 @@ impl SceneRenderer {
             se.dispatch_cursor_up(world);
             let ops = se.take_scene_ops();
             self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
-            self.pending_sound_triggers
-                .borrow_mut()
-                .extend(ops.sound_triggers);
+            self.pending_sound_ops.borrow_mut().extend(ops.sound_ops);
             let muts = se.take_layer_mutations();
             apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
         }
@@ -5035,9 +5062,7 @@ impl SceneRenderer {
             se.dispatch_cursor_move(world);
             let ops = se.take_scene_ops();
             self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
-            self.pending_sound_triggers
-                .borrow_mut()
-                .extend(ops.sound_triggers);
+            self.pending_sound_ops.borrow_mut().extend(ops.sound_ops);
             let muts = se.take_layer_mutations();
             apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
         }
@@ -5378,6 +5403,16 @@ impl SceneRenderer {
     }
 
     fn step_layer_scripts(&self, gpu: &GpuContext, se: &mut SceneScriptEngine, time_sec: f32) {
+        for (name, script) in &self.sound_volume_scripts {
+            let previous = script.current.get();
+            let volume = se.update_f32(script.handle, previous).clamp(0.0, 1.0);
+            if volume != previous {
+                script.current.set(volume);
+                self.pending_sound_ops
+                    .borrow_mut()
+                    .push(ScriptSoundOp::Volume(name.clone(), volume));
+            }
+        }
         for node in &self.nodes {
             match node {
                 SceneNode::Particle(pn) => {
@@ -5592,9 +5627,7 @@ impl SceneRenderer {
         let ops = se.take_scene_ops();
         let mut all_ops = std::mem::take(&mut *self.pending_layer_ops.borrow_mut());
         all_ops.extend(ops.layer_ops);
-        self.pending_sound_triggers
-            .borrow_mut()
-            .extend(ops.sound_triggers);
+        self.pending_sound_ops.borrow_mut().extend(ops.sound_ops);
         self.apply_layer_ops(gpu, all_ops, time_sec);
         let muts = se.take_layer_mutations();
         apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
@@ -7953,7 +7986,7 @@ struct LoadStats {
     sounds_loaded: usize,
     lights_loaded: usize,
     effects_skipped: Vec<String>,
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     unsupported_video_texture: Option<String>,
     video_textures: Vec<(Arc<GpuTexture>, VideoTexturePlayer)>,
     max_video_tex_dim: Option<u32>,
@@ -8610,6 +8643,15 @@ fn ensure_script_engine<'a>(
                         alignment: obj.alignment.clone(),
                     });
                 }
+                for obj in all_objects {
+                    if obj.kind() == SceneObjectKind::Sound && !obj.name.is_empty() {
+                        se.set_sound_state(
+                            &obj.name,
+                            !obj.startsilent.unwrap_or(false),
+                            sound_volume(obj, user_props),
+                        );
+                    }
+                }
                 se.set_layer_order(all_objects.iter().map(|obj| obj.name.as_str()));
                 *e = Some(se);
             }
@@ -9109,6 +9151,7 @@ fn build_layer_effect_passes(
                     pass_spec
                         .bind
                         .iter()
+                        .filter(|b| b.index < MAX_TEXTURE_SLOTS)
                         .map(|b| b.index + 1)
                         .max()
                         .unwrap_or(0),
@@ -9137,6 +9180,7 @@ fn build_layer_effect_passes(
             let sampler_annots = extract_sampler_annotations(&vert_src, &frag_src);
             let needed_slots = sampler_annots
                 .iter()
+                .filter(|a| a.slot < MAX_TEXTURE_SLOTS)
                 .map(|a| a.slot + 1)
                 .max()
                 .unwrap_or(0)
@@ -9190,6 +9234,9 @@ fn build_layer_effect_passes(
 
             // Next, apply explicit `pass_spec.bind` entries (e.g. `previous` -> slot 0/1, `_rt_*`).
             for b in &pass_spec.bind {
+                if b.index >= MAX_TEXTURE_SLOTS {
+                    continue;
+                }
                 if b.index >= resolved_textures.len() {
                     resolved_textures.resize(b.index + 1, Arc::clone(fallback_white));
                     slot_is_bound.resize(b.index + 1, false);
@@ -11026,6 +11073,13 @@ fn resolve_rt_ref(
     fbo_map.get(name).map(Arc::clone)
 }
 
+/// Texture slots (`g_Texture0`, ...) a pass can use; shader stages can read at most 16.
+const MAX_TEXTURE_SLOTS: usize = 32;
+
+/// Largest unpacked texture that is loaded in parallel with others: 4096x4096 RGBA with mipmaps
+/// takes 85 MiB.
+const MAX_PRELOAD_BYTES: usize = 128 * 1024 * 1024;
+
 /// Pre-decodes and uploads all static `.tex` files referenced by visible scene layers and
 /// effects in parallel across CPU cores (`std::thread::scope`), eliminating single-threaded
 /// LZ4/PNG/JPEG/downscale stalls when switching wallpapers.
@@ -11175,7 +11229,9 @@ fn preload_scene_textures_parallel(
                         let Some(bytes) = assets.read_bytes(resolved) else {
                             continue;
                         };
-                        let Ok(tf) = TexFile::from_bytes(&bytes) else {
+                        // Up to eight are unpacked at once; the main layer loader takes the
+                        // larger ones, one at a time.
+                        let Ok(tf) = TexFile::from_bytes_capped(&bytes, MAX_PRELOAD_BYTES) else {
                             continue;
                         };
                         tf
@@ -11192,6 +11248,9 @@ fn preload_scene_textures_parallel(
                     if tf.video_mp4_bytes().is_some()
                         || tf.images.len() > 1
                         || tf.spritesheet.is_some()
+                        || tf
+                            .decoded_rgba_bytes(0)
+                            .is_none_or(|n| n > MAX_PRELOAD_BYTES)
                     {
                         continue;
                     }
@@ -11315,7 +11374,7 @@ fn try_load_or_cache_texture(
                 return Some(arc);
             }
             Err(err) => {
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, target_os = "linux")))]
                 {
                     stats.unsupported_video_texture = Some(format!("{tex_ref}: {err}"));
                 }
@@ -12404,6 +12463,69 @@ fn is_group_hidden_for_good(
     false
 }
 
+/// Volume of a sound layer before its script, if any, has run.
+fn sound_volume(obj: &SceneObject, user_props: &BTreeMap<String, Value>) -> f32 {
+    obj.volume
+        .as_ref()
+        .and_then(|d| dynamic_to_f32(d, user_props))
+        .unwrap_or(1.0)
+}
+
+/// Compiles the script on a sound layer's `volume`. Such scripts also start and stop music layers,
+/// for example by the time of day.
+fn compile_sound_volume_script(
+    engine: &mut Option<SceneScriptEngine>,
+    canvas_size: (u32, u32),
+    user_props: &BTreeMap<String, Value>,
+    all_objects: &[SceneObject],
+    obj: &SceneObject,
+    volume: f32,
+    stats: &mut LoadStats,
+) -> Option<ScriptedF32> {
+    let (src, sp) = obj.volume.as_ref().and_then(DynamicValue::script_binding)?;
+    let se = ensure_script_engine(engine, canvas_size, user_props, all_objects)?;
+    let layer_info = ScriptLayerInfo {
+        name: obj.name.clone(),
+        origin: [0.0; 3],
+        scale: [1.0; 3],
+        angles: [0.0; 3],
+        alpha: 1.0,
+        visible: true,
+        color: [1.0; 3],
+        text: String::new(),
+        tex_frame: None,
+        alignment: None,
+    };
+    match se.compile_property(
+        &format!("{}.volume", obj.name),
+        src,
+        sp,
+        user_props,
+        &ScriptValue::Float(volume),
+        &layer_info,
+    ) {
+        Ok((handle, init)) => {
+            stats.scripts_loaded += 1;
+            // The layer already has `volume`; a different first value is sent by the first frame.
+            let current = match init {
+                ScriptValue::Float(v) if v.is_finite() => v.clamp(0.0, 1.0),
+                _ => volume,
+            };
+            if current != volume {
+                se.set_sound_volume(&obj.name, current);
+            }
+            Some(ScriptedF32 {
+                handle,
+                current: Cell::new(current),
+            })
+        }
+        Err(err) => {
+            tracing::warn!("{err}");
+            None
+        }
+    }
+}
+
 fn is_ancestor_visible(
     mut parent_id: Option<u64>,
     obj_by_id: &HashMap<u64, &SceneObject>,
@@ -12756,6 +12878,251 @@ void main() {
         // A script can make this one as large as it wants.
         let grows = r#"{ "script": "export function update(v) { return v; }", "value": "1 1 1" }"#;
         assert_eq!(sheets(&load(grows))[0].page_sizes, [(320, 160)]);
+    }
+
+    #[test]
+    fn a_video_of_a_hidden_layer_still_plays_for_a_particle_system() {
+        let cfg = GpuContextConfig::default();
+        let instance = GpuContext::create_instance(cfg);
+        let gpu = GpuContext::new(instance, None, cfg).expect("headless GPU context");
+        let tex = build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, false, &[0, 200, 0, 255].repeat(16));
+        let shown = |objects: &str| {
+            let scene = format!(
+                r#"{{"general":{{"orthogonalprojection":{{"width":64,"height":64}}}},
+                    "objects":[{objects}]}}"#
+            );
+            let pkg_bytes = build_synthetic_pkg(
+                "PKGV0002",
+                &[
+                    ("scene.json", scene.as_bytes()),
+                    ("models/clip.json", br#"{"material":"materials/clip.json"}"#),
+                    (
+                        "materials/clip.json",
+                        br#"{"passes":[{"shader":"fallback_test","textures":["clip"]}]}"#,
+                    ),
+                    (
+                        "particles/clip.json",
+                        br#"{"material":"materials/clip.json","maxcount":8,
+                             "emitter":[{"name":"sphererandom","rate":4}],
+                             "renderer":[{"name":"sprite"}]}"#,
+                    ),
+                    ("materials/clip.tex", &tex),
+                ],
+            );
+            let pkg = PkgArchive::from_bytes(pkg_bytes).unwrap();
+            let assets = SceneAssetSource::from_parts(Some(pkg), None, None);
+            let renderer = SceneRenderer::load(&gpu, &assets, wgpu::TextureFormat::Rgba8Unorm)
+                .expect("load scene");
+            let SceneNode::Image(layer) = &renderer.nodes[0] else {
+                panic!("the first node is not an image layer");
+            };
+            let video = Arc::clone(&layer.passes[0].textures[0]);
+            renderer.is_video_shown(&video)
+        };
+        let layer = |id: u32, more: &str| {
+            format!(
+                r#"{{"id":{id},"name":"L{id}","image":"models/clip.json","size":"64 64"{more}}}"#
+            )
+        };
+        let clear = layer(1, r#","alpha":0.0"#);
+        let particles = r#"{"id":9,"name":"P","particle":"particles/clip.json"}"#;
+        assert!(shown(&layer(1, "")));
+        assert!(!shown(&clear));
+        assert!(!shown(&format!("{clear},{}", layer(2, r#","alpha":0.0"#))));
+        assert!(shown(&format!("{clear},{}", layer(2, ""))));
+        assert!(shown(&format!("{clear},{particles}")));
+    }
+
+    #[test]
+    fn text_with_a_point_size_that_is_not_a_number_is_drawn_at_the_default_size() {
+        let cfg = GpuContextConfig::default();
+        let instance = GpuContext::create_instance(cfg);
+        let gpu = GpuContext::new(instance, None, cfg).expect("headless GPU context");
+        let draw = |size: &str| {
+            let scene = format!(
+                r#"{{"general":{{"orthogonalprojection":{{"width":64,"height":64}}}},
+                    "objects":[{{"id":1,"name":"T","text":"abc","pointsize":{size},
+                                 "origin":"32 32 0","size":"64 64"}}]}}"#
+            );
+            let pkg = build_synthetic_pkg("PKGV0002", &[("scene.json", scene.as_bytes())]);
+            let assets = SceneAssetSource::from_parts(PkgArchive::from_bytes(pkg).ok(), None, None);
+            SceneRenderer::load(&gpu, &assets, wgpu::TextureFormat::Rgba8Unorm)
+                .expect("load text scene")
+                .render_to_rgba(&gpu, 64, 64, 0.0, None)
+                .expect("render offscreen RGBA")
+        };
+        assert_eq!(draw(r#""nan""#), draw("24"));
+    }
+
+    /// Loads a 64x64 scene with these extra files and draws its first frame.
+    fn draw_scene(scene: &[u8], files: &[(&str, &[u8])]) -> Vec<u8> {
+        let cfg = GpuContextConfig::default();
+        let instance = GpuContext::create_instance(cfg);
+        let gpu = GpuContext::new(instance, None, cfg).expect("headless GPU context");
+        let mut entries = vec![("scene.json", scene)];
+        entries.extend_from_slice(files);
+        let pkg = PkgArchive::from_bytes(build_synthetic_pkg("PKGV0002", &entries)).unwrap();
+        let assets = SceneAssetSource::from_parts(Some(pkg), None, None);
+        SceneRenderer::load(&gpu, &assets, wgpu::TextureFormat::Rgba8Unorm)
+            .expect("load scene")
+            .render_to_rgba(&gpu, 64, 64, 0.0, None)
+            .expect("render offscreen RGBA")
+    }
+
+    #[test]
+    fn a_scene_with_damaged_textures_still_shows_its_other_layers() {
+        let good =
+            build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, false, &[0, 200, 0, 255].repeat(16));
+        let empty = build_synthetic_tex_v3(0, 0, 0, 0, 0, 0, -1, false, &[]);
+        let wide = build_synthetic_tex_v3(9, 0, 40_000, 1, 40_000, 1, -1, false, &[9; 40_000]);
+        let mut bomb = build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, true, &[0; 64]);
+        bomb[79..83].copy_from_slice(&(200u32 << 20).to_le_bytes());
+        let scene = br#"{
+            "general": {"orthogonalprojection": {"width": 64, "height": 64}},
+            "objects": [
+                {"id": 1, "name": "A", "image": "models/empty.json", "origin": "8 8 0", "size": "16 16"},
+                {"id": 2, "name": "B", "image": "models/wide.json", "origin": "56 8 0", "size": "16 16"},
+                {"id": 3, "name": "C", "image": "models/bomb.json", "origin": "8 56 0", "size": "16 16"},
+                {"id": 4, "name": "D", "image": "models/good.json", "origin": "32 32 0", "size": "32 32"}
+            ]
+        }"#;
+        let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+        for (name, tex) in [
+            ("empty", empty),
+            ("wide", wide),
+            ("bomb", bomb),
+            ("good", good),
+        ] {
+            files.push((
+                format!("models/{name}.json"),
+                format!(r#"{{"material":"materials/{name}.json"}}"#).into_bytes(),
+            ));
+            files.push((
+                format!("materials/{name}.json"),
+                format!(r#"{{"passes":[{{"shader":"fallback_test","textures":["{name}"]}}]}}"#)
+                    .into_bytes(),
+            ));
+            files.push((format!("materials/{name}.tex"), tex));
+        }
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(n, d)| (&n[..], &d[..])).collect();
+        let rgba = draw_scene(scene, &files);
+        let center = (32 * 64 + 32) * 4;
+        assert!((i32::from(rgba[center + 1]) - 200).abs() <= 2);
+        assert!(rgba[center] < 5);
+    }
+
+    #[test]
+    fn effect_textures_beyond_the_last_slot_are_ignored() {
+        let tex = build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, false, &[0, 200, 0, 255].repeat(16));
+        let vert = b"
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec2 v_TexCoord;
+void main() { gl_Position = vec4(a_Position, 1.0); v_TexCoord = a_TexCoord; }
+";
+        let frag = br#"
+uniform sampler2D g_Texture0;
+uniform sampler2D g_Texture88888888888; // {"default":"util/white"}
+varying vec2 v_TexCoord;
+void main() { gl_FragColor = texSample2D(g_Texture0, v_TexCoord); }
+"#;
+        draw_scene(
+            br#"{
+                "general": {"orthogonalprojection": {"width": 64, "height": 64}},
+                "objects": [{"id": 1, "name": "A", "image": "models/a.json", "origin": "32 32 0",
+                             "size": "64 64", "effects": [{"file": "effects/e.json"}]}]
+            }"#,
+            &[
+                ("models/a.json", br#"{"material":"materials/a.json"}"#),
+                (
+                    "materials/a.json",
+                    br#"{"passes":[{"shader":"fallback_test","textures":["a"]}]}"#,
+                ),
+                ("materials/a.tex", &tex),
+                (
+                    "effects/e.json",
+                    br#"{"passes":[{"material":"materials/e.json",
+                         "bind":[{"name":"previous","index":0},{"name":"previous","index":1e30}]}]}"#,
+                ),
+                ("materials/e.json", br#"{"passes":[{"shader":"e"}]}"#),
+                ("shaders/e.vert", vert),
+                ("shaders/e.frag", frag),
+            ],
+        );
+    }
+
+    #[test]
+    fn unnamed_object_before_a_parented_layer_keeps_the_parent_transform() {
+        let cfg = GpuContextConfig::default();
+        let instance = GpuContext::create_instance(cfg);
+        let gpu = GpuContext::new(instance, None, cfg).expect("headless GPU context");
+
+        let green_tex =
+            build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, false, &[0, 200, 0, 255].repeat(16));
+        let red_tex =
+            build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, false, &[200, 0, 0, 255].repeat(16));
+
+        // The first object has no name, so object indices and named-layer indices differ by one.
+        // `Child` sits 32 units right of `Parent`, whose script moves it from x = 16 to x = 8
+        // once the scene runs: `Child` has to follow, from x = 48 to x = 40.
+        let scene_json = br#"{
+            "general": {
+                "orthogonalprojection": { "width": 64, "height": 64 },
+                "clearcolor": "0 0 0"
+            },
+            "objects": [
+                { "id": 1, "origin": "0 0 0" },
+                {
+                    "id": 2,
+                    "name": "Parent",
+                    "image": "models/bg.json",
+                    "origin": {
+                        "script": "export function update(value) { value.x = 8; return value; }",
+                        "value": "16 32 0"
+                    },
+                    "size": "16 16"
+                },
+                {
+                    "id": 3,
+                    "name": "Child",
+                    "parent": 2,
+                    "image": "models/fg.json",
+                    "origin": "32 0 0",
+                    "size": "16 16"
+                }
+            ]
+        }"#;
+        let pkg_bytes = build_synthetic_pkg(
+            "PKGV0002",
+            &[
+                ("scene.json", scene_json),
+                ("models/bg.json", br#"{"material":"materials/bg.json"}"#),
+                ("models/fg.json", br#"{"material":"materials/fg.json"}"#),
+                (
+                    "materials/bg.json",
+                    br#"{"passes":[{"shader":"fallback_test","textures":["bg"]}]}"#,
+                ),
+                (
+                    "materials/fg.json",
+                    br#"{"passes":[{"shader":"fallback_test","textures":["fg"]}]}"#,
+                ),
+                ("materials/bg.tex", &green_tex),
+                ("materials/fg.tex", &red_tex),
+            ],
+        );
+        let pkg = PkgArchive::from_bytes(pkg_bytes).unwrap();
+        let assets = SceneAssetSource::from_parts(Some(pkg), None, None);
+
+        let renderer = SceneRenderer::load(&gpu, &assets, wgpu::TextureFormat::Rgba8Unorm)
+            .expect("load parented scene");
+        let rgba = renderer
+            .render_to_rgba(&gpu, 64, 64, 0.0, None)
+            .expect("render offscreen RGBA");
+
+        // x = 34 is covered by `Child` only after it has moved with its parent.
+        let child = (32 * 64 + 34) * 4;
+        assert!(rgba[child] > 190, "child is not placed relative to parent");
+        assert!(rgba[child + 1] < 5);
     }
 
     #[test]
