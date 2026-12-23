@@ -2746,6 +2746,23 @@
     }, 120);
   }
 
+  // Wallpaper Engine ships some property names as its own localization keys.
+  const WE_PROPERTY_LABELS = {
+    ui_browse_properties_scheme_color: ["inspector.propSchemeColor", "Scheme color"],
+  };
+  const WE_PROPERTY_PREFIX = /^ui_(?:browse|editor)_properties_(\w+)$/;
+
+  function propertyLabel(label) {
+    if (Object.prototype.hasOwnProperty.call(WE_PROPERTY_LABELS, label)) {
+      const [key, fallback] = WE_PROPERTY_LABELS[label];
+      return t(key, fallback);
+    }
+    const match = WE_PROPERTY_PREFIX.exec(label || "");
+    if (!match) return label;
+    const words = match[1].replace(/_+/g, " ").trim();
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : label;
+  }
+
   function renderPropertiesEditor(wp) {
     const list = document.getElementById("props-list");
     const countEl = document.getElementById("props-count");
@@ -2772,7 +2789,7 @@
       if (prop.propType === "text") {
         const h = document.createElement("div");
         h.className = "prop-heading";
-        h.textContent = prop.label;
+        h.textContent = propertyLabel(prop.label);
         list.appendChild(h);
         continue;
       }
@@ -2786,7 +2803,7 @@
 
       const lbl = document.createElement("div");
       lbl.className = "prop-label";
-      lbl.textContent = prop.label;
+      lbl.textContent = propertyLabel(prop.label);
       lbl.title = prop.key;
       row.appendChild(lbl);
 
