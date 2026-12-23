@@ -390,6 +390,9 @@ pub struct AppSettings {
     pub sync_windows_lockscreen: bool,
     /// Automatically check GitHub Releases for newer `frame-rust` versions on startup (default `true`).
     pub check_for_updates: bool,
+    /// Also offer GitHub pre-releases as updates (default `false`).
+    #[serde(default)]
+    pub include_prereleases: bool,
     /// Whether the user has completed or skipped the first-run setup wizard.
     pub onboarding_completed: bool,
     /// Whether the user has dismissed the Steam Workshop first-visit info guide.
@@ -476,6 +479,7 @@ impl Default for AppSettings {
             sync_windows_wallpaper: true,
             sync_windows_lockscreen: false,
             check_for_updates: true,
+            include_prereleases: false,
             onboarding_completed: false,
             workshop_notice_dismissed: false,
             steam_user: None,

@@ -715,8 +715,9 @@ impl UiApp {
 
         if auto_check_updates {
             let tx = app.update_tx.clone();
+            let include_prereleases = app.settings.include_prereleases;
             std::thread::spawn(move || {
-                let res = check_for_updates();
+                let res = check_for_updates(include_prereleases);
                 let _ = tx.send(res);
             });
         }
@@ -2304,6 +2305,7 @@ impl UiApp {
                 sync_windows_wallpaper,
                 sync_windows_lockscreen,
                 check_for_updates,
+                include_prereleases,
                 playlist_interval_minutes,
                 playlist_favorites_only,
                 playlist_shuffle,
@@ -2405,6 +2407,9 @@ impl UiApp {
                 }
                 if let Some(upd_chk) = check_for_updates {
                     self.settings.check_for_updates = upd_chk;
+                }
+                if let Some(pre) = include_prereleases {
+                    self.settings.include_prereleases = pre;
                 }
                 if let Some(mins) = playlist_interval_minutes {
                     self.settings.playlist_interval_minutes = mins.min(1440);
@@ -3144,8 +3149,9 @@ impl UiApp {
                         "Checking GitHub Releases for updates…",
                     ),
                 }));
+                let include_prereleases = self.settings.include_prereleases;
                 std::thread::spawn(move || {
-                    let res = check_for_updates();
+                    let res = check_for_updates(include_prereleases);
                     let _ = tx.send(res);
                 });
             }

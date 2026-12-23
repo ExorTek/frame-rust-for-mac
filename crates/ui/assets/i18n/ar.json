@@ -327,6 +327,8 @@
   "settings.categoriesAria": "فئات الإعدادات",
   "settings.checkNow": "تحقق الآن",
   "settings.checkUpdates": "التحقق من التحديثات تلقائياً",
+  "settings.includePrereleases": "تضمين الإصدارات التجريبية",
+  "settings.includePrereleasesDesc": "اقتراح الإصدارات التجريبية المعلَّمة كإصدار تمهيدي على GitHub أيضاً",
   "settings.configFile": "ملف الإعدادات:",
   "settings.createPlaylist": "إنشاء قائمة",
   "settings.defaultDisplay": "الشاشة الافتراضية",

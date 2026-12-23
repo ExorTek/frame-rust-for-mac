@@ -3169,6 +3169,7 @@
     const syncLockEl = document.getElementById("set-sync-win-lockscreen");
     if (syncLockEl) syncLockEl.checked = Boolean(state.settings.syncWindowsLockscreen);
     document.getElementById("set-check-updates").checked = state.settings.checkForUpdates !== false;
+    document.getElementById("set-include-prereleases").checked = Boolean(state.settings.includePrereleases);
     const langSel = document.getElementById("set-language");
     if (langSel) {
       langSel.value = normalizeLanguage(state.settings.language);
@@ -4436,6 +4437,7 @@
         sync_windows_wallpaper: Boolean(document.getElementById("set-sync-win-wallpaper") && document.getElementById("set-sync-win-wallpaper").checked),
         sync_windows_lockscreen: Boolean(document.getElementById("set-sync-win-lockscreen") && document.getElementById("set-sync-win-lockscreen").checked),
         check_for_updates: document.getElementById("set-check-updates").checked,
+        include_prereleases: document.getElementById("set-include-prereleases").checked,
         playlist_interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
         playlist_favorites_only: document.getElementById("set-playlist-fav").checked,
         playlist_shuffle: document.getElementById("set-playlist-shuffle").checked,

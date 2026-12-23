@@ -398,6 +398,8 @@
   "settings.categoriesAria": "Categorías de configuración",
   "settings.checkNow": "Comprobar ahora",
   "settings.checkUpdates": "Buscar actualizaciones automáticamente",
+  "settings.includePrereleases": "Incluir versiones preliminares",
+  "settings.includePrereleasesDesc": "Ofrecer también las versiones de prueba marcadas como preliminares en GitHub",
   "settings.configFile": "Archivo de configuración:",
   "settings.createPlaylist": "Crear lista de reproducción",
   "settings.defaultDisplay": "Pantalla predeterminada",

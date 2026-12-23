@@ -327,6 +327,8 @@
   "settings.categoriesAria": "Ayar kategorileri",
   "settings.checkNow": "Şimdi Kontrol Et",
   "settings.checkUpdates": "Güncellemeleri otomatik kontrol et",
+  "settings.includePrereleases": "Ön sürümleri dahil et",
+  "settings.includePrereleasesDesc": "GitHub'da ön sürüm olarak işaretlenen test sürümlerini de öner",
   "settings.configFile": "Yapılandırma dosyası:",
   "settings.createPlaylist": "Çalma Listesi Oluştur",
   "settings.defaultDisplay": "Varsayılan Ekran",

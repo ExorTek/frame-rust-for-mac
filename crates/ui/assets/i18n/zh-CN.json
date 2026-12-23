@@ -327,6 +327,8 @@
   "settings.categoriesAria": "设置分类",
   "settings.checkNow": "立即检查",
   "settings.checkUpdates": "自动检查更新",
+  "settings.includePrereleases": "包含预发布版本",
+  "settings.includePrereleasesDesc": "同时提供 GitHub 上标记为预发布的测试版本",
   "settings.configFile": "配置文件：",
   "settings.createPlaylist": "创建播放列表",
   "settings.defaultDisplay": "默认显示器",
