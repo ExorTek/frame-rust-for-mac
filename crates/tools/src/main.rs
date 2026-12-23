@@ -20,7 +20,9 @@ mod stream;
 use std::collections::HashMap;
 use std::env;
 #[cfg(any(windows, target_os = "linux"))]
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+use std::path::PathBuf;
 use std::process::ExitCode;
 #[cfg(any(windows, target_os = "linux"))]
 use std::sync::Arc;
@@ -53,6 +55,8 @@ use frame_render::{
 };
 #[cfg(any(windows, target_os = "linux"))]
 use frame_scene::WallpaperProject;
+#[cfg(target_os = "macos")]
+use frame_video::MpvLibrary;
 #[cfg(any(windows, target_os = "linux"))]
 use frame_video::{
     MpvLibrary, MpvRenderBackend, VideoPlayer, VideoPlayerConfig, VideoScaleMode,
@@ -97,7 +101,7 @@ fn main() -> ExitCode {
         "run-color" => cmd_run_color(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-video" => cmd_run_video(&args[1..]),
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         "video-thumb" => cmd_video_thumb(&args[1..]),
         #[cfg(windows)]
         "run-stream" => stream::cmd_run_stream(&args[1..]),
@@ -137,8 +141,8 @@ fn main() -> ExitCode {
         #[cfg(windows)]
         "run-wallpaper" => phase5::cmd_run_wallpaper(&args[1..]),
         #[cfg(all(not(windows), not(target_os = "linux")))]
-        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "video-thumb"
-        | "bench-video" | "run-web" | "test-web-shim" | "run-app" => Err(format!(
+        "probe-desktop" | "test-gdi-embed" | "bench-wgpu-24h2" | "run-color" | "bench-video"
+        | "run-web" | "test-web-shim" | "run-app" => Err(format!(
             "{cmd} is unsupported on this platform; only headless commands are available"
         )),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -1583,7 +1587,7 @@ fn print_help() {
     );
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
     let input = args
         .first()
@@ -1647,6 +1651,10 @@ fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
         ("frames", "1"),
         ("start", "0"),
     ] {
+        // The macOS libmpv is built without Lua, so it has no `ytdl` or `osc` option.
+        if cfg!(target_os = "macos") && matches!(opt, "ytdl" | "osc") {
+            continue;
+        }
         handle
             .set_option_string(opt, val)
             .map_err(|e| format!("mpv option {opt}={val} failed: {e}"))?;

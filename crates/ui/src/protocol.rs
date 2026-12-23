@@ -12,17 +12,17 @@ use std::os::windows::ffi::OsStrExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::process::{Command, Stdio};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::sync::Mutex;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::thread;
 use std::time::UNIX_EPOCH;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::time::{Duration, Instant};
 
 use image::codecs::jpeg::JpegEncoder;
@@ -623,8 +623,16 @@ fn extract_video_frame_mf_at(path: &Path, seek_hns: Option<i64>) -> Option<RgbIm
     None
 }
 
-#[cfg(windows)]
+/// Arguments for `frame-tools video-thumb`: grab the first frame of `video` into `out` (a JPEG,
+/// 480 px wide at most).
+#[cfg(any(windows, target_os = "macos"))]
+fn video_thumb_worker_args<'a>(video: &'a Path, out: &'a Path) -> [&'a std::ffi::OsStr; 3] {
+    ["video-thumb".as_ref(), video.as_os_str(), out.as_os_str()]
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 /// Final fallback video cover extractor via short-lived `frame-tools video-thumb` (`libmpv`).
+/// On macOS it is the only extractor.
 ///
 /// Handles containers and codecs that Windows Shell and Media Foundation reject — notably open-GOP
 /// MP4 files with an empty `stss` sync-sample table (`stss count=0`), `.webm` (VP8/VP9/AV1),
@@ -633,6 +641,7 @@ fn extract_video_frame_mf_at(path: &Path, seek_hns: Option<i64>) -> Option<RgbIm
 fn extract_video_frame_worker(path: &Path) -> Option<RgbImage> {
     static WORKER_THUMB_LOCK: Mutex<()> = Mutex::new(());
     static SEQ: AtomicU64 = AtomicU64::new(0);
+    #[cfg(windows)]
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     let worker = crate::supervisor::resolve_worker_executable();
@@ -653,16 +662,15 @@ fn extract_video_frame_worker(path: &Path) -> Option<RgbImage> {
         std::env::temp_dir().join(format!("frame_ui_vthumb_{}_{seq}.jpg", std::process::id())),
     );
 
-    let mut child = Command::new(&worker)
-        .arg("video-thumb")
-        .arg(path)
-        .arg(&tmp.0)
+    let mut command = Command::new(&worker);
+    command
+        .args(video_thumb_worker_args(path, &tmp.0))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    let mut child = command.spawn().ok()?;
 
     let deadline = Instant::now() + Duration::from_secs(6);
     let succeeded = loop {
@@ -701,12 +709,8 @@ fn build_video_thumbnail_jpeg(path: &Path) -> Option<Vec<u8>> {
     let frame = extract_video_frame_shell(path)
         .or_else(|| extract_video_frame_mf(path))
         .or_else(|| extract_video_frame_worker(path));
-    // No frame grabber on macOS yet: the tile keeps its placeholder.
-    #[cfg(not(windows))]
-    let frame: Option<RgbImage> = {
-        let _ = path;
-        None
-    };
+    #[cfg(target_os = "macos")]
+    let frame = extract_video_frame_worker(path);
     let rgb = frame?;
     let dyn_img = DynamicImage::ImageRgb8(rgb);
     let resized = if dyn_img.width() > 480 || dyn_img.height() > 270 {
@@ -915,6 +919,16 @@ fn hex_val(b: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_thumb_worker_gets_the_video_then_the_output() {
+        let video = Path::new("/wallpapers/clip one.webm");
+        let out = Path::new("/tmp/frame_ui_vthumb_1_0.jpg");
+        let args = video_thumb_worker_args(video, out);
+        assert_eq!(args[0], "video-thumb");
+        assert_eq!(args[1], video.as_os_str());
+        assert_eq!(args[2], out.as_os_str());
+    }
 
     #[test]
     fn maps_image_mime_types_and_blocks_preview_traversal() {
