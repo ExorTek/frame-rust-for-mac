@@ -20,11 +20,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot-macos.png" alt="Frame Rust wallpaper manager on macOS" width="900" />
+  <img src="docs/assets/hero.webp" alt="Applying a wallpaper in Frame Rust, followed by four animated scenes" width="900" />
+  <br />
+  <sub>Pick a wallpaper, apply it, and it takes over the desktop. Scenes are drawn by Frame Rust itself. <a href="#wallpapers-shown">Credits</a></sub>
 </p>
 
 <p align="center">
   <a href="#why-frame-rust">Why</a> ·
+  <a href="#the-app">The app</a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="#steam-workshop">Steam Workshop</a> ·
@@ -43,6 +46,14 @@ Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://git
 - **Plays what you already have.** Wallpaper Engine is not on Steam for Mac, so Frame Rust downloads your Workshop items itself after a QR sign-in. Videos, pictures, web pages, Live2D models and the Music wallpaper work without Steam.
 - **Native on Apple Silicon.** Scenes render with `wgpu` on Metal, videos decode with VideoToolbox, web wallpapers run in `WKWebView`.
 - **Open and local.** Free, GPL-3.0, no account and no telemetry.
+
+## The app
+
+<p align="center">
+  <img src="docs/assets/pages.webp" alt="The library, Discover, Now Playing, displays and settings pages of Frame Rust" width="900" />
+</p>
+
+Library, Discover, Now Playing, displays and settings. The window takes its colour from whatever is playing. The pictures come from upstream and were taken on Windows; the macOS app looks the same but leaves out what is listed under "Not on macOS yet".
 
 ## Features
 
@@ -194,6 +205,14 @@ The Windows and Linux code from upstream stays in the same crates; this fork doe
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## Wallpapers shown
+
+The artwork in the pictures belongs to its authors on Steam Workshop and, on the Discover page, on Wallhaven. It is shown only to illustrate what the app plays. No wallpaper is part of this repository or of the releases.
+
+[Lonely Cat](https://steamcommunity.com/sharedfiles/filedetails/?id=3299228616) · [In The Early Morning Forest](https://steamcommunity.com/sharedfiles/filedetails/?id=1959836574) · [Moonlight](https://steamcommunity.com/sharedfiles/filedetails/?id=3293156956) · [Stray Feline](https://steamcommunity.com/sharedfiles/filedetails/?id=3085606089)
+
+If one of these is yours and you would rather not have it here, open an issue and it will be removed.
 
 ## License and disclaimer
 
