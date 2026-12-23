@@ -81,6 +81,7 @@ pub struct DesktopHost {
     target: DesktopEmbedTarget,
     windows: Vec<WallpaperWindow>,
     monitors_cache: Vec<MonitorInfo>,
+    moved_behind_icons: u32,
     observer_hwnd: OwnedHwnd,
     _observer_class: WindowClassGuard,
     _wts_guard: Option<WtsSessionNotifyGuard>,
@@ -200,6 +201,7 @@ impl DesktopHost {
             target,
             windows,
             monitors_cache,
+            moved_behind_icons: 0,
             observer_hwnd,
             _observer_class: observer_class,
             _wts_guard: wts_guard,
@@ -256,6 +258,21 @@ impl DesktopHost {
         }
     }
 
+    /// How often windows had to be moved back behind the icons since the last call.
+    pub fn take_moved_behind_icons(&mut self) -> u32 {
+        std::mem::take(&mut self.moved_behind_icons)
+    }
+
+    /// Class names of the windows in front of the wallpaper window of `monitor`, nearest first.
+    #[must_use]
+    pub fn classes_in_front(&self, monitor: &str) -> Vec<String> {
+        self.windows
+            .iter()
+            .find(|w| w.monitor().device_name == monitor)
+            .map(|w| crate::embed::classes_in_front(w.hwnd()))
+            .unwrap_or_default()
+    }
+
     /// Samples the live cursor position directly via `GetCursorPos` once per frame
     /// without waking the host thread on high-frequency `WM_INPUT` mouse interrupts.
     pub fn sample_cursor_now(&mut self) -> Option<&CursorSnapshot> {
@@ -267,6 +284,12 @@ impl DesktopHost {
     /// after initialization (used on-demand only for interactive wallpapers with cursor handlers).
     pub fn enable_raw_mouse_input_now(&self) -> Result<()> {
         register_raw_mouse_input(self.observer_hwnd.raw())
+    }
+
+    /// Polls the current and latched primary-button state.
+    #[must_use]
+    pub fn poll_left_mouse_button(&self) -> (bool, bool) {
+        crate::input::poll_left_mouse_button()
     }
 
     /// Drains hardware-latched primary mouse button `(downs, ups)` captured via `WM_INPUT`
@@ -338,6 +361,7 @@ impl DesktopHost {
 
         if !self.config.synthetic_host && self.flags.display_changed.swap(false, Ordering::AcqRel) {
             out.topology_diff = self.reconcile_monitors()?;
+            self.realign_windows();
         }
 
         if self.flags.cursor_dirty.swap(false, Ordering::AcqRel) {
@@ -349,8 +373,12 @@ impl DesktopHost {
         if check_pause_now || power_dirty {
             self.refresh_pause_states();
             if !self.config.synthetic_host {
+                // Explorer can move its desktop window after our `WM_DISPLAYCHANGE` was handled.
+                self.realign_windows();
                 for win in &self.windows {
-                    crate::embed::ensure_window_behind_icons(win.hwnd(), &self.target);
+                    if crate::embed::ensure_window_behind_icons(win.hwnd(), &self.target) {
+                        self.moved_behind_icons += 1;
+                    }
                 }
             }
         }
@@ -419,6 +447,21 @@ impl DesktopHost {
 
         self.sync_monitors_cache();
         Ok(diff)
+    }
+
+    /// Puts every window back over its monitor after the desktop origin moved. Monitors whose own
+    /// bounds did not change are not part of a [`MonitorTopologyDiff`], but their windows move too.
+    fn realign_windows(&mut self) {
+        for win in &mut self.windows {
+            match win.realign(&self.target) {
+                Ok(true) => tracing::info!(
+                    monitor = %win.monitor().device_name,
+                    "desktop origin moved; realigned wallpaper window"
+                ),
+                Ok(false) => {}
+                Err(err) => tracing::debug!(error = %err, "failed to realign wallpaper window"),
+            }
+        }
     }
 
     fn sync_monitors_cache(&mut self) {
