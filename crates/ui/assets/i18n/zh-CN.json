@@ -662,7 +662,6 @@
   "mac.update.opened": "磁盘映像已打开",
   "mac.update.dragToApplications": "退出 Frame Rust，然后将其拖到“应用程序”",
   "mac.update.downloadOpen": "下载并打开",
-  "mac.toast.updateOpened": "更新已保存到“下载”并已打开。请退出 Frame Rust，然后将其拖到“应用程序”。",
   "steam.bar.installing": "正在准备 Steam 下载器（仅首次使用）…",
   "steam.title": "Steam 创意工坊",
   "steam.signIn": "通过 Steam 登录",

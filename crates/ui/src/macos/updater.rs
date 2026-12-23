@@ -2,8 +2,8 @@
 //!
 //! Releases are tagged `v<x.y.z>-mac.<N>[-suffix]` and carry
 //! `frame-rust-<tag>-macos-arm64.dmg` plus `SHA256SUMS-macos.txt`. An update is downloaded into
-//! `~/Downloads`, checked against the checksum file and opened in Finder; the user drags the app
-//! into Applications. Nothing is replaced silently.
+//! `~/Downloads`, checked against the checksum file and opened in Finder, then the app quits so the
+//! user can drag the new app into Applications. Nothing is replaced silently.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;

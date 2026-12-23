@@ -662,7 +662,6 @@
   "mac.update.opened": "Disk Görüntüsü Açıldı",
   "mac.update.dragToApplications": "Frame Rust'tan çıkın, sonra uygulamayı Uygulamalar klasörüne sürükleyin",
   "mac.update.downloadOpen": "İndir ve Aç",
-  "mac.toast.updateOpened": "Güncelleme İndirilenler'e kaydedildi ve açıldı. Frame Rust'tan çıkın, sonra uygulamayı Uygulamalar klasörüne sürükleyin.",
   "steam.bar.installing": "Steam indiricisi hazırlanıyor (yalnızca ilk kullanımda)…",
   "steam.title": "Steam Atölyesi",
   "steam.signIn": "Steam ile Giriş Yap",

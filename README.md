@@ -49,8 +49,8 @@ This is needed once per new version. Optional check: `shasum -a 256 -c SHA256SUM
 
 Frame Rust checks [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases) at startup (turn it off in **Settings > Library and System**, or use **Check Now**). **Include pre-releases** also offers test builds. When an update is found:
 
-1. Click **Download & Open**. The disk image is saved to `~/Downloads`, checked against `SHA256SUMS-macos.txt` from the same release and opened in Finder. A download whose checksum does not match is deleted.
-2. Quit Frame Rust and drag the new **Frame Rust** into **Applications**, replacing the old one. Nothing is replaced automatically.
+1. Click **Download & Open**. The disk image is saved to `~/Downloads`, checked against `SHA256SUMS-macos.txt` from the same release and opened in Finder, and Frame Rust quits. A download whose checksum does not match is deleted.
+2. Drag the new **Frame Rust** into **Applications**, replacing the old one. Nothing is replaced automatically.
 3. Open it as in Install, step 3. Each build has a new ad-hoc signature, so macOS asks for **Open Anyway** and may ask for the permissions below again.
 
 Builds before `v2.5.3-mac.1` were named `frame-rust.app`; delete that copy after the first launch of the new one, which moves "start at login" to the new app.
