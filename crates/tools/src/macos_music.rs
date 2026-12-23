@@ -62,7 +62,7 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
         })
     };
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
-    let mut host = open_host(options)?;
+    let mut host = open_host(options, true)?;
     let mut bundle = Some(build(&host)?);
 
     let media = SmtcMediaMonitor::start_with_options(
@@ -80,6 +80,9 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     print_monitors(&host);
 
     let frame = Duration::from_secs(1) / fps.clamp(1, 120);
+    if let Some(capture) = &capture {
+        capture.set_frame_interval(frame);
+    }
     let start = Instant::now();
     let mut last_draw = start;
     let mut media_revision = 0;

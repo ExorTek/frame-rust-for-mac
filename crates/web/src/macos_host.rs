@@ -50,6 +50,8 @@ pub struct WebWallpaperConfig {
     pub flip_x: bool,
     /// Mirror the page vertically.
     pub flip_y: bool,
+    /// CSS `filter` for the colour and tone controls; `None` when neutral.
+    pub css_filter: Option<String>,
 }
 
 /// A `WKWebView` filling one wallpaper window. Drop it before the window.
@@ -102,6 +104,16 @@ fn flip_script(flip_x: bool, flip_y: bool) -> Option<String> {
     let transform = serde_json::to_string(flip_transform(flip_x, flip_y)?).ok()?;
     Some(format!(
         "\n;(function(){{var t={transform};function applyFlip(){{var r=document.documentElement;if(r){{r.style.transform=t;r.style.transformOrigin=(window.innerWidth/2)+'px '+(window.innerHeight/2)+'px';}}}}applyFlip();document.addEventListener('DOMContentLoaded',applyFlip,{{once:true}});window.addEventListener('resize',applyFlip);}})();\n"
+    ))
+}
+
+/// Init script that applies the colour and tone `filter` to the root element, as the Windows
+/// host does; `None` when the filter is empty.
+fn filter_script(filter: Option<&str>) -> Option<String> {
+    let filter = filter.map(str::trim).filter(|f| !f.is_empty())?;
+    let filter = serde_json::to_string(filter).ok()?;
+    Some(format!(
+        "\n;(function(){{var f={filter};function applyFilter(){{if(document.documentElement)document.documentElement.style.filter=f;}}applyFilter();document.addEventListener('DOMContentLoaded',applyFilter,{{once:true}});}})();\n"
     ))
 }
 
@@ -239,6 +251,9 @@ impl WebWallpaperView {
             .with_initialization_script(&preload);
         // A separate script, so an error in it cannot stop the shim.
         if let Some(script) = flip_script(config.flip_x, config.flip_y) {
+            builder = builder.with_initialization_script(script);
+        }
+        if let Some(script) = filter_script(config.css_filter.as_deref()) {
             builder = builder.with_initialization_script(script);
         }
         let webview = builder
@@ -498,6 +513,15 @@ mod tests {
             entry_url("./sub/my page#1.html"),
             "frame://localhost/sub/my%20page%231.html"
         );
+    }
+
+    #[test]
+    fn filter_script_applies_the_filter_only_when_set() {
+        assert_eq!(filter_script(None), None);
+        assert_eq!(filter_script(Some("  ")), None);
+        let script = filter_script(Some("saturate(1.500)")).unwrap();
+        assert!(script.contains(r#"var f="saturate(1.500)";"#));
+        assert!(script.contains("style.filter=f"));
     }
 
     #[test]

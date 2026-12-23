@@ -909,3 +909,79 @@ is dark only. Compare with a Windows build only if one is at hand.
 - [ ] **Per-display playlists** (two displays): the card is in Playlists and both displays are
   listed.
 - [ ] **Setup Wizard**: **Run Setup Wizard** in General opens the wizard.
+
+## macOS REPORT Batch A: all displays, CJK fallback, colour controls, shader cache
+
+Fixes from the macOS review (REPORT.md Batch A): BUG-01, BUG-02, BUG-03 and PERF-10.
+
+### Checklist
+
+- [ ] **All displays** (two displays): apply a wallpaper to All Displays, pick display 2 as the
+  default display, quit and reopen the app. The wallpaper is on both displays. **Reload** keeps it
+  on both.
+- [ ] **CJK text**: a scene with a clock or date in Chinese, Japanese or Korean (or a text layer
+  whose font lacks those glyphs) draws the characters instead of leaving gaps.
+- [ ] **Colour, scene**: saturation, hue, brightness, contrast and gamma change the scene within
+  about a second; **Reset** restores it.
+- [ ] **Colour, video**: the same five sliders change a video wallpaper, flipped and unflipped.
+- [ ] **Colour, web**: the same sliders change a web wallpaper; a flip still works with a filter.
+- [ ] **Shader cache**: after a scene starts, `~/Library/Caches/frame-rust/shader-cache` holds
+  files. After a restart, the second start of the same scene is as fast as before the restart.
+
+## macOS REPORT Batch B: background polling
+
+Fixes from the macOS review (REPORT.md Batch B): PERF-01, PERF-09 and PERF-03.
+
+### Checklist
+
+- [ ] **No `pgrep`**: with the Music wallpaper showing and nothing playing, run
+  `sudo eslogger exec | grep -E 'pgrep|osascript'` for 60 seconds. No `pgrep` starts; `osascript`
+  starts about every 10 seconds per running player, and at most every 15 seconds per running
+  browser.
+- [ ] **Notifications**: change the track in Music, then in Spotify. The wallpaper shows the new
+  track and artwork within about a second. Play/pause from the wallpaper buttons still flips at
+  once.
+- [ ] **YouTube Music**: with a `music.youtube.com` tab open in Safari, Chrome, Brave or Edge and no
+  player running, the title appears within 15 seconds.
+- [ ] **Backoff**: deny Automation for Spotify (System Settings, Privacy & Security, Automation).
+  With Spotify running, `osascript` starts for it less and less often, at most once a minute.
+- [ ] **Image idle**: `top -pid <image worker> -stats pid,cpu,idlew` shows about 0 percent CPU and
+  idle wake-ups near zero. Ctrl-C and closing the manager stop the worker at once.
+- [ ] **Displays**: connect, disconnect and rearrange a display with an image, a video and a scene
+  wallpaper. The windows follow within a second. Moving or resizing the Dock is picked up within
+  3 seconds.
+- [ ] **Pause**: maximize a window, enter fullscreen, lock the screen; a scene and a video pause
+  within about half a second and resume after.
+- [ ] **Cursor**: a web wallpaper and a scene still follow the cursor and take clicks on the empty
+  desktop; the Music wallpaper buttons still work.
+- [ ] **Profile**: Time Profiler on a scene worker for 30 seconds shows fewer
+  `CGWindowListCopyWindowInfo` and `NSScreen` calls on the main thread than before.
+
+## macOS REPORT Batch C: pause signals
+
+Fixes from the macOS review (REPORT.md Batch C): PERF-05, PERF-06, PERF-08 and PERF-03 step 5.
+
+### Checklist
+
+- [ ] **Display sleep**: with "Require password" off or delayed, run `pmset displaysleepnow` with a
+  scene, a video and a web wallpaper. `top -pid <worker> -stats pid,cpu,idlew` shows near 0 percent
+  CPU for each; all resume on wake.
+- [ ] **Screen saver**: start it from a hot corner; same result. A fullscreen app on its own Space
+  pauses the wallpaper on that display.
+- [ ] **Occlusion log**: `RUST_LOG=frame_desktop_host=debug` on a worker prints
+  "wallpaper windows hidden" with the display when the screen saver starts and an empty list when
+  it ends. Check on macOS 14 and 15.
+- [ ] **Settings off**: turn off "pause on fullscreen", "pause on maximized" and "pause when
+  locked". Display sleep and the screen saver do not pause; sound keeps playing.
+- [ ] **Events**: an app rule for the front app, lock and unlock, Low Power Mode on and off, and
+  unplugging power with "pause on battery" on each change the state within about half a second.
+- [ ] **Muted video**: quit every app that plays sound, then play a muted video wallpaper with an
+  audio track. `pmset -g assertions` shows no `coreaudiod` "prevent idle sleep" entry.
+- [ ] **Unmute**: unmute from the menu bar item; sound starts within about a second, in sync.
+  Mute again; it stops at once. With several displays, only the primary display's video sounds.
+- [ ] **Idle tap**: an audio-reactive scene with nothing playing: `sample <worker pid> 5` shows the
+  `frame-audio-tap` thread waiting, and `pmset -g assertions` shows no entry for the worker. Bars
+  react within about a second when Music, then a YouTube tab in Safari, starts playing.
+- [ ] **Blocked permission**: deny the recording permission and play music; the manager shows its
+  hint after about 10 seconds, the bars stay flat, and granting the permission brings them back
+  within about 30 seconds.

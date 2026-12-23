@@ -834,7 +834,15 @@ fn cjk_fallback_font() -> Option<&'static Font> {
     static FALLBACK: OnceLock<Option<Font>> = OnceLock::new();
     FALLBACK
         .get_or_init(|| {
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(target_os = "macos")]
+            let bytes = load_system_font_candidates(&[
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                "/System/Library/Fonts/STHeiti Medium.ttc",
+                "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+                "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                "/System/Library/Fonts/Supplemental/Songti.ttc",
+            ])?;
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
             let bytes = load_system_font_candidates(&[
                 r"C:\Windows\Fonts\msyh.ttc",
                 r"C:\Windows\Fonts\msyh.ttf",
@@ -1221,13 +1229,20 @@ fn system_font_lookup_accepts_windows_style_virtual_path() {
     assert_eq!(bytes, Some(b"requested".to_vec()));
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 #[test]
 fn cjk_date_text_rasterizes_glyphs_via_system_fallback_even_with_latin_primary_font() {
-    let Some(latin_bytes) = load_system_font_candidates(&[
+    #[cfg(windows)]
+    let latin = [
         r"C:\Windows\Fonts\segoeui.ttf",
         r"C:\Windows\Fonts\arial.ttf",
-    ]) else {
+    ];
+    #[cfg(target_os = "macos")]
+    let latin = [
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/System/Library/Fonts/Geneva.ttf",
+    ];
+    let Some(latin_bytes) = load_system_font_candidates(&latin) else {
         return;
     };
     let font = Font::from_bytes(latin_bytes, FontSettings::default()).expect("latin font");

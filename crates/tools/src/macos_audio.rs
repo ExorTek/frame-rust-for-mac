@@ -1,6 +1,7 @@
 //! Feeds system audio and the current track to the macOS wallpaper runners.
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use frame_audio::{
     MediaMetadataSnapshot, MediaPlaybackState as PlaybackState, OtherAudioMonitor,
@@ -30,12 +31,24 @@ pub(crate) struct Feeds {
     artwork: Option<MediaThumbnailEvent>,
     /// Views that already have the silent spectrum.
     settled: HashSet<String>,
+    /// The runner's frame interval, which the capture analyzes at.
+    frame: Duration,
 }
 
 impl Feeds {
+    /// Feeds for a runner that reads the spectrum once per `frame`.
+    pub(crate) fn with_frame_interval(frame: Duration) -> Self {
+        Self {
+            frame,
+            ..Self::default()
+        }
+    }
+
     fn want(&mut self, audio: bool, media: bool) {
         if audio && self.capture.is_none() {
-            self.capture = Some(WasapiLoopbackCapture::start());
+            let capture = WasapiLoopbackCapture::start();
+            capture.set_frame_interval(self.frame);
+            self.capture = Some(capture);
         }
         if media && self.media.is_none() {
             self.media = Some(SmtcMediaMonitor::start());

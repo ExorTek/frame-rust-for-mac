@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use frame_desktop_host::{
     CursorSnapshot, DesktopHost, DesktopHostConfig, FullscreenPauseScope, HostFrameEvents,
-    PausePolicy, ShortClicks, WallpaperWindow,
+    PausePolicy, ShortClicks, WallpaperWindow, wake_main_loop,
 };
 use frame_render::{
     GpuContext, GpuContextConfig, ImageFit, ImageFlip, ImageSurface, ImageWallpaper,
@@ -50,6 +50,8 @@ const REVEAL_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(100);
 /// Faster interval for a running web wallpaper, which follows the cursor.
 const WEB_POLL: Duration = Duration::from_millis(33);
+/// Wait of a still image once every display has drawn. A display change or a stop ends it early.
+const IMAGE_IDLE_WAIT: Duration = Duration::from_secs(5);
 
 /// Shows a still image behind the desktop icons on every display until Ctrl-C.
 pub(crate) fn cmd_run_image(args: &[String]) -> Result<(), String> {
@@ -84,7 +86,9 @@ fn run_image(
 ) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
-    let mut host = open_host(options)?;
+    let mut host = open_host(options, false)?;
+    // A still image never pauses.
+    host.set_pause_sampling(false);
 
     let config = GpuContextConfig::default();
     let instance = GpuContext::create_instance(config);
@@ -143,8 +147,9 @@ fn run_image(
                     .map_err(|e: RenderError| e.to_string())?;
             }
         }
-        reveal.update(host, surfaces.values().all(|(_, dirty)| !*dirty));
-        Ok(POLL)
+        let drawn = surfaces.values().all(|(_, dirty)| !*dirty);
+        reveal.update(host, drawn);
+        Ok(if drawn { IMAGE_IDLE_WAIT } else { POLL })
     })
 }
 
@@ -178,6 +183,7 @@ impl RunOptions {
                 // Returns on EOF or on a read error; both mean the parent is gone.
                 let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
                 stop.store(true, Ordering::Release);
+                wake_main_loop();
             });
         }
         Ok(stop)
@@ -216,13 +222,19 @@ impl Reveal {
 fn stop_on_ctrl_c() -> Result<Arc<AtomicBool>, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_handler = Arc::clone(&stop);
-    ctrlc::set_handler(move || stop_handler.store(true, Ordering::Release))
-        .map_err(|e| format!("failed to install Ctrl-C handler: {e}"))?;
+    ctrlc::set_handler(move || {
+        stop_handler.store(true, Ordering::Release);
+        wake_main_loop();
+    })
+    .map_err(|e| format!("failed to install Ctrl-C handler: {e}"))?;
     Ok(stop)
 }
 
-fn open_host(options: &RunOptions) -> Result<DesktopHost, String> {
+/// `track_cursor`: whether the wallpaper follows the cursor or takes clicks; image and video do
+/// not, and then the host reads neither the cursor nor the window list for it.
+fn open_host(options: &RunOptions, track_cursor: bool) -> Result<DesktopHost, String> {
     DesktopHost::new(DesktopHostConfig {
+        enable_raw_mouse_input: track_cursor,
         target_monitor: options.monitor.clone(),
         start_hidden: options.announce_ready,
         pause_policy: options.pause_policy.clone(),
@@ -255,12 +267,17 @@ fn run_until_stopped(
     mut tick: impl FnMut(&DesktopHost, &HostFrameEvents) -> Result<Duration, String>,
 ) -> Result<(), String> {
     let start = Instant::now();
+    let end = max_seconds.map(|s| start + Duration::from_secs(s));
     while !stop.load(Ordering::Acquire) {
-        if max_seconds.is_some_and(|s| start.elapsed() >= Duration::from_secs(s)) {
+        if end.is_some_and(|end| Instant::now() >= end) {
             break;
         }
         let events = host.poll_events(false).map_err(|e| e.to_string())?;
         let wait = tick(host, &events)?;
+        // A long wait does not run past `max_seconds`.
+        let wait = end.map_or(wait, |end| {
+            wait.min(end.saturating_duration_since(Instant::now()))
+        });
         host.wait_for_events(wait);
     }
     Ok(())
@@ -320,7 +337,7 @@ fn run_video(
 
     let stop = options.stop_flag()?;
     // `players` is declared after `host`, so it is dropped before the windows it draws into.
-    let mut host = open_host(options)?;
+    let mut host = open_host(options, false)?;
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     for window in host.windows() {
         let player = start_player(&lib, window, path, config)?;
@@ -616,6 +633,7 @@ fn web_config(
         high_perf_gpu: settings.high_perf_gpu,
         flip_x: display.flip_x,
         flip_y: display.flip_y,
+        css_filter: display.to_css_filter(),
     }
 }
 
@@ -648,7 +666,7 @@ fn run_web(
 ) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `views` is declared after `host`, so it is dropped before the windows it lives in.
-    let mut host = open_host(options)?;
+    let mut host = open_host(options, true)?;
     let mut views: HashMap<String, WebWallpaperView> = HashMap::new();
     let owner = audio_owner(&host, |_| true);
     for window in host.windows() {
@@ -665,7 +683,7 @@ fn run_web(
     print_monitors(&host);
 
     let mut other = OtherAudioMute::new(other_audio, !config.muted);
-    let mut feeds = Feeds::default();
+    let mut feeds = Feeds::with_frame_interval(WEB_POLL);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
@@ -824,6 +842,7 @@ fn build_scene(
         .display_override_for_path(setup.settings_path);
     let mut quality = SceneQualityConfig::from_settings(setup.settings);
     quality.alignment = SceneAlignment::parse(&display.alignment);
+    quality.color = frame_render::ColorAdjustments::from_display_override(&display);
     let mut assets = SceneAssetSource::open(setup.path, setup.we_assets.as_deref())
         .map_err(|e| e.to_string())?;
     let overrides = setup
@@ -856,7 +875,7 @@ fn build_scene(
 fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
-    let mut host = open_host(options)?;
+    let mut host = open_host(options, true)?;
     let mut bundle = Some(build_scene(setup, &host)?);
     let b = current(&mut bundle)?;
 
@@ -882,7 +901,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let speed = display.playback_speed.clamp(0.25, 2.0);
     let mut time = 0.0f32;
     let mut last_frame: Option<Instant> = None;
-    let mut feeds = Feeds::default();
+    let mut feeds = Feeds::with_frame_interval(frame);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
@@ -1073,7 +1092,7 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
 
     let stop = options.stop_flag()?;
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
-    let mut host = open_host(options)?;
+    let mut host = open_host(options, true)?;
     let mut bundle = Some(build(&host)?);
     let b = current(&mut bundle)?;
 
@@ -1356,6 +1375,11 @@ fn video_config(display: &WallpaperDisplayOverride, volume: u8) -> VideoPlayerCo
         speed: f64::from(display.playback_speed),
         flip_x: display.flip_x,
         flip_y: display.flip_y,
+        brightness: f64::from((display.brightness - 1.0) * 100.0),
+        contrast: f64::from((display.contrast - 1.0) * 100.0),
+        saturation: f64::from((display.saturation - 1.0) * 100.0),
+        hue: f64::from(display.hue / 1.8),
+        gamma: f64::from((display.gamma - 1.0) * 100.0),
         ..VideoPlayerConfig::default()
     }
 }
@@ -1368,6 +1392,25 @@ const fn image_flip(display: &WallpaperDisplayOverride) -> ImageFlip {
     }
 }
 
+/// The display the worker shows on: the `--monitor` flag, else the default display, unless the
+/// user chose all displays (`--all-displays`, or a restored all-displays wallpaper); `None`
+/// means every display.
+fn target_monitor(
+    args: &[String],
+    settings: &AppSettings,
+    explicit: Option<String>,
+) -> Option<String> {
+    if explicit.is_some() {
+        return explicit;
+    }
+    let restoring = args.first().is_none_or(|a| a.starts_with("--"));
+    if crate::phase5::wants_all_displays(args, settings, restoring) {
+        return None;
+    }
+    let default = settings.resolved_default_monitor();
+    (default != "default").then(|| default.to_string())
+}
+
 /// Shows the given (or saved) wallpaper; this is the worker the manager UI starts.
 pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
     let config_path = parse_str_flag(args, "--config")
@@ -1375,12 +1418,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
         .unwrap_or_else(AppSettings::default_path);
     let settings = AppSettings::load_or_default(&config_path)?;
     let mut options = RunOptions::from_args(args);
-    if options.monitor.is_none() {
-        let default = settings.resolved_default_monitor();
-        if default != "default" {
-            options.monitor = Some(default.to_string());
-        }
-    }
+    options.monitor = target_monitor(args, &settings, options.monitor.take());
     let path = match args.first().filter(|a| !a.starts_with("--")) {
         Some(raw) => PathBuf::from(raw),
         None => settings
@@ -1471,6 +1509,71 @@ mod tests {
             assert!((config.speed - 1.5).abs() < f64::EPSILON);
             assert!((config.volume - 40.0).abs() < f64::EPSILON);
         }
+    }
+
+    #[test]
+    fn video_config_carries_the_colour_controls() {
+        let neutral = video_config(&frame_scene::WallpaperDisplayOverride::default(), 40);
+        for v in [
+            neutral.brightness,
+            neutral.contrast,
+            neutral.saturation,
+            neutral.hue,
+            neutral.gamma,
+        ] {
+            assert!(v.abs() < 1e-6);
+        }
+        let display = frame_scene::WallpaperDisplayOverride {
+            brightness: 1.5,
+            contrast: 0.5,
+            saturation: 2.0,
+            hue: 90.0,
+            gamma: 1.25,
+            ..Default::default()
+        };
+        let config = video_config(&display, 40);
+        assert!((config.brightness - 50.0).abs() < 1e-3);
+        assert!((config.contrast + 50.0).abs() < 1e-3);
+        assert!((config.saturation - 100.0).abs() < 1e-3);
+        assert!((config.hue - 50.0).abs() < 1e-3);
+        assert!((config.gamma - 25.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_default_display_does_not_narrow_a_choice_of_all_displays() {
+        let args = |list: &[&str]| list.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        let mut settings = AppSettings {
+            default_monitor: "Display 2".to_string(),
+            ..AppSettings::default()
+        };
+        // The manager asked for all displays.
+        assert_eq!(
+            target_monitor(&args(&["/w", "--all-displays"]), &settings, None),
+            None
+        );
+        // A named wallpaper without a display goes to the default display.
+        assert_eq!(
+            target_monitor(&args(&["/w"]), &settings, None).as_deref(),
+            Some("Display 2")
+        );
+        // An explicit display wins.
+        assert_eq!(
+            target_monitor(
+                &args(&["--all-displays"]),
+                &settings,
+                Some("Display 1".into())
+            )
+            .as_deref(),
+            Some("Display 1")
+        );
+        // A restore brings back an all-displays wallpaper as it was.
+        settings.set_monitor_wallpaper("default", PathBuf::from("a"));
+        assert_eq!(target_monitor(&args(&[]), &settings, None), None);
+        settings.set_monitor_wallpaper("Display 2", PathBuf::from("b"));
+        assert_eq!(
+            target_monitor(&args(&[]), &settings, None).as_deref(),
+            Some("Display 2")
+        );
     }
 
     #[test]

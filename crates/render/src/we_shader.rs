@@ -418,7 +418,9 @@ fn shader_cache_dir() -> Option<&'static PathBuf> {
         if cfg!(test) || std::env::var_os("FRAME_DISABLE_SHADER_CACHE").is_some() {
             return None;
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        let base = frame_scene::macos_paths::caches()?;
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);

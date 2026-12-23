@@ -6,7 +6,8 @@ use std::ptr::NonNull;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
 use raw_window_handle::{
@@ -74,6 +75,15 @@ impl WallpaperWindow {
         }
         this.window.orderFrontRegardless();
         Ok(this)
+    }
+
+    /// Whether no pixel of the window is on screen: a fullscreen Space, the screen saver, the
+    /// lock screen or a sleeping display. A property read, no window server round trip.
+    pub(crate) fn is_occluded(&self) -> bool {
+        !self
+            .window
+            .occlusionState()
+            .contains(NSWindowOcclusionState::Visible)
     }
 
     pub(crate) fn show(&self) {

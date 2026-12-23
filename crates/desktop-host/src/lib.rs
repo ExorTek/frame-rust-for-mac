@@ -72,7 +72,7 @@ pub use window::{Synthetic24h2Host, WallpaperWindow};
 pub use macos::{
     DesktopHost, ShortClicks, SystemTrayIcon, TrayLabels, WallpaperWindow,
     enable_per_monitor_dpi_awareness, enumerate_monitors, trim_process_working_set,
-    trim_webview_children_working_sets,
+    trim_webview_children_working_sets, wake_main_loop,
 };
 
 #[cfg(target_os = "linux")]
@@ -132,6 +132,7 @@ pub struct DesktopHostConfig {
     /// Fullscreen / battery saver / lock-screen pause policy.
     pub pause_policy: PausePolicy,
     /// Enable primary-button input (background Raw Input on Windows, exposed layer-shell surfaces on Linux).
+    /// On macOS it also gates cursor sampling: off, `HostFrameEvents::cursor` is always `None`.
     pub enable_raw_mouse_input: bool,
     /// Use a synthetic 24H2 host window instead of live Explorer `Progman` (for tests/sandboxes).
     pub synthetic_host: bool,
