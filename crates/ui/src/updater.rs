@@ -23,6 +23,13 @@ use windows::Win32::Networking::WinHttp::{
 #[cfg(windows)]
 use windows::core::PCWSTR;
 
+/// macOS update checks against the fork's releases (DMG into `~/Downloads`, opened in Finder).
+#[cfg(target_os = "macos")]
+#[path = "macos/updater.rs"]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{check_for_updates, current_mac_version, download_dmg_with_progress};
+
 /// GitHub repository queried for official releases.
 pub const GITHUB_REPO_OWNER: &str = "aliumutidiz";
 /// GitHub repository name queried for official releases.
@@ -162,6 +169,7 @@ pub fn releases_api_path(owner: &str, name: &str, include_prereleases: bool) -> 
 
 /// Queries GitHub Releases API for the latest `frame-rust` release, or with
 /// `include_prereleases` for the newest release including pre-releases.
+#[cfg(not(target_os = "macos"))]
 #[must_use]
 pub fn check_for_updates(include_prereleases: bool) -> UpdateCheckResult {
     let path = releases_api_path(GITHUB_REPO_OWNER, GITHUB_REPO_NAME, include_prereleases);
@@ -1110,7 +1118,7 @@ fn winhttp_https_get_bytes_streaming<F>(
 where
     F: FnMut(u64, u64),
 {
-    Err("update checks are not supported on macOS yet".to_string())
+    Err("update checks are not supported on this platform".to_string())
 }
 
 #[cfg(test)]

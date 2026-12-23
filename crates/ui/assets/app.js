@@ -1200,11 +1200,17 @@
       case "connecting":
         return t("update.stage.connecting", "Connecting to GitHub Releases…");
       case "downloading":
-        return t("update.stage.downloading", "Downloading Windows installer…");
+        return IS_MAC
+          ? t("mac.update.stage.downloading", "Downloading the disk image…")
+          : t("update.stage.downloading", "Downloading Windows installer…");
       case "verifying":
-        return t("update.stage.verifying", "Verifying Windows Installer package…");
+        return IS_MAC
+          ? t("mac.update.stage.verifying", "Verifying the disk image…")
+          : t("update.stage.verifying", "Verifying Windows Installer package…");
       case "launching":
-        return t("update.stage.launching", "Closing frame-rust to install update…");
+        return IS_MAC
+          ? t("mac.update.stage.opened", "Opened in Finder")
+          : t("update.stage.launching", "Closing frame-rust to install update…");
       default:
         return (prog && prog.message) || t("update.downloading", "Downloading…");
     }
@@ -1237,7 +1243,9 @@
         ? t("update.downloadingPct", "Downloading {pct}%", { pct: prog.percent })
         : t("update.updating", "Updating…");
     } else if (isDone) {
-      headerLabel.textContent = t("update.installerReady", "Installer Ready");
+      headerLabel.textContent = IS_MAC
+        ? t("mac.update.opened", "Disk Image Opened")
+        : t("update.installerReady", "Installer Ready");
     } else {
       headerLabel.textContent = t("update.updateVersion", "Update {version}", { version: latestVer });
     }
@@ -1295,12 +1303,14 @@
           : t("update.connecting", "Connecting…"));
       document.getElementById("upd-progress-bytes").textContent = bytesText;
       document.getElementById("upd-progress-hint").textContent = isDone
-        ? t("update.setupLaunched", "Setup Wizard launched")
+        ? (IS_MAC
+          ? t("mac.update.dragToApplications", "Quit Frame Rust, then drag it into Applications")
+          : t("update.setupLaunched", "Setup Wizard launched"))
         : (upd.msiName || t("update.verifiedMsi", "Verified MSI installer"));
 
       installBtn.disabled = true;
       installBtn.textContent = isDone
-        ? t("update.installerLaunched", "Installer Launched")
+        ? (IS_MAC ? t("mac.update.opened", "Disk Image Opened") : t("update.installerLaunched", "Installer Launched"))
         : t("update.downloadingPctEllipsis", "Downloading {pct}%…", { pct });
       dismissBtn.textContent = isDone ? t("update.close", "Close") : t("update.hide", "Hide");
     } else {
@@ -1308,7 +1318,7 @@
       progCard.hidden = true;
       installBtn.disabled = false;
       installBtn.textContent = (upd.msiUrl && !state.isPortableInstall)
-        ? t("update.downloadInstall", "Download & Install")
+        ? (IS_MAC ? t("mac.update.downloadOpen", "Download & Open") : t("update.downloadInstall", "Download & Install"))
         : t("update.openDownloadPage", "Open Download Page");
       dismissBtn.textContent = t("update.later", "Later");
     }

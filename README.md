@@ -45,7 +45,15 @@ Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://git
 
 This is needed once per new version. Optional check: `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-<version>-macos-arm64.dmg --repo ExorTek/frame-rust-for-mac`.
 
-**Updating:** replace the app in Applications with the new one. Each build has a new ad-hoc signature, so macOS asks for **Open Anyway** and may ask for the permissions below again. Builds before `v2.5.3-mac.1` were named `frame-rust.app`; delete that copy after the first launch of the new one, which moves "start at login" to the new app.
+## Updating
+
+Frame Rust checks [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases) at startup (turn it off in **Settings > Library and System**, or use **Check Now**). **Include pre-releases** also offers test builds. When an update is found:
+
+1. Click **Download & Open**. The disk image is saved to `~/Downloads`, checked against `SHA256SUMS-macos.txt` from the same release and opened in Finder. A download whose checksum does not match is deleted.
+2. Quit Frame Rust and drag the new **Frame Rust** into **Applications**, replacing the old one. Nothing is replaced automatically.
+3. Open it as in Install, step 3. Each build has a new ad-hoc signature, so macOS asks for **Open Anyway** and may ask for the permissions below again.
+
+Builds before `v2.5.3-mac.1` were named `frame-rust.app`; delete that copy after the first launch of the new one, which moves "start at login" to the new app.
 
 ## Permissions
 
@@ -76,7 +84,7 @@ Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 
 **Manager app:** per-display and clone layouts, playlists, favorites, horizontal and vertical flip, per-wallpaper properties, a menu bar item, start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
 
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, per-app rules, scene memory release, other online sources, YouTube import, update checks.
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, per-app rules, scene memory release, other online sources, YouTube import.
 
 ## Known limitations
 

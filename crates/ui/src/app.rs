@@ -46,8 +46,8 @@ use crate::sources::{
 };
 use crate::supervisor::WallpaperSupervisor;
 use crate::updater::{
-    CURRENT_VERSION, UpdateCheckResult, UpdateDownloadProgress, check_for_updates,
-    download_msi_with_progress, is_portable_install, launch_detached_msi_upgrade,
+    UpdateCheckResult, UpdateDownloadProgress, check_for_updates, is_portable_install,
+    launch_detached_msi_upgrade,
 };
 use crate::window::{
     UiWindow, WindowSyncEvent, WindowsAccentPalette, pick_folder_dialog,
@@ -1095,6 +1095,19 @@ impl UiApp {
             while let Ok(dl_res) = self.install_update_rx.try_recv() {
                 self.update_download_in_flight = false;
                 match dl_res {
+                    // macOS opens the verified disk image in Finder; the user drags the app.
+                    #[cfg(target_os = "macos")]
+                    Ok(dmg_path) => {
+                        tracing::info!(dmg = %dmg_path.display(), "update disk image opened");
+                        self.push_state_to_ui(Some(UiToast {
+                            kind: "info".into(),
+                            message: self.tr_ui(
+                                "mac.toast.updateOpened",
+                                "Update saved to Downloads and opened. Quit Frame Rust, then drag it into Applications.",
+                            ),
+                        }));
+                    }
+                    #[cfg(not(target_os = "macos"))]
                     Ok(msi_path) => {
                         tracing::info!(
                             msi = %msi_path.display(),
@@ -1508,7 +1521,10 @@ impl UiApp {
             status: self.supervisor.status(&self.settings),
             accent: self.accent.clone(),
             config_path: self.config_path.to_string_lossy().into_owned(),
-            app_version: CURRENT_VERSION.to_string(),
+            #[cfg(not(target_os = "macos"))]
+            app_version: crate::updater::CURRENT_VERSION.to_string(),
+            #[cfg(target_os = "macos")]
+            app_version: crate::updater::current_mac_version(),
             we_installed: self.we_installed,
             is_portable_install: is_portable_install(),
             catalog: list_free_catalog(&installed_ids),
@@ -3190,7 +3206,11 @@ impl UiApp {
                         .as_ref()
                         .and_then(|u| u.sha256sums_url.clone());
                     std::thread::spawn(move || {
-                        let res = download_msi_with_progress(
+                        #[cfg(target_os = "macos")]
+                        let download = crate::updater::download_dmg_with_progress;
+                        #[cfg(not(target_os = "macos"))]
+                        let download = crate::updater::download_msi_with_progress;
+                        let res = download(
                             &url,
                             msi_name.as_deref(),
                             expected_size,
