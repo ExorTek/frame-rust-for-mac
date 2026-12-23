@@ -9,10 +9,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use objc2::rc::autoreleasepool;
 use objc2_core_audio::{
     AudioObjectID, kAudioHardwarePropertyProcessObjectList, kAudioProcessPropertyIsRunningOutput,
     kAudioProcessPropertyPID,
 };
+use objc2_foundation::NSBundle;
 
 use super::capture::{Session, Taps};
 use super::hal;
@@ -45,7 +47,10 @@ impl OtherAudioMonitor {
         Self::start_ignoring(Vec::new())
     }
 
-    /// Like [`Self::start`], but sound from the `ignored` executable names never counts.
+    /// Like [`Self::start`], but sound from the `ignored` apps never counts.
+    ///
+    /// An entry is an executable name or a bundle ID, the latter matched ignoring case against
+    /// the outermost `.app` around the process and against the host of a `WebKit` GPU service.
     #[must_use]
     pub fn start_ignoring(mut ignored: Vec<String>) -> Self {
         // Workers on other monitors are this same executable.
@@ -93,6 +98,7 @@ impl Drop for OtherAudioMonitor {
 
 fn watch(stop: &AtomicBool, wake: &(Mutex<()>, Condvar), playing: &AtomicBool, ignored: &[String]) {
     let mut hosts = WebKitHosts::default();
+    let mut bundles = BundleIds::default();
     let mut tapped: Vec<AudioObjectID> = Vec::new();
     let mut session: Option<Session> = None;
     let mut samples = Vec::new();
@@ -101,7 +107,7 @@ fn watch(stop: &AtomicBool, wake: &(Mutex<()>, Condvar), playing: &AtomicBool, i
     while !stop.load(Ordering::Acquire) {
         if scanned.is_none_or(|at| at.elapsed() >= SCAN_INTERVAL) {
             scanned = Some(Instant::now());
-            let others = other_processes(ignored, &mut hosts, stop);
+            let others = other_processes(ignored, &mut hosts, &mut bundles, stop);
             if others != tapped {
                 // Release the old tap before creating the next one.
                 drop(session.take());
@@ -137,13 +143,55 @@ fn watch(stop: &AtomicBool, wake: &(Mutex<()>, Condvar), playing: &AtomicBool, i
     }
 }
 
-fn executable_name(pid: i32) -> Option<String> {
+fn process_path(pid: i32) -> Option<String> {
     let mut buffer = [0u8; 4096];
     // SAFETY: `buffer` is writable for the length passed.
     let length = unsafe { proc_pidpath(pid, buffer.as_mut_ptr(), buffer.len() as u32) };
     let path = buffer.get(..usize::try_from(length).ok().filter(|n| *n > 0)?)?;
-    let path = String::from_utf8_lossy(path);
-    path.rsplit('/').next().map(ToString::to_string)
+    Some(String::from_utf8_lossy(path).into_owned())
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn executable_name(pid: i32) -> Option<String> {
+    process_path(pid).map(|path| file_name(&path).to_string())
+}
+
+/// The outermost `.app` bundle around `path`: a helper inside an app counts as that app.
+fn outermost_app(path: &str) -> Option<&str> {
+    let mut end = 0;
+    for part in path.split('/') {
+        end += part.len();
+        if part.len() > ".app".len() && part.ends_with(".app") {
+            return Some(&path[..end]);
+        }
+        end += 1;
+    }
+    None
+}
+
+fn is_ignored(ignored: &[String], id: &str) -> bool {
+    ignored.iter().any(|i| i.eq_ignore_ascii_case(id))
+}
+
+/// Bundle IDs of `.app` bundles, by path.
+#[derive(Default)]
+struct BundleIds(HashMap<String, Option<String>>);
+
+impl BundleIds {
+    fn get(&mut self, app: &str) -> Option<&str> {
+        if !self.0.contains_key(app) {
+            let id = autoreleasepool(|_| {
+                NSBundle::bundleWithPath(&objc2_foundation::NSString::from_str(app))?
+                    .bundleIdentifier()
+                    .map(|id| id.to_string())
+            });
+            self.0.insert(app.to_string(), id);
+        }
+        self.0.get(app)?.as_deref()
+    }
 }
 
 /// Whether another app has audio output running, silent or not. `WebKit` services are left out:
@@ -166,20 +214,28 @@ fn output_pid(process: AudioObjectID) -> Option<i32> {
     (running == Some(1)).then(|| unsafe { hal::get(process, kAudioProcessPropertyPID) })?
 }
 
-/// Process objects with output running that do not belong to frame-rust, sorted.
+/// Process objects with output running that do not belong to frame-rust or an ignored app, sorted.
 fn other_processes(
     ignored: &[String],
     hosts: &mut WebKitHosts,
+    bundles: &mut BundleIds,
     stop: &AtomicBool,
 ) -> Vec<AudioObjectID> {
     let mut others: Vec<AudioObjectID> =
         hal::get_objects(hal::SYSTEM_OBJECT, kAudioHardwarePropertyProcessObjectList)
             .into_iter()
             .filter(|&process| {
-                output_pid(process).is_some_and(|pid| match executable_name(pid) {
-                    Some(name) if name == WEBKIT_GPU => hosts.is_foreign(pid, stop),
-                    Some(name) => !ignored.contains(&name),
-                    None => true,
+                output_pid(process).is_some_and(|pid| {
+                    let Some(path) = process_path(pid) else {
+                        return true;
+                    };
+                    match file_name(&path) {
+                        WEBKIT_GPU => hosts.is_foreign(pid, ignored, stop),
+                        name if ignored.iter().any(|i| i == name) => false,
+                        _ => !outermost_app(&path)
+                            .and_then(|app| bundles.get(app))
+                            .is_some_and(|id| is_ignored(ignored, id)),
+                    }
                 })
             })
             .collect();
@@ -194,7 +250,7 @@ struct WebKitHosts(HashMap<i32, (Option<bool>, Instant)>);
 impl WebKitHosts {
     /// `false` while the host is unknown: missing another app's sound is better than muting the
     /// wallpaper on its own.
-    fn is_foreign(&mut self, pid: i32, stop: &AtomicBool) -> bool {
+    fn is_foreign(&mut self, pid: i32, ignored: &[String], stop: &AtomicBool) -> bool {
         if let Some((known, at)) = self.0.get(&pid)
             && (known.is_some() && at.elapsed() < Duration::from_secs(60)
                 || at.elapsed() < Duration::from_secs(3))
@@ -210,11 +266,16 @@ impl WebKitHosts {
             stop,
         )
         .and_then(|out| {
-            webkit_host(&String::from_utf8_lossy(&out)).map(|h| !OUR_WEBKIT_HOSTS.contains(&h))
+            webkit_host(&String::from_utf8_lossy(&out)).map(|h| is_foreign_host(h, ignored))
         });
         self.0.insert(pid, (foreign, Instant::now()));
         foreign.unwrap_or(false)
     }
+}
+
+/// Whether a `WebKit` GPU service hosted by `host` plays another app's sound.
+fn is_foreign_host(host: &str, ignored: &[String]) -> bool {
+    !OUR_WEBKIT_HOSTS.contains(&host) && !is_ignored(ignored, host)
 }
 
 /// The host name in `.../com.apple.WebKit.GPU+<host>/...` among a process's open files.
@@ -236,5 +297,27 @@ mod tests {
             Some("com.apple.Safari")
         );
         assert_eq!(webkit_host("n/System/Library/x"), None);
+    }
+
+    #[test]
+    fn helpers_count_as_their_outermost_app() {
+        let helper = "/Applications/Browser.app/Contents/Frameworks/Browser Framework.framework/\
+                      Helpers/Browser Helper (Renderer).app/Contents/MacOS/Browser Helper (Renderer)";
+        assert_eq!(outermost_app(helper), Some("/Applications/Browser.app"));
+        assert_eq!(
+            outermost_app("/Applications/Player.app/Contents/MacOS/Player"),
+            Some("/Applications/Player.app")
+        );
+        assert_eq!(outermost_app("/usr/libexec/coreaudiod"), None);
+        assert_eq!(outermost_app("/opt/tools/.app/bin/x"), None);
+    }
+
+    #[test]
+    fn a_keep_running_bundle_id_in_the_webkit_host_is_ignored() {
+        let ignored = vec!["com.apple.safari".to_string()];
+        assert!(!is_foreign_host("com.apple.Safari", &ignored));
+        assert!(!is_foreign_host("frame_tools", &[]));
+        assert!(is_foreign_host("com.apple.Safari", &[]));
+        assert!(is_foreign_host("com.example.Mail", &ignored));
     }
 }
