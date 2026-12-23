@@ -163,4 +163,19 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn every_catalog_names_the_wallpaper_engine_property_keys() {
+        for (language, catalog) in [
+            ("zh-CN", zh_cn_catalog()),
+            ("tr", tr_catalog()),
+            ("es", es_catalog()),
+            ("ar", ar_catalog()),
+        ] {
+            assert!(
+                catalog.contains_key("inspector.propSchemeColor"),
+                "{language} catalog misses inspector.propSchemeColor"
+            );
+        }
+    }
 }

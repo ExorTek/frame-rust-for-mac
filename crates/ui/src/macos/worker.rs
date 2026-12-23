@@ -87,9 +87,44 @@ impl Drop for OwnedJobObject {
     fn drop(&mut self) {}
 }
 
+/// `RUSAGE_INFO_V0` of `<libproc.h>`.
+const RUSAGE_INFO_V0: i32 = 0;
+/// Index of `ri_phys_footprint` in `rusage_info_v0` read as `u64` words (the 16-byte UUID is
+/// words 0 and 1).
+const RI_PHYS_FOOTPRINT: usize = 9;
+
+// Same signature as in `steam.rs`, so the two declarations do not clash.
+unsafe extern "C" {
+    fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut u64) -> i32;
+}
+
+/// Physical footprint of process `pid` in bytes (the Activity Monitor "Memory" column).
+pub(crate) fn phys_footprint_bytes(pid: u32) -> Option<u64> {
+    let pid = i32::try_from(pid).ok()?;
+    // Larger than `rusage_info_v0` (12 words), so later fields never write past it.
+    let mut info = [0_u64; 16];
+    // SAFETY: `info` is a writable, 8-byte aligned buffer larger than `rusage_info_v0`, the
+    // struct written for `RUSAGE_INFO_V0`.
+    let rc = unsafe { proc_pid_rusage(pid, RUSAGE_INFO_V0, info.as_mut_ptr()) };
+    (rc == 0).then_some(info[RI_PHYS_FOOTPRINT])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_own_process_has_a_footprint() {
+        let bytes = phys_footprint_bytes(std::process::id()).expect("own footprint");
+        // Any running Rust test binary uses more than 1 MiB; a wrong word index would not.
+        assert!(bytes > 1 << 20, "footprint {bytes}");
+    }
+
+    #[test]
+    fn an_unused_pid_has_no_footprint() {
+        assert_eq!(phys_footprint_bytes(i32::MAX as u32), None);
+        assert_eq!(phys_footprint_bytes(u32::MAX), None);
+    }
 
     #[test]
     fn a_signal_reaches_only_its_own_live_event() {

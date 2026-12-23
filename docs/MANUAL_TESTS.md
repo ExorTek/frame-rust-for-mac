@@ -750,3 +750,20 @@ Passed (owner, 2026-12-23), except the memory table.
 - [ ] A wallpaper with its own settings button: the button opens the panel, its buttons and checkboxes work, its sliders drag.
 - [ ] Clicking next to a button does not press it.
 - [ ] Dragging a selection box around desktop icons still works over an interactive wallpaper.
+
+## macOS Phase 14: inspector polish, property labels, worker memory
+
+### Checklist
+- [ ] **Turkish inspector**: Settings > Language > Türkçe; apply a wallpaper and select it. The apply
+  button reads "Duvar Kağıdını Yeniden Uygula" on two lines; Durdur, the folder and the delete
+  buttons stay inside the inspector. Narrow the window below 1080 px: still inside. In English the
+  row looks as before (one line).
+- [ ] **Property labels**: a Workshop item with a scheme color shows "Scheme color" (English) and
+  "Renk şeması" (Türkçe), not `ui_browse_properties_scheme_color`. Hovering the label shows the
+  property key. Other labels are unchanged.
+- [ ] **Worker memory**: with an image, video and scene wallpaper running, the header shows a
+  non-zero MB value close to the `frame-tools` "Memory" column in Activity Monitor (with 2 displays,
+  the sum of both). The status bar shows the same value after "Worker". With no wallpaper
+  running, the header shows "Idle" as before.
+- [ ] **Carried over**: web clicks (upstream #111, section above), one Live2D model, one scene.
+- [ ] **Memory table**: fill in the Phase 8 "Memory" table above (owner gives the numbers).

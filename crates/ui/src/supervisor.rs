@@ -748,8 +748,23 @@ impl WallpaperSupervisor {
         any.then(|| (total_bytes as f32) / (1024.0 * 1024.0))
     }
 
-    /// Worker memory is not reported on macOS yet.
-    #[cfg(not(windows))]
+    /// Sums the physical footprint of all running workers in MiB.
+    #[cfg(target_os = "macos")]
+    #[must_use]
+    pub fn worker_memory_mb(&self) -> Option<f32> {
+        let mut total_bytes: u64 = 0;
+        let mut any = false;
+        for child in self.workers.values().filter_map(|slot| slot.child.as_ref()) {
+            if let Some(bytes) = crate::macos_worker::phys_footprint_bytes(child.id()) {
+                total_bytes = total_bytes.saturating_add(bytes);
+                any = true;
+            }
+        }
+        any.then(|| (total_bytes as f32) / (1024.0 * 1024.0))
+    }
+
+    /// Worker memory is not reported on this platform.
+    #[cfg(not(any(windows, target_os = "macos")))]
     #[must_use]
     pub fn worker_memory_mb(&self) -> Option<f32> {
         None
