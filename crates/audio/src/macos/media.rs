@@ -31,7 +31,13 @@ const MUSIC_SCRIPT: &str = r#"tell application "Music"
     set s to player state as text
     if s is "stopped" then return s
     set t to current track
-    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round (duration of t)) & d & (round (player position))
+    -- Read the numbers first: inside `tell`, `round (duration of t)` sends `round` to the app,
+    -- which fails. Streams can also report `missing value`.
+    set du to duration of t
+    set p to player position
+    if du is missing value then set du to 0
+    if p is missing value then set p to 0
+    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round du) & d & (round p)
 end tell"#;
 
 const SPOTIFY_SCRIPT: &str = r#"tell application "Spotify"
@@ -39,7 +45,13 @@ const SPOTIFY_SCRIPT: &str = r#"tell application "Spotify"
     set s to player state as text
     if s is "stopped" then return s
     set t to current track
-    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round ((duration of t) / 1000)) & d & (round (player position))
+    -- Read the numbers first: inside `tell`, `round (duration of t)` sends `round` to the app,
+    -- which fails. Streams can also report `missing value`.
+    set du to duration of t
+    set p to player position
+    if du is missing value then set du to 0
+    if p is missing value then set p to 0
+    return s & d & (name of t) & d & (artist of t) & d & (album of t) & d & (album artist of t) & d & (round (du / 1000)) & d & (round p)
 end tell"#;
 
 /// The fixed script for `command` on `source`, and the process that must be running. Browser tabs
