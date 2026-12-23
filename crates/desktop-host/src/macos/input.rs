@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSEvent, NSScreen};
-use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
+use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType, CGMouseButton};
 
 use super::pause::{application_windows, in_points};
 
@@ -81,6 +81,9 @@ fn press_update(
     let (press, repress, short) = match (down, state.press) {
         (false, _) => (None, false, new_presses),
         (true, Some(held)) if new_presses == 0 => (Some(held), false, 0),
+        // Every press steps the counter, so this one was counted by an earlier poll that did
+        // not see it down yet and sent it as a short click. It is not sent again.
+        (true, None) if new_presses == 0 && state.count.is_some() => (None, false, 0),
         (true, held) => (
             Some(decide()),
             held.is_some(),
@@ -156,12 +159,11 @@ pub(crate) fn cursor_snapshot(
     let primary_height = NSScreen::screens(mtm).firstObject()?.frame().size.height;
     let location = NSEvent::mouseLocation();
     let cursor = project(location.x, primary_height - location.y, monitors);
-    let down = NSEvent::pressedMouseButtons() & 1 != 0;
-    // Counts presses since login; reading it needs no permission.
-    let count = CGEventSource::counter_for_event_type(
-        CGEventSourceStateID::CombinedSessionState,
-        CGEventType::LeftMouseDown,
-    );
+    // The button and the counter are read from the same source, so they agree on a press.
+    // Reading them needs no permission; the counter counts presses since login.
+    let source = CGEventSourceStateID::CombinedSessionState;
+    let down = CGEventSource::button_state(source, CGMouseButton::Left);
+    let count = CGEventSource::counter_for_event_type(source, CGEventType::LeftMouseDown);
     let now = Instant::now();
     let next = press_update(state.get(), count, down, || {
         cursor.as_ref().is_some_and(|c| {
@@ -289,6 +291,35 @@ mod tests {
         let state = press_update(PressState::default(), 1, false, || true);
         let state = press_update(state, 4, true, || true);
         assert_eq!((state.press, state.short), (Some(true), clicks(2, true)));
+    }
+
+    #[test]
+    fn a_press_seen_after_its_short_click_is_not_a_new_press() {
+        let state = press_update(PressState::default(), 7, false, || true);
+        // The counter stepped before the button state showed the press.
+        let state = press_update(state, 8, false, || true);
+        assert_eq!(state.short, clicks(1, true));
+        let state = press_update(state, 8, true, || panic!("already decided"));
+        assert_eq!((state.press, state.short), (None, ShortClicks::default()));
+        let state = press_update(state, 8, true, || panic!("already decided"));
+        assert_eq!(state.press, None);
+        let state = press_update(state, 8, false, || panic!("not asked"));
+        assert_eq!((state.press, state.short), (None, ShortClicks::default()));
+        // The next real press is seen again.
+        let state = press_update(state, 9, true, || true);
+        assert_eq!(
+            (state.press, state.short),
+            (Some(true), ShortClicks::default())
+        );
+    }
+
+    #[test]
+    fn a_press_held_at_the_first_poll_is_a_press() {
+        let state = press_update(PressState::default(), 7, true, || true);
+        assert_eq!(
+            (state.press, state.short),
+            (Some(true), ShortClicks::default())
+        );
     }
 
     #[test]
