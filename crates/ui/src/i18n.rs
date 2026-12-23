@@ -165,6 +165,24 @@ mod tests {
     }
 
     #[test]
+    fn every_catalog_has_the_app_rule_picker_strings() {
+        for (language, catalog) in [
+            ("tr", tr_catalog()),
+            ("zh-CN", zh_cn_catalog()),
+            ("es", es_catalog()),
+            ("ar", ar_catalog()),
+        ] {
+            for key in [
+                "mac.appRules.pick",
+                "mac.appRules.refresh",
+                "mac.appRules.placeholder",
+            ] {
+                assert!(catalog.contains_key(key), "{language} catalog misses {key}");
+            }
+        }
+    }
+
+    #[test]
     fn every_catalog_has_the_prerelease_setting() {
         for (language, catalog) in [
             ("zh-CN", zh_cn_catalog()),

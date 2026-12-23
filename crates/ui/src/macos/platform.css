@@ -8,10 +8,11 @@
 #ob-btn-discover,
 #ob-sources-note,
 
-/* Scene memory release (Phase 5), per-application rules. */
+/* Scene memory release (Phase 5). */
 .win-setting-card:has(#set-pause-free-mem),
-.win-setting-card:has(#app-rule-exe),
-.settings-group-label[data-i18n="settings.group.appRules"],
+
+/* Per-application rules name bundle IDs: the Windows quick chips do not apply. */
+#app-rule-chips,
 
 /* Span mode is not supported by the macOS desktop host. */
 #display-mode-pivot .win-seg[data-display-mode="span"],
@@ -25,4 +26,15 @@
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {
   display: none !important;
+}
+
+/* Running app picker of the per-application rules. */
+#app-rule-running {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rule-app-name {
+  font-weight: 500;
+  color: var(--text-primary);
 }
