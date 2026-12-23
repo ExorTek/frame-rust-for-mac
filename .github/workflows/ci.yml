@@ -10,66 +10,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check-and-test:
-    name: Windows fmt + clippy + test
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
-
-      - name: Verify formatting
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy (deny all warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Run workspace unit tests
-        run: cargo test --workspace
-
-  linux-check-and-test:
-    name: Linux fmt + clippy + test (Vulkan)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libasound2-dev libwayland-dev libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
-          install -d -m 700 "$RUNNER_TEMP/frame-rust-runtime"
-          echo "XDG_RUNTIME_DIR=$RUNNER_TEMP/frame-rust-runtime" >> "$GITHUB_ENV"
-          # Mesa's ICD filename varies between distribution releases.
-          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' -print -quit)
-          test -n "$icd"
-          echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
-          printf 'pcm.!default { type null }\n' > "$RUNNER_TEMP/frame-rust-alsa.conf"
-          echo "ALSA_CONFIG_PATH=$RUNNER_TEMP/frame-rust-alsa.conf" >> "$GITHUB_ENV"
-
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
-
-      - name: Run Linux checks and tests
-        env:
-          # frame-render tests segfault intermittently in parallel on the runner's lavapipe.
-          RUST_TEST_THREADS: "1"
-        run: |
-          unset DISPLAY WAYLAND_DISPLAY
-          cargo run --locked --package xtask -- ci
-
   macos-check-and-test:
     name: macOS fmt + clippy + test (Metal)
     runs-on: macos-latest

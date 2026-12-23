@@ -1,238 +1,157 @@
 <p align="center">
-  <img src="crates/ui/assets/logo.png" alt="frame-rust logo" width="96" />
+  <img src="crates/ui/assets/logo.png" alt="Frame Rust logo" width="96" />
 </p>
 
-<h1 align="center">frame-rust</h1>
+<h1 align="center">Frame Rust for macOS</h1>
 
 <p align="center">
-  Lightweight, open-source live wallpaper engine for Windows 10 &amp; 11 in Rust — Wallpaper Engine scenes, Live2D, video, web, and apps.
+  Open-source live wallpapers for macOS on Apple Silicon, in Rust: Wallpaper Engine scenes, Live2D, video, web and music wallpapers behind your desktop icons.
 </p>
 
 <p align="center">
-  <a href="https://github.com/aliumutidiz/frame-rust/releases/latest"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?color=2ea043&label=release" alt="Latest Release" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&color=2ea043&label=release" alt="Latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(incl.%2024H2)-0078D4.svg" alt="Platform: Windows 10/11" />
-  <img src="https://img.shields.io/badge/rust-edition%202024-orange.svg" alt="Rust Edition 2024" />
+  <img src="https://img.shields.io/badge/platform-macOS%2014.2%2B%20(Apple%20Silicon)-black.svg" alt="Platform: macOS 14.2+ on Apple Silicon" />
+  <img src="https://img.shields.io/badge/rust-edition%202024-orange.svg" alt="Rust edition 2024" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshot-ui.png" alt="frame-rust desktop wallpaper manager on Windows 11" width="900" />
+  <img src="docs/assets/screenshot-macos.png" alt="Frame Rust wallpaper manager on macOS" width="900" />
 </p>
 
-- Plays **Wallpaper Engine scenes**, **videos**, **web pages**, **Live2D models**, and **Windows apps** behind your desktop icons (including Windows 11 24H2).
-- Uses a fraction of the RAM and prefers your integrated GPU so games stay unaffected.
-- Automatically pauses when a fullscreen/maximized app is active, on battery, or when the screen is locked.
-- Free, open-source, and self-contained — no extra runtimes or manual DLL setup required.
+Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). It is developed and released in this fork.
+
+- Plays **Wallpaper Engine scenes**, **videos**, **images and GIFs**, **web pages**, **Live2D models** and the **Music wallpaper** behind the desktop icons, on every display.
+- Downloads **Steam Workshop** items itself after a QR sign-in, because Wallpaper Engine is not on Steam for Mac.
+- Pauses when a window covers the wallpaper, when the screen is locked, and on battery or Low Power Mode, as you set it.
+- Reacts to system audio and shows what is playing in Music, Spotify or YouTube Music.
+
+> **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), Linux (experimental) setup is in [`docs/linux.md`](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
 
 ---
 
-## Download & Requirements
+## Requirements
 
-1. Download **`frame-rust-*-win64-setup.msi`** (installer) or **`frame-rust-*-win64-portable.zip`** from **[GitHub Releases](https://github.com/aliumutidiz/frame-rust/releases/latest)**.
-2. Run **`frame-rust.exe`** — hardware-accelerated video (`libmpv-2.dll`, LGPL-2.1) is bundled.
+- macOS 14.2 or later on Apple Silicon (M1 or newer). Intel Macs are not supported.
+- Steam Workshop scenes need a Steam account that owns Wallpaper Engine. Everything else works without Steam.
 
-| Content Type | Wallpaper Engine / Steam Required? |
-| --- | --- |
-| **Video, Image, GIF, Web, Live2D (`.model3.json` / `.zip` / `.7z`), App (`.exe`), Free Sources** (Wallhaven, NASA, Wikimedia, MotionBGs, Wallsflow) | **No** — works standalone out of the box |
-| **YouTube URL Import & Stream** | **Optional external `yt-dlp`** — not bundled; install separately (e.g. `winget install yt-dlp.yt-dlp`) or set `FRAME_YTDLP_PATH`. Supports zero-disk direct streaming (long videos & livestreams, via `libmpv-2.dll`) and local download & save (optional `ffmpeg` for HD/4K audio merging) |
-| **Wallpaper Engine Scene (`.pkg` / `scene.json`) & Steam Workshop** | **Yes** — requires Wallpaper Engine installed on Steam (stock shaders and subscribed items are loaded from your local Steam install at runtime) |
+## Install
 
----
+1. Download `frame-rust-<version>-macos-arm64.dmg` from [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases), open it and drag **Frame Rust** into **Applications**.
+2. Open Frame Rust. The app is not notarized by Apple, so macOS shows **"Frame Rust.app" Not Opened**. Click **Done** (not Move to Trash).
+3. Open **System Settings > Privacy & Security**, scroll down to the Frame Rust message, click **Open Anyway** and confirm with your password or Touch ID. Click **Open Anyway** once more in the next dialog.
 
-## macOS
+   Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`
 
-The macOS port lives in the [`ExorTek/frame-rust-for-mac`](https://github.com/ExorTek/frame-rust-for-mac) fork.
-It plays image, video, GIF, web, scene, Live2D and Music wallpapers behind the desktop icons.
+This is needed once per new version. Optional check: `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-<version>-macos-arm64.dmg --repo ExorTek/frame-rust-for-mac`.
 
-**Requirements:** macOS 14.2 or later on Apple Silicon (M1 or newer). Intel Macs are not supported.
+**Updating:** replace the app in Applications with the new one. Each build has a new ad-hoc signature, so macOS asks for **Open Anyway** and may ask for the permissions below again. Builds before `v2.5.3-mac.1` were named `frame-rust.app`; delete that copy after the first launch of the new one, which moves "start at login" to the new app.
 
-**Install:**
-1. Download **`frame-rust-*-macos-arm64.dmg`** from the fork's [GitHub Releases](https://github.com/ExorTek/frame-rust-for-mac/releases). `SHA256SUMS-macos.txt` lists its checksum.
-2. Open the DMG and drag **Frame Rust** into **Applications**. Earlier builds were named
-   `frame-rust.app`; delete that copy after the first launch of the new one, which moves
-   "start at login" to the new app.
-3. Open Frame Rust. The app is ad-hoc signed, not notarized, so macOS blocks the first launch.
-   Open **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to the
-   Frame Rust message, and confirm. Alternatively, remove the download flag in Terminal:
-   `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`.
+## Permissions
 
-**Permissions** (asked only when a feature needs them):
+Asked only when a feature needs them:
+
 - **Audio recording:** audio-reactive scenes, web wallpapers and the Music visualizer read system audio. Nothing is recorded or sent.
-- **Automation:** now-playing info and the Music wallpaper read Music, Spotify and the browser tab title (YouTube Music).
-- Each new build has a new ad-hoc signature, so macOS may ask again after an update.
+- **Automation:** now-playing info and the Music wallpaper ask Music, Spotify and your browser (for the YouTube Music tab title).
 
-**Steam Workshop:** Wallpaper Engine is not on Steam for Mac, so frame-rust downloads Workshop items itself.
-1. In **Settings > Library and System**, click **Sign in with Steam** and scan the QR code with the Steam Mobile App. frame-rust never sees your password.
-2. Your account must own Wallpaper Engine; otherwise frame-rust links to its store page.
+## Steam Workshop
+
+1. In **Settings > Library and System**, click **Sign in with Steam** and scan the QR code with the Steam Mobile App. Frame Rust never sees your password.
+2. Your account must own Wallpaper Engine; otherwise Frame Rust links to its store page.
 3. Use **Download** in Discover, or paste a Workshop ID or link. Scenes also need **Download Scene Files** once.
 
-frame-rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (GPL-2.0), downloaded on first use and checked against a pinned hash.
+Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (GPL-2.0), a separate program. It is downloaded on first use and checked against a pinned SHA-256; it is not bundled.
 
-**Not on macOS yet:** application (`.exe`) wallpapers, other online sources, YouTube import, update checks, video thumbnails.
+---
 
-**Build from source:**
+## Supported formats and features
+
+| Type | On macOS |
+| --- | --- |
+| **Scene (2D and 3D)** | `.pkg`, `.tex`, `.mdl`; multi-pass effects, particles, puppet warp, 3D models, SceneScript, cursor and click input, audio reactivity and now-playing info. Rendered with `wgpu` on Metal. |
+| **Video, image, GIF** | `MP4`, `MKV`, `WebM`, `MOV`, `AVI`, `GIF`, `PNG`, `JPG`, `WebP` through a bundled LGPL `libmpv` with VideoToolbox decoding; alignment modes and `0.25x`-`2.0x` speed. |
+| **Web (HTML/JS)** | `WKWebView` with the Wallpaper Engine web API (properties, audio spectrum, media info), cursor input and an FPS cap. |
+| **Live2D** | Cubism 3/4/5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking. |
+| **Music** | Now-playing wallpaper with cover, track info, buttons and a visualizer. |
+
+**Manager app:** per-display and clone layouts, playlists, favorites, horizontal and vertical flip, per-wallpaper properties, a menu bar item, start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
+
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, per-app rules, scene memory release, other online sources, YouTube import, update checks, video thumbnails.
+
+## Known limitations
+
+- **Scene shaders:** shaders are translated to WGSL; some multi-pass effects, custom shaders or lighting edge cases look different from Wallpaper Engine.
+- **3D lighting:** shadows and SSAO are simplified and can be turned off in Quality settings.
+- **Live2D:** Cubism 2 (`.moc`) models are not supported.
+- **Signing:** the app is ad-hoc signed and not notarized (see Install).
+
+If a wallpaper renders wrong or does not load on macOS, open an [issue](https://github.com/ExorTek/frame-rust-for-mac/issues) with the Workshop ID (or file type), your macOS version and a screenshot.
+
+---
+
+## Building from source
+
+Needs Xcode, Rust stable (edition 2024), and `meson`, `ninja` and `pkgconf` (for example `brew install meson ninja pkgconf`).
 
 ```sh
-# Needs Xcode, Rust stable, and meson, ninja and pkgconf (e.g. `brew install meson ninja pkgconf`).
-scripts/build-libmpv-macos.sh    # LGPL libmpv -> third_party/mpv/macos/
-scripts/package-macos.sh         # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-arm64.dmg
-```
-
----
-
-## Benchmarks
-
-Measured on **Windows 11 Pro Build 26200** (`AMD Ryzen 9 8945H`, `AMD Radeon 780M` iGPU, `RTX 4070` dGPU idle at `0%`), **1920x1080 @ 30 FPS**, release build.
-
-<p align="center">
-  <img src="docs/assets/benchmark-memory.svg" alt="frame-rust vs Wallpaper Engine Memory Footprint" width="860" />
-</p>
-
-<p align="center">
-  <img src="docs/assets/benchmark-gpu.svg" alt="frame-rust GPU Engine Load and Cold Scene Load Latency" width="860" />
-</p>
-
-### Scene Memory & Load Time
-
-| Scene (Steam Workshop) | Working Set RAM | Private Commit | Cold Load (`1080p`) |
-| --- | ---: | ---: | ---: |
-| **In The Early Morning Forest** (`1959836574`, 11 particle systems) | **18.3 MB** | 145.2 MB | 261 ms |
-| **Cat with Headphones on Roof** (`3477054430`, 4× 3D `.mdl`) | **31.4 MB** | 169.8 MB | 314 ms |
-| **LoFi/Chill — Cozy Dreams** (`2447397404`, 27 effects, clock, MP3) | **36.7 MB** | 242.0 MB | 353 ms |
-| **Stray Feline** (`3085606089`, 9 effects, 21-bone puppet, audio FFT, SMTC) | **44.9 MB** | 226.0 MB | 527 ms |
-| *Baseline: Wallpaper Engine `wallpaper64.exe` (same machine, Stray Feline)* | *202.3 MB* | *308.6 MB* | — |
-
-### System Overhead
-
-| Condition | Measured Value | Notes |
-| --- | ---: | --- |
-| Closed to system tray | **10.7 MB** WS / **2.0 MB** Private | UI destroys WebView2 on close (`0 MB` browser RAM); worker keeps running |
-| Fullscreen or maximized app active | **0% GPU** | Automatic per-monitor pause |
-| Discrete GPU on hybrid laptops | **0% dGPU** | Prefers iGPU (`LowPower`) by default; high-perf mode optional |
-| Stock WE GLSL → WGSL compilation | **488 / 488** | Compiles to valid WGSL with disk caching; visual quirks can still occur (see below) |
-| Web wallpaper GPU overhead (`30 FPS`) | **-70% WebView2 / -77% DWM** | Timer-paced `rAF` cap + frozen frame while paused |
-
-<details>
-<summary>How the low footprint works &amp; how to reproduce</summary>
-
-- **Direct GPU block-compressed textures**: `BC1`/`BC2`/`BC3` `.tex` files upload directly to VRAM without expanding 4–8× into `RGBA8`.
-- **Pooled render targets & dirty-skip uniforms**: Effect buffers are reused across passes and uniform uploads are skipped when unchanged.
-- **Persistent shader cache & parallel texture decoding**: Translated WGSL is cached under `%LOCALAPPDATA%\frame-rust\shader-cache\`.
-- **On-demand UI**: Closing the manager window frees WebView2 completely while the isolated wallpaper worker stays active.
-
-```powershell
-cargo build --release -p frame-ui -p frame-tools
-.\target\release\frame-tools.exe render-scene "<workshop-dir>\3085606089" --out tests\output\bench.png --size 1920x1080 --time 1.0
-.\target\release\frame-tools.exe run-wallpaper 3085606089 --fps 30 --no-pause --no-tray --seconds 10
-.\target\release\frame-ui.exe --minimized --no-restore
-```
-
-</details>
-
----
-
-## Supported Formats & Features
-
-| Format | Support |
-| --- | --- |
-| **Scene (2D & 3D)** | `.pkg`, `.tex`, `.mdl` assets; multi-pass effects, particles, skeletal puppet warp, 3D models, `rquickjs` SceneScript, WASAPI stereo audio reactivity, Windows media info (SMTC), and Workshop presets. |
-| **Video & Image** | Hardware-decoded `MP4`, `MKV`, `WebM`, `MOV`, `AVI`, `GIF`, `PNG`, `JPG`, `WebP` via bundled `libmpv-2.dll`, with alignment modes and `0.25×–2.0×` playback speed. |
-| **Web (HTML/JS)** | Sandboxed WebView2 host with Wallpaper Engine JS API compatibility (properties, audio spectrum, media metadata) and FPS capping. |
-| **Live2D** | Native Rust Cubism 3/4/5 (`.model3.json`, or drag-and-drop `.zip`/`.7z`) with clipping masks, physics, breathing, eye blink, idle animations, cursor tracking, and click hit-areas. |
-| **Application (`.exe`)** | Embeds Windows apps behind desktop icons and terminates them cleanly on exit via a Win32 Job Object. |
-| **YouTube (external `yt-dlp`)** | Zero-disk **Direct Stream** (long videos & livestreams via `libmpv-2.dll`, auto-refresh & retry backoff) or local **Download & Save** (`720p`–`4K`, silent by default or optional audio). `yt-dlp` is not bundled. |
-
-**Desktop App Highlights:**
-- Native Windows 11 look (Mica titlebar, system accent color, mixed-DPI support, dark tray menu).
-- **Per-Monitor**, **Clone**, and **Span** layouts, custom playlists, and global hotkeys (`Ctrl+Alt+P` Pause, `Ctrl+Alt+M` Mute, `Ctrl+Alt+N` Next).
-- **Quality presets** (`Low / Medium / High / Ultra`), **per-app rules** (`Pause / KeepRunning / Mute`), and built-in auto-updates.
-
----
-
-## Known Limitations
-
-- **Complex Scene shaders & effects:** Compiling all 488 stock shaders to WGSL does not guarantee identical visuals on every Workshop item. Some multi-pass effects, custom GLSL shaders, or blending/lighting edge cases may look different from Wallpaper Engine.
-- **3D lighting, shadows & SSAO:** Real-time shadows and SSAO are simplified compared to native Wallpaper Engine and can be toggled off in Quality settings if a 3D scene renders artifacts.
-- **Live2D & Web boundaries:** Only Cubism 3/4/5 (`.model3.json` / `.moc3`) models are supported (legacy Cubism 2 `.moc` is not). Web wallpapers rely on documented WE Web APIs inside WebView2.
-- **Reporting broken wallpapers:** If a wallpaper renders incorrectly or fails to load, please open an [issue](https://github.com/aliumutidiz/frame-rust/issues) with the Workshop ID (or file format) and a screenshot.
-
----
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=aliumutidiz%2Fframe-rust&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=aliumutidiz/frame-rust&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=aliumutidiz/frame-rust&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=aliumutidiz/frame-rust&type=date&legend=top-left" />
- </picture>
-</a>
-
----
-
-
-## Building from Source & CLI
-
-Requires Windows 10/11, the **Rust** stable toolchain (Edition 2024), and MSVC Build Tools:
-
-```powershell
-# Builds the desktop app (target\release\frame-ui.exe, packaged as frame-rust.exe in releases)
-# and the wallpaper worker/CLI (target\release\frame-tools.exe)
-cargo build --release -p frame-ui -p frame-tools
-
-# Launch the desktop app
-.\target\release\frame-ui.exe
+scripts/build-libmpv-macos.sh       # LGPL libmpv from pinned sources -> third_party/mpv/macos/
+scripts/package-macos.sh            # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-arm64.dmg
+cargo xtask ci                      # fmt, clippy -D warnings, tests
 ```
 
 <details>
-<summary>CLI commands (<code>frame-tools</code>) &amp; Workspace Layout</summary>
+<summary>CLI (<code>frame-tools</code>) and workspace layout</summary>
 
-```powershell
-# List discovered Steam Workshop and local wallpapers
-.\target\release\frame-tools.exe list-library
+```sh
+cargo build --release -p frame-ui -p frame-tools
 
-# Run a Scene, Video, Web, Live2D, or Application wallpaper directly
-.\target\release\frame-tools.exe run-wallpaper 3085606089 --fps 30 --save
-.\target\release\frame-tools.exe run-live2d path\to\Model.model3.json --fps 30
+# List local and Workshop wallpapers
+./target/release/frame-tools list-library
 
-# Render a frame off-screen and diff against a reference PNG
-.\target\release\frame-tools.exe render-scene <scene-dir> --out tests\output\cand.png --size 1920x1080
-.\target\release\frame-tools.exe render-live2d <model3-or-dir> --out tests\output\live2d.png
-.\target\release\frame-tools.exe compare reference.png tests\output\cand.png --diff-out tests\output\diff.png
+# Run a wallpaper directly
+./target/release/frame-tools run-wallpaper <workshop-id-or-dir> --fps 30
+./target/release/frame-tools run-video path/to/clip.mp4
+./target/release/frame-tools run-live2d path/to/Model.model3.json --fps 30
 
-# Inspect .pkg / .tex files or audit WE shader compilation
-.\target\release\frame-tools.exe pkg-extract scene.pkg out_dir
-.\target\release\frame-tools.exe tex-to-png material.tex out_dir
-.\target\release\frame-tools.exe shader-audit
+# Render a scene off screen and compare it with a reference PNG
+./target/release/frame-tools render-scene <scene-dir> --out tests/output/cand.png --size 1920x1080
+./target/release/frame-tools compare reference.png tests/output/cand.png --diff-out tests/output/diff.png
 
-# Run workspace CI checks (fmt, clippy -D warnings, tests)
-cargo xtask ci
+# Inspect .pkg / .tex files or audit shader translation
+./target/release/frame-tools pkg-extract scene.pkg out_dir
+./target/release/frame-tools tex-to-png material.tex out_dir
+./target/release/frame-tools shader-audit
 ```
 
 ```text
-frame-rust/
-├── crates/
-│   ├── desktop-host/  Win32 Progman/WorkerW embedding (Win 10 & 11 24H2), DPI, pause policy, tray
-│   ├── pkg/           Clean-room .pkg, .tex (LZ4/BC1-3/TEXS), and .mdl parsers
-│   ├── scene/         project.json / scene.json models, Steam library scanner, settings persistence
-│   ├── render/        wgpu DX12 renderer, GLSL->naga->WGSL translator, particles, puppet warp, 3D, Live2D
-│   ├── script/        rquickjs SceneScript sandbox
-│   ├── audio/         WASAPI stereo FFT, WinRT SMTC media monitor, scene audio playback
-│   ├── video/         Dynamic libmpv-2.dll wrapper (D3D11VA)
-│   ├── web/           WebView2 host + WE Web API compatibility shim
-│   ├── ui/            Desktop app (Win32 + on-demand WebView2), Discover/Workshop client, updater
-│   └── tools/         Isolated wallpaper worker & diagnostic CLI
-├── installer/         WiX v5 Windows Installer (.msi)
-├── xtask/             Workspace CI runner
-└── docs/              Format notes (docs/formats/), research, and manual test checklists
+crates/
+├── desktop-host/  desktop windows, pause rules, cursor input (macos/)
+├── pkg/           .pkg, .tex and .mdl parsers
+├── scene/         project.json / scene.json, library scan, settings
+├── render/        wgpu renderer (Metal), GLSL -> WGSL, particles, puppets, 3D, Live2D
+├── script/        SceneScript sandbox (rquickjs)
+├── audio/         Core Audio process taps, FFT, now playing (macos/)
+├── video/         libmpv wrapper, OpenGL render API (macos/)
+├── web/           WKWebView host and web API shim (macos_host.rs)
+├── ui/            manager app, Workshop client (macos/)
+└── tools/         wallpaper worker and CLI
+scripts/           libmpv build and app/DMG packaging
+docs/adr/          macOS design decisions
 ```
+
+The Windows and Linux code from upstream stays in the same crates; this fork does not build or test it.
 
 </details>
 
 ---
 
-## License & Disclaimer
+## Contributing and security
 
-- **Licensed under [GNU General Public License v3.0 (`GPL-3.0-only`)](LICENSE).** (Releases up through `v2.5.0` were dual-licensed under `MIT OR Apache-2.0`; prior attribution notices are preserved in [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).)
-- **Clean-room & no proprietary assets:** All file parsers and shader translation rules are written from scratch in Rust from independent format notes ([`docs/formats/`](docs/formats/)). No Wallpaper Engine assets/shaders or Live2D Cubism SDK binaries are bundled or redistributed.
-- **Trademark notice:** `frame-rust` is an independent open-source project and is **not affiliated with, endorsed by, or associated with** Wallpaper Engine, Steam, Valve Corporation, or Live2D Inc.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## License and disclaimer
+
+- **License:** [GNU General Public License v3.0 (`GPL-3.0-only`)](LICENSE), as upstream. Copyright (C) 2026 frame-rust contributors; the macOS port in this fork is Copyright (C) 2026 ExorTek and is under the same license. Releases up to `v2.5.0` were `MIT OR Apache-2.0`; their notices are kept in [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).
+- **Bundled libraries:** the app ships an LGPL-2.1-or-later `libmpv` (mpv and FFmpeg built without GPL parts) in `Frame Rust.app/Contents/Frameworks/`, with every license text in `Contents/Resources/licenses/`. Sources and versions are listed in [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt); `scripts/build-libmpv-macos.sh` rebuilds it.
+- **Clean room, no proprietary assets:** parsers and shader translation are written from independent format notes ([`docs/formats/`](docs/formats/)). No Wallpaper Engine assets or shaders and no Live2D Cubism SDK binaries are bundled.
+- **Trademarks:** Frame Rust is an independent open-source project and is **not affiliated with, endorsed by, or associated with** Wallpaper Engine, Steam, Valve Corporation, Live2D Inc. or Apple Inc. macOS is a trademark of Apple Inc.
