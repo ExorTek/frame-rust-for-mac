@@ -196,7 +196,7 @@ scripts/           libmpv build and app/DMG packaging
 docs/adr/          macOS design decisions
 ```
 
-The Windows and Linux code from upstream stays in the same crates; this fork does not build or test it.
+This fork is macOS only: the Windows and Linux code from upstream is removed, and shared code is synced from upstream by pull request ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
 </details>
 
