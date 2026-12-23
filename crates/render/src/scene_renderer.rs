@@ -11,7 +11,7 @@
 //!   DX12 DirectComposition swapchains (`SceneMonitorSurface`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::mem::size_of;
 use std::path::Path;
 use std::sync::Arc;
@@ -24,7 +24,10 @@ use frame_scene::{
     CameraPathsFile, DynamicValue, EffectDefinition, MaterialDefinition, MaterialPass,
     ModelDefinition, SceneDocument, SceneObject, SceneObjectKind, parse_vec2_str, parse_vec3_str,
 };
-use frame_script::{SceneScriptEngine, ScriptHandle, ScriptLayerInfo, ScriptLayerOp, ScriptValue};
+use frame_script::{
+    LAYER_KEY_SEPARATOR, SceneScriptEngine, ScriptHandle, ScriptLayerInfo, ScriptLayerOp,
+    ScriptValue,
+};
 use serde_json::Value;
 
 use crate::assets::SceneAssetSource;
@@ -38,8 +41,8 @@ use crate::texture::GpuTexture;
 use crate::timeline::{TimelineMode, TimelineTrack};
 use crate::video_tex::VideoTexturePlayer;
 use crate::we_shader::{
-    ReflectedUniform, TranslatedShader, extract_sampler_annotations, shader_module_label,
-    translate_we_shader_pair,
+    ReflectedUniform, SamplerAnnotation, TranslatedShader, extract_sampler_annotations,
+    shader_module_label, translate_we_shader_pair,
 };
 
 /// Internal off-screen render target format for ping-pong and FBO passes.
@@ -297,6 +300,38 @@ void main() {
 }
 "#;
 
+/// Blends a finished layer over a copy of the scene below it, for the blend modes that GPU blend
+/// states cannot express. `BLENDMODE` selects the formula in the stock `common_blending.h`.
+const LAYER_BLEND_VERT_WE: &str = r#"
+uniform mat4 g_ModelViewProjectionMatrix;
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec2 v_TexCoord;
+varying vec3 v_ScreenCoord;
+
+void main() {
+    gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix);
+    v_ScreenCoord = gl_Position.xyw;
+    v_TexCoord = a_TexCoord;
+}
+"#;
+
+const LAYER_BLEND_FRAG_WE: &str = r#"
+#include "common_blending.h"
+
+uniform sampler2D g_Texture0;
+uniform sampler2D g_Texture1;
+varying vec2 v_TexCoord;
+varying vec3 v_ScreenCoord;
+
+void main() {
+    vec2 ndc = v_ScreenCoord.xy / v_ScreenCoord.z;
+    vec4 scene = texSample2D(g_Texture1, vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5));
+    vec4 layer = texSample2D(g_Texture0, v_TexCoord);
+    gl_FragColor = vec4(ApplyBlending(BLENDMODE, scene.rgb, layer.rgb, layer.a), scene.a);
+}
+"#;
+
 /// Built-in fallback clean-room WE sprite shader used when a scene references a shader
 /// unavailable on disk (e.g., synthetic tests without a local Steam WE installation).
 const FALLBACK_SPRITE_VERT_WE: &str = r#"
@@ -333,6 +368,17 @@ varying vec2 v_TexCoord;
 
 void main() {
     gl_FragColor = texSample2D(g_Texture0, v_TexCoord) * g_Color4;
+}
+"#;
+
+/// Applies the opacity of a text layer before its effects. Its texture already has the color.
+const TEXT_OPACITY_FRAG_WE: &str = r#"
+uniform sampler2D g_Texture0;
+uniform vec4 g_Color4;
+varying vec2 v_TexCoord;
+
+void main() {
+    gl_FragColor = texSample2D(g_Texture0, v_TexCoord) * vec4(1.0, 1.0, 1.0, g_Color4.a);
 }
 "#;
 
@@ -611,6 +657,44 @@ struct SceneVertex {
     blend_weights: [f32; 4],
     tangent: [f32; 4],
     uv4: [f32; 4],
+}
+
+/// Copy of a puppet mesh whose vertices follow the morph targets of its clips.
+struct PuppetMorphMesh {
+    /// `(vertex, slot in the morph targets)`.
+    slots: Vec<(u32, u32)>,
+    /// Position of every vertex without morphs.
+    rest: Vec<[f32; 3]>,
+    vertices: RefCell<Vec<SceneVertex>>,
+    /// Weights the vertex buffer was last written with.
+    weights: RefCell<Vec<f32>>,
+}
+
+impl PuppetMorphMesh {
+    /// Moves the mesh to its shape at `time_sec`, before its bones do.
+    fn pose(
+        &self,
+        gpu: &GpuContext,
+        vertex_buffer: &wgpu::Buffer,
+        rig: &PuppetRig,
+        time_sec: f32,
+        blend_overrides: &[Option<f32>],
+    ) {
+        let mut weights = Vec::new();
+        rig.evaluate_morph_weights(time_sec, blend_overrides, &mut weights);
+        if *self.weights.borrow() == weights {
+            return;
+        }
+        let mut vertices = self.vertices.borrow_mut();
+        for &(vertex, slot) in &self.slots {
+            let vertex = vertex as usize;
+            let offset = rig.morph_offset(&weights, slot);
+            vertices[vertex].pos = std::array::from_fn(|i| self.rest[vertex][i] + offset[i]);
+        }
+        gpu.queue()
+            .write_buffer(vertex_buffer, 0, SceneVertex::slice_as_bytes(&vertices));
+        self.weights.replace(weights);
+    }
 }
 
 impl SceneVertex {
@@ -1279,6 +1363,8 @@ struct CompiledPass {
     last_fs_ubo: RefCell<Vec<u8>>,
     vs_layout: wgpu::BindGroupLayout,
     vs_has_samplers: bool,
+    fs_layout: wgpu::BindGroupLayout,
+    fs_samplers: Vec<crate::we_shader::ReflectedSampler>,
     vs_bind_group: wgpu::BindGroup,
     fs_bind_group: wgpu::BindGroup,
     /// Optional per-page fragment bind groups for multi-page `TEXS` spritesheets (`image_id > 0`).
@@ -1327,6 +1413,40 @@ struct LayerScripts {
     text: Option<ScriptedString>,
     /// `(rig_layer_index, scripted_blend)` overrides for puppet `animationlayers[].blend`.
     puppet_blends: Vec<(usize, ScriptedF32)>,
+    /// Scripted `animationlayers[].rate`.
+    puppet_rates: Vec<ScriptedRate>,
+}
+
+/// Playback speed of a puppet animation layer, driven by a script (dances that follow the music).
+struct ScriptedRate {
+    rig_layer: usize,
+    script: ScriptedF32,
+    /// `(scene time, playback position)` at the last step.
+    position: Cell<Option<(f32, f32)>>,
+}
+
+impl LayerScripts {
+    /// Runs the speed scripts and advances their animations.
+    fn step_puppet_rates(
+        &self,
+        rig: Option<&PuppetRig>,
+        se: &mut SceneScriptEngine,
+        time_sec: f32,
+    ) {
+        let Some(rig) = rig else {
+            return;
+        };
+        for rate in &self.puppet_rates {
+            let speed = se.update_f32(rate.script.handle, rate.script.current.get());
+            rate.script.current.set(speed);
+            let position = match rate.position.get() {
+                Some((last, position)) => position + (time_sec - last).max(0.0) * speed,
+                None => time_sec * speed,
+            };
+            rate.position.set(Some((time_sec, position)));
+            rig.set_layer_time(rate.rig_layer, position);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1469,6 +1589,12 @@ struct PreparedPuppetChannelmap {
 
 struct PreparedLayer {
     name: String,
+    /// A parent is hidden and nothing can show it, whatever this layer's own scripts say.
+    group_hidden: bool,
+    /// Size of the layer's quad and its center as a fraction of that size.
+    quad: ([f32; 2], [f32; 2]),
+    /// How far a script moved the quad by changing the layer's `alignment`.
+    alignment_shift: Cell<[f32; 2]>,
     visible: Cell<bool>,
     origin: Cell<[f32; 3]>,
     scale: Cell<[f32; 3]>,
@@ -1507,6 +1633,7 @@ struct PreparedLayer {
     puppet_ib: Option<wgpu::Buffer>,
     puppet_index_count: u32,
     puppet_rig: Option<PuppetRig>,
+    puppet_morph: Option<PuppetMorphMesh>,
     /// Optional secondary `.mdl` puppet channelmap overlays (`puppettexturechannels`)
     /// rendered in texture space onto `ping_a` right after the base atlas pass.
     secondary_puppets: Vec<PreparedPuppetChannelmap>,
@@ -1590,6 +1717,9 @@ struct SsaoPass {
 
 struct DynamicImageTemplate {
     vertex_buffer: wgpu::Buffer,
+    /// Size of the quad in `vertex_buffer`, which is centered.
+    quad_size: [f32; 2],
+    fallback_white: Arc<GpuTexture>,
     spritesheet: Option<SpriteSheetAnim>,
     pass: CompiledPass,
 }
@@ -1609,8 +1739,12 @@ struct DynamicImageInstance {
     angles: [f32; 3],
     color: [f32; 3],
     alpha: f32,
+    /// Center of the quad as a fraction of its size, from the script's `alignment`.
+    pivot: [f32; 2],
     vs_ubo: Option<wgpu::Buffer>,
     vs_bind_group: Option<wgpu::BindGroup>,
+    /// Own fragment uniforms, so that every instance keeps its color.
+    fs_uniforms: Option<(wgpu::Buffer, wgpu::BindGroup)>,
 }
 
 struct DynamicParticleInstance {
@@ -1837,6 +1971,7 @@ impl SceneRenderer {
         let mut doc = SceneDocument::parse_str(&scene_text)
             .map_err(|e| RenderError::SceneAsset(format!("parse scene.json: {e}")))?;
         let user_props = assets.load_user_property_defaults();
+        make_layer_names_unique(&mut doc.objects);
         let composite_sources = insert_composite_sources(&mut doc, &user_props);
         let doc = doc;
         let scripts_tint_layers = any_script(&doc.objects, |source| {
@@ -2091,23 +2226,18 @@ impl SceneRenderer {
                 if !visible || obj.kind() != SceneObjectKind::ImageOrModel {
                     return false;
                 }
+                if shader_blend_mode(obj, ortho_w, ortho_h).is_some() {
+                    return true;
+                }
                 let has_visible_effects = obj.effects.iter().any(|e| {
                     e.visible
                         .as_ref()
                         .and_then(|d| dynamic_to_bool(d, &user_props))
                         .unwrap_or(true)
                 });
-                let is_passthrough_local_compose = is_compose_object(obj)
-                    && obj.copybackground != Some(false)
-                    && obj
-                        .config
-                        .as_ref()
-                        .and_then(|c| c.get("passthrough"))
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false);
-                (is_fullscreen_compose_object(obj, ortho_w, ortho_h)
-                    || is_passthrough_local_compose)
-                    && has_visible_effects
+                let reads_scene = is_fullscreen_compose_object(obj, ortho_w, ortho_h)
+                    || (is_compose_object(obj) && copies_background(obj));
+                reads_scene && has_visible_effects
             });
 
         let (scene_rt, scene_draw_format) = if needs_scene_rt {
@@ -2356,7 +2486,9 @@ impl SceneRenderer {
             let initial_visible = composite_source.is_some()
                 || (visible && is_ancestor_visible(obj.parent, &obj_by_id, &user_props));
             let can_become_visible = obj_can_become_visible(obj);
-            if !initial_visible {
+            // Groups and "code" layers draw nothing, but their scripts feed the other layers.
+            let is_code_only = obj.kind() == SceneObjectKind::Other && obj_has_any_script(obj);
+            if !initial_visible || is_code_only {
                 let keep_drawable = (has_dynamic_layer_scripts || can_become_visible)
                     && matches!(
                         obj.kind(),
@@ -2524,6 +2656,7 @@ impl SceneRenderer {
                     color,
                     text: String::new(),
                     tex_frame: None,
+                    alignment: obj.alignment.clone(),
                 };
 
                 let mut submeshes = Vec::new();
@@ -2982,6 +3115,44 @@ impl SceneRenderer {
                                 color,
                                 text: effective_text,
                                 tex_frame: None,
+                                alignment: obj.alignment.clone(),
+                            };
+                            // The effects read the text itself unless its opacity is not always full.
+                            let is_always_opaque = (alpha - 1.0).abs() < 1e-3
+                                && !scripts_tint_layers
+                                && !obj.alpha.as_ref().is_some_and(|value| {
+                                    value.has_script() || value.has_animation()
+                                });
+                            let opacity_pass = if is_always_opaque {
+                                None
+                            } else {
+                                let (vs_meta, fs_meta) = translate_we_shader_pair(
+                                    FALLBACK_SPRITE_VERT_WE,
+                                    TEXT_OPACITY_FRAG_WE,
+                                    &BTreeMap::new(),
+                                    |_| None,
+                                )
+                                .map_err(|err| RenderError::ShaderCompile(err.to_string()))?;
+                                Some(build_compiled_pass(
+                                    gpu.device(),
+                                    &format!("text-opacity-{}", obj.name),
+                                    vs_meta,
+                                    fs_meta,
+                                    vec![Arc::clone(&text_tex)],
+                                    &[],
+                                    BTreeMap::new(),
+                                    Vec::new(),
+                                    Vec::new(),
+                                    OFFSCREEN_FORMAT,
+                                    wgpu::BlendState::REPLACE,
+                                    wgpu::ColorWrites::ALL,
+                                    None,
+                                    Some("nocull"),
+                                    PassGeometry::LayerQuad,
+                                    PassTarget::Offscreen(Arc::clone(&ping_a)),
+                                    Vec::new(),
+                                    &fallback_white,
+                                )?)
                             };
                             let (eff_passes, _final_rt, _used_direct) = build_layer_effect_passes(
                                 gpu,
@@ -2990,7 +3161,7 @@ impl SceneRenderer {
                                 &visible_text_effects,
                                 &ping_a,
                                 &ping_b,
-                                Some(&text_tex),
+                                opacity_pass.is_none().then_some(&text_tex),
                                 &mut rt_pool,
                                 rt_max_dim,
                                 scene_rt.as_ref(),
@@ -3038,6 +3209,14 @@ impl SceneRenderer {
                                 node_doc_indices.push(doc_layer_idx);
                                 node_obj_indices.push(idx);
                                 nodes.push(SceneNode::Image(Box::new(PreparedLayer {
+                                    group_hidden: is_group_hidden_for_good(
+                                        obj,
+                                        &obj_by_id,
+                                        &user_props,
+                                        &doc.objects,
+                                    ),
+                                    quad: ([0.0; 2], [0.0; 2]),
+                                    alignment_shift: Cell::default(),
                                     name: obj.name.clone(),
                                     visible: Cell::new(init_vis),
                                     origin: Cell::new(origin),
@@ -3064,12 +3243,13 @@ impl SceneRenderer {
                                     puppet_ib: None,
                                     puppet_index_count: 0,
                                     puppet_rig: None,
+                                    puppet_morph: None,
                                     secondary_puppets: Vec::new(),
                                     spritesheet: None,
                                     text_source: Some((renderer, RefCell::new(None))),
                                     timelines,
                                     scripts,
-                                    passes: eff_passes,
+                                    passes: opacity_pass.into_iter().chain(eff_passes).collect(),
                                 })));
                                 continue;
                             }
@@ -3538,6 +3718,26 @@ impl SceneRenderer {
                 .and_then(|d| dynamic_to_f32(d, &user_props))
                 .unwrap_or(1.0);
 
+            // Without the stock header, a layer keeps its closest GPU blend state. So do puppets and
+            // the hidden copies that other layers sample.
+            let layer_blend = shader_blend_mode(obj, ortho_w, ortho_h)
+                .filter(|_| !has_puppet && composite_source.is_none())
+                .zip(scene_rt.as_ref())
+                .and_then(|(mode, scene)| {
+                    let combos = BTreeMap::from([("BLENDMODE".to_string(), i64::from(mode))]);
+                    translate_we_shader_pair(
+                        LAYER_BLEND_VERT_WE,
+                        LAYER_BLEND_FRAG_WE,
+                        &combos,
+                        |inc| assets.read_shader_include(inc),
+                    )
+                    .map(|shaders| (shaders, Arc::clone(scene)))
+                    .map_err(|err| tracing::warn!(layer = %obj.name, mode, "blend mode: {err}"))
+                    .ok()
+                });
+            // The finished image of a layer that `layer_blend` puts on the scene.
+            let mut blend_source: Option<Arc<GpuTexture>> = None;
+
             let mut prepared_passes: Vec<CompiledPass> = Vec::new();
             let mut capture_scene_into: Option<Arc<GpuTexture>> = None;
             let mut clear_rt_before_passes: Option<(Arc<GpuTexture>, wgpu::Color)> = None;
@@ -3557,6 +3757,7 @@ impl SceneRenderer {
                 && last_drawable_idx == Some(idx)
                 && is_fullscreen_compose
                 && !has_puppet
+                && layer_blend.is_none()
                 && !obj.visible.as_ref().is_some_and(DynamicValue::has_script)
                 && !obj.alpha.as_ref().is_some_and(DynamicValue::has_script);
 
@@ -3603,6 +3804,7 @@ impl SceneRenderer {
                     color,
                     text: String::new(),
                     tex_frame: None,
+                    alignment: obj.alignment.clone(),
                 };
                 let (eff_final_target, eff_final_format) = if direct_swapchain_final {
                     (PassTarget::FinalSwapchain, target_format)
@@ -3663,7 +3865,7 @@ impl SceneRenderer {
                     eff_scene_depth,
                     eff_composite_blending,
                     is_fullscreen_compose,
-                    has_puppet || composite_source.is_some(),
+                    has_puppet || composite_source.is_some() || layer_blend.is_some(),
                     &user_props,
                     &doc.objects,
                     (ortho_w, ortho_h),
@@ -3688,14 +3890,7 @@ impl SceneRenderer {
                             capture_scene_into = Some(Arc::clone(&ping_a));
                         }
                     } else if is_compose {
-                        let is_passthrough = obj.copybackground != Some(false)
-                            && obj
-                                .config
-                                .as_ref()
-                                .and_then(|c| c.get("passthrough"))
-                                .and_then(Value::as_bool)
-                                .unwrap_or(false);
-                        if is_passthrough
+                        if copies_background(obj)
                             && let Some(srt) = scene_rt.as_ref()
                             && let Ok((vs_meta, fs_meta)) = translate_we_shader_pair(
                                 LOCAL_COMPOSE_CAPTURE_VERT_WE,
@@ -3758,6 +3953,8 @@ impl SceneRenderer {
                         puppet_effect_output_rt = Some(final_rt);
                     } else if composite_source.is_some() {
                         composite_output = Some(final_rt);
+                    } else if layer_blend.is_some() {
+                        blend_source = Some(final_rt);
                     }
                 } else if is_compose {
                     skipped_layers.push(format!(
@@ -3766,6 +3963,61 @@ impl SceneRenderer {
                     ));
                     continue;
                 }
+            }
+
+            if let Some(((vs_meta, fs_meta), scene)) = layer_blend {
+                let source = if let Some(rt) = blend_source {
+                    rt
+                } else {
+                    let ping_a = rt_pool.get_or_alloc(gpu, rt_w, rt_h, 0);
+                    prepared_passes.push(compile_material_pass(
+                        gpu,
+                        assets,
+                        &format!("base-{}", obj.name),
+                        &mat_pass,
+                        base_textures.clone(),
+                        &spritesheet_pages,
+                        &user_props,
+                        OFFSCREEN_FORMAT,
+                        wgpu::BlendState::REPLACE,
+                        None,
+                        PassTarget::Offscreen(Arc::clone(&ping_a)),
+                        None,
+                        &mut tex_cache,
+                        &fallback_white,
+                        &mut stats,
+                    )?);
+                    ping_a
+                };
+                let (w, h) = scene.texture_size;
+                let below = (0..)
+                    .map(|slot| rt_pool.get_or_alloc(gpu, w, h, slot))
+                    .find(|rt| !Arc::ptr_eq(rt, &source))
+                    .expect("the pool has a second target");
+                prepared_passes.push(build_compiled_pass(
+                    gpu.device(),
+                    &format!("blend-{}", obj.name),
+                    vs_meta,
+                    fs_meta,
+                    vec![source, Arc::clone(&below)],
+                    &[],
+                    BTreeMap::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    scene_draw_format,
+                    wgpu::BlendState::REPLACE,
+                    wgpu::ColorWrites::ALL,
+                    make_depth_stencil(has_depth, false, wgpu::CompareFunction::Always),
+                    Some("nocull"),
+                    if is_fullscreen_compose {
+                        PassGeometry::NdcQuad
+                    } else {
+                        PassGeometry::LayerQuadUnpadded
+                    },
+                    PassTarget::SceneOutput,
+                    vec![(scene, below)],
+                    &fallback_white,
+                )?);
             }
 
             // If this puppet carries texture channelmaps (`submeshes[1..]`) but had no effects
@@ -3833,6 +4085,7 @@ impl SceneRenderer {
             let mut puppet_ib: Option<wgpu::Buffer> = None;
             let mut puppet_index_count: u32 = 0;
             let mut puppet_rig: Option<PuppetRig> = None;
+            let mut puppet_morph: Option<PuppetMorphMesh> = None;
             let mut secondary_puppets: Vec<PreparedPuppetChannelmap> = Vec::new();
 
             if let Some((submesh, extra_submeshes, rig)) = loaded_puppet {
@@ -3891,6 +4144,12 @@ impl SceneRenderer {
 
                 let mut puppet_mat = mat_pass.clone();
                 puppet_mat.cullmode = Some("nocull".to_string());
+                if puppet_effect_output_rt.is_some() {
+                    // The base pass already lit the image before its effects.
+                    for combo in ["LIGHTING", "REFLECTION"] {
+                        puppet_mat.combos.insert(combo.to_string(), Value::from(0));
+                    }
+                }
                 if let Some(ref r) = rig {
                     puppet_mat
                         .combos
@@ -4089,6 +4348,12 @@ impl SceneRenderer {
                 let _ = base_puppet_tex0;
 
                 puppet_vb = Some(pvb);
+                puppet_morph = (!submesh.morph_slots.is_empty()).then(|| PuppetMorphMesh {
+                    slots: submesh.morph_slots.clone(),
+                    rest: submesh.vertices.iter().map(|v| v.position).collect(),
+                    vertices: RefCell::new(pverts),
+                    weights: RefCell::default(),
+                });
                 puppet_ib = Some(pib);
                 puppet_index_count = submesh.indices.len() as u32;
                 puppet_rig = rig;
@@ -4200,6 +4465,9 @@ impl SceneRenderer {
             node_doc_indices.push(doc_layer_idx);
             node_obj_indices.push(idx);
             nodes.push(SceneNode::Image(Box::new(PreparedLayer {
+                group_hidden: is_group_hidden_for_good(obj, &obj_by_id, &user_props, &doc.objects),
+                quad: (quad_size, alignment_pivot(obj.alignment.as_deref())),
+                alignment_shift: Cell::default(),
                 name: obj.name.clone(),
                 visible: Cell::new(init_vis),
                 origin: Cell::new(origin),
@@ -4226,6 +4494,7 @@ impl SceneRenderer {
                 puppet_ib,
                 puppet_index_count,
                 puppet_rig,
+                puppet_morph,
                 secondary_puppets,
                 spritesheet: spritesheet_anim,
                 text_source: None,
@@ -4301,8 +4570,8 @@ impl SceneRenderer {
         // `thisScene.createLayer(...)` spawns coins/sprites/particles at runtime with zero disk I/O
         // and without retaining `.pkg` archive bytes in RAM.
         let mut dynamic_templates: HashMap<String, DynamicAssetTemplate> = HashMap::new();
-        for asset_path in collect_registered_assets(&doc) {
-            let key = normalize_asset_key(&asset_path);
+        for (name, asset_path) in collect_script_assets(&doc, |p| assets.has_bytes(p)) {
+            let key = normalize_asset_key(&name);
             if dynamic_templates.contains_key(&key) {
                 continue;
             }
@@ -4813,6 +5082,29 @@ impl SceneRenderer {
                             } else {
                                 (None, None)
                             };
+                            let pass = &img_tpl.pass;
+                            let fs_uniforms = pass
+                                .fs_ubo
+                                .as_ref()
+                                .filter(|_| pass.page_fs_bind_groups.is_empty())
+                                .map(|shared| {
+                                    let ubo = gpu.device().create_buffer(&wgpu::BufferDescriptor {
+                                        label: Some(&format!("dyn-fs-ubo-{name}")),
+                                        size: shared.size(),
+                                        usage: wgpu::BufferUsages::UNIFORM
+                                            | wgpu::BufferUsages::COPY_DST,
+                                        mapped_at_creation: false,
+                                    });
+                                    let bind_group = create_stage_bind_group_with_layout(
+                                        gpu.device(),
+                                        &pass.fs_layout,
+                                        &pass.fs_samplers,
+                                        Some(&ubo),
+                                        &pass.textures,
+                                        &img_tpl.fallback_white,
+                                    );
+                                    (ubo, bind_group)
+                                });
                             dyn_nodes.push(DynamicSceneNode::Image(DynamicImageInstance {
                                 name,
                                 template_key: key,
@@ -4823,8 +5115,10 @@ impl SceneRenderer {
                                 angles: [0.0, 0.0, 0.0],
                                 color: [1.0, 1.0, 1.0],
                                 alpha: 1.0,
+                                pivot: [0.0, 0.0],
                                 vs_ubo,
                                 vs_bind_group,
+                                fs_uniforms,
                             }));
                         }
                         DynamicAssetTemplate::Particle(ptpl) => {
@@ -5239,6 +5533,8 @@ impl SceneRenderer {
                         let v = se.update_f32(s.handle, s.current.get());
                         s.current.set(v);
                     }
+                    m3d.scripts
+                        .step_puppet_rates(m3d.puppet_rig.as_ref(), se, time_sec);
                 }
                 SceneNode::Image(layer) => {
                     if let Some(s) = &layer.scripts.visible {
@@ -5279,6 +5575,9 @@ impl SceneRenderer {
                         let v = se.update_f32(s.handle, s.current.get());
                         s.current.set(v);
                     }
+                    layer
+                        .scripts
+                        .step_puppet_rates(layer.puppet_rig.as_ref(), se, time_sec);
                     if let Some(s) = &layer.scripts.text
                         && let Some((_, rt)) = &layer.text_source
                     {
@@ -5976,6 +6275,7 @@ impl SceneRenderer {
             DynamicImage {
                 template: &'a DynamicImageTemplate,
                 vs_bg: &'a wgpu::BindGroup,
+                fs_bg: Option<&'a wgpu::BindGroup>,
                 fs_page: usize,
             },
         }
@@ -6095,12 +6395,12 @@ impl SceneRenderer {
                     SceneOutputDraw::DynamicImage {
                         template,
                         vs_bg,
+                        fs_bg,
                         fs_page,
                     } => {
                         let pass = &template.pass;
-                        let fs_bg = pass
-                            .page_fs_bind_groups
-                            .get(fs_page)
+                        let fs_bg = fs_bg
+                            .or_else(|| pass.page_fs_bind_groups.get(fs_page))
                             .unwrap_or(&pass.fs_bind_group);
                         rpass.set_pipeline(&pass.pipeline);
                         rpass.set_bind_group(0, vs_bg, &[]);
@@ -6160,7 +6460,14 @@ impl SceneRenderer {
                         Mat4::translate(di.origin[0], di.origin[1], di.origin[2]),
                         Mat4::mul(
                             Mat4::rotate_euler_xyz(di.angles[0], di.angles[1], di.angles[2]),
-                            Mat4::scale(di.scale[0], di.scale[1], di.scale[2]),
+                            Mat4::mul(
+                                Mat4::scale(di.scale[0], di.scale[1], di.scale[2]),
+                                Mat4::translate(
+                                    di.pivot[0] * tpl.quad_size[0],
+                                    di.pivot[1] * tpl.quad_size[1],
+                                    0.0,
+                                ),
+                            ),
                         ),
                     );
                     let world_mvp = Mat4::mul(vp, model);
@@ -6234,18 +6541,24 @@ impl SceneRenderer {
                         }
                         &tpl.pass.vs_bind_group
                     };
-                    if let Some(ubo) = &tpl.pass.fs_ubo {
+                    if let Some(shared) = &tpl.pass.fs_ubo {
                         pack_uniform_buffer_into(
                             &tpl.pass.fs_uniforms.uniforms,
                             tpl.pass.fs_uniforms.buffer_size,
                             &ctx,
                             ubo_buf,
                         );
-                        upload_ubo_if_changed(gpu.queue(), ubo, &tpl.pass.last_fs_ubo, ubo_buf);
+                        if let Some((ubo, _)) = &di.fs_uniforms {
+                            gpu.queue().write_buffer(ubo, 0, ubo_buf);
+                        } else {
+                            let last = &tpl.pass.last_fs_ubo;
+                            upload_ubo_if_changed(gpu.queue(), shared, last, ubo_buf);
+                        }
                     }
                     Some(SceneOutputDraw::DynamicImage {
                         template: tpl,
                         vs_bg,
+                        fs_bg: di.fs_uniforms.as_ref().map(|(_, bind_group)| bind_group),
                         fs_page: ss_page,
                     })
                 }
@@ -6553,7 +6866,10 @@ impl SceneRenderer {
             // own alpha (light shafts) stay visible on a fully transparent layer. A composition
             // layer has no image of its own.
             let has_effects = layer.passes.len() > 1 && !layer.is_compose;
-            if !layer_visible || (!layer.fullscreen && !has_effects && layer_alpha <= 1e-4) {
+            if !layer_visible
+                || layer.group_hidden
+                || (!layer.fullscreen && !has_effects && layer_alpha <= 1e-4)
+            {
                 continue;
             }
             if let Some((text_renderer, runtime_text)) = &layer.text_source {
@@ -6646,6 +6962,10 @@ impl SceneRenderer {
                     ),
                 );
                 Mat4::mul(layer.parent_transform.get(), local)
+            };
+            let model = match layer.alignment_shift.get() {
+                [0.0, 0.0] => model,
+                [x, y] => Mat4::mul(model, Mat4::translate(x, y, 0.0)),
             };
             let world_mvp = Mat4::mul(vp, model);
 
@@ -7184,6 +7504,9 @@ impl SceneRenderer {
             };
 
             if let Some(rig) = &layer.puppet_rig {
+                if let (Some(morph), Some(vb)) = (&layer.puppet_morph, &layer.puppet_vb) {
+                    morph.pose(gpu, vb, rig, time_sec, &puppet_blend_overrides);
+                }
                 let mut bone_alphas_buf = Vec::new();
                 if rig.has_bone_alpha() {
                     rig.evaluate_bone_alphas(
@@ -7798,30 +8121,45 @@ fn normalize_asset_key(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Extracts all relative asset paths passed to `engine.registerAsset('...')` across scene scripts.
-fn collect_registered_assets(doc: &SceneDocument) -> Vec<String> {
-    let mut out = Vec::new();
+/// Lists the assets that scene scripts name in `engine.registerAsset('...')` or
+/// `thisScene.createLayer('...')`, as `(path in the script, path to load)`.
+///
+/// Scripts installed from the Workshop declare a `__workshopId`; their assets live in that item's
+/// folder (`models/bar.json` is `models/workshop/<id>/bar.json`).
+fn collect_script_assets(
+    doc: &SceneDocument,
+    exists: impl Fn(&str) -> bool,
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
     let mut scan_script = |dv: Option<&DynamicValue>| {
         let Some((src, _)) = dv.and_then(DynamicValue::script_binding) else {
             return;
         };
-        let mut rest = src;
-        while let Some(pos) = rest.find("registerAsset") {
-            rest = &rest[pos + "registerAsset".len()..];
-            let trimmed = rest.trim_start();
-            let Some(after_paren) = trimmed.strip_prefix('(') else {
-                continue;
-            };
-            let arg = after_paren.trim_start();
-            let Some(quote) = arg.chars().next().filter(|&c| c == '\'' || c == '"') else {
-                continue;
-            };
-            let after_q = &arg[quote.len_utf8()..];
-            if let Some(end_q) = after_q.find(quote) {
-                let path = after_q[..end_q].trim();
-                if !path.is_empty() && !out.iter().any(|p: &String| p.eq_ignore_ascii_case(path)) {
-                    out.push(path.to_string());
+        let workshop_id = src
+            .split_once("__workshopId")
+            .and_then(|(_, rest)| quoted_argument(rest.trim_start().strip_prefix('=')?));
+        for call in ["registerAsset", "createLayer"] {
+            for rest in src.split(call).skip(1) {
+                let Some(path) = rest
+                    .trim_start()
+                    .strip_prefix('(')
+                    .and_then(quoted_argument)
+                    .filter(|p| !p.is_empty())
+                else {
+                    continue;
+                };
+                if out
+                    .iter()
+                    .any(|(known, _)| known.eq_ignore_ascii_case(path))
+                {
+                    continue;
                 }
+                let in_workshop = workshop_id
+                    .zip(path.split_once('/'))
+                    .map(|(id, (folder, file))| format!("{folder}/workshop/{id}/{file}"))
+                    .filter(|p| exists(p));
+                let source = in_workshop.unwrap_or_else(|| path.to_string());
+                out.push((path.to_string(), source));
             }
         }
     };
@@ -7835,6 +8173,13 @@ fn collect_registered_assets(doc: &SceneDocument) -> Vec<String> {
         scan_script(o.text.as_ref());
     }
     out
+}
+
+/// The string literal at the start of `source`, without its quotes.
+fn quoted_argument(source: &str) -> Option<&str> {
+    let source = source.trim_start();
+    let quote = source.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+    source[1..].split_once(quote).map(|(text, _)| text.trim())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7993,6 +8338,8 @@ fn load_dynamic_asset_template(
     Some(DynamicAssetTemplate::Image(Box::new(
         DynamicImageTemplate {
             vertex_buffer,
+            quad_size,
+            fallback_white: Arc::clone(fallback_white),
             spritesheet: spritesheet_anim,
             pass,
         },
@@ -8025,6 +8372,7 @@ fn apply_layer_mutations(
                 ];
                 di.alpha = m.alpha;
                 di.color = m.color;
+                di.pivot = alignment_pivot(m.alignment.as_deref());
             }
             DynamicSceneNode::Particle(dp) => {
                 dp.visible = m.visible;
@@ -8082,6 +8430,13 @@ fn apply_layer_mutations(
                     ]);
                     layer.alpha.set(m.alpha);
                     layer.color.set(m.color);
+                    if m.alignment.is_some() {
+                        let (size, center) = layer.quad;
+                        let pivot = alignment_pivot(m.alignment.as_deref());
+                        layer
+                            .alignment_shift
+                            .set(std::array::from_fn(|i| (pivot[i] - center[i]) * size[i]));
+                    }
                     if let (Some(frame), Some(ss)) = (m.tex_frame, &layer.spritesheet) {
                         ss.frame_override.set(Some(frame));
                     }
@@ -8252,8 +8607,10 @@ fn ensure_script_engine<'a>(
                         color,
                         text,
                         tex_frame: None,
+                        alignment: obj.alignment.clone(),
                     });
                 }
+                se.set_layer_order(all_objects.iter().map(|obj| obj.name.as_str()));
                 *e = Some(se);
             }
             Err(err) => {
@@ -8298,6 +8655,7 @@ fn compile_layer_scripts(
         color,
         text: initial_text.to_string(),
         tex_frame: None,
+        alignment: obj.alignment.clone(),
     };
 
     if let Some((src, sp)) = obj.visible.as_ref().and_then(DynamicValue::script_binding)
@@ -8484,42 +8842,47 @@ fn compile_layer_scripts(
             let Some(anim_obj) = obj.animationlayers.get(src_idx).and_then(Value::as_object) else {
                 continue;
             };
-            let Some(blend_obj) = anim_obj.get("blend").and_then(Value::as_object) else {
-                continue;
-            };
-            let Some(src) = blend_obj.get("script").and_then(Value::as_str) else {
-                continue;
-            };
-            let sp = blend_obj.get("scriptproperties");
-            let base = blend_obj
-                .get("value")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0) as f32;
             let anim_name = anim_obj
                 .get("name")
                 .and_then(Value::as_str)
                 .unwrap_or("anim");
-            if let Some(se) = ensure_script_engine(engine, canvas_size, user_props, all_objects) {
+            for key in ["blend", "rate"] {
+                let Some(bound) = anim_obj.get(key).and_then(Value::as_object) else {
+                    continue;
+                };
+                let Some(src) = bound.get("script").and_then(Value::as_str) else {
+                    continue;
+                };
+                let base = bound.get("value").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+                let Some(se) = ensure_script_engine(engine, canvas_size, user_props, all_objects)
+                else {
+                    continue;
+                };
                 match se.compile_property(
-                    &format!("{}.{anim_name}.blend", obj.name),
+                    &format!("{}.{anim_name}.{key}", obj.name),
                     src,
-                    sp,
+                    bound.get("scriptproperties"),
                     user_props,
                     &ScriptValue::Float(base),
                     &layer_info,
                 ) {
                     Ok((handle, init_val)) => {
-                        let init_f = match init_val {
-                            ScriptValue::Float(v) => v,
-                            _ => base,
+                        let script = ScriptedF32 {
+                            handle,
+                            current: Cell::new(match init_val {
+                                ScriptValue::Float(v) => v,
+                                _ => base,
+                            }),
                         };
-                        out.puppet_blends.push((
-                            rig_idx,
-                            ScriptedF32 {
-                                handle,
-                                current: Cell::new(init_f),
-                            },
-                        ));
+                        if key == "blend" {
+                            out.puppet_blends.push((rig_idx, script));
+                        } else {
+                            out.puppet_rates.push(ScriptedRate {
+                                rig_layer: rig_idx,
+                                script,
+                                position: Cell::new(None),
+                            });
+                        }
                         stats.scripts_loaded += 1;
                     }
                     Err(err) => tracing::warn!("{err}"),
@@ -9498,8 +9861,9 @@ fn compile_material_pass(
     fallback_white: &Arc<GpuTexture>,
     stats: &mut LoadStats,
 ) -> Result<CompiledPass> {
+    let is_offscreen = matches!(pass_target, PassTarget::Offscreen(_));
     let (vs_meta, fs_meta, used_we_shader, uses_mvp) =
-        compile_pass_shader_pair(mat_pass, assets, user_props)?;
+        compile_pass_shader_pair(mat_pass, assets, user_props, &layer_textures, is_offscreen)?;
     if used_we_shader {
         stats.we_shaders_compiled += 1;
     } else {
@@ -9618,7 +9982,7 @@ fn build_compiled_pass(
             page_fs_bind_groups.push(create_stage_bind_group_with_layout(
                 device,
                 &fs_layout,
-                &fs_meta,
+                &fs_meta.samplers,
                 fs_ubo.as_ref(),
                 &page_tex_slots,
                 fallback_white,
@@ -9707,6 +10071,8 @@ fn build_compiled_pass(
         last_fs_ubo: RefCell::new(Vec::new()),
         vs_layout,
         vs_has_samplers: !vs_meta.samplers.is_empty(),
+        fs_layout,
+        fs_samplers: fs_meta.samplers,
         vs_bind_group,
         fs_bind_group,
         page_fs_bind_groups,
@@ -9781,6 +10147,7 @@ fn create_shadow_map_pass(
         texture_size: (atlas_dim, atlas_dim),
         image_size: (atlas_dim, atlas_dim),
         natural_size: (atlas_dim, atlas_dim),
+        flags: 0,
         uv_scale: [1.0, 1.0],
         is_bc_compressed: false,
         format: wgpu::TextureFormat::Rgba16Float,
@@ -9952,6 +10319,7 @@ fn create_ssao_pass(
             texture_size: (w, h),
             image_size: (w, h),
             natural_size: (w, h),
+            flags: 0,
             uv_scale: [1.0, 1.0],
             is_bc_compressed: false,
             format: wgpu::TextureFormat::Rgba16Float,
@@ -10528,6 +10896,17 @@ fn foreign_composite_id(texture: &str, own_id: Option<u64>) -> Option<u64> {
 /// a hidden one: X-ray reveals, outfit and version switches. This inserts a hidden copy of every
 /// such layer right before its first user and points the texture slots at it. The copies have no
 /// name, which keeps them out of the layer list scripts see. Returns them by object index.
+/// Numbers the layers that repeat a name, so that a script changes its own layer and not another.
+/// The first one keeps the plain name, which is the one `thisScene.getLayer` finds.
+fn make_layer_names_unique(objects: &mut [SceneObject]) {
+    let mut seen = HashSet::new();
+    for (index, obj) in objects.iter_mut().enumerate() {
+        if obj.name.is_empty() || !seen.insert(obj.name.clone()) {
+            obj.name = format!("{}{LAYER_KEY_SEPARATOR}{index}", obj.name);
+        }
+    }
+}
+
 fn insert_composite_sources(
     doc: &mut SceneDocument,
     user_props: &BTreeMap<String, Value>,
@@ -11001,9 +11380,17 @@ fn is_compose_object(obj: &SceneObject) -> bool {
     })
 }
 
-/// Returns `true` for composition layers that cover the full framebuffer (`fullscreenlayer`,
-/// `projectlayer`, or a `composelayer` matching scene ortho dimensions), and `false` for
-/// small local `composelayer` widgets (e.g. a `240×75` audio bar) that do not need a full-screen RT.
+/// Whether a composition layer starts as a copy of the scene below it. That is the default; older
+/// versions of the editor wrote it in every layer.
+fn copies_background(obj: &SceneObject) -> bool {
+    let passthrough = obj.config.as_ref().and_then(|c| c.get("passthrough"));
+    obj.copybackground != Some(false) && passthrough.and_then(Value::as_bool).unwrap_or(true)
+}
+
+/// Returns `true` for composition layers that cover the scene and little else: a `fullscreenlayer`,
+/// a `projectlayer`, or a `composelayer` with the size and the place of the scene. They are drawn
+/// straight over it, so any other one (a `240x75` audio bar, a ring in a layer larger than the
+/// scene) would lose its own size and place.
 fn is_fullscreen_compose_object(obj: &SceneObject, ortho_w: u32, ortho_h: u32) -> bool {
     if !is_compose_object(obj) {
         return false;
@@ -11015,18 +11402,35 @@ fn is_fullscreen_compose_object(obj: &SceneObject, ortho_w: u32, ortho_h: u32) -
     if low.contains("fullscreenlayer") || low.contains("projectlayer") {
         return true;
     }
-    if let Some([w, h]) = obj.size.as_deref().and_then(parse_vec2_str) {
-        let empty_props = BTreeMap::new();
-        let [sx, sy, _] = obj
-            .scale
-            .as_ref()
-            .and_then(|d| dynamic_to_vec3(d, &empty_props))
-            .unwrap_or([1.0, 1.0, 1.0]);
-        let eff_w = w * sx.abs();
-        let eff_h = h * sy.abs();
-        return eff_w >= ortho_w as f32 * 0.9 && eff_h >= ortho_h as f32 * 0.9;
+    // Scripts, timelines and user properties can move the layer anywhere.
+    let moves = [&obj.origin, &obj.scale, &obj.angles]
+        .into_iter()
+        .flatten()
+        .any(|value| matches!(value, DynamicValue::Bound(_)));
+    if moves || obj.parent.is_some() {
+        return false;
     }
-    true
+    let no_props = BTreeMap::new();
+    let vec3 = |value: &Option<DynamicValue>, default| {
+        value
+            .as_ref()
+            .and_then(|d| dynamic_to_vec3(d, &no_props))
+            .unwrap_or(default)
+    };
+    let scene = [ortho_w as f32, ortho_h as f32];
+    let size = obj
+        .size
+        .as_deref()
+        .and_then(parse_vec2_str)
+        .unwrap_or(scene);
+    let scale = vec3(&obj.scale, [1.0; 3]);
+    let center = vec3(&obj.origin, [scene[0] * 0.5, scene[1] * 0.5, 0.0]);
+    let angles = vec3(&obj.angles, [0.0; 3]);
+    angles.iter().all(|angle| angle.abs() < 1e-3)
+        && (0..2).all(|i| {
+            (size[i] * scale[i].abs() / scene[i] - 1.0).abs() <= 0.05
+                && (center[i] / scene[i] - 0.5).abs() <= 0.02
+        })
 }
 
 fn cap_rt_dimensions_to(w: u32, h: u32, max_dim: u32) -> (u32, u32) {
@@ -11518,7 +11922,7 @@ fn create_stage_bindings(
     let bind_group = create_stage_bind_group_with_layout(
         device,
         &layout,
-        shader,
+        &shader.samplers,
         ubo.as_ref(),
         layer_textures,
         fallback_white,
@@ -11530,7 +11934,7 @@ fn create_stage_bindings(
 fn create_stage_bind_group_with_layout(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    shader: &TranslatedShader,
+    samplers: &[crate::we_shader::ReflectedSampler],
     ubo: Option<&wgpu::Buffer>,
     layer_textures: &[Arc<GpuTexture>],
     fallback_white: &Arc<GpuTexture>,
@@ -11542,7 +11946,7 @@ fn create_stage_bind_group_with_layout(
             resource: buf.as_entire_binding(),
         });
     }
-    for s in &shader.samplers {
+    for s in samplers {
         let slot = if s.name == "g_TextureSSAO" {
             8
         } else {
@@ -11569,16 +11973,49 @@ fn create_stage_bind_group_with_layout(
     })
 }
 
+/// First of the four `.tex` flags that mark the painted channels of a packed mask.
+const TEX_FLAG_FIRST_COMPONENT: u32 = 1 << 20;
+
+/// Turns on the shader macros of the texture slots a material fills. Packed masks (metallic,
+/// roughness, reflection, emissive) only enable the channels marked as painted in the `.tex`.
+fn enable_texture_combos(
+    combos: &mut BTreeMap<String, i64>,
+    annotations: &[SamplerAnnotation],
+    slots: &[Option<String>],
+    texture_flags: &[u32],
+) {
+    for annotation in annotations {
+        let is_bound = slots
+            .get(annotation.slot)
+            .is_some_and(|t| t.as_deref().is_some_and(|name| !name.is_empty()));
+        if !is_bound || !annotation.is_enabled(combos) {
+            continue;
+        }
+        if let Some(name) = &annotation.combo_name {
+            combos.entry(name.to_ascii_uppercase()).or_insert(1);
+        }
+        let flags = texture_flags.get(annotation.slot).copied().unwrap_or(0);
+        for (channel, name) in annotation.component_combos.iter().take(4).enumerate() {
+            if let Some(name) = name
+                && flags & (TEX_FLAG_FIRST_COMPONENT << channel) != 0
+            {
+                combos.entry(name.to_ascii_uppercase()).or_insert(1);
+            }
+        }
+    }
+}
+
 fn compile_pass_shader_pair(
     pass: &MaterialPass,
     assets: &SceneAssetSource,
     user_props: &BTreeMap<String, Value>,
+    textures: &[Arc<GpuTexture>],
+    is_offscreen: bool,
 ) -> Result<(TranslatedShader, TranslatedShader, bool, bool)> {
     let mut combos: BTreeMap<String, i64> = BTreeMap::new();
     for (k, v) in &pass.combos {
         combos.insert(k.to_ascii_uppercase(), json_to_combo_i64(v, user_props));
     }
-    // Base layer pass keeps unlit defaults until Stage S6 lighting.
     combos.entry("LIGHTING".to_string()).or_insert(0);
     combos.entry("REFLECTION".to_string()).or_insert(0);
     combos.insert("BLENDMODE".to_string(), 0);
@@ -11586,6 +12023,19 @@ fn compile_pass_shader_pair(
     if let Some(shader_name) = pass.shader.as_deref()
         && let Some((vert_src, frag_src)) = assets.read_shader_pair(shader_name)
     {
+        let texture_flags: Vec<u32> = textures.iter().map(|t| t.flags).collect();
+        enable_texture_combos(
+            &mut combos,
+            &extract_sampler_annotations(&vert_src, &frag_src),
+            &pass.textures,
+            &texture_flags,
+        );
+        // Screen-space reflections need a copy of the scene behind the layer.
+        combos.insert("REFLECTION".to_string(), 0);
+        if is_offscreen && combos["LIGHTING"] != 0 {
+            // Light the image where the layer is in the scene, but draw it over its own target.
+            combos.insert("PRELIGHTING".to_string(), 1);
+        }
         match translate_we_shader_pair(&vert_src, &frag_src, &combos, |inc| {
             assets.read_shader_include(inc)
         }) {
@@ -11724,6 +12174,12 @@ fn resolve_layer_size(
     ]
 }
 
+/// Center of a quad placed by `alignment`, as a fraction of its size.
+fn alignment_pivot(alignment: Option<&str>) -> [f32; 2] {
+    let (x0, x1, y0, y1) = aligned_bounds(1.0, 1.0, alignment);
+    [(x0 + x1) * 0.5, (y0 + y1) * 0.5]
+}
+
 fn aligned_bounds(w: f32, h: f32, alignment: Option<&str>) -> (f32, f32, f32, f32) {
     let align = alignment.unwrap_or("center").to_ascii_lowercase();
     let (x0, x1) = if align.contains("left") {
@@ -11820,6 +12276,16 @@ fn effective_we_blending(
     }
 }
 
+/// The object's `colorBlendMode` when its layer has to be blended by a shader that reads the scene:
+/// GPU blend states cannot express the mode, or the layer covers the whole scene and would
+/// otherwise replace it.
+fn shader_blend_mode(obj: &SceneObject, ortho_w: u32, ortho_h: u32) -> Option<i32> {
+    obj.color_blend_mode.filter(|&mode| {
+        matches!(mode, 3 | 4 | 11..=30 | 32)
+            || (matches!(mode, 1..=32) && is_fullscreen_compose_object(obj, ortho_w, ortho_h))
+    })
+}
+
 /// Returns the fragment shader alpha-weighting mode needed so hardware blending matches
 /// Wallpaper Engine's `mix(dst, BlendFn(dst, src), src.a)` semantics on straight-alpha shaders:
 /// - `1` (`rgb *= a`) for `screen`, `multiply`, and `lighten`
@@ -11901,6 +12367,41 @@ fn parents_of<'a>(
 ) -> impl Iterator<Item = &'a SceneObject> {
     let parent = |id: Option<u64>| obj_by_id.get(&id?).copied();
     std::iter::successors(parent(obj.parent), move |obj| parent(obj.parent)).take(MAX_PARENTS)
+}
+
+/// Whether some parent of `obj` is hidden and can never be shown: it has no script or timeline on
+/// its own visibility, and no script in the scene mentions it by name.
+fn is_group_hidden_for_good(
+    obj: &SceneObject,
+    obj_by_id: &HashMap<u64, &SceneObject>,
+    user_props: &BTreeMap<String, Value>,
+    objects: &[SceneObject],
+) -> bool {
+    let mut parent = obj.parent;
+    // The bound guards against parent cycles.
+    for _ in 0..16 {
+        let Some(&group) = parent.and_then(|id| obj_by_id.get(&id)) else {
+            return false;
+        };
+        let visible = group
+            .visible
+            .as_ref()
+            .and_then(|d| dynamic_to_bool(d, user_props))
+            .unwrap_or(true);
+        if !visible && !obj_can_become_visible(group) {
+            // Layers that repeat a name carry a number that scripts do not see.
+            let name = group.name.split(LAYER_KEY_SEPARATOR).next().unwrap_or("");
+            let named = !name.is_empty()
+                && any_script(objects, |source| {
+                    source.contains(&format!("'{name}'")) || source.contains(&format!("\"{name}\""))
+                });
+            if !named {
+                return true;
+            }
+        }
+        parent = group.parent;
+    }
+    false
 }
 
 fn is_ancestor_visible(
@@ -13241,6 +13742,38 @@ void main() {
     }
 
     #[test]
+    fn material_masks_enable_only_the_painted_channels() {
+        let frag = r#"
+uniform sampler2D g_Texture1; // {"combo":"NORMALMAP","requireany":true,"require":{"LIGHTING":1,"REFLECTION":1}}
+uniform sampler2D g_Texture2; // {"combo":"PBRMASKS","components":[{"combo":"METALLIC_MAP"},{"combo":"ROUGHNESS_MAP"},{"combo":"REFLECTION_MAP"},{"combo":"EMISSIVE_MAP"}],"requireany":true,"require":{"LIGHTING":1,"REFLECTION":1}}
+"#;
+        let annotations = extract_sampler_annotations("", frag);
+        let slots = [
+            Some("a".to_string()),
+            Some("n".to_string()),
+            Some("m".to_string()),
+        ];
+        let run = |lighting: i64, mask_flags: u32| {
+            let mut combos = BTreeMap::from([("LIGHTING".to_string(), lighting)]);
+            enable_texture_combos(&mut combos, &annotations, &slots, &[2, 2, mask_flags]);
+            combos
+                .into_iter()
+                .filter(|(_, v)| *v != 0)
+                .map(|(k, _)| k)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            run(1, 0x80_0002),
+            ["EMISSIVE_MAP", "LIGHTING", "NORMALMAP", "PBRMASKS"]
+        );
+        assert_eq!(
+            run(1, 0x10_0002),
+            ["LIGHTING", "METALLIC_MAP", "NORMALMAP", "PBRMASKS"]
+        );
+        assert!(run(0, 0x80_0002).is_empty(), "unlit materials ignore them");
+    }
+
+    #[test]
     fn spritesheet_anim_evaluates_multipage_uv_rects() {
         let sheet = SpriteSheet {
             frames: vec![
@@ -13500,6 +14033,169 @@ void main() {
     }
 
     #[test]
+    fn composition_layers_keep_their_place_and_the_scene_below() {
+        let gpu = headless_gpu();
+        let gray = build_synthetic_tex_v3(
+            0,
+            0,
+            4,
+            4,
+            4,
+            4,
+            -1,
+            false,
+            &[100, 100, 100, 255].repeat(16),
+        );
+        // A spot in the middle of a square layer: one larger than the scene, one smaller.
+        let scene = |layer: &str| {
+            format!(
+                r#"{{
+                    "general": {{
+                        "orthogonalprojection": {{ "width": 128, "height": 64 }},
+                        "clearcolor": "0 0 0"
+                    }},
+                    "objects": [
+                        {{
+                            "name": "Background", "image": "models/bg.json", "size": "128 64",
+                            "origin": "64 32 0"
+                        }},
+                        {{
+                            "name": "Spot", "image": "models/util/composelayer.json", {layer},
+                            "effects": [{{ "file": "effects/spot/effect.json", "passes": [{{}}] }}]
+                        }}
+                    ]
+                }}"#
+            )
+        };
+        let vert = br#"
+uniform mat4 g_ModelViewProjectionMatrix;
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec2 v_TexCoord;
+void main() {
+    gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix);
+    v_TexCoord = a_TexCoord;
+}
+"#;
+        let frag = br#"
+uniform sampler2D g_Texture0;
+varying vec2 v_TexCoord;
+void main() {
+    vec4 below = texSample2D(g_Texture0, v_TexCoord);
+    float spot = step(length(v_TexCoord - vec2(0.5, 0.5)), 0.05);
+    gl_FragColor = vec4(below.rgb + vec3(spot, 0.0, 0.0), below.a);
+}
+"#;
+        let shows = |layer: &str, spot: [usize; 2]| {
+            let scene = scene(layer);
+            let renderer = load_test_scene(
+                &gpu,
+                &[
+                    ("scene.json", scene.as_bytes()),
+                    ("models/bg.json", br#"{"material":"materials/bg.json"}"#),
+                    (
+                        "models/util/composelayer.json",
+                        br#"{"material":"materials/bg.json","passthrough":true}"#,
+                    ),
+                    (
+                        "materials/bg.json",
+                        br#"{"passes":[{"shader":"fallback_test","textures":["bg"]}]}"#,
+                    ),
+                    ("materials/bg.tex", &gray),
+                    (
+                        "effects/spot/effect.json",
+                        br#"{"passes":[{"material":"materials/spot.json"}]}"#,
+                    ),
+                    (
+                        "materials/spot.json",
+                        br#"{"passes":[{"shader":"effects/spot"}]}"#,
+                    ),
+                    ("shaders/effects/spot.vert", vert),
+                    ("shaders/effects/spot.frag", frag),
+                ],
+            );
+            let rgba = renderer
+                .render_to_rgba(&gpu, 128, 64, 0.0, None)
+                .expect("frame");
+            let red: Vec<_> = (0..128 * 64)
+                .filter(|i| rgba[i * 4] > 200)
+                .map(|i| [i % 128, i / 128])
+                .collect();
+            let bounds = |axis: usize| {
+                let along = || red.iter().map(|p| p[axis]);
+                (along().min().unwrap_or(0), along().max().unwrap_or(0))
+            };
+            let ((left, right), (top, bottom)) = (bounds(0), bounds(1));
+            assert!(right > left + 2, "{layer}: no spot");
+            assert!(
+                (right - left).abs_diff(bottom - top) <= 1,
+                "{layer}: not round"
+            );
+            let center = [(left + right) / 2, (top + bottom) / 2];
+            let near = (0..2).all(|i| center[i].abs_diff(spot[i]) <= 1);
+            assert!(near, "{layer}: {center:?}");
+            // The corners keep the color of the scene.
+            for corner in [0, 127, 63 * 128, 64 * 128 - 1] {
+                assert!(rgba[corner * 4].abs_diff(100) <= 2, "{layer}");
+            }
+        };
+        shows(r#""size": "160 160", "origin": "60 20 0""#, [60, 44]);
+        shows(r#""size": "60 60", "origin": "90 32 0""#, [90, 32]);
+        shows(
+            r#""size": "60 60", "origin": "30 32 0", "config": { "passthrough": true }"#,
+            [30, 32],
+        );
+    }
+
+    #[test]
+    fn layers_in_a_group_that_stays_hidden_are_not_drawn() {
+        // Workshop 3299228616: clock variants turned off by a user option. Each child has a script of
+        // its own for `visible`, which must not bring it back.
+        let gpu = headless_gpu();
+        let white = build_synthetic_tex_v3(0, 0, 4, 4, 4, 4, -1, false, &[255; 64]);
+        let child = |x: u32, parent: u32| {
+            format!(
+                r#"{{ "name": "Digit", "parent": {parent}, "image": "models/bg.json",
+                    "origin": "{x} 0 0", "size": "16 16",
+                    "visible": {{ "script": "export function update() {{ return true; }}",
+                                 "value": true }} }}"#
+            )
+        };
+        let scene = format!(
+            r#"{{
+                "general": {{
+                    "orthogonalprojection": {{ "width": 64, "height": 64 }},
+                    "clearcolor": "0 0 0"
+                }},
+                "objects": [
+                    {{ "id": 1, "name": "Off", "visible": false, "origin": "16 32 0" }},
+                    {{ "id": 2, "name": "On", "origin": "48 32 0" }},
+                    {}, {}
+                ]
+            }}"#,
+            child(0, 1),
+            child(0, 2)
+        );
+        let renderer = load_test_scene(
+            &gpu,
+            &[
+                ("scene.json", scene.as_bytes()),
+                ("models/bg.json", br#"{"material":"materials/bg.json"}"#),
+                (
+                    "materials/bg.json",
+                    br#"{"passes":[{"shader":"fallback_test","textures":["bg"]}]}"#,
+                ),
+                ("materials/bg.tex", &white),
+            ],
+        );
+        let rgba = renderer
+            .render_to_rgba(&gpu, 64, 64, 0.0, None)
+            .expect("frame");
+        assert!(is_near(color_at(&rgba, 48, 32), [255; 3]));
+        assert!(is_near(color_at(&rgba, 16, 32), [0; 3]));
+    }
+
+    #[test]
     fn finds_the_scripts_that_assign_a_property() {
         for source in ["thisLayer.alpha = 1", "layer.alpha=v", "l.alpha *= 0.5"] {
             assert!(script_assigns(source, ".alpha"), "{source}");
@@ -13512,6 +14208,19 @@ void main() {
         ] {
             assert!(!script_assigns(source, ".alpha"), "{source}");
         }
+    }
+
+    #[test]
+    fn layers_that_repeat_a_name_get_their_own() {
+        let mut doc = SceneDocument::parse_str(
+            r#"{ "general": {}, "objects": [
+                { "name": "Spiral" }, {}, { "name": "Spiral" }, { "name": "Bars" }
+            ] }"#,
+        )
+        .expect("scene");
+        make_layer_names_unique(&mut doc.objects);
+        let names: Vec<&str> = doc.objects.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(names, ["Spiral", "\u{1}1", "Spiral\u{1}2", "Bars"]);
     }
 
     #[test]
@@ -13545,6 +14254,18 @@ void main() {
             is_fullscreen_compose_object(&unscaled, 1920, 1080),
             "full-size composelayer should be treated as fullscreen"
         );
+
+        // Larger than the scene, or as large but somewhere else.
+        for place in [
+            r#""size": "2000 2000", "scale": "0.67263 0.67263 0.67263""#,
+            r#""size": "1280 720", "origin": "640 180 0""#,
+            r#""size": "1280 720", "angles": "0 0 0.5""#,
+            r#""size": "1280 720", "parent": 4"#,
+        ] {
+            let layer = format!(r#"{{ "image": "models/util/composelayer.json", {place} }}"#);
+            let layer: SceneObject = serde_json::from_str(&layer).expect("composelayer parses");
+            assert!(!is_fullscreen_compose_object(&layer, 1280, 720), "{place}");
+        }
 
         assert_eq!(alpha_output_mode_for_blending(Some("screen")), 1);
         assert_eq!(alpha_output_mode_for_blending(Some("multiply")), 1);
@@ -13621,6 +14342,59 @@ void main() {
         // Nothing is prepared while the switch is off.
         let (objects, sources) = load(false);
         assert_eq!((objects.len(), sources.len()), (3, 0));
+    }
+
+    #[test]
+    fn finds_the_assets_scripts_create_layers_from() {
+        let script = |source: &str| serde_json::json!({ "name": "Bars", "visible": { "script": source, "value": true } });
+        let doc = SceneDocument::parse_str(
+            &serde_json::json!({
+                "general": {},
+                "objects": [
+                    script("export let __workshopId = '42';\nthisScene.createLayer('models/bar.json');"),
+                    script("let coin = engine.registerAsset( \"particles/coin.json\" ); thisScene.createLayer(coin);"),
+                ]
+            })
+            .to_string(),
+        )
+        .expect("scene");
+        assert_eq!(
+            collect_script_assets(&doc, |p| p == "models/workshop/42/bar.json"),
+            [
+                (
+                    "models/bar.json".to_string(),
+                    "models/workshop/42/bar.json".to_string()
+                ),
+                (
+                    "particles/coin.json".to_string(),
+                    "particles/coin.json".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn blend_modes_without_a_gpu_state_read_the_scene() {
+        let layer = |image: &str, mode: i32| -> SceneObject {
+            serde_json::from_value(serde_json::json!({
+                "name": "Layer", "image": image, "size": "100 100", "colorBlendMode": mode
+            }))
+            .expect("object")
+        };
+        let mode = |image, mode| shader_blend_mode(&layer(image, mode), 100, 100);
+        assert_eq!(mode("models/spiral.json", 11), Some(11));
+        assert_eq!(mode("models/spiral.json", 2), None);
+        assert_eq!(mode("models/spiral.json", 0), None);
+        // Drawing a full screen composition replaces the scene, whatever the mode.
+        assert_eq!(mode("models/util/composelayer.json", 2), Some(2));
+        assert_eq!(mode("models/util/composelayer.json", 0), None);
+    }
+
+    #[test]
+    fn alignment_moves_the_center_of_the_quad() {
+        assert_eq!(alignment_pivot(None), [0.0, 0.0]);
+        assert_eq!(alignment_pivot(Some("bottom")), [0.0, 0.5]);
+        assert_eq!(alignment_pivot(Some("top right")), [-0.5, -0.5]);
     }
 
     #[test]
