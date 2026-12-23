@@ -8,6 +8,12 @@ mod linux;
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "media_unsupported.rs")]
 pub mod media;
 mod media_types;
+#[cfg(target_os = "macos")]
+#[path = "macos/notify.rs"]
+mod notify;
+#[cfg(target_os = "macos")]
+#[path = "macos/process.rs"]
+mod process;
 pub mod sound;
 #[cfg(target_os = "macos")]
 #[path = "macos/subprocess.rs"]

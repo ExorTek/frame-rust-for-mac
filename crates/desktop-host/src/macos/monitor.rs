@@ -42,6 +42,13 @@ fn main_thread() -> Result<MainThreadMarker> {
     MainThreadMarker::new().ok_or(DesktopHostError::NotMainThread)
 }
 
+/// The height of the primary (menu bar) display in points; AppKit measures from its bottom.
+pub(crate) fn primary_height(mtm: MainThreadMarker) -> Option<f64> {
+    NSScreen::screens(mtm)
+        .firstObject()
+        .map(|s| s.frame().size.height)
+}
+
 /// Lists the active displays, primary (menu bar) display first.
 pub(crate) fn screens(mtm: MainThreadMarker) -> Vec<Screen> {
     let all = NSScreen::screens(mtm);

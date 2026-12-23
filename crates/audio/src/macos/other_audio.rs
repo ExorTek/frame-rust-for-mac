@@ -206,6 +206,17 @@ pub(super) fn any_other_output_running() -> bool {
         })
 }
 
+/// Whether any process but this one has audio output running, silent or not. Unlike
+/// [`any_other_output_running`] this counts `WebKit` services, which play browser and web
+/// wallpaper sound. Pids only: no process path is read.
+pub(super) fn any_output_running_except_self() -> bool {
+    let own = std::process::id() as i32;
+    hal::get_objects(hal::SYSTEM_OBJECT, kAudioHardwarePropertyProcessObjectList)
+        .into_iter()
+        .filter_map(output_pid)
+        .any(|pid| pid != own)
+}
+
 /// The pid of a process object that has output running.
 fn output_pid(process: AudioObjectID) -> Option<i32> {
     // SAFETY: the property is a `UInt32`.

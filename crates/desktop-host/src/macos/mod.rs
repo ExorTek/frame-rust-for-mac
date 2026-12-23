@@ -2,6 +2,7 @@
 //!
 //! The public API follows the Linux host.
 
+mod events;
 mod host;
 mod input;
 mod monitor;
@@ -9,6 +10,7 @@ mod pause;
 mod tray;
 mod window;
 
+pub use events::wake_main_loop;
 pub use host::DesktopHost;
 pub use input::ShortClicks;
 pub use monitor::enumerate_monitors;

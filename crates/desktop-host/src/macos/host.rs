@@ -8,12 +8,14 @@ use std::time::{Duration, Instant};
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
-use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPort, NSRunLoop};
 
+use super::events::{SystemEvents, take_pause_event, take_screens_changed, take_wake};
 use super::input::{PressState, ShortClicks, WindowCache, cursor_snapshot};
-use super::monitor::{Screen, screens};
+use super::monitor::{Screen, primary_height, screens};
 use super::pause::{
-    app_rule_mute, application_windows, frontmost_app, monitor_state, system_state,
+    AppWindow, FrontApp, MonitorSignals, SystemState, app_rule_mute, application_windows,
+    display_asleep, frontmost_app, in_points, monitor_state, system_state,
 };
 use super::window::WallpaperWindow;
 use crate::{
@@ -21,8 +23,30 @@ use crate::{
     PauseReason, Result,
 };
 
-/// How often the pause signals are read.
+/// How often the pause signals are read. Covering windows have no notification, so they are
+/// polled at this rate; everything else is also read at once on a system event.
 const PAUSE_INTERVAL: Duration = Duration::from_millis(500);
+/// How often the lock state, the power state and the front app are read without an event, as a
+/// safety net for a missed notification.
+const SYSTEM_INTERVAL: Duration = Duration::from_secs(5);
+/// How often the displays are listed again without a change notification. AppKit does not
+/// announce every work area change (for example the Dock), so this stays as a safety net.
+const RECONCILE_INTERVAL: Duration = Duration::from_secs(3);
+
+/// Whether the displays are listed again at this poll.
+fn reconcile_due(screens_changed: bool, check_now: bool, since_last: Duration) -> bool {
+    screens_changed || check_now || since_last >= RECONCILE_INTERVAL
+}
+
+/// Whether a signal is read again: at once when `forced`, else after `interval`.
+fn sample_due(forced: bool, since_last: Duration, interval: Duration) -> bool {
+    forced || since_last >= interval
+}
+
+/// Whether the covering windows matter: only the covering-window settings use them.
+fn needs_windows(policy: &crate::PausePolicy) -> bool {
+    policy.pause_on_fullscreen || policy.pause_on_maximized
+}
 
 /// Desktop host owning one wallpaper window per display. Main thread only.
 #[derive(Debug)]
@@ -35,15 +59,33 @@ pub struct DesktopHost {
     /// drop its renderer surfaces first.
     retired: Vec<WallpaperWindow>,
     monitors_cache: Vec<MonitorInfo>,
+    /// `monitors_cache` in global points with a top-left origin, the space window bounds use.
+    monitors_in_points: Vec<MonitorInfo>,
+    /// Height of the primary display in points, for the cursor position.
+    primary_height: f64,
+    /// Display change and pause signal notifications; they end a wait early.
+    _system_events: SystemEvents,
+    last_reconcile: Instant,
+    /// Whether the cursor and the primary button are read (`enable_raw_mouse_input`).
+    track_cursor: bool,
+    /// Whether the pause signals are read; see [`Self::set_pause_sampling`].
+    pause_sampling: bool,
     pause_states: Arc<HashMap<String, PauseReason>>,
     /// Camera housing height per monitor, in points.
     safe_tops: HashMap<String, i32>,
     last_pause_check: Instant,
+    /// Lock, Low Power and battery as of `last_system_read`.
+    system: SystemState,
+    /// The front app as of `last_system_read`; read only when there are app rules.
+    front: Option<FrontApp>,
+    last_system_read: Instant,
+    /// Monitors whose wallpaper window was hidden at the last pause check, for the log.
+    occluded: Vec<String>,
     /// Whether a Mute rule matched the front app at the last pause check.
     app_rule_mute: bool,
     /// Primary button state, as of the last poll; see `cursor_snapshot`.
     press: Cell<PressState>,
-    /// Application windows, cached for the hover check.
+    /// Application windows, shared by the hover and the pause checks.
     window_cache: WindowCache,
     /// Set while windows created with `start_hidden` have not been revealed.
     hidden: Cell<bool>,
@@ -77,22 +119,38 @@ impl DesktopHost {
         let safe_tops = safe_tops(&screens);
         let monitors_cache: Vec<MonitorInfo> = screens.into_iter().map(|s| s.info).collect();
         let hidden = Cell::new(config.start_hidden);
+        // An input source that never fires: without one the run loop returns at once, and
+        // `wait_for_events` could not be woken early.
+        // SAFETY: `NSDefaultRunLoopMode` is an immutable constant exported by Foundation.
+        unsafe {
+            NSRunLoop::currentRunLoop().addPort_forMode(&NSPort::port(), NSDefaultRunLoopMode)
+        };
         let mut host = Self {
             mtm,
             app,
+            track_cursor: config.enable_raw_mouse_input,
             config,
             windows,
+            monitors_in_points: monitors_cache.iter().map(in_points).collect(),
+            primary_height: primary_height(mtm).unwrap_or_default(),
+            _system_events: SystemEvents::start(),
+            last_reconcile: Instant::now(),
+            pause_sampling: true,
             retired: Vec::new(),
             pause_states: Arc::default(),
             safe_tops,
             last_pause_check: Instant::now(),
+            system: SystemState::default(),
+            front: None,
+            last_system_read: Instant::now(),
+            occluded: Vec::new(),
             app_rule_mute: false,
             press: Cell::new(PressState::default()),
             window_cache: WindowCache::default(),
             monitors_cache,
             hidden,
         };
-        host.sample_pause_states();
+        host.sample_pause_states(true);
         Ok(host)
     }
 
@@ -110,10 +168,24 @@ impl DesktopHost {
         }
     }
 
+    /// Turns the pause signals on or off; off, `pause_states` stays empty. For wallpapers that
+    /// never pause, such as a still image.
+    pub fn set_pause_sampling(&mut self, enabled: bool) {
+        self.pause_sampling = enabled;
+        if !enabled {
+            self.pause_states = Arc::default();
+            self.app_rule_mute = false;
+        }
+    }
+
     /// Pumps AppKit events and reconciles the windows with the attached displays.
     ///
     /// A window whose monitor appears in `topology_diff.removed` stays alive until the next call.
-    /// Pause states are re-read every 500 ms, or right away with `check_pause_now`.
+    /// The displays are listed again after a change notification, with `check_pause_now`, or
+    /// every 3 s. Pause states are re-read every 500 ms, or right away with `check_pause_now` or
+    /// after a system event (see `events.rs`); the lock, power and front app states only then, or
+    /// every 5 s.
+    /// The cursor is read only with `enable_raw_mouse_input`.
     ///
     /// # Errors
     ///
@@ -122,23 +194,37 @@ impl DesktopHost {
         self.retired.clear();
         autoreleasepool(|_| {
             self.pump();
-            let diff = self.reconcile()?;
-            if check_pause_now
-                || !diff.is_empty()
-                || self.last_pause_check.elapsed() >= PAUSE_INTERVAL
+            let diff = if reconcile_due(
+                take_screens_changed(),
+                check_pause_now,
+                self.last_reconcile.elapsed(),
+            ) {
+                self.reconcile()?
+            } else {
+                MonitorTopologyDiff::default()
+            };
+            let forced = take_pause_event() || check_pause_now || !diff.is_empty();
+            if self.pause_sampling
+                && sample_due(forced, self.last_pause_check.elapsed(), PAUSE_INTERVAL)
             {
-                self.sample_pause_states();
+                self.sample_pause_states(forced);
             }
+            let cursor = if self.track_cursor {
+                cursor_snapshot(
+                    self.primary_height,
+                    &self.monitors_cache,
+                    &self.monitors_in_points,
+                    &self.press,
+                    &mut self.window_cache,
+                )
+            } else {
+                None
+            };
             Ok(HostFrameEvents {
                 topology_diff: diff,
                 pause_states: Arc::clone(&self.pause_states),
                 app_rule_mute: self.app_rule_mute,
-                cursor: cursor_snapshot(
-                    self.mtm,
-                    &self.monitors_cache,
-                    &self.press,
-                    &mut self.window_cache,
-                ),
+                cursor,
                 ..HostFrameEvents::default()
             })
         })
@@ -159,41 +245,90 @@ impl DesktopHost {
     }
 
     /// Runs the main run loop for `timeout`, which is what delivers `WKWebView` callbacks.
+    /// Returns early after a display change or [`super::wake_main_loop`].
     pub fn wait_for_events(&self, timeout: Duration) {
-        let start = Instant::now();
-        autoreleasepool(|_| {
-            let until = NSDate::dateWithTimeIntervalSinceNow(timeout.as_secs_f64());
-            NSRunLoop::currentRunLoop().runUntilDate(&until);
-        });
-        // The run loop returns early when it has no input source.
-        std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+        let deadline = Instant::now() + timeout;
+        // SAFETY: `NSDefaultRunLoopMode` is an immutable constant exported by Foundation.
+        let mode = unsafe { NSDefaultRunLoopMode };
+        loop {
+            if take_wake() {
+                return;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            // Returns after one input source fired, on `CFRunLoopStop`, or at the date.
+            let ran = autoreleasepool(|_| {
+                let until = NSDate::dateWithTimeIntervalSinceNow(left.as_secs_f64());
+                NSRunLoop::currentRunLoop().runMode_beforeDate(mode, &until)
+            });
+            if !ran {
+                // No input source: nothing can end the wait early.
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                return;
+            }
+        }
     }
 
-    fn sample_pause_states(&mut self) {
+    /// Re-reads the pause signals; the system ones only when `forced` or after `SYSTEM_INTERVAL`.
+    fn sample_pause_states(&mut self, forced: bool) {
         let policy = &self.config.pause_policy;
-        let (states, mute) = autoreleasepool(|_| {
-            let system = system_state();
-            let windows = application_windows();
-            // Without rules the front app changes nothing, so it is not read.
-            let front = if policy.app_rules.is_empty() {
-                None
+        autoreleasepool(|_| {
+            if sample_due(forced, self.last_system_read.elapsed(), SYSTEM_INTERVAL) {
+                self.system = system_state();
+                // Without rules the front app changes nothing, so it is not read.
+                self.front = if policy.app_rules.is_empty() {
+                    None
+                } else {
+                    frontmost_app()
+                };
+                self.last_system_read = Instant::now();
+            }
+            let windows: &[AppWindow] = if needs_windows(policy) {
+                self.window_cache
+                    .refresh(Instant::now(), application_windows)
             } else {
-                frontmost_app()
+                &[]
             };
+            let hidden = self.hidden.get();
+            let mut occluded = Vec::new();
             let states = self
-                .monitors_cache
+                .monitors_in_points
                 .iter()
                 .map(|m| {
                     let safe_top = self.safe_tops.get(&m.device_name).copied().unwrap_or(0);
-                    let reason =
-                        monitor_state(m, safe_top, &windows, front.as_ref(), system, policy);
+                    // A window not yet revealed is transparent and says nothing.
+                    let window = self
+                        .windows
+                        .iter()
+                        .find(|w| w.monitor().device_name == m.device_name);
+                    let own = MonitorSignals {
+                        asleep: display_asleep(m.handle),
+                        occluded: !hidden && window.is_some_and(WallpaperWindow::is_occluded),
+                    };
+                    if own.occluded {
+                        occluded.push(m.device_name.clone());
+                    }
+                    let reason = monitor_state(
+                        m,
+                        safe_top,
+                        windows,
+                        self.front.as_ref(),
+                        self.system,
+                        own,
+                        policy,
+                    );
                     (m.device_name.clone(), reason)
                 })
                 .collect();
-            (states, app_rule_mute(front.as_ref(), policy))
+            if occluded != self.occluded {
+                tracing::debug!(?occluded, "wallpaper windows hidden");
+                self.occluded = occluded;
+            }
+            self.pause_states = Arc::new(states);
+            self.app_rule_mute = app_rule_mute(self.front.as_ref(), policy);
         });
-        self.pause_states = Arc::new(states);
-        self.app_rule_mute = mute;
         self.last_pause_check = Instant::now();
     }
 
@@ -212,6 +347,10 @@ impl DesktopHost {
     }
 
     fn reconcile(&mut self) -> Result<MonitorTopologyDiff> {
+        self.last_reconcile = Instant::now();
+        if let Some(height) = primary_height(self.mtm) {
+            self.primary_height = height;
+        }
         let current = target_screens(self.mtm, self.config.target_monitor.as_deref());
         let infos: Vec<MonitorInfo> = current.iter().map(|s| s.info.clone()).collect();
         let diff = MonitorTopologyDiff::compute(&self.monitors_cache, &infos);
@@ -246,6 +385,7 @@ impl DesktopHost {
         }
         self.windows.extend(added);
         self.safe_tops = safe_tops(&current);
+        self.monitors_in_points = infos.iter().map(in_points).collect();
         self.monitors_cache = infos;
         Ok(diff)
     }
@@ -264,4 +404,37 @@ fn safe_tops(screens: &[Screen]) -> HashMap<String, i32> {
         .iter()
         .map(|s| (s.info.device_name.clone(), s.safe_top))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn displays_are_listed_on_a_change_a_check_or_the_safety_interval() {
+        let soon = Duration::from_millis(100);
+        assert!(!reconcile_due(false, false, soon));
+        assert!(reconcile_due(true, false, soon));
+        assert!(reconcile_due(false, true, soon));
+        assert!(reconcile_due(false, false, RECONCILE_INTERVAL));
+    }
+
+    #[test]
+    fn signals_are_read_on_an_event_or_after_their_interval() {
+        let soon = Duration::from_millis(100);
+        assert!(!sample_due(false, soon, PAUSE_INTERVAL));
+        assert!(sample_due(true, soon, SYSTEM_INTERVAL));
+        assert!(sample_due(false, PAUSE_INTERVAL, PAUSE_INTERVAL));
+        assert!(!sample_due(false, PAUSE_INTERVAL, SYSTEM_INTERVAL));
+    }
+
+    #[test]
+    fn covering_windows_are_read_only_for_their_settings() {
+        let mut policy = crate::PausePolicy::default();
+        assert!(needs_windows(&policy));
+        policy.pause_on_fullscreen = false;
+        assert!(needs_windows(&policy));
+        policy.pause_on_maximized = false;
+        assert!(!needs_windows(&policy));
+    }
 }

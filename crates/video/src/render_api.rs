@@ -300,6 +300,9 @@ pub(crate) fn create_core(
     }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;
+    // A muted player selects no audio track, so nothing is decoded and no audio output is opened
+    // (REPORT PERF-06). Unmuting selects it again; sound then starts after a short delay.
+    handle.set_option_string("aid", audio_track(config.muted))?;
     let scale = config.scale_mode.mpv_properties();
     handle.set_option_string("keepaspect", scale.keepaspect)?;
     handle.set_option_string("panscan", scale.panscan)?;
@@ -311,7 +314,29 @@ pub(crate) fn create_core(
     if (speed - 1.0).abs() > f64::EPSILON {
         let _ = handle.set_property_f64("speed", speed);
     }
+    for (prop, val) in [
+        ("brightness", config.brightness),
+        ("contrast", config.contrast),
+        ("saturation", config.saturation),
+        ("hue", config.hue),
+        ("gamma", config.gamma),
+    ] {
+        let clamped = val.clamp(-100.0, 100.0);
+        if clamped.abs() > 0.01 {
+            let _ = handle.set_property_f64(prop, clamped);
+        }
+    }
     Ok(handle)
+}
+
+/// The `aid` value for a player that is `muted` or not.
+pub(crate) const fn audio_track(muted: bool) -> &'static str {
+    if muted { "no" } else { "auto" }
+}
+
+/// Selects the audio track only while the player has sound; see `create_core`.
+pub(crate) fn set_audio_track(handle: &MpvHandle, muted: bool) -> Result<()> {
+    handle.set_property_string("aid", audio_track(muted))
 }
 
 /// Asks a render thread to stop and waits for it.
@@ -338,6 +363,12 @@ pub(crate) fn stop_and_join(shared: &RenderShared, worker: JoinHandle<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_muted_player_selects_no_audio_track() {
+        assert_eq!(audio_track(true), "no");
+        assert_eq!(audio_track(false), "auto");
+    }
 
     #[test]
     fn idle_signal_has_no_work() {

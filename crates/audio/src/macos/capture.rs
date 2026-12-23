@@ -5,7 +5,7 @@
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -30,6 +30,17 @@ use crate::fft::{AudioSpectrumSnapshot, FFT_SIZE, SpectrumAnalyzer};
 /// Interleaved stereo samples kept between two worker ticks.
 const MAX_PENDING: usize = FFT_SIZE * 8;
 const BLOCKED_AFTER: Duration = Duration::from_secs(10);
+/// How often the tap checks whether any process has output running, and the default output.
+const OUTPUT_CHECK: Duration = Duration::from_secs(1);
+/// While the input looks blocked, the tap is opened this often to check again ...
+const BLOCKED_RETRY: Duration = Duration::from_secs(30);
+/// ... for this long.
+const BLOCKED_PROBE: Duration = Duration::from_secs(2);
+/// Analysis interval bounds; see [`WasapiLoopbackCapture::set_frame_interval`].
+const MIN_ANALYSIS: Duration = Duration::from_millis(16);
+const MAX_ANALYSIS: Duration = Duration::from_millis(100);
+/// Analysis interval while the input is silent, unless the frame interval is longer.
+const SILENT_ANALYSIS: Duration = Duration::from_millis(50);
 
 #[link(name = "CoreAudio", kind = "framework")]
 unsafe extern "C" {
@@ -45,7 +56,49 @@ pub struct WasapiLoopbackCapture {
     wake: Arc<(Mutex<()>, Condvar)>,
     snapshot: Arc<Mutex<AudioSpectrumSnapshot>>,
     blocked: Arc<AtomicBool>,
+    /// Analysis interval in milliseconds.
+    interval_ms: Arc<AtomicU64>,
     thread: Option<JoinHandle<()>>,
+}
+
+/// What the capture thread shares with its owner.
+struct Shared<'a> {
+    stop: &'a AtomicBool,
+    paused: &'a AtomicBool,
+    wake: &'a (Mutex<()>, Condvar),
+    snapshot: &'a Mutex<AudioSpectrumSnapshot>,
+    blocked: &'a AtomicBool,
+    interval_ms: &'a AtomicU64,
+}
+
+impl Shared<'_> {
+    fn running(&self) -> bool {
+        !self.stop.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire)
+    }
+
+    fn wait(&self, duration: Duration) {
+        wait(self.stop, self.wake, duration);
+    }
+}
+
+/// The analysis interval for a frame interval: one analysis per frame, within bounds.
+fn analysis_interval(frame: Duration) -> Duration {
+    frame.clamp(MIN_ANALYSIS, MAX_ANALYSIS)
+}
+
+/// How long the analysis loop waits after a pass.
+fn analysis_wait(interval: Duration, silent: bool) -> Duration {
+    if silent {
+        interval.max(SILENT_ANALYSIS)
+    } else {
+        interval
+    }
+}
+
+/// Whether a tap is opened now: some process must have output running, and while the input
+/// looks blocked only every [`BLOCKED_RETRY`].
+fn tap_wanted(output_running: bool, blocked_since: Option<Instant>, now: Instant) -> bool {
+    output_running && blocked_since.is_none_or(|at| now.duration_since(at) >= BLOCKED_RETRY)
 }
 
 impl WasapiLoopbackCapture {
@@ -57,13 +110,23 @@ impl WasapiLoopbackCapture {
         let wake = Arc::new((Mutex::new(()), Condvar::new()));
         let snapshot = Arc::new(Mutex::new(AudioSpectrumSnapshot::SILENT));
         let blocked = Arc::new(AtomicBool::new(false));
+        let interval_ms = Arc::new(AtomicU64::new(MIN_ANALYSIS.as_millis() as u64));
         let thread = {
-            let blocked = Arc::clone(&blocked);
+            let (blocked, interval_ms) = (Arc::clone(&blocked), Arc::clone(&interval_ms));
             let (stop, paused) = (Arc::clone(&stop), Arc::clone(&paused));
             let (wake, snapshot) = (Arc::clone(&wake), Arc::clone(&snapshot));
             thread::Builder::new()
                 .name("frame-audio-tap".to_string())
-                .spawn(move || capture_thread(&stop, &paused, &wake, &snapshot, &blocked))
+                .spawn(move || {
+                    capture_thread(&Shared {
+                        stop: &stop,
+                        paused: &paused,
+                        wake: &wake,
+                        snapshot: &snapshot,
+                        blocked: &blocked,
+                        interval_ms: &interval_ms,
+                    });
+                })
                 .ok()
         };
         Self {
@@ -72,8 +135,16 @@ impl WasapiLoopbackCapture {
             wake,
             snapshot,
             blocked,
+            interval_ms,
             thread,
         }
+    }
+
+    /// Analyzes once per `frame`, the interval at which the renderer reads the spectrum, within
+    /// 16 to 100 ms. The default is 16 ms.
+    pub fn set_frame_interval(&self, frame: Duration) {
+        let ms = analysis_interval(frame).as_millis() as u64;
+        self.interval_ms.store(ms, Ordering::Release);
     }
 
     /// Releases the tap while paused.
@@ -145,28 +216,55 @@ fn default_output() -> Option<AudioObjectID> {
     }
 }
 
-fn capture_thread(
-    stop: &AtomicBool,
-    paused: &AtomicBool,
-    wake: &(Mutex<()>, Condvar),
-    shared: &Mutex<AudioSpectrumSnapshot>,
-    blocked: &AtomicBool,
-) {
+/// Opens the tap while someone may hear something, and analyzes it.
+///
+/// With no process running audio output there is nothing to hear, so no tap runs and the thread
+/// checks again every second. While the input looks blocked, the tap is opened for a short probe
+/// every 30 s instead of running on zeros.
+fn capture_thread(shared: &Shared<'_>) {
     let mut silence = Silence::default();
-    while !stop.load(Ordering::Acquire) {
-        if paused.load(Ordering::Acquire) {
-            wait(stop, wake, Duration::from_millis(500));
+    let mut blocked_since: Option<Instant> = None;
+    while !shared.stop.load(Ordering::Acquire) {
+        if shared.paused.load(Ordering::Acquire) {
+            shared.wait(Duration::from_millis(500));
             continue;
         }
+        let now = Instant::now();
+        if !tap_wanted(
+            other_audio::any_output_running_except_self(),
+            blocked_since,
+            now,
+        ) {
+            // `Silence` measures zeros while others play; an idle spell starts it over.
+            silence.since = None;
+            shared.wait(OUTPUT_CHECK);
+            continue;
+        }
+        let probe = blocked_since.map(|_| now + BLOCKED_PROBE);
         match Session::open(Taps::Everything) {
-            Ok(session) => session.run(stop, paused, wake, shared, &mut silence, blocked),
+            Ok(session) => {
+                if session.run(shared, &mut silence, probe) == End::Blocked {
+                    blocked_since = Some(Instant::now());
+                } else if !shared.blocked.load(Ordering::Acquire) {
+                    blocked_since = None;
+                }
+            }
             Err(error) => {
                 tracing::warn!(%error, "system audio capture failed; retrying");
-                wait(stop, wake, Duration::from_secs(5));
+                shared.wait(Duration::from_secs(5));
             }
         }
-        publish(shared, AudioSpectrumSnapshot::SILENT);
+        publish(shared.snapshot, AudioSpectrumSnapshot::SILENT);
     }
+}
+
+/// Why [`Session::run`] returned.
+#[derive(Debug, PartialEq, Eq)]
+enum End {
+    /// The input started to look blocked, or a probe heard nothing.
+    Blocked,
+    /// Stopped, paused, no output running any more, or the default output changed.
+    Other,
 }
 
 /// Tracks how long the input has been nothing but zeros.
@@ -177,16 +275,19 @@ struct Silence {
 }
 
 impl Silence {
-    /// Called about every second and a half until real sound arrives once.
-    fn check(&mut self, blocked: &AtomicBool) {
+    /// Called about every second until real sound arrives once. Returns whether the input now
+    /// looks blocked.
+    fn check(&mut self, blocked: &AtomicBool) -> bool {
         if self.heard {
-            return;
+            return false;
         }
         if !other_audio::any_other_output_running() {
             self.since = None;
         } else if self.since.get_or_insert_with(Instant::now).elapsed() >= BLOCKED_AFTER {
             blocked.store(true, Ordering::Release);
+            return true;
         }
+        false
     }
 }
 
@@ -298,49 +399,48 @@ impl Session {
         }
     }
 
-    /// Analyzes until stopped, paused or the default output changes.
-    fn run(
-        &self,
-        stop: &AtomicBool,
-        paused: &AtomicBool,
-        wake: &(Mutex<()>, Condvar),
-        shared: &Mutex<AudioSpectrumSnapshot>,
-        silence: &mut Silence,
-        blocked: &AtomicBool,
-    ) {
+    /// Analyzes until stopped, paused, the default output changes, no process has output
+    /// running, the input starts to look blocked, or `probe` passes without sound. A probe that
+    /// hears sound turns into a normal run.
+    fn run(&self, shared: &Shared<'_>, silence: &mut Silence, probe: Option<Instant>) -> End {
+        let mut probe = probe;
         let mut analyzer = SpectrumAnalyzer::new(self.sample_rate);
         let mut samples = Vec::with_capacity(MAX_PENDING);
         let mut was_silent = true;
         let output = default_output();
         let mut checked = Instant::now();
-        while !stop.load(Ordering::Acquire) && !paused.load(Ordering::Acquire) {
-            if checked.elapsed() >= Duration::from_millis(1500) {
+        while shared.running() {
+            if probe.is_some_and(|end| Instant::now() >= end) {
+                return End::Blocked;
+            }
+            if checked.elapsed() >= OUTPUT_CHECK {
                 checked = Instant::now();
-                if default_output() != output {
-                    return;
+                if default_output() != output || !other_audio::any_output_running_except_self() {
+                    return End::Other;
                 }
-                silence.check(blocked);
+                if probe.is_none() && silence.check(shared.blocked) {
+                    return End::Blocked;
+                }
             }
             self.drain(&mut samples);
             // Zeros are what an idle or denied tap delivers: skip the FFT for them.
             if samples.iter().any(|s| *s != 0.0) {
                 silence.heard = true;
-                blocked.store(false, Ordering::Release);
+                shared.blocked.store(false, Ordering::Release);
+                probe = None;
                 analyzer.push_stereo(&samples);
                 let snapshot = analyzer.compute_snapshot();
                 was_silent = snapshot.is_silent();
-                publish(shared, snapshot);
+                publish(shared.snapshot, snapshot);
             } else if !was_silent {
                 let snapshot = analyzer.decay_silence();
                 was_silent = snapshot.is_silent();
-                publish(shared, snapshot);
+                publish(shared.snapshot, snapshot);
             }
-            wait(
-                stop,
-                wake,
-                Duration::from_millis(if was_silent { 50 } else { 16 }),
-            );
+            let interval = Duration::from_millis(shared.interval_ms.load(Ordering::Acquire));
+            shared.wait(analysis_wait(interval, was_silent));
         }
+        End::Other
     }
 }
 
@@ -441,4 +541,36 @@ unsafe extern "C-unwind" fn io_proc(
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn analysis_follows_the_frame_interval_within_bounds() {
+        let ms = Duration::from_millis;
+        assert_eq!(analysis_interval(ms(33)), ms(33));
+        assert_eq!(analysis_interval(ms(4)), MIN_ANALYSIS);
+        assert_eq!(analysis_interval(ms(1000)), MAX_ANALYSIS);
+        assert_eq!(analysis_wait(ms(16), true), SILENT_ANALYSIS);
+        assert_eq!(analysis_wait(ms(100), true), ms(100));
+        assert_eq!(analysis_wait(ms(16), false), ms(16));
+    }
+
+    #[test]
+    fn no_tap_runs_without_output() {
+        let now = Instant::now();
+        assert!(!tap_wanted(false, None, now));
+        assert!(tap_wanted(true, None, now));
+    }
+
+    #[test]
+    fn a_blocked_input_is_probed_every_retry_interval() {
+        let now = Instant::now();
+        assert!(!tap_wanted(true, Some(now), now));
+        assert!(!tap_wanted(true, Some(now), now + BLOCKED_RETRY / 2));
+        assert!(tap_wanted(true, Some(now), now + BLOCKED_RETRY));
+        assert!(!tap_wanted(false, Some(now), now + BLOCKED_RETRY));
+    }
 }

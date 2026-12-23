@@ -12,9 +12,16 @@ use std::time::{Duration, Instant};
 pub use crate::media_types::{
     MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand,
 };
-use crate::subprocess;
+use crate::notify::{PlayerNotifications, Wake};
+use crate::{process, subprocess};
 
-const POLL_INTERVAL: Duration = Duration::from_secs(2);
+/// How often the players are asked while nothing wakes the query thread. Music and Spotify post a
+/// notification on every track or state change, and the position is moved forward in between.
+const POLL_INTERVAL: Duration = Duration::from_secs(10);
+/// How often the browsers are asked for a `YouTube Music` tab; the last answer is kept between.
+const BROWSER_INTERVAL: Duration = Duration::from_secs(15);
+/// The longest wait before a source that keeps failing is asked again.
+const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// Empty answers in a row that keep the last track: players report nothing while changing tracks.
 const MAX_HELD_POLLS: u8 = 2;
 /// Long enough for the user to answer the permission prompt.
@@ -101,6 +108,7 @@ pub fn can_control(source_app_id: &str) -> bool {
 const MUSIC_ARTWORK_SCRIPT: &str =
     r#"tell application "Music" to get raw data of artwork 1 of current track"#;
 
+/// One Apple Event per window: the browser filters the tabs itself.
 macro_rules! tab_script {
     ($app:literal, $title:literal) => {
         concat!(
@@ -108,17 +116,22 @@ macro_rules! tab_script {
             $app,
             "\"\n",
             "    repeat with w in windows\n",
-            "        repeat with t in tabs of w\n",
-            "            if URL of t starts with \"https://music.youtube.com/\" then return ",
+            "        set hits to ",
             $title,
-            " of t\n",
-            "        end repeat\n",
+            " of every tab of w whose URL starts with \"https://music.youtube.com/\"\n",
+            "        if hits is not {} then return item 1 of hits\n",
             "    end repeat\n",
             "end tell\n",
             "return \"\""
         )
     };
 }
+
+/// Process name, source id and script of each player.
+const PLAYERS: [(&str, &str, &str); 2] = [
+    ("Music", "AppleMusic", MUSIC_SCRIPT),
+    ("Spotify", "Spotify", SPOTIFY_SCRIPT),
+];
 
 /// Process name, source id and script of each supported browser. Firefox has no tab scripting.
 const BROWSERS: [(&str, &str, &str); 4] = [
@@ -222,9 +235,13 @@ pub struct SmtcMediaMonitor {
     commands_done: Arc<AtomicU64>,
     /// Asks the query thread for an answer now, after a command; guards its condition variable.
     query_wake: Arc<(Mutex<bool>, Condvar)>,
+    /// Set by a player notification or a command: the players are asked again despite failures.
+    notified: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
+    /// Dropped in `stop`, before the threads are joined.
+    notifications: Option<PlayerNotifications>,
     threads: Vec<JoinHandle<()>>,
 }
 
@@ -241,6 +258,10 @@ impl SmtcMediaMonitor {
         exclude_browsers: bool,
     ) -> Self {
         let mut monitor = Self::idle(MediaMetadataSnapshot::default());
+        monitor.notifications = PlayerNotifications::start(Wake {
+            query: Arc::clone(&monitor.query_wake),
+            notified: Arc::clone(&monitor.notified),
+        });
         let worker = monitor.worker(source_filter, fetch_artwork, exclude_browsers);
         let transport = worker.clone();
         // Commands get their own thread, so a click never waits for a query in progress.
@@ -267,12 +288,14 @@ impl SmtcMediaMonitor {
             commands_sent: Arc::new(AtomicU64::new(0)),
             commands_done: Arc::new(AtomicU64::new(0)),
             query_wake: Arc::new((Mutex::new(false), Condvar::default())),
+            notified: Arc::new(AtomicBool::new(false)),
             revision: Arc::new(AtomicU64::new(0)),
             timeline_revision: Arc::new(AtomicU64::new(0)),
             shared: Arc::new(Mutex::new(SharedState {
                 snapshot,
                 sampled_at: Instant::now(),
             })),
+            notifications: None,
             threads: Vec::new(),
         }
     }
@@ -290,6 +313,7 @@ impl SmtcMediaMonitor {
             commands_sent: Arc::clone(&self.commands_sent),
             commands_done: Arc::clone(&self.commands_done),
             query_wake: Arc::clone(&self.query_wake),
+            notified: Arc::clone(&self.notified),
             revision: Arc::clone(&self.revision),
             timeline_revision: Arc::clone(&self.timeline_revision),
             shared: Arc::clone(&self.shared),
@@ -371,6 +395,7 @@ impl SmtcMediaMonitor {
     }
 
     pub fn stop(&mut self) {
+        self.notifications = None;
         self.stop.store(true, Ordering::Release);
         if let Ok(_guard) = self.wake.0.lock() {
             self.wake.1.notify_all();
@@ -398,6 +423,7 @@ struct Worker {
     commands_sent: Arc<AtomicU64>,
     commands_done: Arc<AtomicU64>,
     query_wake: Arc<(Mutex<bool>, Condvar)>,
+    notified: Arc<AtomicBool>,
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
@@ -414,17 +440,22 @@ struct QueryStart {
 }
 
 impl Worker {
-    /// The query thread: asks the players every [`POLL_INTERVAL`], and soon after a command.
+    /// The query thread: asks the players every [`POLL_INTERVAL`], and soon after a command or a
+    /// player notification.
     fn run(&self) {
         let mut previous = MediaMetadataSnapshot::default();
         let mut held = 0;
+        let mut schedule = Schedule::default();
         while !self.stop.load(Ordering::Acquire) {
             if self.paused.load(Ordering::Acquire) {
                 self.sleep();
                 continue;
             }
+            if self.notified.swap(false, Ordering::AcqRel) {
+                schedule.players.iter_mut().for_each(Backoff::reset);
+            }
             let start = self.query_start();
-            let (mut next, sampled_at) = self.query();
+            let (mut next, sampled_at) = self.query(&mut schedule, Instant::now());
             if holds_previous(&previous, &next, &mut held) {
                 self.sleep();
                 continue;
@@ -455,12 +486,14 @@ impl Worker {
                 .unwrap_or_default();
             for command in commands {
                 if let Some((process, script)) = transport_script(&source, command)
-                    && self.is_running(process)
+                    && process::running_names().contains(process)
                 {
                     self.script(script, MAX_TEXT_BYTES);
                 }
             }
             self.commands_done.store(sent, Ordering::Release);
+            // The player answered a command: ask it again even if it failed before.
+            self.notified.store(true, Ordering::Release);
             // The player has the command now: ask it for the outcome.
             if let Ok(mut now) = self.query_wake.0.lock() {
                 *now = true;
@@ -563,43 +596,51 @@ impl Worker {
         self.command("/usr/bin/osascript", &["-e", script], max_bytes)
     }
 
-    fn is_running(&self, process: &str) -> bool {
-        self.command("/usr/bin/pgrep", &["-x", process], MAX_TEXT_BYTES)
-            .is_some()
-    }
-
     /// The first playing source, else the first paused one, else nothing; with the time the
-    /// answer was sampled.
-    fn query(&self) -> (MediaMetadataSnapshot, Instant) {
+    /// answer was sampled. Only running apps that are due in `schedule` are asked.
+    fn query(&self, schedule: &mut Schedule, now: Instant) -> (MediaMetadataSnapshot, Instant) {
+        let running = process::running_names();
         let mut paused = None;
-        for (process, source, script) in [
-            ("Music", "AppleMusic", MUSIC_SCRIPT),
-            ("Spotify", "Spotify", SPOTIFY_SCRIPT),
-        ] {
-            if !self.source_filter.matches(source) || !self.is_running(process) {
+        for ((process, source, script), backoff) in PLAYERS.into_iter().zip(&mut schedule.players) {
+            if !self.source_filter.matches(source)
+                || !running.contains(process)
+                || !backoff.due(now)
+            {
                 continue;
             }
             let started = Instant::now();
-            let found = self
-                .script(script, MAX_TEXT_BYTES)
-                .and_then(|out| parse_player(&out, source));
+            let output = self.script(script, MAX_TEXT_BYTES);
             let sampled_at = midpoint(started, Instant::now());
-            match found {
+            backoff.record(
+                output.is_some(),
+                Duration::ZERO,
+                POLL_INTERVAL,
+                Instant::now(),
+            );
+            match output.and_then(|out| parse_player(&out, source)) {
                 Some(s) if s.state == MediaPlaybackState::Playing => return (s, sampled_at),
                 Some(s) => paused = paused.or(Some((s, sampled_at))),
                 None => {}
             }
         }
         if !self.exclude_browsers {
-            for (process, source, script) in BROWSERS {
-                if !self.source_filter.matches(source) || !self.is_running(process) {
+            for ((process, source, script), tab) in BROWSERS.into_iter().zip(&mut schedule.tabs) {
+                if !self.source_filter.matches(source) || !running.contains(process) {
+                    tab.last = None;
                     continue;
                 }
-                let found = self
-                    .script(script, MAX_TEXT_BYTES)
-                    .and_then(|out| parse_tab_title(&out, source));
-                if let Some(snapshot) = found {
-                    return (snapshot, Instant::now());
+                if tab.backoff.due(now) {
+                    let output = self.script(script, MAX_TEXT_BYTES);
+                    tab.backoff.record(
+                        output.is_some(),
+                        BROWSER_INTERVAL,
+                        BROWSER_INTERVAL,
+                        Instant::now(),
+                    );
+                    tab.last = output.and_then(|out| parse_tab_title(&out, source));
+                }
+                if let Some(snapshot) = &tab.last {
+                    return (snapshot.clone(), Instant::now());
                 }
             }
         }
@@ -617,6 +658,56 @@ impl Worker {
         let output = self.script(MUSIC_ARTWORK_SCRIPT, MAX_ARTWORK_BYTES * 2 + 64)?;
         parse_raw_data(&output).map(Arc::from)
     }
+}
+
+/// When a source is asked next. A failed answer (script error, timeout, denied permission)
+/// doubles the wait up to [`MAX_BACKOFF`]; an answer resets it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Backoff {
+    failures: u32,
+    next: Option<Instant>,
+}
+
+impl Backoff {
+    fn due(&self, now: Instant) -> bool {
+        self.next.is_none_or(|next| now >= next)
+    }
+
+    /// Records an answer at `now`: next ask after `interval`, or after `retry` doubled per
+    /// failure in a row.
+    fn record(&mut self, ok: bool, interval: Duration, retry: Duration, now: Instant) {
+        self.failures = if ok {
+            0
+        } else {
+            self.failures.saturating_add(1)
+        };
+        let wait = if ok {
+            interval
+        } else {
+            retry
+                .saturating_mul(1 << self.failures.min(16))
+                .min(MAX_BACKOFF)
+        };
+        self.next = Some(now + wait);
+    }
+
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// A browser's last `YouTube Music` tab, kept between scans.
+#[derive(Debug, Default)]
+struct TabScan {
+    backoff: Backoff,
+    last: Option<MediaMetadataSnapshot>,
+}
+
+/// The query thread's per-source state, in the order of [`PLAYERS`] and [`BROWSERS`].
+#[derive(Debug, Default)]
+struct Schedule {
+    players: [Backoff; PLAYERS.len()],
+    tabs: [TabScan; BROWSERS.len()],
 }
 
 /// Whether an empty answer should be ignored for now; `held` counts the ignored ones.
@@ -998,6 +1089,46 @@ mod tests {
         let end = start + Duration::from_millis(800);
         assert_eq!(midpoint(start, end), start + Duration::from_millis(400));
         assert_eq!(midpoint(end, start), end);
+    }
+
+    #[test]
+    fn failures_double_the_wait_up_to_a_minute() {
+        let now = Instant::now();
+        let mut backoff = Backoff::default();
+        assert!(backoff.due(now));
+        let retry = Duration::from_secs(10);
+        let waits: Vec<Duration> = (0..4)
+            .map(|_| {
+                backoff.record(false, Duration::ZERO, retry, now);
+                backoff.next.unwrap() - now
+            })
+            .collect();
+        assert_eq!(waits, [20, 40, 60, 60].map(Duration::from_secs));
+        assert!(!backoff.due(now + Duration::from_secs(59)));
+        backoff.reset();
+        assert!(backoff.due(now));
+    }
+
+    #[test]
+    fn an_answer_resets_the_failures_and_waits_the_interval() {
+        let now = Instant::now();
+        let mut backoff = Backoff::default();
+        backoff.record(false, BROWSER_INTERVAL, BROWSER_INTERVAL, now);
+        backoff.record(true, BROWSER_INTERVAL, BROWSER_INTERVAL, now);
+        assert_eq!(backoff.failures, 0);
+        assert!(!backoff.due(now + Duration::from_secs(14)));
+        assert!(backoff.due(now + BROWSER_INTERVAL));
+        // Players answered are asked at every query.
+        backoff.record(true, Duration::ZERO, POLL_INTERVAL, now);
+        assert!(backoff.due(now));
+    }
+
+    #[test]
+    fn browser_scripts_filter_tabs_in_one_event_per_window() {
+        for (_, _, script) in BROWSERS {
+            assert!(script.contains("of every tab of w whose URL starts with"));
+            assert!(!script.contains("repeat with t"));
+        }
     }
 
     #[test]

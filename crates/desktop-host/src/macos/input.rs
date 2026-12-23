@@ -3,30 +3,28 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSEvent, NSScreen};
+use objc2_app_kit::NSEvent;
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType, CGMouseButton};
 
-use super::pause::{application_windows, in_points};
-
-/// The bounds of the application windows, front to back.
-fn window_bounds() -> Vec<PixelRect> {
-    application_windows()
-        .into_iter()
-        .map(|w| w.bounds)
-        .collect()
-}
-use crate::{CursorSnapshot, MonitorInfo, PixelRect};
+use super::pause::{AppWindow, application_windows};
+use crate::{CursorSnapshot, MonitorInfo};
 
 /// How long a window list read for hover is used while the cursor moves.
 const WINDOWS_MAX_AGE: Duration = Duration::from_millis(250);
 
-/// Projects a point (global points, top-left origin) onto `monitors`; `over_desktop` is unset.
-fn project(x: f64, y: f64, monitors: &[MonitorInfo]) -> Option<CursorSnapshot> {
+/// Projects a point (global points, top-left origin) onto `monitors`, whose rectangles in points
+/// are `points` (same order); `over_desktop` is unset.
+fn project(
+    x: f64,
+    y: f64,
+    monitors: &[MonitorInfo],
+    points: &[MonitorInfo],
+) -> Option<CursorSnapshot> {
     let (px, py) = (x.floor() as i32, y.floor() as i32);
-    let monitor = monitors
+    let (monitor, _) = monitors
         .iter()
-        .find(|m| in_points(m).bounds.contains_point(px, py))?;
+        .zip(points)
+        .find(|(_, p)| p.bounds.contains_point(px, py))?;
     let scale = f64::from(monitor.dpi_x) / f64::from(crate::DEFAULT_DPI);
     let local_x = (x - f64::from(monitor.bounds.left)) * scale;
     let local_y = (y - f64::from(monitor.bounds.top)) * scale;
@@ -175,13 +173,16 @@ fn press_update(
     }
 }
 
-/// The application windows, read again for hover only when the cursor moved and the last read
-/// is [`WINDOWS_MAX_AGE`] old. Reading the list costs a window server round trip.
+/// The application windows, shared by hover and the pause check. Hover reads the list again
+/// only when the cursor moved and the last read, by either, is [`WINDOWS_MAX_AGE`] old. Reading
+/// the list costs a window server round trip.
 #[derive(Debug, Default)]
 pub(crate) struct WindowCache {
-    windows: Vec<PixelRect>,
-    /// When the list was read and where the cursor was then.
-    read: Option<(Instant, (i32, i32))>,
+    windows: Vec<AppWindow>,
+    /// When the list was last read.
+    read_at: Option<Instant>,
+    /// Where the cursor was at the last read for hover or a press.
+    cursor: Option<(i32, i32)>,
 }
 
 impl WindowCache {
@@ -190,13 +191,14 @@ impl WindowCache {
         &mut self,
         cursor: (i32, i32),
         now: Instant,
-        read: impl FnOnce() -> Vec<PixelRect>,
-    ) -> &[PixelRect] {
-        let stale = self.read.is_none_or(|(at, seen)| {
-            seen != cursor && now.saturating_duration_since(at) >= WINDOWS_MAX_AGE
+        read: impl FnOnce() -> Vec<AppWindow>,
+    ) -> &[AppWindow] {
+        let stale = self.read_at.is_none_or(|at| {
+            self.cursor != Some(cursor) && now.saturating_duration_since(at) >= WINDOWS_MAX_AGE
         });
         if stale {
-            self.store(cursor, now, read());
+            self.cursor = Some(cursor);
+            self.refresh(now, read);
         }
         &self.windows
     }
@@ -206,31 +208,37 @@ impl WindowCache {
         &mut self,
         cursor: (i32, i32),
         now: Instant,
-        read: impl FnOnce() -> Vec<PixelRect>,
-    ) -> &[PixelRect] {
-        self.store(cursor, now, read());
-        &self.windows
+        read: impl FnOnce() -> Vec<AppWindow>,
+    ) -> &[AppWindow] {
+        self.cursor = Some(cursor);
+        self.refresh(now, read)
     }
 
-    fn store(&mut self, cursor: (i32, i32), now: Instant, windows: Vec<PixelRect>) {
-        self.windows = windows;
-        self.read = Some((now, cursor));
+    /// A list read now, for the pause check; hover reuses it.
+    pub(crate) fn refresh(
+        &mut self,
+        now: Instant,
+        read: impl FnOnce() -> Vec<AppWindow>,
+    ) -> &[AppWindow] {
+        self.windows = read();
+        self.read_at = Some(now);
+        &self.windows
     }
 }
 
-/// The cursor on `monitors`; `state` follows the primary button (see [`PressState`]).
-/// `over_desktop` is where the press started while the button is held, else whether the cursor
-/// is on the empty desktop.
+/// The cursor on `monitors` (with their rectangles in points, same order); `state` follows the
+/// primary button (see [`PressState`]). `over_desktop` is where the press started while the
+/// button is held, else whether the cursor is on the empty desktop. `primary_height` is the
+/// height of the primary display in points: AppKit measures from its bottom.
 pub(crate) fn cursor_snapshot(
-    mtm: MainThreadMarker,
+    primary_height: f64,
     monitors: &[MonitorInfo],
+    points: &[MonitorInfo],
     state: &Cell<PressState>,
     windows: &mut WindowCache,
 ) -> Option<CursorSnapshot> {
-    // AppKit measures from the bottom of the primary display.
-    let primary_height = NSScreen::screens(mtm).firstObject()?.frame().size.height;
     let location = NSEvent::mouseLocation();
-    let cursor = project(location.x, primary_height - location.y, monitors);
+    let cursor = project(location.x, primary_height - location.y, monitors, points);
     // The button and the counter are read from the same source, so they agree on a press.
     // Reading them needs no permission; the counter counts presses since login.
     let source = CGEventSourceStateID::CombinedSessionState;
@@ -239,15 +247,15 @@ pub(crate) fn cursor_snapshot(
     let now = Instant::now();
     let next = press_update(state.get(), count, down, now, || {
         cursor.as_ref().is_some_and(|c| {
-            let windows = windows.fresh(c.screen_xy, now, window_bounds);
-            hover_over_desktop(c.screen_xy, monitors, windows)
+            let windows = windows.fresh(c.screen_xy, now, application_windows);
+            hover_over_desktop(c.screen_xy, points, windows)
         })
     });
     state.set(next);
     let cursor = cursor?;
     let over_desktop = next.press.unwrap_or_else(|| {
-        let windows = windows.for_hover(cursor.screen_xy, now, window_bounds);
-        hover_over_desktop(cursor.screen_xy, monitors, windows)
+        let windows = windows.for_hover(cursor.screen_xy, now, application_windows);
+        hover_over_desktop(cursor.screen_xy, points, windows)
     });
     Some(CursorSnapshot {
         over_desktop,
@@ -256,18 +264,21 @@ pub(crate) fn cursor_snapshot(
 }
 
 /// Whether `(x, y)` is on the empty desktop: inside a work area, which excludes the menu bar and
-/// the Dock, and under none of `windows`.
-fn hover_over_desktop((x, y): (i32, i32), monitors: &[MonitorInfo], windows: &[PixelRect]) -> bool {
-    monitors
-        .iter()
-        .any(|m| in_points(m).work_area.contains_point(x, y))
-        && !windows.iter().any(|w| w.contains_point(x, y))
+/// the Dock, and under none of `windows`. `points` are the monitors in points.
+fn hover_over_desktop((x, y): (i32, i32), points: &[MonitorInfo], windows: &[AppWindow]) -> bool {
+    points.iter().any(|m| m.work_area.contains_point(x, y))
+        && !windows.iter().any(|w| w.bounds.contains_point(x, y))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::PixelRect;
+    use crate::macos::pause::in_points;
+
+    fn window(bounds: PixelRect) -> AppWindow {
+        AppWindow { pid: 1, bounds }
+    }
 
     #[test]
     fn cursor_is_reported_in_physical_pixels_of_its_monitor() {
@@ -280,9 +291,10 @@ mod tests {
             dpi_y: 192,
             is_primary: false,
         }];
-        let cursor = project(1612.0, 50.0, &monitors).unwrap();
+        let points = monitors.each_ref().map(in_points);
+        let cursor = project(1612.0, 50.0, &monitors, &points).unwrap();
         assert_eq!(cursor.local_px, (200, 100));
-        assert_eq!(project(10.0, 10.0, &monitors), None);
+        assert_eq!(project(10.0, 10.0, &monitors, &points), None);
     }
 
     fn clicks(count: u32, on_desktop: bool) -> ShortClicks {
@@ -498,7 +510,7 @@ mod tests {
     #[test]
     fn hover_is_over_the_desktop_only_in_the_work_area_outside_windows() {
         let monitors = [monitor()];
-        let windows = [PixelRect::new(50, 20, 100, 60)];
+        let windows = [window(PixelRect::new(50, 20, 100, 60))];
         assert!(hover_over_desktop((10, 50), &monitors, &windows));
         assert!(!hover_over_desktop((60, 30), &monitors, &windows));
         // The menu bar and the Dock.
@@ -514,18 +526,40 @@ mod tests {
         let mut reads = 0;
         let mut read = || {
             reads += 1;
-            vec![PixelRect::new(0, 0, reads, reads)]
+            vec![window(PixelRect::new(0, 0, reads, reads))]
         };
         cache.for_hover((1, 1), start, &mut read);
         // Moved, but too soon.
         cache.for_hover((2, 1), start + Duration::from_millis(100), &mut read);
         // Old enough, but the cursor has not moved since the read.
         cache.for_hover((1, 1), start + Duration::from_secs(5), &mut read);
-        assert_eq!(cache.windows, [PixelRect::new(0, 0, 1, 1)]);
+        assert_eq!(cache.windows, [window(PixelRect::new(0, 0, 1, 1))]);
         cache.for_hover((2, 1), start + WINDOWS_MAX_AGE, &mut read);
-        assert_eq!(cache.windows, [PixelRect::new(0, 0, 2, 2)]);
+        assert_eq!(cache.windows, [window(PixelRect::new(0, 0, 2, 2))]);
         // A press always reads the list.
         cache.fresh((2, 1), start + WINDOWS_MAX_AGE, &mut read);
-        assert_eq!(cache.windows, [PixelRect::new(0, 0, 3, 3)]);
+        assert_eq!(cache.windows, [window(PixelRect::new(0, 0, 3, 3))]);
+    }
+
+    #[test]
+    fn hover_reuses_a_list_the_pause_check_just_read() {
+        let mut cache = WindowCache::default();
+        let start = Instant::now();
+        let mut reads = 0;
+        let mut read = || {
+            reads += 1;
+            vec![window(PixelRect::new(0, 0, reads, reads))]
+        };
+        cache.for_hover((1, 1), start, &mut read);
+        cache.refresh(start + Duration::from_secs(1), &mut read);
+        // Moved, and the hover read is old, but the pause read is new.
+        cache.for_hover((5, 5), start + Duration::from_millis(1100), &mut read);
+        assert_eq!(cache.windows, [window(PixelRect::new(0, 0, 2, 2))]);
+        cache.for_hover(
+            (6, 6),
+            start + Duration::from_secs(1) + WINDOWS_MAX_AGE,
+            &mut read,
+        );
+        assert_eq!(cache.windows, [window(PixelRect::new(0, 0, 3, 3))]);
     }
 }

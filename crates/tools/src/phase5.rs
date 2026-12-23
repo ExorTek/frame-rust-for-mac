@@ -25,6 +25,8 @@ use frame_scene::{AppSettings, scan_wallpaper_library};
 #[cfg(any(windows, target_os = "linux"))]
 use frame_scene::{WallpaperProject, WallpaperType};
 
+#[cfg(target_os = "macos")]
+use crate::has_flag;
 #[cfg(windows)]
 use crate::install_ctrlc_flag;
 use crate::parse_str_flag;
@@ -306,8 +308,11 @@ fn saved_monitor_usable(_name: &str) -> bool {
 /// Whether the user chose all displays, so the default display must not narrow the wallpaper: the
 /// manager says so with `--all-displays`, and a run from the settings alone (`restoring`) brings
 /// back an all-displays wallpaper as it was.
-#[cfg(any(windows, target_os = "linux"))]
-fn wants_all_displays(flag_args: &[String], settings: &AppSettings, restoring: bool) -> bool {
+pub(crate) fn wants_all_displays(
+    flag_args: &[String],
+    settings: &AppSettings,
+    restoring: bool,
+) -> bool {
     has_flag(flag_args, "--all-displays")
         || (restoring
             && settings.monitors.contains_key("default")

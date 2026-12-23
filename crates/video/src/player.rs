@@ -650,6 +650,11 @@ impl VideoPlayer {
         if self.muted == muted {
             return Ok(());
         }
+        // A failed track switch only costs the PERF-06 saving or the sound; mute still applies.
+        #[cfg(target_os = "macos")]
+        if let Err(error) = crate::render_api::set_audio_track(&self.handle, muted) {
+            tracing::warn!(%error, muted, "mpv audio track not switched");
+        }
         self.handle.set_property_flag("mute", muted)?;
         self.muted = muted;
         Ok(())

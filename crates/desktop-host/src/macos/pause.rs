@@ -1,4 +1,5 @@
-//! Pause signals on macOS: covering windows, locked session, Low Power Mode and battery.
+//! Pause signals on macOS: covering windows, locked session, Low Power Mode, battery, a sleeping
+//! display and a wallpaper window that no pixel of is on screen.
 //!
 //! Every monitor is evaluated on its own, so `FullscreenPauseScope` is treated as `PerMonitor`.
 //! Per-application rules match the bundle ID of the front app (`NSWorkspace.frontmostApplication`).
@@ -28,12 +29,54 @@ unsafe extern "C" {
     fn IOPSGetProvidingPowerSourceType(snapshot: &CFType) -> Option<NonNull<CFString>>;
 }
 
+// SAFETY: the signature matches `CGDisplayIsAsleep` in `CoreGraphics/CGDisplayConfiguration.h`;
+// `boolean_t` is a 32-bit integer.
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    /// Whether the display sleeps; false for an unknown display.
+    safe fn CGDisplayIsAsleep(display: u32) -> i32;
+}
+
+/// Whether the display `handle` (a `CGDirectDisplayID`, see `monitor.rs`) sleeps.
+pub(crate) fn display_asleep(handle: isize) -> bool {
+    u32::try_from(handle).is_ok_and(|id| CGDisplayIsAsleep(id) != 0)
+}
+
 /// Signals that apply to every monitor alike.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SystemState {
     pub(crate) session_locked: bool,
     pub(crate) low_power: bool,
     pub(crate) on_battery: bool,
+}
+
+/// Signals that belong to one monitor and its wallpaper window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct MonitorSignals {
+    /// The display sleeps (`CGDisplayIsAsleep`).
+    pub(crate) asleep: bool,
+    /// No pixel of the wallpaper window is on screen: a fullscreen Space, the screen saver or a
+    /// sleeping display (`NSWindow.occlusionState`).
+    pub(crate) occluded: bool,
+}
+
+/// The reason a sleeping display or a hidden wallpaper pauses, if the settings allow it.
+///
+/// A sleeping display counts as a locked session, so it follows "pause when locked". A hidden
+/// wallpaper follows the covering-window settings, so a user who keeps them off keeps the sound.
+fn hidden_reason(signals: MonitorSignals, policy: &PausePolicy) -> Option<PauseReason> {
+    if signals.asleep && policy.pause_on_session_lock {
+        return Some(PauseReason::SessionLocked);
+    }
+    if signals.occluded {
+        if policy.pause_on_fullscreen {
+            return Some(PauseReason::BorderlessFullscreen);
+        }
+        if policy.pause_on_maximized {
+            return Some(PauseReason::MaximizedWindow);
+        }
+    }
+    None
 }
 
 /// Converts a monitor into global points with a top-left origin, the space window bounds use.
@@ -93,19 +136,22 @@ pub(crate) fn app_rule_mute(front: Option<&FrontApp>, policy: &PausePolicy) -> b
     evaluate_app_rule_mute(&rule_signals(front, SystemState::default()), policy)
 }
 
-/// Decides one monitor's state. `windows` are application windows, front to back.
+/// Decides one monitor's state. `monitor` is in points (see [`in_points`]); `windows` are
+/// application windows, front to back.
 ///
 /// A Keep Running rule applies only to a monitor whose work area a window of the front app
-/// covers; any other monitor is decided as if no rule matched.
+/// covers; any other monitor is decided as if no rule matched. `own` adds the display's sleep and
+/// the wallpaper window's visibility, which pause only a monitor that would otherwise run.
 pub(crate) fn monitor_state(
     monitor: &MonitorInfo,
     safe_top: i32,
     windows: &[AppWindow],
     front: Option<&FrontApp>,
     system: SystemState,
+    own: MonitorSignals,
     policy: &PausePolicy,
 ) -> PauseReason {
-    let mut area = in_points(monitor);
+    let mut area = monitor.clone();
     area.bounds.top += safe_top;
     let tolerance = policy.fullscreen_tolerance_px;
     let covering = |rect: PixelRect| {
@@ -133,9 +179,13 @@ pub(crate) fn monitor_state(
     if maximized {
         signals.maximized_monitors.push(area.handle);
     }
-    evaluate_pause_states(std::slice::from_ref(&area), &signals, policy)
+    let reason = evaluate_pause_states(std::slice::from_ref(&area), &signals, policy)
         .first()
-        .map_or(PauseReason::Active, |(_, reason)| *reason)
+        .map_or(PauseReason::Active, |(_, reason)| *reason);
+    if reason.is_paused() {
+        return reason;
+    }
+    hidden_reason(own, policy).unwrap_or(reason)
 }
 
 /// The front app, or `None` when it is this process or has no bundle ID.
@@ -259,11 +309,12 @@ mod tests {
             bounds: window,
         }];
         monitor_state(
-            monitor,
+            &in_points(monitor),
             safe_top,
             &windows,
             None,
             SystemState::default(),
+            MonitorSignals::default(),
             &policy,
         )
     }
@@ -311,9 +362,26 @@ mod tests {
         policy: &PausePolicy,
     ) -> [PauseReason; 2] {
         let system = SystemState::default();
+        let own = MonitorSignals::default();
         [
-            monitor_state(&laptop(), 38, windows, front, system, policy),
-            monitor_state(&external(), 0, windows, front, system, policy),
+            monitor_state(
+                &in_points(&laptop()),
+                38,
+                windows,
+                front,
+                system,
+                own,
+                policy,
+            ),
+            monitor_state(
+                &in_points(&external()),
+                0,
+                windows,
+                front,
+                system,
+                own,
+                policy,
+            ),
         ]
     }
 
@@ -481,9 +549,86 @@ mod tests {
             pause_on_battery: true,
             ..PausePolicy::default()
         };
-        let reason = |system| monitor_state(&laptop(), 38, &[], None, system, &policy);
+        let reason = |system| {
+            let own = MonitorSignals::default();
+            monitor_state(&in_points(&laptop()), 38, &[], None, system, own, &policy)
+        };
         assert_eq!(reason(locked), PauseReason::SessionLocked);
         assert_eq!(reason(battery), PauseReason::OnBattery);
         assert_eq!(reason(SystemState::default()), PauseReason::Active);
+    }
+
+    fn hidden(own: MonitorSignals, policy: &PausePolicy) -> PauseReason {
+        let system = SystemState::default();
+        monitor_state(&in_points(&laptop()), 38, &[], None, system, own, policy)
+    }
+
+    const ASLEEP: MonitorSignals = MonitorSignals {
+        asleep: true,
+        occluded: true,
+    };
+    const OCCLUDED: MonitorSignals = MonitorSignals {
+        asleep: false,
+        occluded: true,
+    };
+
+    #[test]
+    fn a_sleeping_display_pauses_like_a_lock() {
+        assert_eq!(
+            hidden(ASLEEP, &PausePolicy::default()),
+            PauseReason::SessionLocked
+        );
+    }
+
+    #[test]
+    fn a_hidden_wallpaper_pauses_with_the_covering_settings() {
+        let policy = PausePolicy::default();
+        assert_eq!(hidden(OCCLUDED, &policy), PauseReason::BorderlessFullscreen);
+        let maximized_only = PausePolicy {
+            pause_on_fullscreen: false,
+            ..PausePolicy::default()
+        };
+        assert_eq!(
+            hidden(OCCLUDED, &maximized_only),
+            PauseReason::MaximizedWindow
+        );
+    }
+
+    #[test]
+    fn hidden_signals_do_not_pause_with_their_settings_off() {
+        let policy = PausePolicy {
+            pause_on_fullscreen: false,
+            pause_on_maximized: false,
+            pause_on_session_lock: false,
+            ..PausePolicy::default()
+        };
+        assert_eq!(hidden(ASLEEP, &policy), PauseReason::Active);
+        assert_eq!(hidden(OCCLUDED, &policy), PauseReason::Active);
+        assert_eq!(
+            hidden(MonitorSignals::default(), &PausePolicy::default()),
+            PauseReason::Active
+        );
+    }
+
+    #[test]
+    fn a_system_reason_wins_over_a_hidden_wallpaper() {
+        let policy = PausePolicy {
+            pause_on_battery: true,
+            ..PausePolicy::default()
+        };
+        let battery = SystemState {
+            on_battery: true,
+            ..SystemState::default()
+        };
+        let reason = monitor_state(
+            &in_points(&laptop()),
+            38,
+            &[],
+            None,
+            battery,
+            OCCLUDED,
+            &policy,
+        );
+        assert_eq!(reason, PauseReason::OnBattery);
     }
 }
