@@ -622,6 +622,8 @@ frame-rust, so no settings, LaunchAgent or permission grants exist.
 - [ ] **Uninstall**: quitting and deleting the app leaves no running `frame-tools`.
 
 ### Memory (Activity Monitor, Memory column; 1 display unless noted)
+Dropped (owner, 2026-12-23): the manager header shows worker memory (macOS Phase 14). One sample
+row is kept; WebKit processes are not counted.
 | State | frame-rust | frame-tools (each) |
 |---|---|---|
 | Manager open, no wallpaper | | — |
@@ -629,7 +631,7 @@ frame-rust, so no settings, LaunchAgent or permission grants exist.
 | Video 1080p | | |
 | GIF | | |
 | Web | | |
-| Scene | | |
+| Scene (3085606089, manager open) | 30.7 MB | 690.3 MB |
 | Live2D | | |
 | Music (visualizer on) | | |
 | Video, 2 displays | | |
@@ -715,7 +717,7 @@ Upstream changes merged in `a36e09a` that touch the macOS build.
 - [x] **GPU device loss** (observe only; it cannot be forced): if `GPU device lost; rebuilding the
   renderer.` appears in the worker log, the wallpaper comes back within a second. After 3 losses
   within 60 s, the worker exits as before.
-- [ ] **Memory table**: fill in the Phase 8 "Memory" table above (carried over).
+- [x] **Memory table**: dropped (owner, 2026-12-23, macOS Phase 14).
 
 ## macOS Phase 12: input polish, file safety, first test release
 
@@ -743,27 +745,28 @@ Passed (owner, 2026-12-23), except the memory table.
   `release.yml` is skipped, the prerelease holds the DMG and `SHA256SUMS-macos.txt`, and
   `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify <dmg> --repo
   ExorTek/frame-rust-for-mac` pass. The DMG from the release installs and runs.
-- [ ] **Memory table**: fill in the Phase 8 "Memory" table above (carried over).
+- [x] **Memory table**: dropped (owner, 2026-12-23, macOS Phase 14).
 ## Web wallpaper clicks (#111, #112)
 
-- [ ] Koi pond or any canvas wallpaper: clicking open water reacts.
-- [ ] A wallpaper with its own settings button: the button opens the panel, its buttons and checkboxes work, its sliders drag.
-- [ ] Clicking next to a button does not press it.
-- [ ] Dragging a selection box around desktop icons still works over an interactive wallpaper.
+- [x] Koi pond or any canvas wallpaper: clicking open water reacts.
+- [x] A wallpaper with its own settings button: the button opens the panel, its buttons and checkboxes work, its sliders drag.
+- [x] Clicking next to a button does not press it.
+- [x] Dragging a selection box around desktop icons still works over an interactive wallpaper.
 
 ## macOS Phase 14: inspector polish, property labels, worker memory
 
 ### Checklist
-- [ ] **Turkish inspector**: Settings > Language > Türkçe; apply a wallpaper and select it. The apply
+Passed (owner, 2026-12-23).
+- [x] **Turkish inspector**: Settings > Language > Türkçe; apply a wallpaper and select it. The apply
   button reads "Duvar Kağıdını Yeniden Uygula" on two lines; Durdur, the folder and the delete
   buttons stay inside the inspector. Narrow the window below 1080 px: still inside. In English the
   row looks as before (one line).
-- [ ] **Property labels**: a Workshop item with a scheme color shows "Scheme color" (English) and
+- [x] **Property labels**: a Workshop item with a scheme color shows "Scheme color" (English) and
   "Renk şeması" (Türkçe), not `ui_browse_properties_scheme_color`. Hovering the label shows the
   property key. Other labels are unchanged.
-- [ ] **Worker memory**: with an image, video and scene wallpaper running, the header shows a
+- [x] **Worker memory**: with an image, video and scene wallpaper running, the header shows a
   non-zero MB value close to the `frame-tools` "Memory" column in Activity Monitor (with 2 displays,
   the sum of both). The status bar shows the same value after "Worker". With no wallpaper
   running, the header shows "Idle" as before.
-- [ ] **Carried over**: web clicks (upstream #111, section above), one Live2D model, one scene.
-- [ ] **Memory table**: fill in the Phase 8 "Memory" table above (owner gives the numbers).
+- [x] **Carried over**: web clicks (upstream #111, section above), one Live2D model, one scene.
+- [x] **Memory table**: dropped (owner, 2026-12-23); one scene sample in the Phase 8 table.
