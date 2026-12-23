@@ -768,7 +768,14 @@ impl Live2DRenderer {
 
         // Upload model textures
         let mut textures = Vec::with_capacity(model.textures().len());
+        let limit = device.limits().max_texture_dimension_2d;
         for (idx, decoded) in model.textures().iter().enumerate() {
+            let (width, height) = (decoded.width(), decoded.height());
+            if width == 0 || height == 0 || width.max(height) > limit {
+                return Err(RenderError::TextureUpload(format!(
+                    "Live2D texture {idx} is {width}x{height}; the GPU takes 1 to {limit}"
+                )));
+            }
             let size = wgpu::Extent3d {
                 width: decoded.width().max(1),
                 height: decoded.height().max(1),
@@ -1705,10 +1712,18 @@ const MAX_MODEL_FILE_BYTES: u64 = 128 * 1024 * 1024;
 /// Most memory all decoded textures of one model may take.
 const MAX_TEXTURE_BYTES: u64 = 1024 * 1024 * 1024;
 
-/// A [`confined_path`] whose file is also within the size cap.
+/// A [`confined_path`] whose file is also within the size cap. Pipes and devices are refused:
+/// reading a pipe would wait forever, and a device such as `/dev/zero` would fill the memory.
 fn capped_path(root: &Path, path: &Path) -> std::io::Result<PathBuf> {
     let resolved = confined_path(root, path)?;
-    if resolved.metadata()?.len() > MAX_MODEL_FILE_BYTES {
+    let meta = resolved.metadata()?;
+    if !meta.is_file() && !meta.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "model file is not a regular file",
+        ));
+    }
+    if meta.len() > MAX_MODEL_FILE_BYTES {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "model file is too large",
@@ -2489,6 +2504,24 @@ mod tests {
         assert!(check_texture_budget(&png, 4, &used).is_err());
         let full = AtomicU64::new(MAX_TEXTURE_BYTES);
         assert!(check_texture_budget(&png, 16, &full).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pipes_inside_the_model_folder_are_not_read() {
+        let dir = std::env::temp_dir().join(format!("frame-l2d-pipe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.moc3"), b"MOC3").unwrap();
+        assert_eq!(read_capped(&dir, &dir.join("a.moc3")).unwrap(), b"MOC3");
+        let fifo = dir.join("b.moc3");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        // Reading the pipe would block forever; it must be refused before any read.
+        assert!(read_capped(&dir, &fifo).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

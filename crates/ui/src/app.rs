@@ -1618,6 +1618,7 @@ impl UiApp {
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| self.settings.resolved_default_monitor().to_string());
+                let mut save_res = Ok(());
                 if save_default.unwrap_or(true) {
                     if target_mon == "default" {
                         self.settings.monitors.clear();
@@ -1626,7 +1627,7 @@ impl UiApp {
                     }
                     self.settings
                         .set_monitor_wallpaper(target_mon.clone(), wp_path.clone());
-                    let _ = self.settings.save(&self.config_path);
+                    save_res = self.settings.save(&self.config_path);
                 }
                 let res = self.supervisor.apply_on_monitor(
                     &target_mon,
@@ -1635,7 +1636,8 @@ impl UiApp {
                     &self.settings,
                 );
                 self.sync_tray_tooltip();
-                let toast = match res {
+                // A wallpaper that runs but was not saved is gone after a restart: say so.
+                let toast = match res.and(save_res) {
                     Ok(()) => Some(UiToast {
                         kind: "info".into(),
                         message: match title.as_deref() {

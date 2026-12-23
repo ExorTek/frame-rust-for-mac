@@ -744,3 +744,9 @@ Passed (owner, 2026-12-23), except the memory table.
   `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify <dmg> --repo
   ExorTek/frame-rust-for-mac` pass. The DMG from the release installs and runs.
 - [ ] **Memory table**: fill in the Phase 8 "Memory" table above (carried over).
+## Web wallpaper clicks (#111, #112)
+
+- [ ] Koi pond or any canvas wallpaper: clicking open water reacts.
+- [ ] A wallpaper with its own settings button: the button opens the panel, its buttons and checkboxes work, its sliders drag.
+- [ ] Clicking next to a button does not press it.
+- [ ] Dragging a selection box around desktop icons still works over an interactive wallpaper.
