@@ -54,10 +54,32 @@ jobs:
         with:
           subject-path: dist/frame-rust-*-macos-arm64.dmg
 
+      # The install steps go above the generated notes. The tag comes in through env and is
+      # substituted with a parameter expansion, so it is never parsed as an expression or shell code.
+      - name: Write the install section of the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          NOTES: ${{ runner.temp }}/release-notes.md
+        run: |
+          template="$(cat <<'EOF'
+          ## Install (macOS 14.2+, Apple Silicon)
+
+          1. Download `frame-rust-@TAG@-macos-arm64.dmg`, open it and drag **Frame Rust** into **Applications**.
+          2. Open Frame Rust. The app is not notarized by Apple, so macOS shows **"Frame Rust.app" Not Opened**. Click **Done** (not Move to Trash).
+          3. Open **System Settings > Privacy & Security**, scroll down to the Frame Rust message, click **Open Anyway** and confirm with your password or Touch ID. Click **Open Anyway** once more in the next dialog.
+
+             Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`
+
+          This is needed once per new version. Optional check: `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-@TAG@-macos-arm64.dmg --repo ExorTek/frame-rust-for-mac`.
+          EOF
+          )"
+          printf '%s\n' "${template//@TAG@/$TAG}" >"$NOTES"
+
       - name: Upload release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: frame-rust ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
           files: |
             dist/frame-rust-*-macos-arm64.dmg
             dist/SHA256SUMS-macos.txt
