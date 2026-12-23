@@ -53,6 +53,28 @@ const WEB_POLL: Duration = Duration::from_millis(33);
 /// Wait of a still image once every display has drawn. A display change or a stop ends it early.
 const IMAGE_IDLE_WAIT: Duration = Duration::from_secs(5);
 
+/// Paces frames against a deadline that moves by one frame per tick, so the time spent polling
+/// and rendering, and an overshoot of the previous wait, do not stretch the frame period.
+#[derive(Debug, Default)]
+pub(crate) struct FramePacer {
+    deadline: Option<Instant>,
+}
+
+impl FramePacer {
+    /// How long to wait after a frame that ended at `now`. A deadline that is already past moves
+    /// to `now`, so a stall is not caught up with a burst of frames.
+    pub(crate) fn wait(&mut self, frame: Duration, now: Instant) -> Duration {
+        let next = self.deadline.map_or(now + frame, |d| d + frame).max(now);
+        self.deadline = Some(next);
+        next - now
+    }
+
+    /// Forgets the deadline while no frame is due (paused or static).
+    pub(crate) fn reset(&mut self) {
+        self.deadline = None;
+    }
+}
+
 /// Shows a still image behind the desktop icons on every display until Ctrl-C.
 pub(crate) fn cmd_run_image(args: &[String]) -> Result<(), String> {
     let path = args
@@ -832,9 +854,12 @@ fn build_scene(
     let (gpu, targets) = scene_targets(host)?;
     let format = target_format(&targets)?;
     let (mut max_w, mut max_h) = (1, 1);
+    let mut backing_scale = f32::INFINITY;
     for window in host.windows() {
-        let bounds = window.monitor().bounds;
+        let monitor = window.monitor();
+        let bounds = monitor.bounds;
         (max_w, max_h) = (max_w.max(bounds.width()), max_h.max(bounds.height()));
+        backing_scale = backing_scale.min(monitor.scale_factor());
     }
 
     let display = setup
@@ -851,6 +876,8 @@ fn build_scene(
     if !overrides.is_empty() {
         assets = assets.with_user_property_overrides(overrides);
     }
+    quality.scene_target_scale =
+        authored_scale((max_w, max_h), backing_scale, authored_size(&assets));
     let mut renderer = SceneRenderer::load_for_viewport_with_quality(
         &gpu,
         &assets,
@@ -868,6 +895,31 @@ fn build_scene(
         renderer,
         gpu,
     })
+}
+
+/// The scene's own canvas size (`general.orthogonalprojection`), if the scene file gives one.
+fn authored_size(assets: &SceneAssetSource) -> Option<(u32, u32)> {
+    let doc = frame_scene::SceneDocument::parse_str(&assets.read_scene_json()?).ok()?;
+    let projection = doc.general.orthogonalprojection?;
+    (projection.width > 0 && projection.height > 0).then_some((projection.width, projection.height))
+}
+
+/// The size factor for a scene's full-frame target on a display of `physical` pixels. A scene
+/// authored smaller than the display renders its effects at its own size instead of the full
+/// Retina pixel count, but never below the display's size in points. The swapchain stays at
+/// `physical`, so the final blit upsamples once.
+fn authored_scale(physical: (u32, u32), backing_scale: f32, authored: Option<(u32, u32)>) -> f32 {
+    let Some((aw, ah)) = authored else {
+        return 1.0;
+    };
+    let (pw, ph) = (physical.0.max(1) as f32, physical.1.max(1) as f32);
+    let floor = if backing_scale.is_finite() && backing_scale > 1.0 {
+        1.0 / backing_scale
+    } else {
+        1.0
+    };
+    // The smallest size at which the authored canvas still covers the display pixel for pixel.
+    (aw as f32 / pw).max(ah as f32 / ph).clamp(floor, 1.0)
 }
 
 /// Renders a scene behind the desktop icons on every display. Scene sound is not played on macOS
@@ -901,6 +953,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let speed = display.playback_speed.clamp(0.25, 2.0);
     let mut time = 0.0f32;
     let mut last_frame: Option<Instant> = None;
+    let mut pacer = FramePacer::default();
     let mut feeds = Feeds::with_frame_interval(frame);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
@@ -997,9 +1050,10 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         drop(renderer.take_sound_ops());
         reveal.update(host, targets.values().all(|t| t.drawn));
         Ok(if due.is_empty() && !gpu.is_device_lost() {
+            pacer.reset();
             POLL
         } else {
-            frame.saturating_sub(started.elapsed())
+            pacer.wait(frame, Instant::now())
         })
     })
 }
@@ -1117,6 +1171,7 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         .playback_speed
         .clamp(0.25, 2.0);
     let mut last_frame: Option<Instant> = None;
+    let mut pacer = FramePacer::default();
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
@@ -1187,9 +1242,10 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         }
         reveal.update(host, targets.values().all(|t| t.drawn));
         Ok(if due.is_empty() && !gpu.is_device_lost() {
+            pacer.reset();
             POLL
         } else {
-            frame.saturating_sub(started.elapsed())
+            pacer.wait(frame, Instant::now())
         })
     })
 }
@@ -1483,6 +1539,59 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frame_pacer_keeps_the_period_when_a_frame_runs_late() {
+        let frame = Duration::from_millis(30);
+        let t0 = Instant::now();
+        let mut pacer = FramePacer::default();
+        // First frame: a full frame from now.
+        assert_eq!(pacer.wait(frame, t0), frame);
+        // The wait overshot by 2 ms and the frame took 5 ms: the deadline still moves by 30 ms.
+        let now = t0 + frame + Duration::from_millis(7);
+        assert_eq!(pacer.wait(frame, now), Duration::from_millis(23));
+        // Far behind: no burst, the deadline restarts at now.
+        let late = t0 + Duration::from_millis(500);
+        assert_eq!(pacer.wait(frame, late), Duration::ZERO);
+        assert_eq!(pacer.wait(frame, late), frame);
+        pacer.reset();
+        let later = late + Duration::from_secs(1);
+        assert_eq!(pacer.wait(frame, later), frame);
+    }
+
+    /// The scene target size `authored_scale` gives on a display of `physical` pixels.
+    fn target(physical: (u32, u32), backing: f32, authored: Option<(u32, u32)>) -> (u32, u32) {
+        let f = authored_scale(physical, backing, authored);
+        (
+            (physical.0 as f32 * f).round() as u32,
+            (physical.1 as f32 * f).round() as u32,
+        )
+    }
+
+    #[test]
+    fn authored_scale_caps_a_small_scene_on_retina() {
+        // 14-inch-class panel, 1080p scene: about 1920 wide, display aspect kept.
+        assert_eq!(target((3456, 2234), 2.0, Some((1920, 1080))), (1920, 1241));
+        // 4K scene: full resolution.
+        assert_eq!(target((3456, 2234), 2.0, Some((3840, 2160))), (3456, 2234));
+        // Tiny scene: not below the size in points.
+        assert_eq!(target((3456, 2234), 2.0, Some((640, 360))), (1728, 1117));
+        // Portrait display, landscape 1080p scene: the width decides.
+        assert_eq!(target((2160, 3840), 2.0, Some((1920, 1080))), (1920, 3413));
+    }
+
+    #[test]
+    fn authored_scale_leaves_other_cases_alone() {
+        // Non-Retina display.
+        assert_eq!(authored_scale((1920, 1080), 1.0, Some((1280, 720))), 1.0);
+        // No authored size (perspective or `auto` scene).
+        assert_eq!(authored_scale((3456, 2234), 2.0, None), 1.0);
+        // No display reported a scale.
+        assert_eq!(
+            authored_scale((3456, 2234), f32::INFINITY, Some((1920, 1080))),
+            1.0
+        );
+    }
 
     #[test]
     fn video_config_follows_the_display_override() {

@@ -573,3 +573,22 @@ Fixes from the macOS review (REPORT.md Batch C): PERF-05, PERF-06, PERF-08 and P
 - [ ] **Blocked permission**: deny the recording permission and play music; the manager shows its
   hint after about 10 seconds, the bars stay flat, and granting the permission brings them back
   within about 30 seconds.
+
+## macOS REPORT Batch D: rendering cost
+
+Fixes from the macOS review (REPORT.md Batch D): PERF-02, PERF-04 and PERF-12. PERF-11 (render
+once for all displays) moves to Phase 16.
+
+### Checklist
+
+- [ ] **Authored size**: on a Retina display, play a scene with bloom or a full-screen effect whose
+  `scene.json` canvas is 1920x1080. Activity Monitor's GPU column for the worker is lower than
+  before this change and the picture still looks acceptable. A scene without such effects and a
+  3840x2160 scene look as before.
+- [ ] **Render scale**: Settings → render scale 50 still lowers the resolution on top of that.
+- [ ] **Frame rate**: a scene, a Live2D model and the Music wallpaper at 30 and 60 FPS hold the
+  target (Metal HUD with `MTL_HUD_ENABLED=1`: flat frame-time graph, no periodic spikes).
+- [ ] **Pause and resume**: cover the wallpaper with a fullscreen app and return; frames resume at
+  once without a burst.
+- [ ] **Drawables**: `footprint <worker pid>` shows about one full-screen drawable less under
+  `IOSurface` than before (about 30 MB on a 14-inch MacBook Pro); no stalls in the Metal HUD.

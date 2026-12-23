@@ -394,7 +394,7 @@ impl GpuContext {
             height: height.max(1),
             present_mode: present_mode(&caps.present_modes),
             // Double-buffered flip-model latency prevents DWM/DirectComposition tearing on rapid motion.
-            desired_maximum_frame_latency: 2,
+            desired_maximum_frame_latency: FRAME_LATENCY,
             alpha_mode,
             view_formats: vec![],
         })
@@ -438,12 +438,19 @@ impl GpuContext {
             // Windows: Fifo is VSync-paced and guarantees low GPU/power usage (see `present_mode`).
             present_mode: present_mode(&caps.present_modes),
             // Double-buffered flip-model latency avoids mid-frame tearing on DirectComposition visuals.
-            desired_maximum_frame_latency: 2,
+            desired_maximum_frame_latency: FRAME_LATENCY,
             alpha_mode,
             view_formats: vec![],
         })
     }
 }
+
+/// Frames in flight per surface. Metal keeps `latency + 1` drawables, so 1 holds two full-size
+/// drawables per display, enough at 30 to 60 FPS.
+#[cfg(target_os = "macos")]
+const FRAME_LATENCY: u32 = 1;
+#[cfg(not(target_os = "macos"))]
+const FRAME_LATENCY: u32 = 2;
 
 /// Returns the swapchain present mode: `Fifo` on Windows.
 #[cfg(windows)]

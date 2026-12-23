@@ -91,6 +91,7 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
+    let mut pacer = FramePacer::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if recover(
@@ -187,12 +188,15 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             }
         }
         reveal.update(host, targets.values().all(|t| t.drawn));
+        if !continuous || all_paused || gpu.is_device_lost() {
+            pacer.reset();
+        }
         Ok(if gpu.is_device_lost() {
             frame
         } else if all_paused {
             POLL
         } else if continuous {
-            frame.saturating_sub(started.elapsed())
+            pacer.wait(frame, Instant::now())
         } else if config.show_controls {
             // Fast enough not to miss a click.
             WEB_POLL
