@@ -1,17 +1,29 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-Security fixes are applied to the latest `2.x` release on `main`.
+Security fixes go into the latest `v*-mac.*` release of this fork. Windows and Linux builds are
+maintained upstream: report issues in them at
+[aliumutidiz/frame-rust](https://github.com/aliumutidiz/frame-rust/security/advisories/new).
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-If you find a security issue (for example, path traversal in archive/package extraction, unsafe IPC handling, updater integrity, or Win32 privilege issues), please **do not open a public issue**.
+If you find a security issue in the macOS app (for example path traversal in package or archive
+extraction, symlinks that escape a wallpaper folder, unsafe IPC, the Steam sign-in or the
+DepotDownloader download), please **do not open a public issue**.
 
-Report it privately using [GitHub Security Advisories](https://github.com/aliumutidiz/frame-rust/security/advisories/new). Include steps to reproduce and the affected version so it can be verified and patched quickly.
+Report it privately through
+[GitHub Security Advisories](https://github.com/ExorTek/frame-rust-for-mac/security/advisories/new).
+Include steps to reproduce and the affected version.
 
-## Release Integrity
+## Release integrity
 
-- Official Windows installers (`.msi`) and portable archives (`.zip`) are built and uploaded directly by GitHub Actions from tagged commits on `main`.
-- Every release includes a `SHA256SUMS.txt` file for verifying downloads.
-- Bundled third-party `libmpv-2.dll` binaries are pinned to a specific LGPL release and verified by SHA-256 during packaging.
+- The DMG is built and uploaded by GitHub Actions (`release-macos.yml`) from a `v*-mac.*` tag.
+- Every release has `SHA256SUMS-macos.txt`: `shasum -a 256 -c SHA256SUMS-macos.txt`.
+- Every DMG has a build provenance attestation:
+  `gh attestation verify <dmg> --repo ExorTek/frame-rust-for-mac`.
+- The bundled `libmpv.2.dylib` is built by `scripts/build-libmpv-macos.sh` from pinned source
+  commits.
+- DepotDownloader is not bundled; the app downloads it on first use and checks pinned SHA-256
+  hashes of the zip and of the binary before every start.
+- The app is ad-hoc signed and not notarized.

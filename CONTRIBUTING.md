@@ -1,33 +1,46 @@
-# Contributing to frame-rust
+# Contributing to Frame Rust for macOS
 
-Contributions, bug reports, and rendering fixes are welcome.
+Bug reports, rendering fixes and macOS improvements are welcome. This fork holds the macOS port of
+[`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). Windows and Linux changes
+belong upstream: open those issues and pull requests at
+[aliumutidiz/frame-rust](https://github.com/aliumutidiz/frame-rust).
 
-## Development Setup
+## Development setup
 
-- **OS:** Windows 10 or Windows 11 (x64)
-- **Toolchain:** Stable Rust (edition 2024) + MSVC Build Tools
-- **Run checks:**
+- **OS:** macOS 14.2 or later on Apple Silicon.
+- **Toolchain:** Xcode, Rust stable (edition 2024), and `meson`, `ninja` and `pkgconf` for the
+  libmpv build (`brew install meson ninja pkgconf`).
+- **libmpv:** `scripts/build-libmpv-macos.sh` builds the LGPL `libmpv.2.dylib` into
+  `third_party/mpv/macos/` (needed for video and for `scripts/package-macos.sh`).
+- **Checks:**
 
-```powershell
+```sh
 cargo xtask ci
 ```
 
-`cargo xtask ci` runs formatting (`cargo fmt --all -- --check`), strict Clippy (`--workspace --all-targets -- -D warnings`), and the full workspace test suite (`cargo test --workspace`). Pull requests should pass all three checks.
+`cargo xtask ci` runs `cargo fmt --all -- --check`, Clippy with `-D warnings` and the workspace
+tests. CI runs the same on macOS only; Windows and Linux are built and tested upstream.
 
-For experimental Linux headless development, see [Linux setup](docs/linux.md).
-On Linux, `cargo xtask ci` runs Clippy and tests for the supported packages using the committed lockfile. The Windows-only UI and web crates remain workspace members.
+## Pull request workflow
 
-## Pull Request Workflow
+- **Branch:** work on a `feat/...`, `fix/...` or `docs/...` branch in your fork and open the pull
+  request against `main` of `ExorTek/frame-rust-for-mac`.
+- **Larger changes:** comment on the issue first so work is not duplicated.
+- **Stay up to date:** merge the latest `main` and run `cargo xtask ci` before opening or updating
+  a pull request.
+- **Allow maintainer edits:** keep *"Allow edits by maintainers"* checked.
 
-- **Fork and branch:** Fork this repository and open a dedicated feature branch (`fix/...` or `feat/...`) in your fork rather than committing directly to `main`.
-- **Coordinate larger changes:** Comment on the relevant issue before starting substantial work so two people do not duplicate effort.
-- **Stay up to date:** Rebase or merge the latest `main` and run `cargo xtask ci` before opening or updating a PR.
-- **Allow maintainer edits:** Keep *"Allow edits by maintainers"* checked on your PR so small merge conflicts can be resolved cleanly.
+## Rules
 
-## Important Rules
-
-- **License (`GPL-3.0-only`):** `frame-rust` is licensed under the GNU General Public License v3.0 (`GPL-3.0-only`). By submitting a pull request, you agree that your contributions will be licensed under `GPL-3.0-only`.
-- **Clean-room implementations only:** Write implementations independently from format notes and documentation rather than copying third-party code verbatim or disassembling/patching proprietary binaries.
-- **No copyrighted assets:** Never commit Wallpaper Engine assets, default shaders, Workshop wallpapers, or proprietary SDK binaries to git. Keep local test fixtures inside gitignored directories.
-- **Unsafe & Win32 hygiene:** Every `unsafe` block must include a `// SAFETY:` comment explaining its invariants (enforced by Clippy). Wrap Win32/COM handles in RAII types with `Drop`.
-- **Keep PRs focused:** One fix or feature per PR makes review much faster. For visual or UI changes, include a before/after screenshot if possible.
+- **License (`GPL-3.0-only`):** by submitting a pull request you agree that your contribution is
+  licensed under `GPL-3.0-only`.
+- **Clean room only:** write code from format notes and documentation; do not copy third-party code
+  or disassemble or patch proprietary binaries.
+- **No copyrighted assets:** never commit Wallpaper Engine assets, default shaders, Workshop
+  wallpapers or proprietary SDK binaries. Keep local test files in gitignored folders.
+- **Platform code:** macOS code goes in separate modules behind `cfg(target_os = "macos")`. Do not
+  change Windows or Linux behavior.
+- **Unsafe and native handles:** every `unsafe` block needs a `// SAFETY:` comment (enforced by
+  Clippy). Wrap native handles in RAII types with `Drop`.
+- **Focused pull requests:** one fix or feature per pull request. For visual or UI changes, add a
+  before/after screenshot.
