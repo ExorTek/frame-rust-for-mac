@@ -19,7 +19,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -33,7 +33,7 @@ jobs:
 
       - name: Cache the LGPL libmpv build
         id: libmpv-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: third_party/mpv/macos
           key: libmpv-${{ runner.os }}-${{ runner.arch }}-sdk${{ steps.sdk.outputs.version }}-${{ hashFiles('scripts/build-libmpv-macos.sh') }}
@@ -50,7 +50,7 @@ jobs:
         run: scripts/package-macos.sh "$TAG"
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v3
         with:
           subject-path: dist/frame-rust-*-macos-arm64.dmg
 
@@ -76,7 +76,7 @@ jobs:
           printf '%s\n' "${template//@TAG@/$TAG}" >"$NOTES"
 
       - name: Upload release assets to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: frame-rust ${{ github.ref_name }}
           body_path: ${{ runner.temp }}/release-notes.md

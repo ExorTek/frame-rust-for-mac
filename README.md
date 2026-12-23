@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/badge/Download%20for%20macOS-2ea043?style=for-the-badge" alt="Download for macOS" /></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&color=2ea043&label=release" alt="Latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%2014.2%2B%20(Apple%20Silicon)-black.svg" alt="Platform: macOS 14.2+ on Apple Silicon" />
@@ -19,14 +23,64 @@
   <img src="docs/assets/screenshot-macos.png" alt="Frame Rust wallpaper manager on macOS" width="900" />
 </p>
 
-Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). It is developed and released in this fork.
+<p align="center">
+  <a href="#why-frame-rust">Why</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#steam-workshop">Steam Workshop</a> ·
+  <a href="#building-from-source">Build</a>
+</p>
 
-- Plays **Wallpaper Engine scenes**, **videos**, **images and GIFs**, **web pages**, **Live2D models** and the **Music wallpaper** behind the desktop icons, on every display.
-- Downloads **Steam Workshop** items itself after a QR sign-in, because Wallpaper Engine is not on Steam for Mac.
-- Pauses when a window covers the wallpaper, when the screen is locked, and on battery or Low Power Mode, as you set it.
-- Reacts to system audio and shows what is playing in Music, Spotify or YouTube Music.
+Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). It is developed and released in this fork; upstream links Mac users here.
 
-> **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), Linux (experimental) setup is in [`docs/linux.md`](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
+> **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), the Linux app (experimental) starts with its [Linux user guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
+
+---
+
+## Why Frame Rust
+
+- **Light.** Closing the window frees the whole interface; only the wallpaper and a menu bar item stay. Wallpapers pause when a window covers them, when the screen is locked, and on battery or Low Power Mode, as you set it.
+- **Plays what you already have.** Wallpaper Engine is not on Steam for Mac, so Frame Rust downloads your Workshop items itself after a QR sign-in. Videos, pictures, web pages, Live2D models and the Music wallpaper work without Steam.
+- **Native on Apple Silicon.** Scenes render with `wgpu` on Metal, videos decode with VideoToolbox, web wallpapers run in `WKWebView`.
+- **Open and local.** Free, GPL-3.0, no account and no telemetry.
+
+## Features
+
+### Wallpapers
+
+| Type | On macOS |
+| --- | --- |
+| **Scene (2D and 3D)** | Wallpaper Engine `.pkg`, `.tex` and `.mdl` assets: multi-pass effects, particles, puppet warp, 3D models, SceneScript, cursor and click input, audio reactivity and now-playing info |
+| **Video and pictures** | `MP4`, `MKV`, `WebM`, `MOV`, `AVI`, `GIF`, `PNG`, `JPG`, `WebP` through a bundled LGPL `libmpv` with VideoToolbox decoding; alignment modes and `0.25x`-`2.0x` speed |
+| **Web** | HTML/JS wallpapers with Wallpaper Engine's web API: properties, audio spectrum, media info, cursor input, FPS cap |
+| **Live2D** | Cubism 3, 4 and 5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking |
+| **Music** | A now-playing wallpaper with cover, track info, buttons and a visualizer |
+
+### On your desktop
+
+- **Try on desktop:** see a wallpaper on your real desktop first. Keep it, or it goes back by itself after a minute.
+- **Several displays:** a different wallpaper on each one, or the same on all.
+- **Playlists:** timed rotation, per display if you like, with **Next Wallpaper** and **Next Playlist** in the menu bar.
+- **Pause rules:** a covering window, locked screen, battery, Low Power Mode, other audio playing, or per app (picked from the running apps).
+- **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume and properties.
+- **Extras:** start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
+
+### Finding wallpapers
+
+- **Discover** searches the Steam Workshop and downloads items through [DepotDownloader](#steam-workshop); a Workshop ID or link finds the item directly.
+- **Browse a folder** to look through its wallpapers with moving previews and add the ones you want, or drag files onto the window.
+
+The interface is available in English, Turkish, Spanish, Arabic and Simplified Chinese.
+
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import, your own music with a wallpaper, one decode for cloned video, hiding desktop icons when idle.
+
+## Now Playing
+
+The Music wallpaper follows Music, Spotify and YouTube Music in your browser, with the album cover and a visualizer that follows the sound.
+
+<p align="center">
+  <img src="docs/assets/now-playing.webp" alt="The Now Playing wallpaper with cover, track, progress and visualizer" width="820" />
+</p>
 
 ---
 
@@ -72,28 +126,12 @@ Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 
 ---
 
-## Supported formats and features
-
-| Type | On macOS |
-| --- | --- |
-| **Scene (2D and 3D)** | `.pkg`, `.tex`, `.mdl`; multi-pass effects, particles, puppet warp, 3D models, SceneScript, cursor and click input, audio reactivity and now-playing info. Rendered with `wgpu` on Metal. |
-| **Video, image, GIF** | `MP4`, `MKV`, `WebM`, `MOV`, `AVI`, `GIF`, `PNG`, `JPG`, `WebP` through a bundled LGPL `libmpv` with VideoToolbox decoding; alignment modes and `0.25x`-`2.0x` speed. |
-| **Web (HTML/JS)** | `WKWebView` with the Wallpaper Engine web API (properties, audio spectrum, media info), cursor input and an FPS cap. |
-| **Live2D** | Cubism 3/4/5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking. |
-| **Music** | Now-playing wallpaper with cover, track info, buttons and a visualizer. |
-
-**Manager app:** per-display and clone layouts, playlists, favorites, horizontal and vertical flip, per-wallpaper properties, **Try on desktop** (a wallpaper plays for a short time, then goes back unless you keep it), **Browse Folder** (pick wallpapers from any folder with previews), a menu bar item with **Next Playlist**, start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
-
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import, music added to a wallpaper, one decode for cloned video, hiding desktop icons when idle.
-
 ## Known limitations
 
-- **Scene shaders:** shaders are translated to WGSL; some multi-pass effects, custom shaders or lighting edge cases look different from Wallpaper Engine.
-- **3D lighting:** shadows and SSAO are simplified and can be turned off in Quality settings.
-- **Live2D:** Cubism 2 (`.moc`) models are not supported.
+- **Not every scene looks exactly like it does in Wallpaper Engine.** Shaders are translated to WGSL; some effects, custom shaders and lighting cases differ. 3D shadows and SSAO are simplified and can be turned off in Quality settings.
+- **Live2D** supports Cubism 3 to 5 models only.
 - **Signing:** the app is ad-hoc signed and not notarized (see Install).
-
-If a wallpaper renders wrong or does not load on macOS, open an [issue](https://github.com/ExorTek/frame-rust-for-mac/issues) with the Workshop ID (or file type), your macOS version and a screenshot.
+- Found a wallpaper that looks wrong or does not load? [Open an issue](https://github.com/ExorTek/frame-rust-for-mac/issues) with its Workshop ID (or file type), your macOS version and a screenshot.
 
 ---
 
