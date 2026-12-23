@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -27,7 +28,15 @@ pub enum ProjectError {
     },
     /// The `file` entry in `project.json` is empty or attempts directory traversal.
     InvalidEntryPath(String),
+    /// `project.json` is larger than [`MAX_PROJECT_JSON_BYTES`].
+    TooLarge {
+        /// Path of the oversized file.
+        path: PathBuf,
+    },
 }
+
+/// Largest `project.json` that is read. Real files are a few KB, up to a few hundred KB.
+pub const MAX_PROJECT_JSON_BYTES: u64 = 4 * 1024 * 1024;
 
 impl fmt::Display for ProjectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -45,6 +54,11 @@ impl fmt::Display for ProjectError {
             Self::InvalidEntryPath(p) => {
                 write!(f, "Invalid or unsafe wallpaper entry path: `{p}`")
             }
+            Self::TooLarge { path } => write!(
+                f,
+                "`{}` is larger than {MAX_PROJECT_JSON_BYTES} bytes",
+                path.display()
+            ),
         }
     }
 }
@@ -54,7 +68,7 @@ impl std::error::Error for ProjectError {
         match self {
             Self::Io { source, .. } => Some(source),
             Self::Parse { source, .. } => Some(source),
-            Self::InvalidEntryPath(_) => None,
+            Self::InvalidEntryPath(_) | Self::TooLarge { .. } => None,
         }
     }
 }
@@ -145,14 +159,45 @@ pub struct WallpaperProject {
     pub properties: HashMap<String, ProjectProperty>,
 }
 
+/// Whether the existing `path`, with every symlink resolved, is inside `root`. False when `path`
+/// cannot be resolved. When `root` itself cannot be resolved (some RAM, network or FUSE drives),
+/// only a symlink at `path` is refused, so such drives keep working.
+#[must_use]
+pub fn is_inside_dir(root: &Path, path: &Path) -> bool {
+    match (root.canonicalize(), path.canonicalize()) {
+        (Ok(root), Ok(path)) => path.starts_with(root),
+        (Err(_), _) => !path
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_symlink()),
+        (Ok(_), Err(_)) => false,
+    }
+}
+
 impl WallpaperProject {
     /// Loads and parses `<dir>/project.json` (with JSONC comment/trailing-comma tolerance).
     pub fn load_from_dir(dir: &Path) -> Result<Self> {
         let path = dir.join("project.json");
-        let content = fs::read_to_string(&path).map_err(|source| ProjectError::Io {
+        let io_error = |source| ProjectError::Io {
             path: path.clone(),
             source,
-        })?;
+        };
+        if path.exists() && !is_inside_dir(dir, &path) {
+            return Err(io_error(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "project.json is a link that leaves the wallpaper folder",
+            )));
+        }
+        let mut content = String::new();
+        // One byte over the cap is read, so a file that grows after a size check is still caught.
+        fs::File::open(&path)
+            .and_then(|file| {
+                file.take(MAX_PROJECT_JSON_BYTES + 1)
+                    .read_to_string(&mut content)
+            })
+            .map_err(io_error)?;
+        if content.len() as u64 > MAX_PROJECT_JSON_BYTES {
+            return Err(ProjectError::TooLarge { path });
+        }
         let clean = crate::jsonc::sanitize_jsonc(&content);
         serde_json::from_str(&clean).map_err(|source| ProjectError::Parse {
             path: Some(path),
@@ -269,8 +314,8 @@ impl WallpaperProject {
         }
     }
 
-    /// Resolves `self.file` safely relative to `project_dir`, rejecting parent traversal (`..`)
-    /// or rooted paths outside the wallpaper directory.
+    /// Resolves `self.file` safely relative to `project_dir`, rejecting parent traversal (`..`),
+    /// rooted paths and symlinks that lead outside the wallpaper directory.
     pub fn resolve_entry_path(&self, project_dir: &Path) -> Result<PathBuf> {
         let trimmed = self.file.trim();
         if trimmed.is_empty() {
@@ -285,7 +330,13 @@ impl WallpaperProject {
                 Component::CurDir | Component::Normal(_) => {}
             }
         }
-        Ok(project_dir.join(rel))
+        let path = project_dir.join(rel);
+        // A symlink must not lead out of the wallpaper folder. A missing path is returned as is,
+        // so the caller reports it as missing.
+        if path.exists() && !is_inside_dir(project_dir, &path) {
+            return Err(ProjectError::InvalidEntryPath(self.file.clone()));
+        }
+        Ok(path)
     }
 }
 
@@ -446,6 +497,77 @@ mod tests {
                 .expect("valid relative path"),
             PathBuf::from("C:/wallpapers/123/rain_4k.mp4")
         );
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("frame-project-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn an_oversized_project_json_is_refused() {
+        let dir = temp_dir("oversized");
+        let mut body = br#"{ "title": "Big", "type": "video", "file": "a.mp4", "pad": ""#.to_vec();
+        body.resize(MAX_PROJECT_JSON_BYTES as usize, b' ');
+        body.extend_from_slice(b"\"}");
+        fs::write(dir.join("project.json"), &body).unwrap();
+        fs::write(dir.join("index.html"), "<html></html>").unwrap();
+        let loaded = WallpaperProject::load_from_dir(&dir);
+        let inferred = WallpaperProject::load_or_infer_from_dir(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(matches!(loaded, Err(ProjectError::TooLarge { .. })));
+        // The folder contents still say what the wallpaper is.
+        assert_eq!(inferred.map(|p| p.file), Some("index.html".to_string()));
+    }
+
+    #[test]
+    fn a_project_json_at_the_cap_loads() {
+        let dir = temp_dir("at-cap");
+        let mut body = br#"{ "title": "Edge", "type": "video", "file": "a.mp4" }"#.to_vec();
+        body.resize(MAX_PROJECT_JSON_BYTES as usize, b' ');
+        fs::write(dir.join("project.json"), &body).unwrap();
+        let loaded = WallpaperProject::load_from_dir(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(loaded.unwrap().title, "Edge");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_that_leave_the_wallpaper_folder_are_refused() {
+        use std::os::unix::fs::symlink;
+        let root = temp_dir("symlink");
+        let dir = root.join("item");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(root.join("secret.mp4"), "x").unwrap();
+        fs::write(dir.join("inside.mp4"), "x").unwrap();
+        symlink(root.join("secret.mp4"), dir.join("out.mp4")).unwrap();
+        symlink(dir.join("inside.mp4"), dir.join("in.mp4")).unwrap();
+        let entry = |file: &str| {
+            WallpaperProject::parse_str(&format!(r#"{{"type":"video","file":"{file}"}}"#))
+                .unwrap()
+                .resolve_entry_path(&dir)
+        };
+        let out = entry("out.mp4");
+        let inside = entry("in.mp4");
+        let missing = entry("missing.mp4");
+
+        let outside_json = root.join("other.json");
+        fs::write(
+            &outside_json,
+            r#"{"title":"Other","type":"video","file":"a.mp4"}"#,
+        )
+        .unwrap();
+        symlink(&outside_json, dir.join("project.json")).unwrap();
+        let loaded = WallpaperProject::load_from_dir(&dir);
+        fs::remove_dir_all(&root).unwrap();
+
+        assert!(matches!(out, Err(ProjectError::InvalidEntryPath(_))));
+        assert_eq!(inside.unwrap(), dir.join("in.mp4"));
+        // A missing entry keeps its path, so the caller reports it as missing.
+        assert_eq!(missing.unwrap(), dir.join("missing.mp4"));
+        assert!(loaded.is_err());
     }
 
     #[test]

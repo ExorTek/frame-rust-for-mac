@@ -63,8 +63,15 @@ impl Feeds {
         }
     }
 
+    /// Sends the current track and cover again, for example to a rebuilt renderer.
+    pub(crate) fn resend(&mut self) {
+        self.media_revision = 0;
+        self.artwork_revision = 0;
+    }
+
     pub(crate) fn feed_scene(&mut self, renderer: &SceneRenderer) {
-        self.want(renderer.uses_audio(), renderer.uses_media());
+        let thumbnail = renderer.uses_media_thumbnail();
+        self.want(renderer.uses_audio(), renderer.uses_media() || thumbnail);
         self.report_silent_input();
         if let Some(capture) = &self.capture {
             renderer.set_audio_spectrum(capture.snapshot());
@@ -73,6 +80,13 @@ impl Feeds {
             && let Some(snapshot) = media.snapshot_if_changed(&mut self.media_revision)
         {
             renderer.dispatch_media(&snapshot);
+            // Sent only when the cover changes, like `mediaThumbnailChanged` in Wallpaper Engine.
+            if thumbnail && snapshot.thumbnail_rev != self.artwork_revision {
+                self.artwork_revision = snapshot.thumbnail_rev;
+                renderer.dispatch_thumbnail(scene_thumbnail_colors(
+                    snapshot.thumbnail_bytes.as_deref(),
+                ));
+            }
         }
     }
 
@@ -164,6 +178,28 @@ fn push_artwork(view: &WebWallpaperView, artwork: Option<&MediaThumbnailEvent>) 
     }
 }
 
+/// The cover colors for SceneScript (RGB, 0 to 1), in [`artwork_colors`] order; `None` without a
+/// readable cover.
+fn scene_thumbnail_colors(cover: Option<&[u8]>) -> Option<[[f32; 3]; 5]> {
+    let colors = artwork_colors(cover?)?;
+    let mut out = [[0.0; 3]; 5];
+    for (slot, hex) in out.iter_mut().zip(&colors) {
+        *slot = hex_to_rgb(hex)?;
+    }
+    Some(out)
+}
+
+/// `#RRGGBB` as RGB from 0 to 1.
+fn hex_to_rgb(hex: &str) -> Option<[f32; 3]> {
+    let digits = hex.strip_prefix('#').filter(|d| d.len() == 6)?;
+    let mut rgb = [0.0; 3];
+    for (i, channel) in rgb.iter_mut().enumerate() {
+        let byte = u8::from_str_radix(digits.get(i * 2..i * 2 + 2)?, 16).ok()?;
+        *channel = f32::from(byte) / 255.0;
+    }
+    Some(rgb)
+}
+
 /// The cover as a `data:` URI with its accent colors; an empty URI without a readable cover.
 fn thumbnail_event(cover: Option<&[u8]>) -> MediaThumbnailEvent {
     let readable = cover.and_then(|bytes| {
@@ -253,6 +289,17 @@ impl OtherAudioMute {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_colors_become_scenescript_vectors() {
+        assert_eq!(hex_to_rgb("#FF0080"), Some([1.0, 0.0, 128.0 / 255.0]));
+        assert_eq!(hex_to_rgb("#000000"), Some([0.0; 3]));
+        assert_eq!(hex_to_rgb("FF0080"), None);
+        assert_eq!(hex_to_rgb("#FF00"), None);
+        assert_eq!(hex_to_rgb("#GG0000"), None);
+        assert_eq!(scene_thumbnail_colors(None), None);
+        assert_eq!(scene_thumbnail_colors(Some(b"not an image")), None);
+    }
 
     #[test]
     fn base64_pads_like_rfc_4648() {

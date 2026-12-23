@@ -41,8 +41,8 @@ pub use particle::{
     ParticleInstanceOverride,
 };
 pub use project::{
-    ComboOption, ProjectError, ProjectGeneral, ProjectProperty, Result, WallpaperProject,
-    WallpaperType,
+    ComboOption, MAX_PROJECT_JSON_BYTES, ProjectError, ProjectGeneral, ProjectProperty, Result,
+    WallpaperProject, WallpaperType, is_inside_dir,
 };
 pub use scene::{
     BoundPropertyValue, CameraPathKeyframe, CameraPathTrack, CameraPathsFile, DynamicValue,

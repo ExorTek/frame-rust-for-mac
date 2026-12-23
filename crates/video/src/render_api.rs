@@ -292,8 +292,11 @@ pub(crate) fn create_core(
     handle.set_option_string("hwdec", hwdec)?;
     if let Some(vf) = crate::player::mpv_flip_vf(config.flip_x, config.flip_y) {
         // Video filters need frames in system memory.
-        let _ = handle.set_option_string("hwdec", "auto-copy");
-        let _ = handle.set_option_string("vf", vf);
+        for (opt, val) in [("hwdec", "auto-copy"), ("vf", vf)] {
+            if let Err(err) = handle.set_option_string(opt, val) {
+                tracing::warn!(option = opt, value = val, error = %err, "mpv flip option not applied");
+            }
+        }
     }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;

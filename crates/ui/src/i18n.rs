@@ -1,4 +1,4 @@
-//! Tiny hand-rolled runtime lookup for embedded UI translation catalogs (`zh-CN` and `tr`).
+//! Tiny hand-rolled runtime lookup for embedded UI translation catalogs (`zh-CN`, `tr`, and `es`).
 //!
 //! English remains the default and fallback language: [`tr`] only reads an embedded JSON catalog
 //! when the selected language matches one of the bundled translations, and callers always supply
@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::protocol::{TR_JSON, ZH_CN_JSON};
+use crate::protocol::{AR_JSON, ES_JSON, TR_JSON, ZH_CN_JSON};
 
 fn zh_cn_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
@@ -30,12 +30,24 @@ fn parse_catalog(json: &str) -> HashMap<String, String> {
     catalog
 }
 
+fn es_catalog() -> &'static HashMap<String, String> {
+    static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
+    CATALOG.get_or_init(|| parse_catalog(ES_JSON))
+}
+
+fn ar_catalog() -> &'static HashMap<String, String> {
+    static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
+    CATALOG.get_or_init(|| parse_catalog(AR_JSON))
+}
+
 /// Looks up `key` in the catalog for `language`; returns `None` for English or missing keys.
 #[must_use]
 pub fn tr(language: &str, key: &str) -> Option<&'static str> {
     match language {
         "zh-CN" => zh_cn_catalog().get(key).map(String::as_str),
         "tr" => tr_catalog().get(key).map(String::as_str),
+        "es" => es_catalog().get(key).map(String::as_str),
+        "ar" => ar_catalog().get(key).map(String::as_str),
         _ => None,
     }
 }
@@ -65,6 +77,24 @@ mod tests {
     const NAME: &str = "frame-rust";
     #[cfg(target_os = "macos")]
     const NAME: &str = "Frame Rust";
+
+    #[test]
+    fn spanish_catalog_resolves_and_preserves_placeholders() {
+        assert_eq!(tr("es", "tray.exit"), Some("Salir"));
+        assert_eq!(tr_or("es", "missing.key", "Fallback"), "Fallback");
+        assert_eq!(
+            tr_fmt(
+                "es",
+                "tray.tooltipPaused",
+                "fallback",
+                &[("title", "Aurora")]
+            ),
+            format!("{NAME} — Aurora (En pausa)")
+        );
+        for key in zh_cn_catalog().keys() {
+            assert!(tr("es", key).is_some(), "missing Spanish key: {key}");
+        }
+    }
 
     #[test]
     fn english_uses_fallback_and_bundled_catalogs_resolve() {
@@ -106,8 +136,31 @@ mod tests {
     fn macos_catalogs_use_the_display_name() {
         assert_eq!(tr("tr", "tray.openUi"), Some("Frame Rust'ı Aç"));
         assert_eq!(tr("zh-CN", "tray.openUi"), Some("打开 Frame Rust"));
-        for (key, text) in tr_catalog().iter().chain(zh_cn_catalog()) {
+        assert_eq!(tr("es", "tray.openUi"), Some("Abrir Frame Rust"));
+        for (key, text) in tr_catalog()
+            .iter()
+            .chain(zh_cn_catalog())
+            .chain(es_catalog())
+            .chain(ar_catalog())
+        {
             assert!(!text.contains("frame-rust"), "{key}: {text}");
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn every_catalog_has_the_macos_strings() {
+        let macos_keys = tr_catalog()
+            .keys()
+            .filter(|key| key.starts_with("mac.") || key.starts_with("steam."));
+        for key in macos_keys {
+            for (language, catalog) in [
+                ("zh-CN", zh_cn_catalog()),
+                ("es", es_catalog()),
+                ("ar", ar_catalog()),
+            ] {
+                assert!(catalog.contains_key(key), "{language} catalog misses {key}");
+            }
         }
     }
 }

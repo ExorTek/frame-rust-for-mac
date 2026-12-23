@@ -467,6 +467,8 @@ impl Live2DRenderer {
         let texture_bytes = AtomicU64::new(0);
         let read_confined = |path: &Path| {
             let bytes = read_capped(&model_root, path)?;
+            // Checked by content: `model3.json` may give the moc file any name.
+            check_moc3_bands(&bytes)?;
             check_texture_budget(&bytes, max_size, &texture_bytes)?;
             Ok(bytes)
         };
@@ -1719,6 +1721,58 @@ fn read_capped(root: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
     std::fs::read(capped_path(root, path)?)
 }
 
+/// Most parameters one keyform band may bind. mocari expands `2^n` keyform slots for a band
+/// with `n` bound parameters; real models use a few.
+const MAX_KEYFORM_BAND_AXES: i32 = 16;
+/// Offset table slot of the keyform binding band counts in a `.moc3` file.
+const MOC3_BAND_COUNTS_SLOT: usize = 74;
+
+/// Refuses a `.moc3` whose keyform bands bind more than [`MAX_KEYFORM_BAND_AXES`] parameters,
+/// before mocari can try to allocate `2^n` slots. Any other file, and a file mocari cannot
+/// parse, passes through, so mocari reports it.
+fn check_moc3_bands(bytes: &[u8]) -> std::io::Result<()> {
+    use mocari::moc3::{Endianness, Moc3CountInfo, Moc3Header, Moc3SectionOffsets};
+
+    let refuse = |message: &str| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            message.to_string(),
+        ))
+    };
+    let (Ok(header), Ok(offsets), Ok(counts)) = (
+        Moc3Header::parse(bytes),
+        Moc3SectionOffsets::parse(bytes),
+        Moc3CountInfo::parse(bytes),
+    ) else {
+        return Ok(());
+    };
+    let Ok(count) = usize::try_from(counts.keyform_bindings()) else {
+        return refuse("keyform band count is too large");
+    };
+    if count == 0 {
+        return Ok(());
+    }
+    let section = offsets
+        .section_offset(MOC3_BAND_COUNTS_SLOT)
+        .and_then(|start| usize::try_from(start).ok())
+        .filter(|&start| start != 0)
+        .and_then(|start| Some(start..start.checked_add(count.checked_mul(4)?)?))
+        .and_then(|range| bytes.get(range));
+    let Some(section) = section else {
+        return refuse("keyform band counts are missing or incomplete");
+    };
+    for &word in section.as_chunks::<4>().0 {
+        let axes = match header.endianness() {
+            Endianness::Little => i32::from_le_bytes(word),
+            Endianness::Big => i32::from_be_bytes(word),
+        };
+        if !(0..=MAX_KEYFORM_BAND_AXES).contains(&axes) {
+            return refuse("too many keyform parameters");
+        }
+    }
+    Ok(())
+}
+
 /// Refuses a PNG over `max_size` or one that takes the model past [`MAX_TEXTURE_BYTES`].
 /// Other files pass through.
 fn check_texture_budget(bytes: &[u8], max_size: u32, used: &AtomicU64) -> std::io::Result<()> {
@@ -2378,6 +2432,50 @@ fn pack_f32_32(floats: &[f32; 32]) -> [u8; 128] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `.moc3` with only a header, offset table, count table and the keyform band counts.
+    fn synthetic_moc3(bands: &[i32], truncate: bool) -> Vec<u8> {
+        const TABLE_END: usize = 0x40 + 160 * 4;
+        const COUNTS_WORDS: usize = 23;
+        let mut bytes = vec![0u8; TABLE_END];
+        bytes[..4].copy_from_slice(b"MOC3");
+        bytes[4] = 1; // version 3.0.0
+        let set_offset = |bytes: &mut Vec<u8>, slot: usize, value: usize| {
+            let at = 0x40 + slot * 4;
+            bytes[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes());
+        };
+        set_offset(&mut bytes, 0, TABLE_END);
+        set_offset(&mut bytes, 1, TABLE_END);
+        let mut counts = [0u32; COUNTS_WORDS];
+        counts[12] = bands.len() as u32;
+        for word in counts {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        let bands_at = bytes.len();
+        set_offset(&mut bytes, 74, bands_at);
+        if !truncate {
+            for band in bands {
+                bytes.extend_from_slice(&band.to_le_bytes());
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn moc3_keyform_bands_over_the_cap_are_refused() {
+        assert!(check_moc3_bands(&synthetic_moc3(&[1, 3, 2], false)).is_ok());
+        assert!(check_moc3_bands(&synthetic_moc3(&[1, 16], false)).is_ok());
+        assert!(check_moc3_bands(&synthetic_moc3(&[1, 17], false)).is_err());
+        assert!(check_moc3_bands(&synthetic_moc3(&[64], false)).is_err());
+        assert!(check_moc3_bands(&synthetic_moc3(&[-1], false)).is_err());
+        assert!(check_moc3_bands(&synthetic_moc3(&[2, 2], true)).is_err());
+    }
+
+    #[test]
+    fn moc3_files_mocari_rejects_anyway_pass_the_guard() {
+        assert!(check_moc3_bands(b"not a moc3").is_ok());
+        assert!(check_moc3_bands(&synthetic_moc3(&[], false)).is_ok());
+    }
 
     #[test]
     fn oversized_textures_are_refused_before_decoding() {

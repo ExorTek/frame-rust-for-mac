@@ -52,10 +52,18 @@ fn button_at(
 pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Result<(), String> {
     let config = render_config(&settings.music);
     let stop = options.stop_flag()?;
-    // `targets` is declared after `host`, so it is dropped before the windows it draws into.
+    let build = |host: &DesktopHost| -> Result<GpuBundle<MusicRenderer>, String> {
+        let (gpu, targets) = scene_targets(host)?;
+        let renderer = MusicRenderer::new(&gpu, target_format(&targets)?, config);
+        Ok(GpuBundle {
+            targets,
+            renderer,
+            gpu,
+        })
+    };
+    // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options)?;
-    let (gpu, mut targets) = scene_targets(&host)?;
-    let mut renderer = MusicRenderer::new(&gpu, target_format(&targets)?, config);
+    let mut bundle = Some(build(&host)?);
 
     let media = SmtcMediaMonitor::start_with_options(
         MediaSourceFilter::parse(&settings.music.source_filter),
@@ -67,7 +75,7 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
 
     println!(
         "Music wallpaper on {} monitor(s). Press Ctrl-C to stop.",
-        targets.len()
+        current(&mut bundle)?.targets.len()
     );
     print_monitors(&host);
 
@@ -79,9 +87,25 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     let mut reported_silent = false;
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
+    let mut budget = RebuildBudget::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
-        sync_targets(&gpu, host, events, &mut targets)?;
+        if recover(
+            &mut bundle,
+            |b| b.gpu.is_device_lost(),
+            || build(host),
+            &mut budget,
+            started,
+        )? {
+            // The new renderer has no track yet.
+            media_revision = 0;
+        }
+        let GpuBundle {
+            targets,
+            renderer,
+            gpu,
+        } = current(&mut bundle)?;
+        sync_targets(gpu, host, events, targets)?;
 
         let all_paused = events.all_monitors_paused();
         media.set_paused(all_paused);
@@ -103,21 +127,25 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             renderer.set_show_controls(
                 config.show_controls && (source.is_empty() || can_control(source)),
             );
-            renderer.update_media(&gpu, snapshot);
+            renderer.update_media(gpu, snapshot);
         }
 
         // Always fed, so that a click made while paused is not replayed later.
-        let clicks = pointer.update(events.cursor.as_ref(), host.left_button_down());
+        let clicks = pointer.update(
+            events.cursor.as_ref(),
+            host.left_button_down(),
+            host.take_short_click(),
+        );
         if config.show_controls {
             let hovered = events
                 .cursor
                 .as_ref()
-                .and_then(|c| button_at(&renderer, host, &c.monitor_device, c.local_px));
+                .and_then(|c| button_at(renderer, host, &c.monitor_device, c.local_px));
             renderer.set_hovered_control(hovered);
             for event in clicks {
                 if event.kind == PointerKind::Button(true)
                     && !is_paused(events, &event.monitor)
-                    && let Some(button) = button_at(&renderer, host, &event.monitor, event.at)
+                    && let Some(button) = button_at(renderer, host, &event.monitor, event.at)
                 {
                     media.send_transport(transport(button));
                 }
@@ -145,18 +173,19 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
                 continue;
             };
             let time = start.elapsed().as_secs_f32();
-            match target.surface.render_music_frame(&gpu, &mut renderer, time) {
+            match target.surface.render_music_frame(gpu, renderer, time) {
                 Ok(()) => target.drawn = true,
                 // No drawable right now, for example while the window is covered.
                 Err(RenderError::SurfaceAcquire(_)) => {}
+                // The next frame rebuilds after a device loss.
+                Err(_) if gpu.is_device_lost() => {}
                 Err(e) => return Err(e.to_string()),
             }
         }
-        if gpu.is_device_lost() {
-            return Err("GPU device lost".to_string());
-        }
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if all_paused {
+        Ok(if gpu.is_device_lost() {
+            frame
+        } else if all_paused {
             POLL
         } else if continuous {
             frame.saturating_sub(started.elapsed())

@@ -694,3 +694,25 @@ Upstream changes merged in `a36e09a` that touch the macOS build.
   does not stay for the 60 s limit.
 - [ ] **Failed switch**: switching to a broken video (a text file renamed to `.mp4`) shows an error
   and the previous wallpaper keeps running.
+
+## macOS Phase 11: hardening and scene artwork
+
+### Checklist
+- [x] **Fast click**: a quick click on the empty desktop (press and release in under 30 ms, e.g. a
+  trackpad tap) reaches a web wallpaper that reacts to clicks, a scene with `cursorDown` or
+  `cursorClick`, a Live2D tap motion and the Music wallpaper buttons. A fast click on a Finder window
+  or the Dock reaches none of them. No macOS permission prompt appears.
+- [x] **Held click**: a slow press, drag and release behaves as before (web drag, scene buttons).
+- [x] **Scene artwork**: a scene with a `mediaThumbnailChanged` script (for example
+  `thisLayer.color = event.primaryColor;`) changes color when Music or Spotify moves to a track with
+  another cover. A track with the same cover does not fire it again.
+- [x] **`.moc3`**: the Haru fixture still loads with `frame-tools run-live2d tests/fixtures/live2d`.
+- [x] **Symlinks**: in a copy of a scene folder, replace one texture with a symlink to a file outside
+  the folder. The scene loads, and the texture is reported as missing. A symlink to a file inside the
+  folder still works.
+- [x] **`project.json` cap**: a wallpaper folder whose `project.json` is over 4 MiB shows the type
+  inferred from its files (or is skipped), and the app does not hang.
+- [x] **GPU device loss** (observe only; it cannot be forced): if `GPU device lost; rebuilding the
+  renderer.` appears in the worker log, the wallpaper comes back within a second. After 3 losses
+  within 60 s, the worker exits as before.
+- [ ] **Memory table**: fill in the Phase 8 "Memory" table above (carried over).

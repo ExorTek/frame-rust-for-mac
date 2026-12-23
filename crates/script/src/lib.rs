@@ -158,6 +158,7 @@ pub struct SceneScriptEngine {
     scripts: Vec<CompiledScriptMeta>,
     uses_audio: bool,
     uses_media: bool,
+    uses_media_thumbnail: bool,
     has_cursor_handlers: bool,
     sent_silent_audio: bool,
 }
@@ -200,6 +201,7 @@ impl SceneScriptEngine {
             scripts: Vec::new(),
             uses_audio: false,
             uses_media: false,
+            uses_media_thumbnail: false,
             has_cursor_handlers: false,
             sent_silent_audio: true,
         };
@@ -235,6 +237,12 @@ impl SceneScriptEngine {
     #[must_use]
     pub const fn uses_media(&self) -> bool {
         self.uses_media
+    }
+
+    /// Returns `true` if any compiled SceneScript exports `mediaThumbnailChanged`.
+    #[must_use]
+    pub const fn uses_media_thumbnail(&self) -> bool {
+        self.uses_media_thumbnail
     }
 
     /// Triggers an immediate QuickJS garbage collection cycle to reclaim temporary
@@ -494,6 +502,34 @@ impl SceneScriptEngine {
         });
     }
 
+    /// Dispatches `mediaThumbnailChanged` to every script exporting it. `colors` are the primary,
+    /// secondary, tertiary, text and high-contrast colors (RGB, 0 to 1); `None` means the track
+    /// has no thumbnail, which sends black colors with `hasThumbnail` false.
+    pub fn dispatch_thumbnail(&mut self, colors: Option<[[f32; 3]; 5]>) {
+        if !self.uses_media_thumbnail {
+            return;
+        }
+        let has = colors.is_some();
+        let [p, s, t, text, contrast] = colors.unwrap_or_default();
+        let _ = self.with_timeout(|ctx| {
+            let dispatch: Function = ctx
+                .globals()
+                .get("__weDispatchThumbnail")
+                .map_err(|e| ScriptError::RuntimeInit(e.to_string()))?;
+            dispatch
+                .call::<_, ()>((
+                    has,
+                    p.to_vec(),
+                    s.to_vec(),
+                    t.to_vec(),
+                    text.to_vec(),
+                    contrast.to_vec(),
+                ))
+                .map_err(|e| ScriptError::RuntimeInit(e.to_string()))?;
+            Ok(())
+        });
+    }
+
     /// Compiles one SceneScript property into an isolated scope, injects resolved
     /// `scriptproperties` overrides, executes `init(initial_value)` if exported, and returns
     /// `(handle, value_after_init)`.
@@ -609,6 +645,18 @@ impl SceneScriptEngine {
             })
         {
             self.uses_media = has_media;
+        }
+        if !self.uses_media_thumbnail
+            && let Ok(has_thumbnail) = self.with_timeout(|ctx| {
+                let f: Function = ctx
+                    .globals()
+                    .get("__weHasThumbnailListeners")
+                    .map_err(|e| ScriptError::RuntimeInit(e.to_string()))?;
+                f.call::<_, bool>(())
+                    .map_err(|e| ScriptError::RuntimeInit(e.to_string()))
+            })
+        {
+            self.uses_media_thumbnail = has_thumbnail;
         }
         if !self.has_cursor_handlers
             && let Ok(has_cursor) = self.with_timeout(|ctx| {
@@ -1291,6 +1339,48 @@ export function update(v) {
         });
         assert_eq!(engine.update_string(h_artist, ""), "ChillLofi");
         assert!((engine.update_f32(h_sib, 1.0) - 0.42).abs() < 1e-4);
+    }
+
+    #[test]
+    fn thumbnail_listeners_receive_colors_without_counting_as_media() {
+        let props = BTreeMap::new();
+        let mut engine = SceneScriptEngine::new((1920, 1080), &props).expect("init engine");
+        let script = r#"
+'use strict';
+let summary = 'waiting';
+export function mediaThumbnailChanged(event) {
+    summary = event.hasThumbnail
+        ? event.primaryColor.x.toFixed(2) + ',' + event.highContrastColor.z.toFixed(2)
+        : 'none:' + event.textColor.x;
+}
+export function update() {
+    return summary;
+}
+"#;
+        let (h, _) = engine
+            .compile_property(
+                "cover_tint",
+                script,
+                None,
+                &props,
+                &ScriptValue::String("waiting".into()),
+                &ScriptLayerInfo {
+                    name: "Cover".into(),
+                    ..Default::default()
+                },
+            )
+            .expect("compile thumbnail listener");
+        assert!(engine.uses_media_thumbnail());
+        // Windows starts its media monitor for `uses_media` only; that stays as it was.
+        assert!(!engine.uses_media());
+
+        let mut colors = [[0.0f32; 3]; 5];
+        colors[0] = [0.25, 0.5, 0.75];
+        colors[4] = [1.0, 1.0, 1.0];
+        engine.dispatch_thumbnail(Some(colors));
+        assert_eq!(engine.update_string(h, ""), "0.25,1.00");
+        engine.dispatch_thumbnail(None);
+        assert_eq!(engine.update_string(h, ""), "none:0");
     }
 
     #[test]

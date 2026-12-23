@@ -1025,6 +1025,34 @@ globalThis.__weHasMediaListeners = function() {
     return false;
 };
 
+globalThis.__weHasThumbnailListeners = function() {
+    for (let i = 0; i < globalThis.__weScripts.length; i++) {
+        const rec = globalThis.__weScripts[i];
+        if (rec && rec.mediaThumbnailChanged) {
+            return true;
+        }
+    }
+    return false;
+};
+
+globalThis.__weDispatchThumbnail = function(hasThumbnail, primary, secondary, tertiary, text, highContrast) {
+    const vec = (c) => new Vec3(Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0);
+    for (let i = 0; i < globalThis.__weScripts.length; i++) {
+        const rec = globalThis.__weScripts[i];
+        if (!rec || !rec.mediaThumbnailChanged) continue;
+        // Every script gets its own vectors, so one script changing them cannot affect another.
+        const event = {
+            hasThumbnail: !!hasThumbnail,
+            primaryColor: vec(primary),
+            secondaryColor: vec(secondary),
+            tertiaryColor: vec(tertiary),
+            textColor: vec(text),
+            highContrastColor: vec(highContrast),
+        };
+        try { rec.mediaThumbnailChanged(event); } catch (_) {}
+    }
+};
+
 globalThis.__weDispatchMedia = function(propsEvent, playbackState, positionSec, durationSec) {
     const statusEvent = { enabled: true };
     const playbackEvent = {
@@ -1232,6 +1260,7 @@ pub(crate) fn wrap_scenescript_factory(source: &str) -> String {
              mediaPlaybackChanged: typeof mediaPlaybackChanged === 'function' ? mediaPlaybackChanged : null,\n\
              mediaTimelineChanged: typeof mediaTimelineChanged === 'function' ? mediaTimelineChanged : null,\n\
              mediaStatusChanged: typeof mediaStatusChanged === 'function' ? mediaStatusChanged : null,\n\
+             mediaThumbnailChanged: typeof mediaThumbnailChanged === 'function' ? mediaThumbnailChanged : null,\n\
              applyUserProperties: typeof applyUserProperties === 'function' ? applyUserProperties : null,\n\
          }};\n\
          }})"

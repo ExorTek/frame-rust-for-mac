@@ -10,7 +10,7 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
 
-use super::input::cursor_snapshot;
+use super::input::{PressState, cursor_snapshot};
 use super::monitor::{Screen, screens};
 use super::pause::{application_windows, monitor_state, system_state};
 use super::window::WallpaperWindow;
@@ -38,7 +38,7 @@ pub struct DesktopHost {
     safe_tops: HashMap<String, i32>,
     last_pause_check: Instant,
     /// Primary button state, as of the last poll; see `cursor_snapshot`.
-    press: Cell<Option<bool>>,
+    press: Cell<PressState>,
     /// Set while windows created with `start_hidden` have not been revealed.
     hidden: Cell<bool>,
 }
@@ -80,7 +80,7 @@ impl DesktopHost {
             pause_states: Arc::default(),
             safe_tops,
             last_pause_check: Instant::now(),
-            press: Cell::new(None),
+            press: Cell::new(PressState::default()),
             monitors_cache,
             hidden,
         };
@@ -133,7 +133,16 @@ impl DesktopHost {
     /// Whether the primary button was down at the last poll.
     #[must_use]
     pub fn left_button_down(&self) -> bool {
-        self.press.get().is_some()
+        self.press.get().press.is_some()
+    }
+
+    /// A press and release that both fell between the last two polls, taken once: `Some(true)`
+    /// when it was on the empty desktop.
+    pub fn take_short_click(&self) -> Option<bool> {
+        let mut state = self.press.get();
+        let click = state.short_click.take();
+        self.press.set(state);
+        click
     }
 
     /// Runs the main run loop for `timeout`, which is what delivers `WKWebView` callbacks.
