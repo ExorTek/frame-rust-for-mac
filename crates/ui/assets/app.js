@@ -3933,7 +3933,170 @@
     renderPlaylistsManager();
   }
 
+  // macOS: a sidebar with eight sections. The cards keep their IDs and are moved, so
+  // `renderSettings` and every listener work as on Windows.
+  const MAC_SETTINGS_SECTIONS = [
+    ["general", "mac.settings.section.general", "General", [
+      ["settings.group.language", "Language", ["#set-language"]],
+      ["settings.group.windowStartup", "Window & Startup Behavior", ["#set-start-windows", "#set-close-tray", "@wizard"]],
+    ]],
+    ["display", "mac.settings.section.display", "Display & Performance", [
+      ["settings.group.display", "Display", ["#set-default-monitor"]],
+      ["settings.group.graphics", "Graphics", ["#quality-presets", "#set-fps", "#set-render-scale", "#set-particle-density"]],
+      ["@advanced", "", ["#set-bloom", "#set-shadow-quality", "#set-reflections", "#set-ssao"]],
+    ]],
+    ["pause", "mac.settings.section.pauseAudio", "Pause & Audio", [
+      ["settings.group.pausePower", "Pause & Power", ["#set-pause-fs", "#set-pause-max", "#set-pause-bat", "#set-pause-battery"]],
+      ["settings.group.audio", "Audio", ["#set-volume", "#set-muted", "#set-mute-other-audio"]],
+    ]],
+    ["rules", "mac.settings.section.appRules", "App Rules", [
+      [null, "", ["#app-rules-list"]],
+    ]],
+    ["playlists", "mac.settings.section.playlists", "Playlists", [
+      ["settings.group.playlists", "Custom Playlists", ["#playlists-list", "#per-display-playlists-card"]],
+      ["settings.group.autoCycle", "Playlist Auto-Cycle", ["#set-playlist-interval", "#set-playlist-fav", "#set-playlist-shuffle"]],
+    ]],
+    ["shortcuts", "mac.settings.section.shortcuts", "Shortcuts", [
+      [null, "", ["#set-global-hotkeys", ".hotkey-legend-card"]],
+    ]],
+    ["library", "mac.settings.section.library", "Library", [
+      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#hidden-wallpapers-card"]],
+    ]],
+    ["updates", "mac.settings.section.updates", "Updates & About", [
+      ["settings.group.updates", "Updates & Diagnostics", ["#set-check-updates", "#set-include-prereleases", "#btn-open-logs", "@config"]],
+    ]],
+  ];
+
+  function macTextEl(tag, className, key, fallback) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    el.dataset.i18n = key;
+    el.textContent = fallback;
+    return el;
+  }
+
+  /** A settings row built on macOS for a control that lives in the page head on Windows. */
+  function macSettingRow(key, fallback, control, desc) {
+    const card = document.createElement("div");
+    card.className = "win-setting-card";
+    const lead = document.createElement("div");
+    lead.className = "setting-lead";
+    const text = document.createElement("div");
+    text.appendChild(macTextEl("div", "setting-title", key, fallback));
+    if (desc) {
+      const d = document.createElement("div");
+      d.className = "setting-desc";
+      d.appendChild(desc);
+      text.appendChild(d);
+    }
+    lead.appendChild(text);
+    card.append(lead, control);
+    return card;
+  }
+
+  function macSettingsCard(ref) {
+    if (ref === "@wizard") {
+      return macSettingRow("mac.settings.setupWizard", "Setup Wizard", document.getElementById("btn-run-wizard"));
+    }
+    if (ref === "@config") {
+      return macSettingRow("mac.settings.configFile", "Settings file", document.getElementById("btn-open-config-dir"),
+        document.getElementById("settings-config-path"));
+    }
+    const el = document.querySelector(ref);
+    return el && (el.closest(".win-setting-card") || el);
+  }
+
+  function setupMacSettingsLayout() {
+    const subnav = document.getElementById("settings-subnav");
+    if (!subnav) return;
+    const layout = document.createElement("div");
+    layout.className = "mac-settings";
+    const nav = document.createElement("nav");
+    nav.className = "mac-settings-nav";
+    nav.id = "mac-settings-nav";
+    nav.setAttribute("role", "tablist");
+    nav.setAttribute("aria-orientation", "vertical");
+    nav.dataset.i18nAriaLabel = "settings.categoriesAria";
+    nav.setAttribute("aria-label", "Settings Categories");
+    const panes = document.createElement("div");
+    panes.className = "mac-settings-panes";
+    for (const [id, key, fallback, groups] of MAC_SETTINGS_SECTIONS) {
+      const tab = macTextEl("button", "mac-settings-tab", key, fallback);
+      tab.type = "button";
+      tab.id = `mac-settings-tab-${id}`;
+      tab.dataset.macSection = id;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", `mac-settings-pane-${id}`);
+      nav.appendChild(tab);
+
+      const pane = document.createElement("section");
+      pane.className = "mac-settings-pane";
+      pane.id = `mac-settings-pane-${id}`;
+      pane.dataset.macPane = id;
+      pane.setAttribute("role", "tabpanel");
+      pane.setAttribute("aria-labelledby", tab.id);
+      pane.appendChild(macTextEl("h2", "mac-settings-title", key, fallback));
+      for (const [labelKey, labelText, refs] of groups) {
+        const stack = document.createElement("div");
+        stack.className = "settings-stack";
+        for (const ref of refs) {
+          const card = macSettingsCard(ref);
+          if (card) stack.appendChild(card);
+        }
+        if (labelKey === "@advanced") {
+          const details = document.createElement("details");
+          details.className = "mac-settings-advanced";
+          details.appendChild(macTextEl("summary", "settings-group-label", "mac.settings.advanced", "Advanced"));
+          details.appendChild(stack);
+          pane.appendChild(details);
+          continue;
+        }
+        if (labelKey) pane.appendChild(macTextEl("div", "settings-group-label", labelKey, labelText));
+        pane.appendChild(stack);
+      }
+      panes.appendChild(pane);
+    }
+    layout.append(nav, panes);
+    subnav.after(layout);
+
+    nav.addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-mac-section]");
+      if (!tab) return;
+      state.settingsTab = tab.dataset.macSection;
+      renderSettingsTab();
+    });
+    nav.addEventListener("keydown", (e) => {
+      const keys = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
+      if (!(e.key in keys)) return;
+      e.preventDefault();
+      const ids = MAC_SETTINGS_SECTIONS.map(([id]) => id);
+      const at = ids.indexOf(state.settingsTab);
+      const step = keys[e.key];
+      const next = Number.isFinite(step)
+        ? (at + step + ids.length) % ids.length
+        : (step < 0 ? 0 : ids.length - 1);
+      state.settingsTab = ids[next];
+      renderSettingsTab();
+      document.getElementById(`mac-settings-tab-${ids[next]}`).focus();
+    });
+    state.settingsTab = "general";
+  }
+
   function renderSettingsTab() {
+    if (IS_MAC && document.getElementById("mac-settings-nav")) {
+      const ids = MAC_SETTINGS_SECTIONS.map(([id]) => id);
+      if (!ids.includes(state.settingsTab)) state.settingsTab = "general";
+      document.querySelectorAll("#mac-settings-nav [data-mac-section]").forEach((tab) => {
+        const active = tab.dataset.macSection === state.settingsTab;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.tabIndex = active ? 0 : -1;
+      });
+      document.querySelectorAll(".mac-settings-pane").forEach((pane) => {
+        pane.hidden = pane.dataset.macPane !== state.settingsTab;
+      });
+      return;
+    }
     const activeTab = state.settingsTab || "quality";
     document.querySelectorAll("#settings-subnav .settings-subtab").forEach((btn) => {
       const active = btn.dataset.settingsTab === activeTab;
@@ -4391,6 +4554,7 @@
       btn.addEventListener("click", () => {
         state.extraDirsDraft.splice(idx, 1);
         renderExtraDirs();
+        scheduleMacAutoSave();
       });
       li.appendChild(span);
       li.appendChild(btn);
@@ -4450,6 +4614,88 @@
       title: wp.title,
       monitor_key: monitorKey,
       save_default: Boolean(saveDefault),
+    });
+  }
+
+  /** The Settings form as a `saveSettings` request (without `cmd`). */
+  function collectSettingsPayload() {
+    const fps = Math.max(1, Math.min(240, Number(document.getElementById("set-fps").value) || 30));
+    const vol = Math.max(0, Math.min(100, Number(document.getElementById("set-volume").value) || 0));
+    const weAssets = document.getElementById("set-we-assets").value.trim();
+    const matchedPreset = detectMatchingQualityPreset();
+    return {
+      quality_preset: matchedPreset,
+      target_fps: fps,
+      render_scale_percent: Number(state.qualityDraft.renderScalePercent) || 100,
+      particle_density_percent: Number(state.qualityDraft.particleDensityPercent) || 100,
+      bloom_enabled: document.getElementById("set-bloom").checked,
+      shadow_quality: document.getElementById("set-shadow-quality").value || "high",
+      reflections_enabled: document.getElementById("set-reflections").checked,
+      ssao_enabled: document.getElementById("set-ssao").checked,
+      master_volume: vol,
+      muted: document.getElementById("set-muted").checked,
+      pause_on_fullscreen: document.getElementById("set-pause-fs").checked,
+      pause_on_maximized: document.getElementById("set-pause-max").checked,
+      pause_on_battery_saver: document.getElementById("set-pause-bat").checked,
+      pause_on_battery: document.getElementById("set-pause-battery").checked,
+      pause_free_memory: Boolean(document.getElementById("set-pause-free-mem") && document.getElementById("set-pause-free-mem").checked),
+      mute_on_other_audio: document.getElementById("set-mute-other-audio").checked,
+      default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
+      global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
+      high_perf_gpu: document.getElementById("set-gpu").value === "high",
+      // Linux-only setting; omitted elsewhere so the backend keeps its value.
+      allow_web_redirects: document.documentElement.dataset.platform === "linux"
+        ? document.getElementById("set-allow-web-redirects").checked
+        : undefined,
+      close_to_tray: document.getElementById("set-close-tray").checked,
+      single_decode_clone: document.getElementById("set-single-decode").checked,
+      hide_desktop_icons_minutes: Number(document.getElementById("set-hide-icons").value) || 0,
+      start_with_windows: document.getElementById("set-start-windows").checked,
+      sync_windows_wallpaper: Boolean(document.getElementById("set-sync-win-wallpaper") && document.getElementById("set-sync-win-wallpaper").checked),
+      sync_windows_lockscreen: Boolean(document.getElementById("set-sync-win-lockscreen") && document.getElementById("set-sync-win-lockscreen").checked),
+      check_for_updates: document.getElementById("set-check-updates").checked,
+      include_prereleases: document.getElementById("set-include-prereleases").checked,
+      playlist_interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
+      playlist_favorites_only: document.getElementById("set-playlist-fav").checked,
+      playlist_shuffle: document.getElementById("set-playlist-shuffle").checked,
+      language: (document.getElementById("set-language") && document.getElementById("set-language").value) || (state.settings && state.settings.language) || "en",
+      we_assets_override: weAssets.length > 0 ? weAssets : null,
+      extra_library_dirs: state.extraDirsDraft,
+    };
+  }
+
+  // macOS applies each change at once. These have their own commands and are left out.
+  const MAC_OWN_COMMAND_FIELDS = ["start_with_windows", "close_to_tray", "global_hotkeys_enabled", "language"];
+  const MAC_OWN_COMMAND_IDS = ["set-start-windows", "set-close-tray", "set-global-hotkeys", "set-language", "set-active-playlist"];
+  let macAutoSaveTimer = 0;
+
+  function scheduleMacAutoSave(delayMs = 150) {
+    if (!IS_MAC || !state.settings) return;
+    clearTimeout(macAutoSaveTimer);
+    macAutoSaveTimer = setTimeout(() => {
+      const payload = collectSettingsPayload();
+      for (const field of MAC_OWN_COMMAND_FIELDS) delete payload[field];
+      // As with Save & Apply: the form shows what the backend keeps after sanitizing.
+      state.shownSettings = {};
+      post({ cmd: "saveSettings", ...payload, auto: true });
+    }, delayMs);
+  }
+
+  function wireMacAutoSave() {
+    const view = document.getElementById("view-settings");
+    view.addEventListener("change", (e) => {
+      const id = e.target && e.target.id;
+      if (!id || !id.startsWith("set-") || MAC_OWN_COMMAND_IDS.includes(id)) return;
+      scheduleMacAutoSave(id === "set-volume" ? 300 : 150);
+    });
+    // The slider saves once it rests, not on every step.
+    view.addEventListener("input", (e) => {
+      if (e.target && e.target.id === "set-volume") scheduleMacAutoSave(300);
+    });
+    view.addEventListener("click", (e) => {
+      if (e.target.closest("#quality-presets .win-seg, #fps-presets .win-seg, #set-render-scale .win-seg, #set-particle-density .win-seg")) {
+        scheduleMacAutoSave();
+      }
     });
   }
 
@@ -5246,7 +5492,7 @@
     const locateAssetsBtn = document.getElementById("btn-locate-we-assets");
     if (locateAssetsBtn) {
       locateAssetsBtn.addEventListener("click", () => {
-        state.settingsTab = "system";
+        state.settingsTab = IS_MAC ? "library" : "system";
         renderSettingsTab();
         switchView("settings");
       });
@@ -5261,54 +5507,13 @@
     });
 
     document.getElementById("btn-save-settings").addEventListener("click", () => {
-      const fps = Math.max(1, Math.min(240, Number(document.getElementById("set-fps").value) || 30));
-      const vol = Math.max(0, Math.min(100, Number(volInp.value) || 0));
-      const weAssets = document.getElementById("set-we-assets").value.trim();
-      const matchedPreset = detectMatchingQualityPreset();
       state.inspectorMonitorOverridden = false;
       // Whatever the backend keeps after sanitizing is what the form should show.
       state.shownSettings = {};
-      post({
-        cmd: "saveSettings",
-        quality_preset: matchedPreset,
-        target_fps: fps,
-        render_scale_percent: Number(state.qualityDraft.renderScalePercent) || 100,
-        particle_density_percent: Number(state.qualityDraft.particleDensityPercent) || 100,
-        bloom_enabled: document.getElementById("set-bloom").checked,
-        shadow_quality: document.getElementById("set-shadow-quality").value || "high",
-        reflections_enabled: document.getElementById("set-reflections").checked,
-        ssao_enabled: document.getElementById("set-ssao").checked,
-        master_volume: vol,
-        muted: document.getElementById("set-muted").checked,
-        pause_on_fullscreen: document.getElementById("set-pause-fs").checked,
-        pause_on_maximized: document.getElementById("set-pause-max").checked,
-        pause_on_battery_saver: document.getElementById("set-pause-bat").checked,
-        pause_on_battery: document.getElementById("set-pause-battery").checked,
-        pause_free_memory: Boolean(document.getElementById("set-pause-free-mem") && document.getElementById("set-pause-free-mem").checked),
-        mute_on_other_audio: document.getElementById("set-mute-other-audio").checked,
-        default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
-        global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
-        high_perf_gpu: document.getElementById("set-gpu").value === "high",
-        // Linux-only setting; omitted elsewhere so the backend keeps its value.
-        allow_web_redirects: document.documentElement.dataset.platform === "linux"
-          ? document.getElementById("set-allow-web-redirects").checked
-          : undefined,
-        close_to_tray: document.getElementById("set-close-tray").checked,
-        single_decode_clone: document.getElementById("set-single-decode").checked,
-        hide_desktop_icons_minutes: Number(document.getElementById("set-hide-icons").value) || 0,
-        start_with_windows: document.getElementById("set-start-windows").checked,
-        sync_windows_wallpaper: Boolean(document.getElementById("set-sync-win-wallpaper") && document.getElementById("set-sync-win-wallpaper").checked),
-        sync_windows_lockscreen: Boolean(document.getElementById("set-sync-win-lockscreen") && document.getElementById("set-sync-win-lockscreen").checked),
-        check_for_updates: document.getElementById("set-check-updates").checked,
-        include_prereleases: document.getElementById("set-include-prereleases").checked,
-        playlist_interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
-        playlist_favorites_only: document.getElementById("set-playlist-fav").checked,
-        playlist_shuffle: document.getElementById("set-playlist-shuffle").checked,
-        language: (document.getElementById("set-language") && document.getElementById("set-language").value) || (state.settings && state.settings.language) || "en",
-        we_assets_override: weAssets.length > 0 ? weAssets : null,
-        extra_library_dirs: state.extraDirsDraft,
-      });
+      post({ cmd: "saveSettings", ...collectSettingsPayload() });
     });
+
+    if (IS_MAC) wireMacAutoSave();
 
     const startWinToggle = document.getElementById("set-start-windows");
     if (startWinToggle) {
@@ -5317,7 +5522,7 @@
       });
     }
 
-    // macOS saves these switches at once; "Save & Apply" still covers the rest.
+    // macOS saves these switches with their own commands; the auto-save leaves them out.
     if (IS_MAC) {
       [
         ["set-close-tray", "closeToTray"],
@@ -5680,6 +5885,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    if (IS_MAC) setupMacSettingsLayout();
     captureI18nDefaults();
     wireEvents();
     wireNetworkMonitor();

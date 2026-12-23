@@ -677,23 +677,23 @@ that does not.
 Upstream v3.0.0 (`d5a396c`) merged on `sync/upstream-v3.0.0`.
 
 ### Checklist
-- [ ] **Look**: the window shows the blurred running wallpaper behind glass panes; Library,
+- [x] **Look**: the window shows the blurred running wallpaper behind glass panes; Library,
   Discover, Now Playing and Settings read well and nothing overlaps.
-- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the Music
+- [x] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the Music
   wallpaper each start and show the "Applied" toast once.
-- [ ] **Try on desktop**: **Try** in the inspector plays the wallpaper with the Keep / Go back bar;
+- [x] **Try on desktop**: **Try** in the inspector plays the wallpaper with the Keep / Go back bar;
   **Go back** restores the previous wallpaper, **Keep** saves the new one, and the countdown goes
   back on its own.
-- [ ] **Browse Folder**: **Browse Folder** lists a folder of images and videos with previews; adding
+- [x] **Browse Folder**: **Browse Folder** lists a folder of images and videos with previews; adding
   one puts it in the library. A dropped folder opens the same picker.
-- [ ] **Menu bar**: with two playlists, the menu shows **Next Playlist** and it switches playlist.
+- [x] **Menu bar**: with two playlists, the menu shows **Next Playlist** and it switches playlist.
   Without playlists the item is gone.
-- [ ] **Hidden on macOS**: Settings shows no single decode, hide desktop icons or Quit card, and the
+- [x] **Hidden on macOS**: Settings shows no single decode, hide desktop icons or Quit card, and the
   inspector has no music row.
-- [ ] **Show in Finder**: **Open Folder** in the inspector selects the wallpaper folder in Finder.
-- [ ] **Steam Workshop**: a Workshop download still uses DepotDownloader and plays; an installed
+- [x] **Show in Finder**: **Open Folder** in the inspector selects the wallpaper folder in Finder.
+- [x] **Steam Workshop**: a Workshop download still uses DepotDownloader and plays; an installed
   item shows **Try** in Discover.
-- [ ] **Earlier phases**: app rules with the running app picker (15b) and the update settings with
+- [x] **Earlier phases**: app rules with the running app picker (15b) and the update settings with
   pre-releases (15a) still work.
 
 ## macOS upstream v2.5.3
@@ -827,25 +827,25 @@ Needs two displays (one is enough for the items marked "one display"), a video w
 sound, and Safari, TextEdit and a music or video app (for example Music or QuickTime Player).
 
 ### Checklist
-- [ ] **Group shown**: Settings shows "Per-Application Rules". The Windows quick chips
+- [x] **Group shown**: Settings shows "Per-Application Rules". The Windows quick chips
   (`chrome.exe`, `obs64.exe`, ...) are not shown.
-- [ ] **Picker**: the list shows running Dock apps by name and bundle ID, sorted by name, without
+- [x] **Picker**: the list shows running Dock apps by name and bundle ID, sorted by name, without
   Frame. Open a new app and press **Refresh**: it appears.
-- [ ] **Free text**: typing `com.apple.TextEdit` while TextEdit is closed adds the rule as
+- [x] **Free text**: typing `com.apple.TextEdit` while TextEdit is closed adds the rule as
   `com.apple.textedit`, with no `.exe` suffix. Adding the same app again only changes its action.
-- [ ] **Pause** (one display): a Pause rule for TextEdit. With TextEdit in front, every display
+- [x] **Pause** (one display): a Pause rule for TextEdit. With TextEdit in front, every display
   pauses within about a second. Clicking the desktop resumes it.
-- [ ] **Keep Running**: turn on "Pause on fullscreen". A Keep Running rule for Safari. A
+- [x] **Keep Running**: turn on "Pause on fullscreen". A Keep Running rule for Safari. A
   fullscreen Safari window keeps its own display running. A fullscreen window of another app on the
   other display still pauses that display.
-- [ ] **Mute** (one display): a Mute rule for the music app. With it in front, the wallpaper
+- [x] **Mute** (one display): a Mute rule for the music app. With it in front, the wallpaper
   sound stops. With another app in front, the sound comes back.
-- [ ] **Keep Running sound**: turn on "mute when another app plays audio". Music from an app with
+- [x] **Keep Running sound**: turn on "mute when another app plays audio". Music from an app with
   a Keep Running rule does not mute the wallpaper. Music from an app without a rule still mutes it.
   Safari playing a video counts as Safari.
-- [ ] **Case**: a rule saved in `settings.json` as `COM.APPLE.TEXTEDIT` still matches.
-- [ ] **Remove**: removing a rule stops its effect after the toast, without restarting the app.
-- [ ] **No rules**: with every rule removed, pause and sound behave as in Phase 15a.
+- [x] **Case**: a rule saved in `settings.json` as `COM.APPLE.TEXTEDIT` still matches.
+- [x] **Remove**: removing a rule stops its effect after the toast, without restarting the app.
+- [x] **No rules**: with every rule removed, pause and sound behave as in Phase 15a.
 
 ## Scene sounds and video GPU (#115, #114)
 
@@ -876,3 +876,36 @@ Needs two displays of the same aspect ratio.
 - [ ] Unplug and replug a display, then change a resolution: the picture returns on both.
 - [ ] Switch wallpapers ten times: no black screen, no freeze.
 - [ ] Turn the setting off: playback is as before.
+
+## macOS Phase 15c: settings layout
+
+Needs a video or scene wallpaper with sound and a second display for the per-display item. The UI
+is dark only. Compare with a Windows build only if one is at hand.
+
+### Checklist
+- [ ] **Sidebar**: Settings shows a left sidebar with General, Display & Performance, Pause &
+  Audio, App Rules, Playlists, Shortcuts, Library and Updates & About. The four top tabs and
+  **Save & Apply** are not shown.
+- [ ] **Keyboard**: the up and down arrows move between sections; the pane follows.
+- [ ] **Nothing lost**: every setting visible before 15c is in one of the sections. The hidden
+  Windows cards (GPU, free GPU memory, Windows wallpaper sync, quick chips) stay hidden.
+- [ ] **Look**: groups are rounded boxes with thin dividers and no row icons. Long text wraps
+  cleanly at the smallest window size.
+- [ ] **Advanced**: Bloom, shadows, reflections and SSAO sit in a closed "Advanced" group that
+  opens and closes.
+- [ ] **Custom preset**: **Custom** is hidden while a preset matches. Changing one effect shows it
+  selected.
+- [ ] **Auto-apply, worker**: changing FPS, a preset or volume applies within about a second, with
+  no toast. The wallpaper restarts once, not once per key press or slider step.
+- [ ] **Auto-apply, no restart**: changing the language, the menu bar switch, the shortcut switch,
+  update checks or playlist auto-cycle applies without restarting the wallpaper.
+- [ ] **Persist**: quit and reopen the app; every changed setting kept its value.
+- [ ] **App Rules**: the 15b picker, **Refresh**, free text and rule list work in their section.
+- [ ] **Updates & About**: **Check Now**, the automatic switch and the pre-release switch work; the
+  version, config path, **Open Config Folder** and **Open Logs Folder** are there.
+- [ ] **Low Power Mode**: the card reads "Pause in Low Power Mode". With it on, turning on Low
+  Power Mode pauses the wallpaper.
+- [ ] **Shortcuts**: the legend shows `⌃⌥P`, `⌃⌥M` and `⌃⌥N`, and each key does what it says.
+- [ ] **Per-display playlists** (two displays): the card is in Playlists and both displays are
+  listed.
+- [ ] **Setup Wizard**: **Run Setup Wizard** in General opens the wizard.

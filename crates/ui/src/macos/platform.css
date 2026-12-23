@@ -44,3 +44,146 @@
   font-weight: 500;
   color: var(--text-primary);
 }
+
+/* Settings: a sidebar with eight sections, and each change applies at once (Phase 15c).
+   The Windows tabs, panes and Save & Apply stay in the page, hidden. */
+#settings-subnav,
+#view-settings [data-settings-pane],
+#btn-save-settings,
+#view-settings .page-head-row .page-subtitle,
+#view-settings .page-head-row .header-actions {
+  display: none !important;
+}
+
+#view-settings .settings-narrow {
+  max-width: 1040px;
+}
+
+.mac-settings {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.mac-settings-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-radius: var(--r-pane);
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-light);
+}
+
+.mac-settings-tab {
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mac-settings-tab:hover {
+  background: var(--control-fill);
+  color: var(--text-primary);
+}
+
+.mac-settings-tab.is-active {
+  background: var(--control-hover);
+  border-color: var(--stroke-subtle);
+  color: var(--text-primary);
+}
+
+.mac-settings-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mac-settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mac-settings-pane[hidden] {
+  display: none;
+}
+
+.mac-settings-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Grouped rows: no icons, compact height, one box per group. */
+.mac-settings .setting-ico {
+  display: none;
+}
+
+.mac-settings .win-setting-card {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+.mac-settings .win-setting-card.is-column {
+  padding-block: 12px;
+}
+
+.mac-settings .setting-desc {
+  overflow-wrap: anywhere;
+}
+
+#settings-config-path {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.mac-settings-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mac-settings-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mac-settings-advanced > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.mac-settings-advanced[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.mac-settings-advanced > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-ctl);
+}
+
+/* "Custom" shows only when the settings match no preset. */
+#quality-presets .win-seg[data-preset="custom"]:not(.is-active) {
+  display: none;
+}

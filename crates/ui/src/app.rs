@@ -44,6 +44,7 @@ use crate::protocol::is_trusted_ui_url;
 #[cfg(any(windows, target_os = "macos"))]
 use crate::protocol::serve_ui_request;
 use crate::protocol::{PreviewRegistry, TRAY_LOGO_PNG, UI_ENTRY_URL, UI_PROTOCOL_SCHEME};
+use crate::settings_diff::worker_settings_changed;
 use crate::sources::{
     ExternalDownloadProgress, ExternalSourcePageResult, download_external_wallpaper_with_progress,
     fetch_external_source_page,
@@ -2810,7 +2811,10 @@ impl UiApp {
                 language,
                 we_assets_override,
                 extra_library_dirs,
+                auto,
             } => {
+                // An automatic save restarts the workers only when they would see a change.
+                let before_auto = auto.then(|| self.settings.clone());
                 let old_extra = self.settings.extra_library_dirs.clone();
                 let old_assets = self.settings.we_assets_override.clone();
                 // Either change saves what runs now as an assignment.
@@ -2975,6 +2979,11 @@ impl UiApp {
                     }
                     self.supervisor
                         .apply_on_monitor(&new_mon, active, title, &self.settings)
+                } else if before_auto
+                    .as_ref()
+                    .is_some_and(|old| !worker_settings_changed(old, &self.settings))
+                {
+                    Ok(())
                 } else {
                     self.supervisor.reload(&self.settings)
                 };
@@ -3002,6 +3011,7 @@ impl UiApp {
                         kind: "error".into(),
                         message: e,
                     }),
+                    (None, Ok(()), Ok(())) if auto => None,
                     (None, Ok(()), Ok(())) => Some(UiToast {
                         kind: "ok".into(),
                         message: self.tr_ui("toast.settingsSaved", "Settings saved and applied"),

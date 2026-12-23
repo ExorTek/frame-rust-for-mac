@@ -285,6 +285,10 @@ pub enum UiRequest {
         we_assets_override: Option<String>,
         /// Extra custom library directories.
         extra_library_dirs: Vec<String>,
+        /// Sent by the macOS settings screen on each change: workers restart only when a worker
+        /// setting changed, and success shows no toast. Windows and Linux never send it.
+        #[serde(default)]
+        auto: bool,
     },
     /// Persist choices from the first-run onboarding wizard and mark onboarding complete.
     CompleteOnboarding {
@@ -2028,6 +2032,19 @@ mod tests {
         symlink(&steam, &content).unwrap();
         assert!(!is_managed_deletable_path(&content.join("9"), &settings));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn save_settings_is_manual_unless_auto_is_sent() {
+        let body = r#""target_fps":30,"master_volume":50,"muted":false,"pause_on_fullscreen":true,"pause_on_maximized":false,"pause_on_battery_saver":true,"high_perf_gpu":false,"extra_library_dirs":[]"#;
+        let auto_of = |json: String| match serde_json::from_str::<UiRequest>(&json).unwrap() {
+            UiRequest::SaveSettings { auto, .. } => auto,
+            _ => panic!("not a saveSettings request"),
+        };
+        assert!(!auto_of(format!(r#"{{"cmd":"saveSettings",{body}}}"#)));
+        assert!(auto_of(format!(
+            r#"{{"cmd":"saveSettings",{body},"auto":true}}"#
+        )));
     }
 
     #[test]

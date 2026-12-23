@@ -896,5 +896,17 @@
   "steam.qrInstalling": "Descargando el descargador de Steam (32 MB, solo la primera vez)…",
   "steam.show": "Mostrar",
   "steam.bar.item": "Descargando {title}…",
-  "steam.bar.done": "{title} descargado"
+  "steam.bar.done": "{title} descargado",
+  "mac.settings.section.general": "General",
+  "mac.settings.section.display": "Pantalla y rendimiento",
+  "mac.settings.section.pauseAudio": "Pausa y audio",
+  "mac.settings.section.appRules": "Reglas de apps",
+  "mac.settings.section.playlists": "Listas de reproducción",
+  "mac.settings.section.shortcuts": "Atajos",
+  "mac.settings.section.library": "Biblioteca",
+  "mac.settings.section.updates": "Actualizaciones e información",
+  "mac.settings.advanced": "Avanzado",
+  "mac.settings.setupWizard": "Asistente de configuración",
+  "mac.settings.configFile": "Archivo de ajustes",
+  "mac.settings.pauseLowPower": "Pausar en modo de bajo consumo"
 }

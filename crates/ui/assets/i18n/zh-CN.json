@@ -894,5 +894,17 @@
   "steam.qrInstalling": "正在下载 Steam 下载器（32 MB，仅首次使用）…",
   "steam.show": "查看",
   "steam.bar.item": "正在下载 {title}…",
-  "steam.bar.done": "已下载 {title}"
+  "steam.bar.done": "已下载 {title}",
+  "mac.settings.section.general": "通用",
+  "mac.settings.section.display": "显示与性能",
+  "mac.settings.section.pauseAudio": "暂停与音频",
+  "mac.settings.section.appRules": "应用规则",
+  "mac.settings.section.playlists": "播放列表",
+  "mac.settings.section.shortcuts": "快捷键",
+  "mac.settings.section.library": "资源库",
+  "mac.settings.section.updates": "更新与关于",
+  "mac.settings.advanced": "高级",
+  "mac.settings.setupWizard": "设置向导",
+  "mac.settings.configFile": "设置文件",
+  "mac.settings.pauseLowPower": "低电量模式下暂停"
 }
