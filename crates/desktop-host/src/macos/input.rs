@@ -8,6 +8,14 @@ use objc2_app_kit::{NSEvent, NSScreen};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 
 use super::pause::{application_windows, in_points};
+
+/// The bounds of the application windows, front to back.
+fn window_bounds() -> Vec<PixelRect> {
+    application_windows()
+        .into_iter()
+        .map(|w| w.bounds)
+        .collect()
+}
 use crate::{CursorSnapshot, MonitorInfo, PixelRect};
 
 /// How long a window list read for hover is used while the cursor moves.
@@ -157,14 +165,14 @@ pub(crate) fn cursor_snapshot(
     let now = Instant::now();
     let next = press_update(state.get(), count, down, || {
         cursor.as_ref().is_some_and(|c| {
-            let windows = windows.fresh(c.screen_xy, now, application_windows);
+            let windows = windows.fresh(c.screen_xy, now, window_bounds);
             hover_over_desktop(c.screen_xy, monitors, windows)
         })
     });
     state.set(next);
     let cursor = cursor?;
     let over_desktop = next.press.unwrap_or_else(|| {
-        let windows = windows.for_hover(cursor.screen_xy, now, application_windows);
+        let windows = windows.for_hover(cursor.screen_xy, now, window_bounds);
         hover_over_desktop(cursor.screen_xy, monitors, windows)
     });
     Some(CursorSnapshot {

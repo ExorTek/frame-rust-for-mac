@@ -12,7 +12,9 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSRunLoop};
 
 use super::input::{PressState, ShortClicks, WindowCache, cursor_snapshot};
 use super::monitor::{Screen, screens};
-use super::pause::{application_windows, monitor_state, system_state};
+use super::pause::{
+    app_rule_mute, application_windows, frontmost_app, monitor_state, system_state,
+};
 use super::window::WallpaperWindow;
 use crate::{
     DesktopHostConfig, DesktopHostError, HostFrameEvents, MonitorInfo, MonitorTopologyDiff,
@@ -37,6 +39,8 @@ pub struct DesktopHost {
     /// Camera housing height per monitor, in points.
     safe_tops: HashMap<String, i32>,
     last_pause_check: Instant,
+    /// Whether a Mute rule matched the front app at the last pause check.
+    app_rule_mute: bool,
     /// Primary button state, as of the last poll; see `cursor_snapshot`.
     press: Cell<PressState>,
     /// Application windows, cached for the hover check.
@@ -82,6 +86,7 @@ impl DesktopHost {
             pause_states: Arc::default(),
             safe_tops,
             last_pause_check: Instant::now(),
+            app_rule_mute: false,
             press: Cell::new(PressState::default()),
             window_cache: WindowCache::default(),
             monitors_cache,
@@ -127,6 +132,7 @@ impl DesktopHost {
             Ok(HostFrameEvents {
                 topology_diff: diff,
                 pause_states: Arc::clone(&self.pause_states),
+                app_rule_mute: self.app_rule_mute,
                 cursor: cursor_snapshot(
                     self.mtm,
                     &self.monitors_cache,
@@ -164,20 +170,30 @@ impl DesktopHost {
     }
 
     fn sample_pause_states(&mut self) {
-        let states = autoreleasepool(|_| {
+        let policy = &self.config.pause_policy;
+        let (states, mute) = autoreleasepool(|_| {
             let system = system_state();
             let windows = application_windows();
-            self.monitors_cache
+            // Without rules the front app changes nothing, so it is not read.
+            let front = if policy.app_rules.is_empty() {
+                None
+            } else {
+                frontmost_app()
+            };
+            let states = self
+                .monitors_cache
                 .iter()
                 .map(|m| {
                     let safe_top = self.safe_tops.get(&m.device_name).copied().unwrap_or(0);
-                    let policy = &self.config.pause_policy;
-                    let reason = monitor_state(m, safe_top, &windows, system, policy);
+                    let reason =
+                        monitor_state(m, safe_top, &windows, front.as_ref(), system, policy);
                     (m.device_name.clone(), reason)
                 })
-                .collect()
+                .collect();
+            (states, app_rule_mute(front.as_ref(), policy))
         });
         self.pause_states = Arc::new(states);
+        self.app_rule_mute = mute;
         self.last_pause_check = Instant::now();
     }
 
