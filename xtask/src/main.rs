@@ -8,6 +8,8 @@ use std::process::{Child, Command, ExitCode};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
+mod sync;
+
 fn main() -> ExitCode {
     let task = env::args().nth(1).unwrap_or_else(|| "ci".to_string());
     let result = match task.as_str() {
@@ -16,6 +18,8 @@ fn main() -> ExitCode {
         "clippy" => run_clippy(),
         "test" => run_tests(),
         "ci" | "check" => run_ci(),
+        "check-removed" => sync::check_removed(),
+        "sync-upstream" => sync::sync_upstream(&env::args().skip(2).collect::<Vec<_>>()),
         "dev" => run_dev(env::args().skip(2).collect()),
         "help" | "--help" | "-h" => {
             print_help();
@@ -35,6 +39,7 @@ fn main() -> ExitCode {
 }
 
 fn run_ci() -> Result<(), ()> {
+    sync::check_removed()?;
     run_cargo(&["fmt", "--all", "--", "--check"])?;
     run_clippy()?;
     run_tests()
@@ -246,7 +251,9 @@ fn print_help() {
            fmt-check  Verify formatting without modifying files\n  \
            clippy     {clippy_help}\n  \
            test       {test_help}\n  \
-           ci         Run fmt-check, clippy, and test (default)\n  \
+           ci         Run check-removed, fmt-check, clippy, and test (default)\n  \
+           check-removed  Fail while a path from xtask/removed-paths.txt is tracked\n  \
+           sync-upstream [<ref>]  Merge <ref> (default upstream/main) for a sync PR (ADR 0009)\n  \
            check      Alias for ci\n  \
            dev        macOS: rebuild and restart frame-ui on Rust changes, UI assets live"
     );

@@ -1,0 +1,67 @@
+# Windows and Linux paths removed from the macOS-only fork (ADR 0009).
+# `cargo xtask sync-upstream` deletes them again after an upstream merge, and `cargo xtask ci`
+# fails while any of them is tracked. One glob per line: `*` matches inside one path segment,
+# `**` matches any number of segments. Lines starting with `#` are comments.
+
+# Packaging, release and CI
+.github/workflows/release.yml
+installer/**
+linux/**
+scripts/build-release.ps1
+
+# Docs
+docs/linux/**
+docs/linux.md
+docs/research/24h2-wgpu-experiment.md
+docs/research/desktop-embedding.md
+docs/research/libmpv-windows-design.md
+
+# Linux modules and tests in every crate
+crates/*/src/linux/**
+crates/*/tests/linux_*.rs
+crates/audio/tests/private_pulse.rs
+crates/scene/src/linux_paths.rs
+crates/video/src/stream_options.rs
+
+# audio: Windows default paths (macOS uses `macos/`)
+crates/audio/src/media.rs
+crates/audio/src/wasapi.rs
+
+# desktop-host: Windows only
+crates/desktop-host/src/app_embed.rs
+crates/desktop-host/src/embed.rs
+crates/desktop-host/src/host.rs
+crates/desktop-host/src/icons.rs
+crates/desktop-host/src/raii.rs
+crates/desktop-host/src/tray.rs
+crates/desktop-host/src/window.rs
+
+# render: Windows only
+crates/render/src/adapter.rs
+crates/render/src/d3d11_blt.rs
+crates/render/src/shared_present.rs
+crates/render/src/video_share.rs
+crates/render/src/video_tex.rs
+
+# tools: Windows or Linux only
+crates/tools/src/audio_owner.rs
+crates/tools/src/clone_show.rs
+crates/tools/src/linux.rs
+crates/tools/src/music.rs
+crates/tools/src/own_music.rs
+crates/tools/src/phase3.rs
+crates/tools/src/present_stall.rs
+crates/tools/src/stall_watch.rs
+crates/tools/src/stream.rs
+
+# ui: Windows only and Windows default paths (macOS uses `macos/`)
+crates/ui/src/autostart.rs
+crates/ui/src/hotkeys.rs
+crates/ui/src/icons.rs
+crates/ui/src/instance.rs
+crates/ui/src/static_wallpaper.rs
+crates/ui/src/window.rs
+
+# web: Windows and Linux only
+crates/web/src/host.rs
+crates/web/src/media_host.rs
