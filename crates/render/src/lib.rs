@@ -16,6 +16,7 @@ pub mod music_palette;
 pub mod particles;
 pub mod puppet;
 pub mod scene_renderer;
+mod spritesheet;
 pub mod text;
 pub mod texture;
 pub mod timeline;
