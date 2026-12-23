@@ -133,7 +133,7 @@ impl SceneAssetSource {
 
         // 2. Loose scene directory.
         if let Some(dir) = &self.scene_dir
-            && let Some(full) = find_asset_file(dir, &norm)
+            && let Some(full) = find_scene_file(dir, &norm)
             && let Ok(bytes) = fs::read(&full)
         {
             return Some(bytes);
@@ -258,8 +258,8 @@ impl SceneAssetSource {
                 return true;
             }
             if let Some(dir) = &self.scene_dir
-                && find_asset_file(dir, &v).is_some()
-                && find_asset_file(dir, &f).is_some()
+                && find_scene_file(dir, &v).is_some()
+                && find_scene_file(dir, &f).is_some()
             {
                 return true;
             }
@@ -372,7 +372,7 @@ impl SceneAssetSource {
             return true;
         }
         if let Some(dir) = &self.scene_dir
-            && find_asset_file(dir, &norm).is_some()
+            && find_scene_file(dir, &norm).is_some()
         {
             return true;
         }
@@ -416,6 +416,11 @@ fn texture_candidates(tex_ref: &str) -> Vec<String> {
     candidates
 }
 
+/// A [`find_asset_file`] in the wallpaper's own folder: a symlink must not lead out of it.
+fn find_scene_file(scene_dir: &Path, relative: &str) -> Option<PathBuf> {
+    find_asset_file(scene_dir, relative).filter(|p| frame_scene::is_inside_dir(scene_dir, p))
+}
+
 /// Resolve virtual WE asset filenames without changing the native scene or Steam root path.
 fn find_asset_file(root: &Path, relative: &str) -> Option<PathBuf> {
     let exact = root.join(relative);
@@ -453,6 +458,11 @@ fn find_asset_file(root: &Path, relative: &str) -> Option<PathBuf> {
     None
 }
 
+/// A file in the scene folder that is not a symlink leading out of it.
+fn is_scene_pkg_file(scene_dir: &Path, path: &Path) -> bool {
+    path.is_file() && frame_scene::is_inside_dir(scene_dir, path)
+}
+
 /// Finds the `.pkg` archive inside a scene wallpaper directory.
 ///
 /// Wallpaper Engine templates and custom scenes often name their package after `project.json`'s
@@ -466,7 +476,7 @@ fn find_scene_pkg_in_dir(scene_dir: &Path) -> Option<PathBuf> {
                 // `file` is scene data: it must not leave the scene folder.
                 if let Some(inside) = normalize_virtual_path(trimmed)
                     && let candidate = scene_dir.join(inside)
-                    && candidate.is_file()
+                    && is_scene_pkg_file(scene_dir, &candidate)
                 {
                     return Some(candidate);
                 }
@@ -475,21 +485,24 @@ fn find_scene_pkg_in_dir(scene_dir: &Path) -> Option<PathBuf> {
                 let mut pkg_name = stem.to_os_string();
                 pkg_name.push(".pkg");
                 let candidate = scene_dir.join(pkg_name);
-                if candidate.is_file() {
+                if is_scene_pkg_file(scene_dir, &candidate) {
                     return Some(candidate);
                 }
             }
         }
     }
     let default_pkg = scene_dir.join("scene.pkg");
-    if default_pkg.is_file() {
+    if is_scene_pkg_file(scene_dir, &default_pkg) {
         return Some(default_pkg);
     }
     let mut pkgs: Vec<PathBuf> = fs::read_dir(scene_dir)
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg")))
+        .filter(|p| {
+            p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg"))
+                && is_scene_pkg_file(scene_dir, p)
+        })
         .collect();
     pkgs.sort();
     pkgs.into_iter().next()
@@ -560,6 +573,41 @@ mod tests {
         .unwrap();
         assert_eq!(find_scene_pkg_in_dir(&scene), None);
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scene_folder_symlinks_cannot_leave_the_folder() {
+        use std::os::unix::fs::symlink;
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let root = std::env::temp_dir().join(format!("frame_rust_symlink_{unique}"));
+        let scene = root.join("scene");
+        fs::create_dir_all(scene.join("materials")).unwrap();
+        fs::write(root.join("secret.tex"), "SECRET").unwrap();
+        fs::write(scene.join("materials/own.tex"), "OWN").unwrap();
+        symlink(root.join("secret.tex"), scene.join("materials/out.tex")).unwrap();
+        symlink(
+            scene.join("materials/own.tex"),
+            scene.join("materials/in.tex"),
+        )
+        .unwrap();
+        let pkg = build_synthetic_pkg("PKGV0002", &[("scene.json", br#"{"objects":[]}"#)]);
+        fs::write(root.join("other.pkg"), pkg).unwrap();
+        symlink(root.join("other.pkg"), scene.join("scene.pkg")).unwrap();
+
+        let src = SceneAssetSource::from_parts(None, Some(scene.clone()), None);
+        let out = src.read_bytes("materials/out.tex");
+        let out_resolved = src.resolve_texture_path("out");
+        let inside = src.read_bytes("materials/in.tex");
+        let pkg = find_scene_pkg_in_dir(&scene);
+        fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(out, None);
+        assert_eq!(out_resolved, None);
+        assert_eq!(inside.as_deref(), Some(b"OWN".as_slice()));
+        assert_eq!(pkg, None);
     }
 
     #[test]

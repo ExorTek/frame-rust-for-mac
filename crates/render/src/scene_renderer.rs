@@ -4572,6 +4572,14 @@ impl SceneRenderer {
         self.uses_media
     }
 
+    /// Returns `true` if any compiled SceneScript exports `mediaThumbnailChanged`.
+    #[must_use]
+    pub fn uses_media_thumbnail(&self) -> bool {
+        self.script_engine
+            .as_ref()
+            .is_some_and(|se| se.borrow().uses_media_thumbnail())
+    }
+
     /// Returns `true` if any compiled SceneScript exports cursor interaction callbacks
     /// (`cursorDown`, `cursorUp`, `cursorClick`, `cursorMove`, `cursorEnter`, or `cursorLeave`).
     #[must_use]
@@ -4714,6 +4722,22 @@ impl SceneRenderer {
         if let Some(se_cell) = &self.script_engine {
             let mut se = se_cell.borrow_mut();
             se.dispatch_media(snapshot);
+            let ops = se.take_scene_ops();
+            self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
+            self.pending_sound_triggers
+                .borrow_mut()
+                .extend(ops.sound_triggers);
+            let muts = se.take_layer_mutations();
+            apply_layer_mutations(&self.nodes, &mut self.dynamic_nodes.borrow_mut(), &muts);
+        }
+    }
+
+    /// Dispatches `mediaThumbnailChanged` to SceneScript listeners; see
+    /// [`SceneScriptEngine::dispatch_thumbnail`] for `colors`.
+    pub fn dispatch_thumbnail(&self, colors: Option<[[f32; 3]; 5]>) {
+        if let Some(se_cell) = &self.script_engine {
+            let mut se = se_cell.borrow_mut();
+            se.dispatch_thumbnail(colors);
             let ops = se.take_scene_ops();
             self.pending_layer_ops.borrow_mut().extend(ops.layer_ops);
             self.pending_sound_triggers

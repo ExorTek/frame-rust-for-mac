@@ -457,6 +457,8 @@ struct PointerEvent {
     monitor: String,
     at: (i32, i32),
     kind: PointerKind,
+    /// Part of a short click, whose press and release are sent together.
+    short: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -466,12 +468,20 @@ enum PointerKind {
 }
 
 impl Pointer {
-    fn update(&mut self, cursor: Option<&CursorSnapshot>, down: bool) -> Vec<PointerEvent> {
+    /// `short_click` is a press and release that both fell between two polls: `Some(true)` when
+    /// it was on the empty desktop.
+    fn update(
+        &mut self,
+        cursor: Option<&CursorSnapshot>,
+        down: bool,
+        short_click: Option<bool>,
+    ) -> Vec<PointerEvent> {
         let mut events = Vec::new();
         let event = |monitor: &str, at, kind| PointerEvent {
             monitor: monitor.to_string(),
             at,
             kind,
+            short: false,
         };
         let pressed = down && !self.was_down;
         self.was_down = down;
@@ -499,6 +509,23 @@ impl Pointer {
         }
         if !down && let Some((monitor, x, y)) = self.drag.take() {
             events.push(event(&monitor, (x, y), PointerKind::Button(false)));
+        }
+        if short_click == Some(true)
+            && !down
+            && let Some(c) = cursor
+        {
+            let at = c.local_px;
+            let sample = (c.monitor_device.clone(), at.0, at.1, 0);
+            if self.last_sent.as_ref() != Some(&sample) {
+                events.push(event(&c.monitor_device, at, PointerKind::Move(0)));
+                self.last_sent = Some(sample);
+            }
+            for down in [true, false] {
+                events.push(PointerEvent {
+                    short: true,
+                    ..event(&c.monitor_device, at, PointerKind::Button(down))
+                });
+            }
         }
         events
     }
@@ -615,9 +642,14 @@ fn run_web(
         if !events.all_monitors_paused() {
             feeds.feed_web(&mut views);
         }
-        for event in pointer.update(events.cursor.as_ref(), host.left_button_down()) {
-            // A release always goes through, so no page is left with the button held.
-            let release = event.kind == PointerKind::Button(false);
+        for event in pointer.update(
+            events.cursor.as_ref(),
+            host.left_button_down(),
+            host.take_short_click(),
+        ) {
+            // A release always goes through, so no page is left with the button held. A short
+            // click is sent whole or not at all.
+            let release = event.kind == PointerKind::Button(false) && !event.short;
             let Some(view) = views
                 .get(&event.monitor)
                 .filter(|v| release || !v.is_paused())
@@ -655,14 +687,79 @@ struct SceneTarget {
     drawn: bool,
 }
 
-/// Renders a scene behind the desktop icons on every display. Scene sound is not played on macOS
-/// yet.
-fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
-    let stop = options.stop_flag()?;
-    // `targets` is declared after `host`, so it is dropped before the windows it draws into.
-    let mut host = open_host(options)?;
+/// What one frame of a GPU runner draws with; rebuilt whole after a device loss.
+struct GpuBundle<R> {
+    // Fields drop in order: the surfaces and the renderer go before the device.
+    targets: HashMap<String, SceneTarget>,
+    renderer: R,
+    gpu: GpuContext,
+}
 
-    let (gpu, mut targets) = scene_targets(&host)?;
+/// Rebuilds allowed within [`REBUILD_WINDOW`] before a worker gives up after device losses.
+const MAX_REBUILDS: usize = 3;
+const REBUILD_WINDOW: Duration = Duration::from_secs(60);
+const DEVICE_LOST: &str = "GPU device lost";
+
+/// Counts recent rebuilds after GPU device losses.
+#[derive(Default)]
+struct RebuildBudget {
+    times: std::collections::VecDeque<Instant>,
+}
+
+impl RebuildBudget {
+    /// Records a rebuild at `now` unless [`MAX_REBUILDS`] happened within the window.
+    fn allow(&mut self, now: Instant) -> bool {
+        while self
+            .times
+            .front()
+            .is_some_and(|&t| now.saturating_duration_since(t) >= REBUILD_WINDOW)
+        {
+            self.times.pop_front();
+        }
+        if self.times.len() >= MAX_REBUILDS {
+            return false;
+        }
+        self.times.push_back(now);
+        true
+    }
+}
+
+/// Replaces the bundle in `slot` after a device loss. The old bundle is dropped before the new
+/// one is built. Returns whether it was rebuilt; an error once the budget is spent or a rebuild
+/// fails.
+fn recover<B>(
+    slot: &mut Option<B>,
+    is_lost: impl Fn(&B) -> bool,
+    rebuild: impl FnOnce() -> Result<B, String>,
+    budget: &mut RebuildBudget,
+    now: Instant,
+) -> Result<bool, String> {
+    let Some(bundle) = slot.as_ref() else {
+        return Err(DEVICE_LOST.to_string());
+    };
+    if !is_lost(bundle) {
+        return Ok(false);
+    }
+    if !budget.allow(now) {
+        return Err(DEVICE_LOST.to_string());
+    }
+    println!("{DEVICE_LOST}; rebuilding the renderer.");
+    *slot = None;
+    *slot = Some(rebuild()?);
+    Ok(true)
+}
+
+/// The bundle of a GPU runner after [`recover`].
+fn current<R>(slot: &mut Option<GpuBundle<R>>) -> Result<&mut GpuBundle<R>, String> {
+    slot.as_mut().ok_or_else(|| DEVICE_LOST.to_string())
+}
+
+/// Loads the scene for the displays of `host`.
+fn build_scene(
+    setup: &SceneSetup<'_>,
+    host: &DesktopHost,
+) -> Result<GpuBundle<SceneRenderer>, String> {
+    let (gpu, targets) = scene_targets(host)?;
     let format = target_format(&targets)?;
     let (mut max_w, mut max_h) = (1, 1);
     for window in host.windows() {
@@ -695,13 +792,28 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     // No scene sound on macOS yet, so the encoded tracks are not kept.
     drop(renderer.take_sound_specs());
     renderer.run_script_gc();
+    Ok(GpuBundle {
+        targets,
+        renderer,
+        gpu,
+    })
+}
 
-    let report = renderer.report();
+/// Renders a scene behind the desktop icons on every display. Scene sound is not played on macOS
+/// yet.
+fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
+    let stop = options.stop_flag()?;
+    // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
+    let mut host = open_host(options)?;
+    let mut bundle = Some(build_scene(setup, &host)?);
+    let b = current(&mut bundle)?;
+
+    let report = b.renderer.report();
     println!(
         "Scene wallpaper `{}` on {} monitor(s): layers={} (skipped={}), effects={}, \
          particles={}, puppets={}. Press Ctrl-C to stop.",
         setup.path.display(),
-        targets.len(),
+        b.targets.len(),
         report.rendered_layers,
         report.skipped_layers.len(),
         report.effects_loaded,
@@ -709,8 +821,11 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         report.puppets_loaded,
     );
     print_monitors(&host);
+    let mut is_static = b.renderer.is_strictly_static();
 
-    let is_static = renderer.is_strictly_static();
+    let display = setup
+        .settings
+        .display_override_for_path(setup.settings_path);
     let frame = Duration::from_secs(1) / setup.fps.max(1);
     let speed = display.playback_speed.clamp(0.25, 2.0);
     let mut time = 0.0f32;
@@ -718,13 +833,37 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let mut feeds = Feeds::default();
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
+    let mut budget = RebuildBudget::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
-        sync_targets(&gpu, host, events, &mut targets)?;
+        let rebuilt = recover(
+            &mut bundle,
+            |b| b.gpu.is_device_lost(),
+            || build_scene(setup, host),
+            &mut budget,
+            started,
+        )?;
+        let GpuBundle {
+            targets,
+            renderer,
+            gpu,
+        } = current(&mut bundle)?;
+        if rebuilt {
+            last_frame = None;
+            is_static = renderer.is_strictly_static();
+            feeds.resend();
+        }
+        sync_targets(gpu, host, events, targets)?;
 
-        for event in pointer.update(events.cursor.as_ref(), host.left_button_down()) {
-            // A release always goes through, so no script is left with the button held.
-            if event.kind != PointerKind::Button(false) && is_paused(events, &event.monitor) {
+        for event in pointer.update(
+            events.cursor.as_ref(),
+            host.left_button_down(),
+            host.take_short_click(),
+        ) {
+            // A release always goes through, so no script is left with the button held. A short
+            // click is sent whole or not at all.
+            let release = event.kind == PointerKind::Button(false) && !event.short;
+            if !release && is_paused(events, &event.monitor) {
                 continue;
             }
             let Some(window) = find(host, &event.monitor) else {
@@ -748,16 +887,15 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
 
         feeds.set_paused(events.all_monitors_paused());
         if !events.all_monitors_paused() {
-            feeds.feed_scene(&renderer);
+            feeds.feed_scene(renderer);
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<&String> = targets
+        let due: Vec<String> = targets
             .iter()
             .filter(|(name, t)| !t.drawn || (!is_static && !is_paused(events, name)))
-            .map(|(name, _)| name)
+            .map(|(name, _)| name.clone())
             .collect();
-        let due: Vec<String> = due.into_iter().cloned().collect();
         if due.is_empty() {
             last_frame = None;
         } else {
@@ -777,21 +915,20 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
                 .map(|c| c.normalized_xy);
             match target
                 .surface
-                .render_scene_frame(&gpu, &renderer, time, cursor)
+                .render_scene_frame(gpu, renderer, time, cursor)
             {
                 Ok(()) => target.drawn = true,
                 // No drawable right now, for example while the window is covered.
                 Err(RenderError::SurfaceAcquire(_)) => {}
+                // The next frame rebuilds after a device loss.
+                Err(_) if gpu.is_device_lost() => {}
                 Err(e) => return Err(e.to_string()),
             }
         }
         // Nothing plays them, and the renderer queues them until they are taken.
         drop(renderer.take_sound_triggers());
-        if gpu.is_device_lost() {
-            return Err("GPU device lost".to_string());
-        }
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if due.is_empty() {
+        Ok(if due.is_empty() && !gpu.is_device_lost() {
             POLL
         } else {
             frame.saturating_sub(started.elapsed())
@@ -864,32 +1001,39 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
     let (model3_path, project) = resolve_model3_path(setup.path)?;
     let clear_color = resolve_clear_color(setup.settings_path, project.as_ref(), setup.settings);
     let bg_image = resolve_bg_image(setup.settings_path, project.as_ref(), setup.settings);
+    // The whole character is shown unless the user chose another alignment.
+    let alignment = setup
+        .settings
+        .explicit_display_override_for_path(setup.settings_path)
+        .map_or(SceneAlignment::Contain, |d| {
+            SceneAlignment::parse(&d.alignment)
+        });
+    let build = |host: &DesktopHost| -> Result<GpuBundle<Live2DRenderer>, String> {
+        let (gpu, targets) = scene_targets(host)?;
+        let format = target_format(&targets)?;
+        let mut renderer =
+            Live2DRenderer::load(&gpu, &model3_path, format, clear_color, bg_image.as_deref())
+                .map_err(|e| e.to_string())?;
+        renderer.set_alignment(alignment);
+        Ok(GpuBundle {
+            targets,
+            renderer,
+            gpu,
+        })
+    };
 
     let stop = options.stop_flag()?;
-    // `targets` is declared after `host`, so it is dropped before the windows it draws into.
+    // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options)?;
-    let (gpu, mut targets) = scene_targets(&host)?;
-    let format = target_format(&targets)?;
+    let mut bundle = Some(build(&host)?);
+    let b = current(&mut bundle)?;
 
-    let mut renderer =
-        Live2DRenderer::load(&gpu, &model3_path, format, clear_color, bg_image.as_deref())
-            .map_err(|e| e.to_string())?;
-    // The whole character is shown unless the user chose another alignment.
-    renderer.set_alignment(
-        setup
-            .settings
-            .explicit_display_override_for_path(setup.settings_path)
-            .map_or(SceneAlignment::Contain, |d| {
-                SceneAlignment::parse(&d.alignment)
-            }),
-    );
-
-    let report = renderer.report();
+    let report = b.renderer.report();
     println!(
         "Live2D wallpaper `{}` on {} monitor(s): drawables={}, textures={}, idle={}, tap={}, \
          physics={}. Press Ctrl-C to stop.",
         model3_path.display(),
-        targets.len(),
+        b.targets.len(),
         report.drawable_count,
         report.texture_count,
         report.idle_motion_count,
@@ -907,14 +1051,33 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
     let mut last_frame: Option<Instant> = None;
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
+    let mut budget = RebuildBudget::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
-        sync_targets(&gpu, host, events, &mut targets)?;
+        if recover(
+            &mut bundle,
+            |b| b.gpu.is_device_lost(),
+            || build(host),
+            &mut budget,
+            started,
+        )? {
+            last_frame = None;
+        }
+        let GpuBundle {
+            targets,
+            renderer,
+            gpu,
+        } = current(&mut bundle)?;
+        sync_targets(gpu, host, events, targets)?;
 
         if let Some(cursor) = &events.cursor {
             renderer.set_mouse_norm(cursor.normalized_xy.0, cursor.normalized_xy.1);
         }
-        for event in pointer.update(events.cursor.as_ref(), host.left_button_down()) {
+        for event in pointer.update(
+            events.cursor.as_ref(),
+            host.left_button_down(),
+            host.take_short_click(),
+        ) {
             if event.kind != PointerKind::Button(true) || is_paused(events, &event.monitor) {
                 continue;
             }
@@ -945,18 +1108,17 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
             let Some(target) = targets.get_mut(name) else {
                 continue;
             };
-            match target.surface.render_live2d_frame(&gpu, &mut renderer) {
+            match target.surface.render_live2d_frame(gpu, renderer) {
                 Ok(()) => target.drawn = true,
                 // No drawable right now, for example while the window is covered.
                 Err(RenderError::SurfaceAcquire(_)) => {}
+                // The next frame rebuilds after a device loss.
+                Err(_) if gpu.is_device_lost() => {}
                 Err(e) => return Err(e.to_string()),
             }
         }
-        if gpu.is_device_lost() {
-            return Err("GPU device lost".to_string());
-        }
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if due.is_empty() {
+        Ok(if due.is_empty() && !gpu.is_device_lost() {
             POLL
         } else {
             frame.saturating_sub(started.elapsed())
@@ -1325,7 +1487,7 @@ mod tests {
         let kinds = |events: Vec<PointerEvent>| events.into_iter().map(|e| e.kind).collect();
         let mut pointer = Pointer::default();
         let step = |pointer: &mut Pointer, c: CursorSnapshot, down| -> Vec<PointerKind> {
-            kinds(pointer.update(Some(&c), down))
+            kinds(pointer.update(Some(&c), down, None))
         };
         assert_eq!(
             step(&mut pointer, cursor(1, false), false),
@@ -1353,6 +1515,155 @@ mod tests {
             ..cursor(5, false)
         };
         assert_eq!(step(&mut pointer, other, true), [PointerKind::Move(0)]);
+    }
+
+    fn desktop_cursor(x: i32) -> CursorSnapshot {
+        CursorSnapshot {
+            monitor_device: "1".into(),
+            screen_xy: (x, 0),
+            local_px: (x, 0),
+            normalized_xy: (0.0, 0.0),
+            over_desktop: false,
+        }
+    }
+
+    #[test]
+    fn a_short_click_on_the_desktop_sends_down_and_up() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), false, None);
+        let events = pointer.update(Some(&desktop_cursor(3)), false, Some(true));
+        let kinds: Vec<_> = events.iter().map(|e| &e.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                &PointerKind::Move(0),
+                &PointerKind::Button(true),
+                &PointerKind::Button(false)
+            ]
+        );
+        assert!(events.iter().all(|e| e.at == (3, 0) && e.monitor == "1"));
+        // The move is not sent twice on the next poll.
+        assert_eq!(pointer.update(Some(&desktop_cursor(3)), false, None), []);
+    }
+
+    #[test]
+    fn a_short_click_off_the_desktop_sends_nothing() {
+        let mut pointer = Pointer::default();
+        pointer.update(Some(&desktop_cursor(1)), false, None);
+        assert_eq!(
+            pointer.update(Some(&desktop_cursor(1)), false, Some(false)),
+            []
+        );
+        assert_eq!(pointer.update(None, false, Some(true)), []);
+    }
+
+    #[test]
+    fn a_short_click_while_the_button_is_held_is_ignored() {
+        let mut pointer = Pointer::default();
+        let held = CursorSnapshot {
+            over_desktop: true,
+            ..desktop_cursor(1)
+        };
+        pointer.update(Some(&held), true, None);
+        let events = pointer.update(Some(&held), true, Some(true));
+        assert!(
+            events
+                .iter()
+                .all(|e| !matches!(e.kind, PointerKind::Button(_)))
+        );
+    }
+
+    #[test]
+    fn a_short_click_after_a_release_follows_the_release() {
+        let mut pointer = Pointer::default();
+        let held = CursorSnapshot {
+            over_desktop: true,
+            ..desktop_cursor(1)
+        };
+        pointer.update(Some(&held), true, None);
+        let kinds: Vec<_> = pointer
+            .update(Some(&desktop_cursor(1)), false, Some(true))
+            .into_iter()
+            .map(|e| e.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                PointerKind::Move(0),
+                PointerKind::Button(false),
+                PointerKind::Button(true),
+                PointerKind::Button(false)
+            ]
+        );
+    }
+
+    struct FakeBundle {
+        lost: bool,
+        generation: u32,
+    }
+
+    #[test]
+    fn a_lost_device_is_rebuilt_until_the_budget_is_spent() {
+        let mut budget = RebuildBudget::default();
+        let mut slot = Some(FakeBundle {
+            lost: false,
+            generation: 0,
+        });
+        let start = Instant::now();
+        let mut built = 0;
+        let mut step = |slot: &mut Option<FakeBundle>, budget: &mut RebuildBudget, secs| {
+            recover(
+                slot,
+                |b| b.lost,
+                || {
+                    built += 1;
+                    Ok(FakeBundle {
+                        lost: false,
+                        generation: built,
+                    })
+                },
+                budget,
+                start + Duration::from_secs(secs),
+            )
+        };
+        // Nothing happens while the device is fine.
+        assert_eq!(step(&mut slot, &mut budget, 0), Ok(false));
+        for (secs, generation) in [(1, 1), (2, 2), (3, 3)] {
+            slot.as_mut().unwrap().lost = true;
+            assert_eq!(step(&mut slot, &mut budget, secs), Ok(true));
+            assert_eq!(slot.as_ref().unwrap().generation, generation);
+        }
+        // A fourth loss inside the window gives up.
+        slot.as_mut().unwrap().lost = true;
+        assert!(step(&mut slot, &mut budget, 4).is_err());
+    }
+
+    #[test]
+    fn old_rebuilds_leave_the_budget() {
+        let mut budget = RebuildBudget::default();
+        let start = Instant::now();
+        for secs in 0..3 {
+            assert!(budget.allow(start + Duration::from_secs(secs)));
+        }
+        assert!(!budget.allow(start + Duration::from_secs(10)));
+        assert!(budget.allow(start + REBUILD_WINDOW + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn a_failed_rebuild_is_an_error() {
+        let mut slot = Some(FakeBundle {
+            lost: true,
+            generation: 0,
+        });
+        let result = recover(
+            &mut slot,
+            |b| b.lost,
+            || Err("no adapter".to_string()),
+            &mut RebuildBudget::default(),
+            Instant::now(),
+        );
+        assert_eq!(result, Err("no adapter".to_string()));
+        assert!(slot.is_none());
     }
 
     #[test]
