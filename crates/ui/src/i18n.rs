@@ -32,12 +32,12 @@ fn parse_catalog(json: &str) -> HashMap<String, String> {
 
 fn es_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
-    CATALOG.get_or_init(|| serde_json::from_str(ES_JSON).unwrap_or_default())
+    CATALOG.get_or_init(|| parse_catalog(ES_JSON))
 }
 
 fn ar_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
-    CATALOG.get_or_init(|| serde_json::from_str(AR_JSON).unwrap_or_default())
+    CATALOG.get_or_init(|| parse_catalog(AR_JSON))
 }
 
 /// Looks up `key` in the catalog for `language`; returns `None` for English or missing keys.
@@ -89,7 +89,7 @@ mod tests {
                 "fallback",
                 &[("title", "Aurora")]
             ),
-            "frame-rust — Aurora (En pausa)"
+            format!("{NAME} — Aurora (En pausa)")
         );
         for key in zh_cn_catalog().keys() {
             assert!(tr("es", key).is_some(), "missing Spanish key: {key}");
@@ -136,8 +136,31 @@ mod tests {
     fn macos_catalogs_use_the_display_name() {
         assert_eq!(tr("tr", "tray.openUi"), Some("Frame Rust'ı Aç"));
         assert_eq!(tr("zh-CN", "tray.openUi"), Some("打开 Frame Rust"));
-        for (key, text) in tr_catalog().iter().chain(zh_cn_catalog()) {
+        assert_eq!(tr("es", "tray.openUi"), Some("Abrir Frame Rust"));
+        for (key, text) in tr_catalog()
+            .iter()
+            .chain(zh_cn_catalog())
+            .chain(es_catalog())
+            .chain(ar_catalog())
+        {
             assert!(!text.contains("frame-rust"), "{key}: {text}");
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn every_catalog_has_the_macos_strings() {
+        let macos_keys = tr_catalog()
+            .keys()
+            .filter(|key| key.starts_with("mac.") || key.starts_with("steam."));
+        for key in macos_keys {
+            for (language, catalog) in [
+                ("zh-CN", zh_cn_catalog()),
+                ("es", es_catalog()),
+                ("ar", ar_catalog()),
+            ] {
+                assert!(catalog.contains_key(key), "{language} catalog misses {key}");
+            }
         }
     }
 }
