@@ -896,5 +896,17 @@
   "steam.qrInstalling": "جارٍ تنزيل أداة تنزيل Steam (32 ميغابايت، في أول استخدام فقط)…",
   "steam.show": "إظهار",
   "steam.bar.item": "جارٍ تنزيل {title}…",
-  "steam.bar.done": "تم تنزيل {title}"
+  "steam.bar.done": "تم تنزيل {title}",
+  "mac.settings.section.general": "عام",
+  "mac.settings.section.display": "العرض والأداء",
+  "mac.settings.section.pauseAudio": "الإيقاف المؤقت والصوت",
+  "mac.settings.section.appRules": "قواعد التطبيقات",
+  "mac.settings.section.playlists": "قوائم التشغيل",
+  "mac.settings.section.shortcuts": "الاختصارات",
+  "mac.settings.section.library": "المكتبة",
+  "mac.settings.section.updates": "التحديثات وحول التطبيق",
+  "mac.settings.advanced": "متقدم",
+  "mac.settings.setupWizard": "معالج الإعداد",
+  "mac.settings.configFile": "ملف الإعدادات",
+  "mac.settings.pauseLowPower": "إيقاف مؤقت في وضع الطاقة المنخفضة"
 }

@@ -894,5 +894,17 @@
   "steam.qrInstalling": "Steam indiricisi indiriliyor (32 MB, yalnızca ilk kullanımda)…",
   "steam.show": "Göster",
   "steam.bar.item": "{title} indiriliyor…",
-  "steam.bar.done": "{title} indirildi"
+  "steam.bar.done": "{title} indirildi",
+  "mac.settings.section.general": "Genel",
+  "mac.settings.section.display": "Ekran ve Performans",
+  "mac.settings.section.pauseAudio": "Duraklatma ve Ses",
+  "mac.settings.section.appRules": "Uygulama Kuralları",
+  "mac.settings.section.playlists": "Oynatma Listeleri",
+  "mac.settings.section.shortcuts": "Kısayollar",
+  "mac.settings.section.library": "Kitaplık",
+  "mac.settings.section.updates": "Güncellemeler ve Hakkında",
+  "mac.settings.advanced": "Gelişmiş",
+  "mac.settings.setupWizard": "Kurulum Sihirbazı",
+  "mac.settings.configFile": "Ayar dosyası",
+  "mac.settings.pauseLowPower": "Düşük Güç Modunda duraklat"
 }

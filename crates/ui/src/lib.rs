@@ -29,6 +29,8 @@ pub mod ipc;
 #[cfg(target_os = "linux")]
 mod linux;
 pub mod protocol;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod settings_diff;
 pub mod sources;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(target_os = "linux", path = "linux/static_wallpaper.rs")]

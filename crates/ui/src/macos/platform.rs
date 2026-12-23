@@ -30,7 +30,7 @@ impl Drop for LoopPool {
 }
 
 /// Windows wording, its macOS i18n key and English text.
-const WORDING: [(&str, &str, &str, &str); 15] = [
+const WORDING: [(&str, &str, &str, &str); 20] = [
     (
         "settings.startWindows",
         "mac.settings.startAtLogin",
@@ -116,6 +116,22 @@ const WORDING: [(&str, &str, &str, &str); 15] = [
         "Select any wallpaper to see its details and download it from Steam.",
     ),
     ("", "", "(Ctrl+Alt+N)", "(Ctrl+Option+N)"),
+    (
+        "settings.pauseBatterySaver",
+        "mac.settings.pauseLowPower",
+        "Pause on Battery Saver",
+        "Pause in Low Power Mode",
+    ),
+    (
+        "ob.pauseBatterySaver",
+        "mac.settings.pauseLowPower",
+        "Pause on Battery Saver",
+        "Pause in Low Power Mode",
+    ),
+    // The shortcut legend: macOS registers Control-Option.
+    ("", "", ">Ctrl + Alt + P<", ">⌃⌥P<"),
+    ("", "", ">Ctrl + Alt + M<", ">⌃⌥M<"),
+    ("", "", ">Ctrl + Alt + N<", ">⌃⌥N<"),
 ];
 
 /// The app's name in user-visible text on macOS (`CFBundleDisplayName`).
@@ -203,6 +219,15 @@ mod tests {
         assert!(out.contains("<title>Frame Rust</title>"));
         assert!(out.contains("closing the window quits Frame Rust."));
         assert!(!out.contains("frame-rust"));
+        assert!(out.contains("data-i18n=\"mac.settings.pauseLowPower\">Pause in Low Power Mode<"));
+        assert!(!out.contains("Battery Saver"));
+        for key in ["⌃⌥P", "⌃⌥M", "⌃⌥N"] {
+            assert!(
+                out.contains(&format!("<kbd class=\"kbd-badge\">{key}</kbd>")),
+                "{key}"
+            );
+        }
+        assert!(!out.contains("Ctrl + Alt"));
     }
 
     #[test]
