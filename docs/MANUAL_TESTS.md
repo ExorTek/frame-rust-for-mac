@@ -770,3 +770,29 @@ Passed (owner, 2026-12-23).
   running, the header shows "Idle" as before.
 - [x] **Carried over**: web clicks (upstream #111, section above), one Live2D model, one scene.
 - [x] **Memory table**: dropped (owner, 2026-12-23); one scene sample in the Phase 8 table.
+
+## macOS Phase 15a: dev mode, video thumbnails, update checks
+
+Needs a debug build (`cargo xtask dev`), a library with an `.mp4` and a `.webm` video wallpaper, and
+the live release `v2.5.3-mac.1`.
+
+### Checklist
+- [ ] **Dev mode, Rust**: `cargo xtask dev` starts the app; saving a `.rs` file under `crates/`
+  rebuilds and restarts it. A build error keeps the old app running.
+- [ ] **Dev mode, CSS**: editing `crates/ui/assets/styles.css` or `crates/ui/src/macos/platform.css`
+  shows the change within a second, without a reload (the open tab and scroll position stay).
+- [ ] **Dev mode, JS/HTML/i18n**: editing `app.js`, `index.html` or a catalog reloads the page.
+- [ ] **Release build**: a packaged app ignores `FRAME_UI_DEV=1`.
+- [ ] **Video thumbnails**: `.mp4` and `.webm` tiles in Installed show a frame, not the placeholder.
+- [ ] **Update found**: on a dev build (`mac.0`), **Check Now** shows `v2.5.3-mac.0 → v2.5.3-mac.1`
+  in the header pill and the modal, with the DMG size.
+- [ ] **Download & Open**: progress runs, then `frame-rust-v2.5.3-mac.1-macos-arm64.dmg` is in
+  `~/Downloads` and opens in Finder. The app keeps running; a toast says to quit and drag the app.
+  No `.part` file is left.
+- [ ] **Tampered hash**: with a wrong hash for the DMG, the download is refused with "SHA-256
+  mismatch" and no file is left in `~/Downloads`. (Test build: change `expected` in
+  `download_dmg` locally; do not commit.)
+- [ ] **Pre-releases off**: **Check Now** offers the newest release that is not a pre-release.
+- [ ] **Pre-releases on**: after **Save & Apply**, **Check Now** offers the newest published
+  release, pre-releases included (with no newer pre-release, the same `v2.5.3-mac.1`).
+- [ ] **Up to date**: a build packaged as `v2.5.3-mac.1` shows "Up to date" in Settings.
