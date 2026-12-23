@@ -54,10 +54,11 @@ where
     let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
     let gl = gl::GlContext::new(mtm, view)?;
     let core = create_core(lib, hwdec_for(config.backend), config)?;
+    let flip_y = crate::player::render_flip(config.flip_x, config.flip_y).render_flip_y;
     // SAFETY: `core` is initialized; on error the thread is joined before `core` drops, and in
     // `VideoPlayer` the field order does the same. The view outlives both by this function's
     // contract.
-    let render = unsafe { RenderThread::start(lib, core.as_raw(), gl, width, height) }?;
+    let render = unsafe { RenderThread::start(lib, core.as_raw(), gl, width, height, flip_y) }?;
     Ok((core, render))
 }
 

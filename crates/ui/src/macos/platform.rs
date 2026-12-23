@@ -1,6 +1,8 @@
 //! macOS adaptations: the embedded web UI (written for Windows) and the main-loop pool.
 
+use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::{Mutex, PoisonError};
 
 /// Hides controls whose feature does not work on macOS yet.
 pub(crate) const CSS: &str = include_str!("platform.css");
@@ -181,6 +183,23 @@ pub(crate) fn adapt_asset(body: &str, origin: &str) -> String {
     ))
 }
 
+/// [`adapt_asset`] of an embedded asset, rewritten once per process and then shared: `app.js`
+/// alone is about 5,900 lines (REPORT PERF-15). The cache is keyed by the asset's address, so
+/// `origin` must be the same on every call.
+pub(crate) fn adapt_embedded_asset(body: &'static str, origin: &str) -> &'static [u8] {
+    type Adapted = HashMap<(usize, usize), &'static [u8]>;
+    static CACHE: Mutex<Option<Adapted>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let key = (body.as_ptr() as usize, body.len());
+    cache
+        .get_or_insert_with(HashMap::new)
+        .entry(key)
+        .or_insert_with(|| {
+            // Leaked once per embedded asset; the set of assets is fixed at build time.
+            Box::leak(adapt_asset(body, origin).into_bytes().into_boxed_slice())
+        })
+}
+
 fn adapt_page(mut out: String, origin: &str) -> String {
     if !out.starts_with("<!DOCTYPE") && !out.starts_with("<!doctype") {
         return out;
@@ -202,6 +221,15 @@ fn adapt_page(mut out: String, origin: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_embedded_asset_is_adapted_once() {
+        static PAGE: &str = "<!DOCTYPE html>\n<html lang=\"en\">\n<head></head>https://frameui.localhost/a.js</html>";
+        let first = adapt_embedded_asset(PAGE, "frameui://localhost/");
+        let second = adapt_embedded_asset(PAGE, "frameui://localhost/");
+        assert_eq!(first.as_ptr(), second.as_ptr());
+        assert_eq!(first, adapt_asset(PAGE, "frameui://localhost/").as_bytes());
+    }
 
     #[test]
     fn the_page_is_rewritten_for_macos() {

@@ -4,13 +4,14 @@ use std::fs::{File, TryLockError};
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::window::WakeHandle;
 
-/// Holds the lock and the wake socket while the app runs.
+/// Holds the lock while the app runs; a thread waits on the wake socket.
 pub struct SingleInstanceGuard {
     _lock: File,
-    socket: WakeHandle,
+    activated: WakeHandle,
 }
 
 impl SingleInstanceGuard {
@@ -41,17 +42,29 @@ impl SingleInstanceGuard {
         // The lock is ours, so a leftover socket file is stale.
         let _ = std::fs::remove_file(&socket_path);
         let socket = UnixDatagram::bind(&socket_path).map_err(|e| e.to_string())?;
-        socket.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let activated: WakeHandle = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&activated);
+        // A blocking read costs no wake-ups; the loop is woken only by a launch (REPORT PERF-13).
+        std::thread::Builder::new()
+            .name("frame-ui-instance".into())
+            .spawn(move || {
+                let mut buf = [0_u8; 8];
+                while socket.recv(&mut buf).is_ok() {
+                    flag.store(true, Ordering::Release);
+                    crate::window::wake_main_loop();
+                }
+            })
+            .map_err(|e| e.to_string())?;
         Ok(Some(Self {
             _lock: lock,
-            socket: Arc::new(socket),
+            activated,
         }))
     }
 
-    /// Readable once per duplicate launch.
+    /// Set once per duplicate launch; the loop clears it.
     #[must_use]
     pub fn activate_event(&self) -> WakeHandle {
-        Arc::clone(&self.socket)
+        Arc::clone(&self.activated)
     }
 }
 
@@ -71,14 +84,24 @@ mod tests {
                 .expect("second")
                 .is_none()
         );
-        let mut buf = [0_u8; 8];
-        assert_eq!(first.activate_event().recv(&mut buf).expect("wake"), 4);
+        let activated = first.activate_event();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !activated.load(Ordering::Acquire) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(activated.load(Ordering::Acquire), "wake");
         drop(first);
-        assert!(
-            SingleInstanceGuard::acquire_in(&dir)
-                .expect("reacquire")
-                .is_some()
-        );
+        // A process that another test forks holds the lock's descriptor until it execs, so the
+        // lock can stay taken for a moment after the drop.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let reacquired = loop {
+            let guard = SingleInstanceGuard::acquire_in(&dir).expect("reacquire");
+            if guard.is_some() || std::time::Instant::now() >= deadline {
+                break guard;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert!(reacquired.is_some());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

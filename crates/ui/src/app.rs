@@ -271,6 +271,9 @@ impl UiSession {
                         if let Ok(mut guard) = ipc_inbox.lock() {
                             guard.push(parsed);
                         }
+                        // The message came without an `NSEvent`; end the wait to handle it now.
+                        #[cfg(target_os = "macos")]
+                        crate::window::wake_main_loop();
                     }
                     Err(err) => {
                         tracing::warn!("ignoring malformed UI IPC payload: {err}");
@@ -969,6 +972,7 @@ impl UiApp {
     pub fn run(mut self) -> Result<(), String> {
         let started = Instant::now();
         let mut last_telemetry = Instant::now();
+        #[cfg(not(target_os = "macos"))]
         let mut last_workshop_watch = Instant::now();
         #[cfg(all(target_os = "macos", debug_assertions))]
         crate::dev_assets::start_watcher();
@@ -1342,13 +1346,24 @@ impl UiApp {
             }
 
             // 5. Watch Steam Workshop subscription, download, and content folders for automatic live import.
-            let watch_interval = if self.session.is_some() {
-                Duration::from_secs(3)
-            } else {
-                Duration::from_secs(10)
+            #[cfg(not(target_os = "macos"))]
+            let watch_due = {
+                let watch_interval = if self.session.is_some() {
+                    Duration::from_secs(3)
+                } else {
+                    Duration::from_secs(10)
+                };
+                let due = last_workshop_watch.elapsed() >= watch_interval;
+                if due {
+                    last_workshop_watch = Instant::now();
+                }
+                due
             };
-            if last_workshop_watch.elapsed() >= watch_interval {
-                last_workshop_watch = Instant::now();
+            // Items arrive only through the manager's own downloads, which rescan the library;
+            // the folder is looked at when the window opens, not on a timer (REPORT PERF-13).
+            #[cfg(target_os = "macos")]
+            let watch_due = crate::window::take_window_opened();
+            if watch_due {
                 let newly_sub = self.watcher.poll_newly_subscribed();
                 if !newly_sub.is_empty() && self.session.is_some() {
                     let id = newly_sub[0].clone();
@@ -3195,6 +3210,8 @@ impl UiApp {
                     // Show the page now, not at the loop's next timed wake-up.
                     #[cfg(target_os = "linux")]
                     crate::window::wake_main_loop();
+                    #[cfg(target_os = "macos")]
+                    crate::window::wake_main_loop();
                 });
             }
             UiRequest::DownloadExternalWallpaper { item, apply } => {
@@ -3635,6 +3652,8 @@ impl UiApp {
                     let _ = tx.send(result);
                     // Show the page now, not at the loop's next timed wake-up.
                     #[cfg(target_os = "linux")]
+                    crate::window::wake_main_loop();
+                    #[cfg(target_os = "macos")]
                     crate::window::wake_main_loop();
                 });
             }

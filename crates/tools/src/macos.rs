@@ -429,9 +429,8 @@ fn run_video(
                     .map_err(|e| e.to_string())?;
             }
         } else {
-            let drawn = players
-                .values()
-                .all(|p| p.query_stats().video_width.is_some());
+            // Two property reads, not the eleven of `query_stats` (REPORT PERF-15).
+            let drawn = players.values().all(VideoPlayer::is_video_ready);
             reveal.update(host, drawn);
         }
         Ok(POLL)
@@ -1012,12 +1011,12 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<String> = targets
-            .iter()
+        let due: Vec<_> = targets
+            .iter_mut()
             .filter(|(name, t)| !t.drawn || (!is_static && !is_paused(events, name)))
-            .map(|(name, _)| name.clone())
             .collect();
-        if due.is_empty() {
+        let any_due = !due.is_empty();
+        if !any_due {
             last_frame = None;
         } else {
             if let Some(last) = last_frame {
@@ -1025,10 +1024,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             }
             last_frame = Some(started);
         }
-        for name in &due {
-            let Some(target) = targets.get_mut(name) else {
-                continue;
-            };
+        for (name, target) in due {
             let cursor = events
                 .cursor
                 .as_ref()
@@ -1049,7 +1045,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         // Nothing plays them, and the renderer queues them until they are taken.
         drop(renderer.take_sound_ops());
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if due.is_empty() && !gpu.is_device_lost() {
+        Ok(if !any_due && !gpu.is_device_lost() {
             pacer.reset();
             POLL
         } else {
@@ -1215,22 +1211,19 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<String> = targets
-            .iter()
+        let due: Vec<_> = targets
+            .iter_mut()
             .filter(|(name, t)| !t.drawn || !is_paused(events, name))
-            .map(|(name, _)| name.clone())
             .collect();
-        if due.is_empty() {
+        let any_due = !due.is_empty();
+        if !any_due {
             last_frame = None;
         } else {
             let dt = last_frame.map_or(0.0, |last| (started - last).as_secs_f32());
             renderer.step(dt * speed);
             last_frame = Some(started);
         }
-        for name in &due {
-            let Some(target) = targets.get_mut(name) else {
-                continue;
-            };
+        for (_, target) in due {
             match target.surface.render_live2d_frame(gpu, renderer) {
                 Ok(()) => target.drawn = true,
                 // No drawable right now, for example while the window is covered.
@@ -1241,7 +1234,7 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
             }
         }
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if due.is_empty() && !gpu.is_device_lost() {
+        Ok(if !any_due && !gpu.is_device_lost() {
             pacer.reset();
             POLL
         } else {
@@ -1595,11 +1588,11 @@ mod tests {
 
     #[test]
     fn video_config_follows_the_display_override() {
-        for (x, y, vf) in [
-            (false, false, None),
-            (true, false, Some("hflip")),
-            (false, true, Some("vflip")),
-            (true, true, Some("hflip,vflip")),
+        for (x, y, rotate_180, render_flip_y) in [
+            (false, false, false, true),
+            (true, false, true, false),
+            (false, true, false, false),
+            (true, true, true, true),
         ] {
             let display = frame_scene::WallpaperDisplayOverride {
                 alignment: "contain".into(),
@@ -1611,8 +1604,11 @@ mod tests {
             let config = video_config(&display, 40);
             assert_eq!((config.flip_x, config.flip_y), (x, y));
             assert_eq!(
-                frame_video::player::mpv_flip_vf(config.flip_x, config.flip_y),
-                vf
+                frame_video::player::render_flip(config.flip_x, config.flip_y),
+                frame_video::player::RenderFlip {
+                    rotate_180,
+                    render_flip_y
+                }
             );
             assert_eq!(config.scale_mode, VideoScaleMode::parse("contain").unwrap());
             assert!((config.speed - 1.5).abs() < f64::EPSILON);

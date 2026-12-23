@@ -95,6 +95,7 @@ unsafe extern "C" fn on_mpv_update(ctx: *mut c_void) {
 pub(crate) struct RenderContext {
     api: RenderApi,
     raw: *mut RawRenderContext,
+    flip_y: bool,
 }
 
 impl RenderContext {
@@ -144,7 +145,17 @@ impl RenderContext {
                 lib.error_string(code)
             )));
         }
-        Ok(Self { api, raw })
+        Ok(Self {
+            api,
+            raw,
+            flip_y: true,
+        })
+    }
+
+    /// Sets the `FLIP_Y` render parameter (`true`, the default, is upright in the default
+    /// framebuffer; `false` mirrors the video vertically).
+    pub(crate) const fn set_flip_y(&mut self, flip_y: bool) {
+        self.flip_y = flip_y;
     }
 
     /// Registers [`on_mpv_update`] with `shared` as its context.
@@ -174,7 +185,7 @@ impl RenderContext {
             h: height as c_int,
             internal_format: 0,
         };
-        let mut flip_y: c_int = 1;
+        let mut flip_y = c_int::from(self.flip_y);
         let mut params = [
             MpvRenderParam {
                 kind: render_param::OPENGL_FBO,
@@ -290,13 +301,12 @@ pub(crate) fn create_core(
         }
     }
     handle.set_option_string("hwdec", hwdec)?;
-    if let Some(vf) = crate::player::mpv_flip_vf(config.flip_x, config.flip_y) {
-        // Video filters need frames in system memory.
-        for (opt, val) in [("hwdec", "auto-copy"), ("vf", vf)] {
-            if let Err(err) = handle.set_option_string(opt, val) {
-                tracing::warn!(option = opt, value = val, error = %err, "mpv flip option not applied");
-            }
-        }
+    // A mirror stays on the GPU: a video filter would copy every hardware frame back to the CPU
+    // (REPORT PERF-07). The vertical part is the render thread's `FLIP_Y`.
+    if crate::player::render_flip(config.flip_x, config.flip_y).rotate_180
+        && let Err(err) = handle.set_option_string("video-rotate", "180")
+    {
+        tracing::warn!(error = %err, "mpv video-rotate not applied; the video is not mirrored");
     }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;

@@ -44,7 +44,8 @@ pub fn we_assets_dir() -> Option<PathBuf> {
     library_root().map(|r| frame_scene::WallpaperEnginePaths::from_library_root(&r).assets_dir)
 }
 
-fn sha256_file(path: &Path) -> Result<String, String> {
+/// SHA-256 of a file in lowercase hex, read by `shasum` in a stream (not loaded into memory).
+pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     let out = Command::new("/usr/bin/shasum")
         .args(["-a", "256", "--"])
         .arg(path)

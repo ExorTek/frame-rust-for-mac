@@ -861,7 +861,7 @@ fn parse_sha256sums_entry(text: &str, filename: &str) -> Option<String> {
 }
 
 /// Pure-Rust FIPS 180-4 SHA-256 returning a lowercase 64-character hex digest.
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, test))]
 #[must_use]
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [

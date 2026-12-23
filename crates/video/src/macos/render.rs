@@ -39,6 +39,7 @@ impl RenderThread {
         gl: GlContext,
         width: u32,
         height: u32,
+        flip_y: bool,
     ) -> Result<Self> {
         let shared = Arc::new(RenderShared {
             signal: Mutex::new(RenderSignal::default()),
@@ -59,6 +60,7 @@ impl RenderThread {
                     &thread_gl,
                     &thread_shared,
                     size,
+                    flip_y,
                     &ready_tx,
                 );
             })
@@ -107,6 +109,7 @@ fn render_main(
     gl: &Mutex<GlContext>,
     shared: &Arc<RenderShared>,
     mut size: (u32, u32),
+    flip_y: bool,
     ready: &mpsc::Sender<Result<()>>,
 ) {
     let created = {
@@ -124,7 +127,7 @@ fn render_main(
             )
         }
     };
-    let context = match created {
+    let mut context = match created {
         Ok(context) => context,
         Err(err) => {
             GlContext::clear_current();
@@ -132,6 +135,7 @@ fn render_main(
             return;
         }
     };
+    context.set_flip_y(flip_y);
     context.set_update_callback(shared);
     let _ = ready.send(Ok(()));
 

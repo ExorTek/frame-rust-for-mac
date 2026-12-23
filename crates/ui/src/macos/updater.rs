@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use super::{
     GithubAsset, GithubRelease, UpdateCheckResult, UpdateDownloadProgress, normalize_sha256_hex,
-    parse_github_sha256_digest, parse_sha256sums_entry, sha256_hex,
+    parse_github_sha256_digest, parse_sha256sums_entry,
 };
 
 /// The fork that publishes macOS releases.
@@ -447,8 +447,8 @@ fn download_dmg(
         done,
         "Verifying the disk image…",
     ));
-    let bytes = fs::read(&part.0).map_err(|e| format!("cannot read the download: {e}"))?;
-    let actual = sha256_hex(&bytes);
+    // Hashed in a stream: the disk image is not loaded into memory (REPORT BUG-07).
+    let actual = crate::steam::sha256_file(&part.0)?;
     if actual != expected {
         return Err(format!(
             "SHA-256 mismatch (expected {}, got {}); the download was deleted",
@@ -665,9 +665,19 @@ mod tests {
 
     #[test]
     fn a_tampered_download_fails_the_hash_check() {
-        let good = b"disk image";
-        let expected = sha256_hex(good);
-        assert_eq!(sha256_hex(good), expected);
-        assert_ne!(sha256_hex(b"disk imagf"), expected);
+        use crate::updater::sha256_hex;
+        let file = std::env::temp_dir().join(format!("frame-dmg-hash-{}", std::process::id()));
+        let expected = sha256_hex(b"disk image");
+        fs::write(&file, b"disk image").expect("write");
+        assert_eq!(
+            crate::steam::sha256_file(&file).as_deref(),
+            Ok(expected.as_str())
+        );
+        fs::write(&file, b"disk imagf").expect("write");
+        assert_ne!(
+            crate::steam::sha256_file(&file).as_deref(),
+            Ok(expected.as_str())
+        );
+        let _ = fs::remove_file(file);
     }
 }

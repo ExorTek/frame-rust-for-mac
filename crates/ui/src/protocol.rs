@@ -103,7 +103,15 @@ fn platform_asset(body: Cow<'static, str>) -> Cow<'static, [u8]> {
     }
     #[cfg(target_os = "macos")]
     {
-        Cow::Owned(crate::platform::adapt_asset(&body, &format!("{UI_ORIGIN}/")).into_bytes())
+        let origin = format!("{UI_ORIGIN}/");
+        match body {
+            Cow::Borrowed(text) => {
+                Cow::Borrowed(crate::platform::adapt_embedded_asset(text, &origin))
+            }
+            Cow::Owned(text) => {
+                Cow::Owned(crate::platform::adapt_asset(&text, &origin).into_bytes())
+            }
+        }
     }
 }
 

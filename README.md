@@ -85,7 +85,7 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 
 The interface is available in English, Turkish, Spanish, Arabic and Simplified Chinese.
 
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import, your own music with a wallpaper, one decode for cloned video, hiding desktop icons when idle.
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene sound, video layers inside scenes, scene memory release, other online sources, YouTube import, your own music with a wallpaper, one decode for cloned video, hiding desktop icons when idle.
 
 ## Now Playing
 

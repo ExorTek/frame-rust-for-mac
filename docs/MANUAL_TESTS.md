@@ -592,3 +592,30 @@ once for all displays) moves to Phase 16.
   once without a burst.
 - [ ] **Drawables**: `footprint <worker pid>` shows about one full-screen drawable less under
   `IOSurface` than before (about 30 MB on a 14-inch MacBook Pro); no stalls in the Metal HUD.
+
+## macOS REPORT Batch E: the rest
+
+Fixes from the macOS review (REPORT.md Batch E): PERF-07, PERF-13, PERF-14, PERF-15, BUG-05,
+BUG-06 and BUG-07. BUG-04 moves to Phase 16 with PERF-11.
+
+### Checklist
+
+- [ ] **Video flip**: play a video with horizontal, vertical and both flips (wallpaper settings).
+  Each looks mirrored the right way, also after a resize or display change. The worker log line
+  says `hwdec: videotoolbox`, not `videotoolbox-copy`.
+- [ ] **Rotated video**: a phone video with rotation metadata plays upright, flipped and unflipped.
+- [ ] **Manager reacts at once**: with the window open, clicks, tab switches, a Workshop search
+  page and a wallpaper trial respond without a noticeable delay.
+- [ ] **Second launch**: with the window closed, open the app again from Finder; the window shows
+  within about a second.
+- [ ] **Workshop download**: download a Workshop item through Discover; it appears in Installed
+  with one toast. Opening the window after copying an item into the Workshop folder by hand
+  imports it.
+- [ ] **Music buttons**: on the Music wallpaper with transport buttons, hover highlights and
+  clicks on the buttons work, also right after moving the cursor from an app window onto the
+  desktop.
+- [ ] **Audio-reactive scene and now playing**: still react and update as before (helper threads
+  now run at utility QoS).
+- [ ] **Web wallpaper**: a web wallpaper that loads a large file (video or data, over 64 MB)
+  still plays; the wallpaper stays smooth while it loads.
+- [ ] **Update**: installing an update verifies the disk image (no SHA-256 error) and opens it.

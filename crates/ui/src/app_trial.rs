@@ -267,6 +267,8 @@ impl UiApp {
             let _ = done.send((id, result));
             #[cfg(target_os = "linux")]
             crate::window::wake_main_loop();
+            #[cfg(target_os = "macos")]
+            crate::window::wake_main_loop();
         });
         self.push_trial();
     }

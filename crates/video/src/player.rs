@@ -162,6 +162,26 @@ pub const fn mpv_flip_vf(flip_x: bool, flip_y: bool) -> Option<&'static str> {
     }
 }
 
+/// How the render API mirrors a video without a video filter, so hardware frames stay on the GPU
+/// (REPORT PERF-07). A horizontal mirror is a 180-degree turn plus a vertical mirror.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenderFlip {
+    /// Set `video-rotate=180` (added to the file's own rotation).
+    pub rotate_180: bool,
+    /// Value of the render API's `FLIP_Y` parameter: `true` is the normal orientation for the
+    /// default OpenGL framebuffer.
+    pub render_flip_y: bool,
+}
+
+/// Returns the [`RenderFlip`] for the requested horizontal/vertical mirror.
+#[must_use]
+pub const fn render_flip(flip_x: bool, flip_y: bool) -> RenderFlip {
+    RenderFlip {
+        rotate_180: flip_x,
+        render_flip_y: flip_x == flip_y,
+    }
+}
+
 /// Options applied when loading a remote HTTPS stream URL into [`VideoPlayer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamLoadOptions {
@@ -861,5 +881,17 @@ mod tests {
         assert_eq!(mpv_flip_vf(true, false), Some("hflip"));
         assert_eq!(mpv_flip_vf(false, true), Some("vflip"));
         assert_eq!(mpv_flip_vf(true, true), Some("hflip,vflip"));
+    }
+
+    #[test]
+    fn render_flip_mirrors_without_filters() {
+        let flip = |rotate_180, render_flip_y| RenderFlip {
+            rotate_180,
+            render_flip_y,
+        };
+        assert_eq!(render_flip(false, false), flip(false, true));
+        assert_eq!(render_flip(false, true), flip(false, false));
+        assert_eq!(render_flip(true, false), flip(true, false));
+        assert_eq!(render_flip(true, true), flip(true, true));
     }
 }
