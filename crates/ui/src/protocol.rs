@@ -76,15 +76,29 @@ pub(crate) const UI_ORIGIN: &str = "frameui://localhost/";
 
 /// The embedded assets are written for Windows; elsewhere their origin is rewritten and the page
 /// is tagged with the platform.
-fn platform_asset(body: &'static str) -> Cow<'static, [u8]> {
+fn platform_asset(body: Cow<'static, str>) -> Cow<'static, [u8]> {
     #[cfg(windows)]
     {
-        Cow::Borrowed(body.as_bytes())
+        match body {
+            Cow::Borrowed(text) => Cow::Borrowed(text.as_bytes()),
+            Cow::Owned(text) => Cow::Owned(text.into_bytes()),
+        }
     }
     #[cfg(not(windows))]
     {
-        Cow::Owned(crate::platform::adapt_asset(body, UI_ORIGIN).into_bytes())
+        Cow::Owned(crate::platform::adapt_asset(&body, UI_ORIGIN).into_bytes())
     }
+}
+
+/// The UI asset `served` (its URL path): the embedded copy, or in UI dev mode (macOS debug builds
+/// with `FRAME_UI_DEV=1`) the file in the source tree.
+fn asset(served: &str, embedded: &'static str) -> Cow<'static, str> {
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    if let Some(text) = crate::dev_assets::read(served) {
+        return Cow::Owned(text);
+    }
+    let _ = served;
+    Cow::Borrowed(embedded)
 }
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
@@ -145,43 +159,57 @@ pub fn serve_ui_request(
     let trimmed = raw_path.trim_start_matches('/');
 
     match trimmed {
-        "" | "index.html" => text_response(StatusCode::OK, "text/html; charset=utf-8", INDEX_HTML),
-        "styles.css" => text_response(StatusCode::OK, "text/css; charset=utf-8", STYLES_CSS),
+        "" | "index.html" => text_response(
+            StatusCode::OK,
+            "text/html; charset=utf-8",
+            asset("index.html", INDEX_HTML),
+        ),
+        "styles.css" => text_response(
+            StatusCode::OK,
+            "text/css; charset=utf-8",
+            asset("styles.css", STYLES_CSS),
+        ),
         #[cfg(target_os = "macos")]
         "macos.css" => text_response(
             StatusCode::OK,
             "text/css; charset=utf-8",
-            crate::platform::CSS,
+            asset("macos.css", crate::platform::CSS),
         ),
         "app.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            APP_JS,
+            asset("app.js", APP_JS),
         ),
         "youtube.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            YOUTUBE_JS,
+            asset("youtube.js", YOUTUBE_JS),
         ),
         "music.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            MUSIC_JS,
+            asset("music.js", MUSIC_JS),
         ),
         "i18n/zh-CN.json" if language == "zh-CN" => text_response(
             StatusCode::OK,
             "application/json; charset=utf-8",
-            ZH_CN_JSON,
+            asset("i18n/zh-CN.json", ZH_CN_JSON),
         ),
-        "i18n/tr.json" if language == "tr" => {
-            text_response(StatusCode::OK, "application/json; charset=utf-8", TR_JSON)
-        }
-        "i18n/es.json" if language == "es" => {
-            text_response(StatusCode::OK, "application/json; charset=utf-8", ES_JSON)
-        }
-        "i18n/ar.json" if language == "ar" => {
-            text_response(StatusCode::OK, "application/json; charset=utf-8", AR_JSON)
-        }
+        "i18n/tr.json" if language == "tr" => text_response(
+            StatusCode::OK,
+            "application/json; charset=utf-8",
+            asset("i18n/tr.json", TR_JSON),
+        ),
+        "i18n/es.json" if language == "es" => text_response(
+            StatusCode::OK,
+            "application/json; charset=utf-8",
+            asset("i18n/es.json", ES_JSON),
+        ),
+        "i18n/ar.json" if language == "ar" => text_response(
+            StatusCode::OK,
+            "application/json; charset=utf-8",
+            asset("i18n/ar.json", AR_JSON),
+        ),
         "logo.png" => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/png")
@@ -817,7 +845,7 @@ fn serve_preview(
 fn text_response(
     status: StatusCode,
     content_type: &'static str,
-    body: &'static str,
+    body: Cow<'static, str>,
 ) -> Response<Cow<'static, [u8]>> {
     Response::builder()
         .status(status)

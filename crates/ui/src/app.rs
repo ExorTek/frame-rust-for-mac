@@ -776,10 +776,19 @@ impl UiApp {
         let started = Instant::now();
         let mut last_telemetry = Instant::now();
         let mut last_workshop_watch = Instant::now();
+        #[cfg(all(target_os = "macos", debug_assertions))]
+        crate::dev_assets::start_watcher();
 
         while self.running {
             #[cfg(target_os = "macos")]
             let _pool = crate::platform::LoopPool::new();
+
+            #[cfg(all(target_os = "macos", debug_assertions))]
+            if let Some(change) = crate::dev_assets::take_change()
+                && let Some(ref session) = self.session
+            {
+                let _ = session.webview.evaluate_script(change.script());
+            }
 
             if let Some(limit) = self.config.max_seconds
                 && started.elapsed() >= Duration::from_secs(limit)

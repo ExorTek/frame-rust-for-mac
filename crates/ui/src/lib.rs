@@ -45,6 +45,11 @@ pub(crate) mod process {
 #[path = "macos/platform.rs"]
 mod platform;
 
+/// UI dev mode: assets from the source tree and live reload (`FRAME_UI_DEV=1`).
+#[cfg(all(target_os = "macos", debug_assertions))]
+#[path = "macos/dev_assets.rs"]
+mod dev_assets;
+
 #[cfg(target_os = "macos")]
 #[path = "macos/worker.rs"]
 mod macos_worker;
