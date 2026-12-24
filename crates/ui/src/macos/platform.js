@@ -213,7 +213,7 @@
       ["settings.group.windowStartup", "Window & Startup Behavior", ["#set-start-windows", "#set-close-tray", "@wizard"]],
     ]],
     ["display", "mac.settings.section.display", "Display & Performance", [
-      ["settings.group.display", "Display", ["#set-default-monitor"]],
+      ["settings.group.display", "Display", ["#set-default-monitor", "#set-hide-icons"]],
       ["settings.group.graphics", "Graphics", ["#quality-presets", "#set-fps", "#set-render-scale", "#set-particle-density"]],
       ["@advanced", "", ["#set-bloom", "#set-shadow-quality", "#set-reflections", "#set-ssao"]],
     ]],

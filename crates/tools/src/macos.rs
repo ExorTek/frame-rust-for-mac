@@ -184,6 +184,8 @@ struct RunOptions {
     /// Stop when stdin closes, so a worker never outlives the UI that started it.
     exit_on_stdin_eof: bool,
     pause_policy: PausePolicy,
+    /// Idle time after which the wallpaper covers the desktop icons (#113); `None` when off.
+    icon_cover_after: Option<Duration>,
 }
 
 impl RunOptions {
@@ -194,6 +196,7 @@ impl RunOptions {
             announce_ready: parse_str_flag(args, "--ready-event").is_some(),
             exit_on_stdin_eof: args.iter().any(|a| a == "--exit-on-stdin-eof"),
             pause_policy: PausePolicy::default(),
+            icon_cover_after: None,
         }
     }
 
@@ -255,14 +258,21 @@ fn stop_on_ctrl_c() -> Result<Arc<AtomicBool>, String> {
 /// `track_cursor`: whether the wallpaper follows the cursor or takes clicks; image and video do
 /// not, and then the host reads neither the cursor nor the window list for it.
 fn open_host(options: &RunOptions, track_cursor: bool) -> Result<DesktopHost, String> {
-    DesktopHost::new(DesktopHostConfig {
+    let mut host = DesktopHost::new(DesktopHostConfig {
         enable_raw_mouse_input: track_cursor,
         target_monitor: options.monitor.clone(),
         start_hidden: options.announce_ready,
         pause_policy: options.pause_policy.clone(),
         ..DesktopHostConfig::default()
     })
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    host.set_icon_cover_after(options.icon_cover_after);
+    Ok(host)
+}
+
+/// The idle time after which the desktop icons are covered; `0` minutes is off.
+fn icon_cover_after(minutes: u32) -> Option<Duration> {
+    (minutes > 0).then(|| Duration::from_secs(u64::from(minutes.min(1440)) * 60))
 }
 
 fn print_monitors(host: &DesktopHost) {
@@ -1267,6 +1277,7 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
     let settings = AppSettings::load_or_default(&AppSettings::default_path())?;
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
     let setup = SceneSetup {
         path: &path,
         settings_path: &path,
@@ -1287,6 +1298,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     let settings = AppSettings::load_or_default(&AppSettings::default_path())?;
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
     let setup = SceneSetup {
         path: &path,
         settings_path: &path,
@@ -1413,6 +1425,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
     let settings = AppSettings::load_or_default(&config_path)?;
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
     music_wallpaper::run(&settings, target_fps(args, &settings), &options)
 }
 
@@ -1478,6 +1491,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
     };
     let media = resolve_media(&path)?;
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
 
     let volume =
         parse_opt_u64_flag(args, "--volume").map_or(settings.master_volume, |v| v.min(100) as u8);
@@ -1532,6 +1546,13 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_cover_is_off_at_zero_and_capped_at_a_day() {
+        assert_eq!(icon_cover_after(0), None);
+        assert_eq!(icon_cover_after(5), Some(Duration::from_secs(300)));
+        assert_eq!(icon_cover_after(10_000), Some(Duration::from_secs(86_400)));
+    }
 
     #[test]
     fn frame_pacer_keeps_the_period_when_a_frame_runs_late() {

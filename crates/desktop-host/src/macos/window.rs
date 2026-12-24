@@ -77,6 +77,16 @@ impl WallpaperWindow {
         Ok(this)
     }
 
+    /// Moves the window above the desktop icons (`true`) or back below them.
+    pub(crate) fn set_above_icons(&self, above: bool) {
+        let level = if above {
+            CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey) as isize + 1
+        } else {
+            CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey) as isize
+        };
+        self.window.setLevel(level);
+    }
+
     /// Whether no pixel of the window is on screen: a fullscreen Space, the screen saver, the
     /// lock screen or a sleeping display. A property read, no window server round trip.
     pub(crate) fn is_occluded(&self) -> bool {
