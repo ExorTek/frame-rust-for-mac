@@ -393,21 +393,23 @@ impl VideoPlayer {
         }
     }
 
-    /// macOS: one player whose picture every window shows (#85); see
-    /// `crate::macos::attach_shared`. Same main-thread and window lifetime contract as
-    /// [`Self::attach_to_window`], for every window.
+    /// macOS: one player whose picture every window shows (#85), or a part of it each (span
+    /// mode, `slices`); see `crate::macos::attach_shared`. Same main-thread and window lifetime
+    /// contract as [`Self::attach_to_window`], for every window.
     #[cfg(target_os = "macos")]
     pub fn attach_shared<W>(
         lib: &Arc<MpvLibrary>,
         windows: &[(&W, (u32, u32))],
         size: (u32, u32),
+        slices: Option<&[[f32; 4]]>,
         config: VideoPlayerConfig,
     ) -> Result<Self>
     where
         W: HasWindowHandle,
     {
         // SAFETY: the contract above; `render` is dropped before `handle` (field order).
-        let (handle, render) = unsafe { crate::macos::attach_shared(lib, windows, size, &config) }?;
+        let (handle, render) =
+            unsafe { crate::macos::attach_shared(lib, windows, size, slices, &config) }?;
         Ok(Self {
             render: Some(render),
             handle,

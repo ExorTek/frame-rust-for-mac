@@ -8,6 +8,8 @@ mod macos;
 mod macos_audio;
 #[cfg(target_os = "macos")]
 mod macos_clone;
+#[cfg(target_os = "macos")]
+mod macos_span;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod own_music;
 mod phase4a;

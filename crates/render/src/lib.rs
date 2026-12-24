@@ -12,6 +12,8 @@ mod lazy_font;
 pub mod live2d;
 #[cfg(target_os = "macos")]
 mod macos_live2d;
+#[cfg(target_os = "macos")]
+pub mod macos_span;
 pub mod music;
 pub mod music_palette;
 pub mod particles;

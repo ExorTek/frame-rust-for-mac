@@ -70,7 +70,7 @@ fn quad_scale(fit: ImageFit, image: (u32, u32), screen: (u32, u32)) -> [f32; 2] 
 
 /// [`quad_scale`] with a negative axis for each mirrored direction. The quad is drawn without
 /// culling, so the reversed winding still draws.
-fn signed_quad_scale(
+pub(crate) fn signed_quad_scale(
     fit: ImageFit,
     flip: ImageFlip,
     image: (u32, u32),
@@ -103,10 +103,10 @@ fn decode(path: &Path, max_side: u32) -> Result<image::RgbaImage> {
 
 /// The uploaded image and the pipeline that draws it.
 pub struct ImageWallpaper {
-    pipeline: wgpu::RenderPipeline,
-    texture: GpuTexture,
-    sampler: wgpu::Sampler,
-    size: (u32, u32),
+    pub(crate) pipeline: wgpu::RenderPipeline,
+    pub(crate) texture: GpuTexture,
+    pub(crate) sampler: wgpu::Sampler,
+    pub(crate) size: (u32, u32),
     target_format: wgpu::TextureFormat,
 }
 

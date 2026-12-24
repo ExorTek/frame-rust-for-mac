@@ -38,15 +38,23 @@ fn transport(button: MusicControlButton) -> MediaTransportCommand {
     }
 }
 
-/// The button under `at`, in physical pixels of `monitor`.
+/// The button under `at`, in physical pixels of `monitor`. With a shared picture the buttons
+/// are laid out on the picture, so `at` is moved there first.
 fn button_at(
     renderer: &MusicRenderer,
     host: &DesktopHost,
+    shared: Option<&Shared>,
     monitor: &str,
     at: (i32, i32),
 ) -> Option<MusicControlButton> {
     let bounds = find(host, monitor)?.monitor().bounds;
-    renderer.hit_test_control(bounds.width(), bounds.height(), at.0 as f32, at.1 as f32)
+    let (w, h) = shared.map_or((bounds.width(), bounds.height()), |s| s.picture.size());
+    let local = (
+        at.0 as f32 / bounds.width().max(1) as f32,
+        at.1 as f32 / bounds.height().max(1) as f32,
+    );
+    let (x, y) = Shared::map(shared, monitor, local);
+    renderer.hit_test_control(w, h, x * w as f32, y * h as f32)
 }
 
 pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Result<(), String> {
@@ -55,11 +63,11 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     let build = |host: &DesktopHost| -> Result<GpuBundle<MusicRenderer>, String> {
         let (gpu, targets) = scene_targets(host)?;
         let renderer = MusicRenderer::new(&gpu, target_format(&targets)?, config);
-        Ok(GpuBundle {
-            targets,
-            renderer,
-            gpu,
-        })
+        let share = ShareMode {
+            span: options.span,
+            unscaled: false,
+        };
+        GpuBundle::new(gpu, targets, renderer, host, share)
     };
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, true)?;
@@ -104,12 +112,16 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             // The new renderer has no track yet.
             media_revision = 0;
         }
+        let b = current(&mut bundle)?;
+        b.sync(host, events)?;
         let GpuBundle {
+            shared,
             targets,
             renderer,
             gpu,
-        } = current(&mut bundle)?;
-        sync_targets(gpu, host, events, targets)?;
+            ..
+        } = b;
+        let shared = shared.as_ref();
 
         let all_paused = events.all_monitors_paused();
         media.set_paused(all_paused);
@@ -145,12 +157,13 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
                 .cursor
                 .as_ref()
                 .filter(|c| c.over_desktop)
-                .and_then(|c| button_at(renderer, host, &c.monitor_device, c.local_px));
+                .and_then(|c| button_at(renderer, host, shared, &c.monitor_device, c.local_px));
             renderer.set_hovered_control(hovered);
             for event in clicks {
                 if event.kind == PointerKind::Button(true)
                     && !is_paused(events, &event.monitor)
-                    && let Some(button) = button_at(renderer, host, &event.monitor, event.at)
+                    && let Some(button) =
+                        button_at(renderer, host, shared, &event.monitor, event.at)
                 {
                     media.send_transport(transport(button));
                 }
@@ -164,25 +177,20 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             && last_draw.elapsed() >= PROGRESS_INTERVAL;
         let redraw = changed || continuous || progress;
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<_> = targets
-            .iter_mut()
-            .filter(|(name, t)| !t.drawn || (redraw && !is_paused(events, name)))
-            .collect();
-        if !due.is_empty() {
+        let due = |name: &str, t: &SceneTarget| !t.drawn || (redraw && !is_paused(events, name));
+        if targets.iter().any(|(name, t)| due(name, t)) {
             renderer.step_simulation();
             last_draw = started;
         }
-        for (_, target) in due {
-            let time = start.elapsed().as_secs_f32();
-            match target.surface.render_music_frame(gpu, renderer, time) {
-                Ok(()) => target.drawn = true,
-                // No drawable right now, for example while the window is covered.
-                Err(RenderError::SurfaceAcquire(_)) => {}
-                // The next frame rebuilds after a device loss.
-                Err(_) if gpu.is_device_lost() => {}
-                Err(e) => return Err(e.to_string()),
+        let time = start.elapsed().as_secs_f32();
+        b.draw(due, |renderer, gpu, into| match into {
+            DrawInto::Canvas(canvas) => {
+                canvas.render_music(gpu, renderer, time);
+                Ok(())
             }
-        }
+            DrawInto::Display(surface) => surface.render_music_frame(gpu, renderer, time),
+        })?;
+        let (gpu, targets) = (&b.gpu, &b.targets);
         reveal.update(host, targets.values().all(|t| t.drawn));
         if !continuous || all_paused || gpu.is_device_lost() {
             pacer.reset();

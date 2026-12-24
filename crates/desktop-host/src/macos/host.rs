@@ -21,7 +21,7 @@ use super::pause::{
 use super::window::WallpaperWindow;
 use crate::{
     DesktopHostConfig, DesktopHostError, HostFrameEvents, MonitorInfo, MonitorTopologyDiff,
-    PauseReason, Result,
+    PauseReason, PixelRect, Result,
 };
 
 /// How often the pause signals are read. Covering windows have no notification, so they are
@@ -101,12 +101,12 @@ impl DesktopHost {
     ///
     /// # Errors
     ///
-    /// `Unsupported("span mode")`, `NotMainThread`, and `NoMonitorsFound` when no (matching)
-    /// display exists.
+    /// `NotMainThread`, and `NoMonitorsFound` when no (matching) display exists.
+    ///
+    /// `span_all_monitors` changes nothing here: a window cannot cover several displays while
+    /// "Displays have separate Spaces" is on, so span mode keeps one window per display and the
+    /// worker shows a slice of one picture in each.
     pub fn new(config: DesktopHostConfig) -> Result<Self> {
-        if config.span_all_monitors {
-            return Err(DesktopHostError::Unsupported("span mode"));
-        }
         let mtm = MainThreadMarker::new().ok_or(DesktopHostError::NotMainThread)?;
         let app = NSApplication::sharedApplication(mtm);
         // No Dock icon and no menu bar.
@@ -432,12 +432,55 @@ impl DesktopHost {
     }
 }
 
+/// Splits every display into this many side-by-side fake displays, so that span and clone mode
+/// can be tried with one display. For development only.
+const SPLIT_ENV: &str = "FRAME_SPAN_SPLIT";
+
 fn target_screens(mtm: MainThreadMarker, target: Option<&str>) -> Vec<Screen> {
-    let mut all = screens(mtm);
+    let parts = std::env::var(SPLIT_ENV)
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .unwrap_or(1)
+        .clamp(1, 8);
+    let mut all = split_screens(screens(mtm), parts);
     if let Some(target) = target {
         all.retain(|s| s.info.device_name == target);
     }
     all
+}
+
+/// Cuts each screen into `parts` equal columns named `<display>#1..parts` (see [`SPLIT_ENV`]).
+fn split_screens(screens: Vec<Screen>, parts: u32) -> Vec<Screen> {
+    if parts <= 1 {
+        return screens;
+    }
+    let mut out = Vec::new();
+    for screen in screens {
+        for k in 0..parts {
+            let cut = |r: PixelRect| {
+                // The corner is in points and the size in pixels (see `monitor.rs`).
+                let scale = f64::from(screen.info.scale_factor()).max(0.01);
+                let width = f64::from(r.width()) / f64::from(parts);
+                let left = f64::from(r.left) + width / scale * f64::from(k);
+                let left = left.round() as i32;
+                PixelRect::new(left, r.top, left + width.round() as i32, r.bottom)
+            };
+            let mut frame = screen.frame;
+            frame.size.width /= f64::from(parts);
+            frame.origin.x += frame.size.width * f64::from(k);
+            let mut info = screen.info.clone();
+            info.device_name = format!("{}#{}", screen.info.device_name, k + 1);
+            info.bounds = cut(screen.info.bounds);
+            info.work_area = cut(screen.info.work_area);
+            info.is_primary = screen.info.is_primary && k == 0;
+            out.push(Screen {
+                info,
+                frame,
+                safe_top: screen.safe_top,
+            });
+        }
+    }
+    out
 }
 
 fn safe_tops(screens: &[Screen]) -> HashMap<String, i32> {
@@ -450,6 +493,38 @@ fn safe_tops(screens: &[Screen]) -> HashMap<String, i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_split_display_becomes_side_by_side_columns() {
+        use objc2_foundation::{NSPoint, NSSize};
+        // A 2x display of 1728x1117 points.
+        let bounds = PixelRect::new(0, 0, 3456, 2234);
+        let screen = Screen {
+            info: MonitorInfo {
+                device_name: "1".into(),
+                handle: 1,
+                bounds,
+                work_area: bounds,
+                dpi_x: 192,
+                dpi_y: 192,
+                is_primary: true,
+            },
+            frame: objc2_foundation::NSRect::new(
+                NSPoint::new(0.0, 0.0),
+                NSSize::new(1728.0, 1117.0),
+            ),
+            safe_top: 0,
+        };
+        let parts = split_screens(vec![screen], 2);
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].info.device_name, "1#1");
+        assert_eq!(
+            parts[1].info.bounds,
+            PixelRect::new(864, 0, 864 + 1728, 2234)
+        );
+        assert_eq!(parts[1].frame.origin.x, 864.0);
+        assert!(parts[0].info.is_primary && !parts[1].info.is_primary);
+    }
 
     #[test]
     fn displays_are_listed_on_a_change_a_check_or_the_safety_interval() {

@@ -33,6 +33,8 @@ pub(super) enum Target {
     Shared {
         size: (u32, u32),
         sizes: Vec<(u32, u32)>,
+        /// Span mode: the part of the texture each window shows (see `attach_shared`).
+        slices: Option<Vec<[f32; 4]>>,
     },
 }
 
@@ -161,9 +163,13 @@ fn render_main(
     };
     let (mut size, frame) = match target {
         Target::Window { size } => ((size.0.max(1), size.1.max(1)), None),
-        Target::Shared { size, sizes } => {
+        Target::Shared {
+            size,
+            sizes,
+            slices,
+        } => {
             let guard = lock(gl);
-            match SharedFrame::new(&guard, size, &sizes) {
+            match SharedFrame::new(&guard, size, &sizes, slices.as_deref()) {
                 Ok(frame) => (size, Some(frame)),
                 Err(err) => {
                     guard[0].make_current();

@@ -60,7 +60,9 @@ where
 }
 
 /// Creates one mpv core whose picture every window shows (#85): mpv renders at `size`, and each
-/// window, of the pixel size given with it, shows the centred part of its own shape.
+/// window, of the pixel size given with it, shows the centred part of its own shape. With
+/// `slices` (span mode), window `i` shows `slices[i]` instead: `[x, y, width, height]` in `0..1`
+/// of the picture, top-left origin.
 ///
 /// # Safety
 ///
@@ -69,6 +71,7 @@ pub(crate) unsafe fn attach_shared<W>(
     lib: &Arc<MpvLibrary>,
     windows: &[(&W, (u32, u32))],
     size: (u32, u32),
+    slices: Option<&[[f32; 4]]>,
     config: &VideoPlayerConfig,
 ) -> Result<(MpvHandle, RenderThread)>
 where
@@ -87,6 +90,7 @@ where
     let target = render::Target::Shared {
         size,
         sizes: windows.iter().map(|(_, size)| *size).collect(),
+        slices: slices.map(<[_]>::to_vec),
     };
     // SAFETY: as in `attach`; the views outlive both by this function's contract.
     let render = unsafe { RenderThread::start(lib, core.as_raw(), contexts, target, flip_y) }?;

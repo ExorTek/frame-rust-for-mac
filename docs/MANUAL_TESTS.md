@@ -679,3 +679,42 @@ see its log: `frame-tools run-video <file> --seconds 30`.
   carries on without a black screen.
 - [ ] **Measure** (optional, desktop visible): GPU time (`ioreg -r -c AGXDeviceUserClient -l -w0`)
   and `footprint <pid>` (IOSurface) of the worker for the 8K clip on `main` and on this branch.
+
+## macOS Phase 16: span layout
+
+One wallpaper across every display (Displays → "Stretch / Span across all displays"). The worker
+draws one picture as large as the displays together, laid out as in System Settings → Displays
+(in points), and each display shows its part. Bezels are not compensated; the part of the picture
+in the gap of offset displays is not shown. Needs two real displays. Without them, the worker can
+split one display into fake ones: `FRAME_SPAN_SPLIT=2 frame-tools run-wallpaper <file> --span
+--seconds 30` (development only).
+
+### Checklist
+
+- [ ] **Image**: a wide picture in Span mode continues from one display to the other without a
+  jump or a stretch; Fill, Fit and Stretch apply to the whole picture.
+- [ ] **Video and GIF**: a video and a GIF in Span mode play in step on both displays (one
+  decoder; the log says `in Span mode: one decoder for 2 displays`); sound plays once.
+- [ ] **Scene**: a scene with parallax and particles spans both displays; the cursor moves the
+  parallax and particles across the seam the same way on both.
+- [ ] **Live2D and Music**: a Live2D model spans both displays and follows the cursor on both; the
+  Music wallpaper's buttons react where they are drawn.
+- [ ] **Web**: a web wallpaper spans both displays; the page reports the size of both together
+  (`innerWidth`), and clicks land where the cursor is. Animations may be slightly out of step
+  between the displays (each display runs its own copy).
+- [ ] **Arrangement**: move the second display above, below and offset by half its height in
+  System Settings → Displays; the picture follows the new arrangement within a few seconds.
+- [ ] **Mixed scales**: a Retina display next to a 1x display: the picture lines up at the seam
+  (same size on both sides of the edge).
+- [ ] **Hot plug**: unplug and plug the second display while each type plays; nothing goes black
+  for good and the worker keeps running. With one display left, the wallpaper fills it.
+- [ ] **Pause per display**: a fullscreen app on one display pauses only what needs pausing and
+  the other display keeps playing (scene, video pauses only when every display is covered).
+- [ ] **Clone and Independent**: switching back to Clone or Independent per display shows the
+  wallpaper as before this change.
+- [ ] **Measure PERF-11** (desktop visible): the same scene in Clone mode on two displays of one
+  shape, `main` against this branch, interleaved: GPU time
+  (`ioreg -r -c AGXDeviceUserClient -l -w0`, `accumulatedGPUTime` of the worker over 15 s) and
+  `footprint <pid>` (IOSurface). The branch should use less GPU time (one draw per frame).
+- [ ] **BUG-04**: a scene with a script or particle animation runs at the same speed on one
+  display and in Clone on two displays (compare a timed loop).
