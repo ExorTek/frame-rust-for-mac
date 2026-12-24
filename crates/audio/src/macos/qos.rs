@@ -11,7 +11,7 @@ unsafe extern "C" {
 }
 
 /// Puts the calling thread in the utility class. Threads it starts afterwards inherit it.
-pub(crate) fn set_current_thread_utility() {
+pub fn set_current_thread_utility() {
     // SAFETY: the call only changes the calling thread's scheduling class; a class constant with
     // a relative priority of 0 is valid.
     let code = unsafe { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0) };

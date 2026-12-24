@@ -617,13 +617,16 @@ impl Worker {
             let started = Instant::now();
             let output = self.script(script, MAX_TEXT_BYTES);
             let sampled_at = midpoint(started, Instant::now());
+            let answer = output.and_then(|out| parse_player(&out, source));
+            // A stopped player backs off like a failing one: Music and Spotify post a
+            // notification when playback starts, and that resets the wait (REPORT PERF-01).
             backoff.record(
-                output.is_some(),
+                answer.is_some(),
                 Duration::ZERO,
                 POLL_INTERVAL,
                 Instant::now(),
             );
-            match output.and_then(|out| parse_player(&out, source)) {
+            match answer {
                 Some(s) if s.state == MediaPlaybackState::Playing => return (s, sampled_at),
                 Some(s) => paused = paused.or(Some((s, sampled_at))),
                 None => {}
@@ -666,8 +669,8 @@ impl Worker {
     }
 }
 
-/// When a source is asked next. A failed answer (script error, timeout, denied permission)
-/// doubles the wait up to [`MAX_BACKOFF`]; an answer resets it.
+/// When a source is asked next. A failed answer (script error, timeout, denied permission, or a
+/// stopped player) doubles the wait up to [`MAX_BACKOFF`]; an answer resets it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Backoff {
     failures: u32,

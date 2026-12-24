@@ -99,9 +99,12 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
-    let mut pacer = FramePacer::default();
+    let mut clock = FrameClock::new(&host, fps.clamp(1, 120));
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
+        if !events.topology_diff.is_empty() {
+            clock.relink(host);
+        }
         if recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
@@ -123,7 +126,9 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
         } = b;
         let shared = shared.as_ref();
 
-        let all_paused = events.all_monitors_paused();
+        // Nothing of it on screen counts as paused: no frames, no polling (REPORT PERF-05).
+        let all_paused =
+            events.all_monitors_paused() || targets.keys().all(|name| host.is_occluded(name));
         media.set_paused(all_paused);
         if let Some(capture) = &capture {
             capture.set_paused(all_paused);
@@ -177,8 +182,15 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             && last_draw.elapsed() >= PROGRESS_INTERVAL;
         let redraw = changed || continuous || progress;
         // A paused display still gets its first frame, so it is not left blank.
-        let due = |name: &str, t: &SceneTarget| !t.drawn || (redraw && !is_paused(events, name));
-        if targets.iter().any(|(name, t)| due(name, t)) {
+        let due = |name: &str, t: &SceneTarget| {
+            !host.is_occluded(name) && (!t.drawn || (redraw && !is_paused(events, name)))
+        };
+        let wanted = targets.iter().any(|(name, t)| due(name, t));
+        // Animation frames start on the display's refresh while the link fires (REPORT PERF-04).
+        if continuous && wanted && !gpu.is_device_lost() && !clock.ready(frame, Instant::now()) {
+            return Ok(clock.until_ready(frame, Instant::now()));
+        }
+        if wanted {
             renderer.step_simulation();
             last_draw = started;
         }
@@ -193,14 +205,14 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
         let (gpu, targets) = (&b.gpu, &b.targets);
         reveal.update(host, targets.values().all(|t| t.drawn));
         if !continuous || all_paused || gpu.is_device_lost() {
-            pacer.reset();
+            clock.idle();
         }
         Ok(if gpu.is_device_lost() {
             frame
         } else if all_paused {
             POLL
         } else if continuous {
-            pacer.wait(frame, Instant::now())
+            clock.after_frame(frame, Instant::now())
         } else if config.show_controls && events.cursor.as_ref().is_some_and(|c| c.over_desktop) {
             // Fast enough for the hover highlight. Clicks are not missed at `IDLE_POLL`: the host
             // keeps short clicks between polls (REPORT PERF-15).

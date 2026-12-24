@@ -87,6 +87,11 @@ impl WallpaperWindow {
         self.window.setLevel(level);
     }
 
+    /// A display link on this window's display (see [`super::FrameLink`]).
+    pub(crate) fn frame_link(&self, fps: u32) -> Option<super::FrameLink> {
+        super::FrameLink::new(&self.view, fps)
+    }
+
     /// Whether no pixel of the window is on screen: a fullscreen Space, the screen saver, the
     /// lock screen or a sleeping display. A property read, no window server round trip.
     pub(crate) fn is_occluded(&self) -> bool {

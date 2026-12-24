@@ -27,6 +27,7 @@ use frame_web::{WebWallpaperConfig, WebWallpaperView};
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
 use crate::macos_clone;
+use crate::macos_frame_clock::FrameClock;
 use crate::macos_span::{DrawInto, Shared, draw_due};
 use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
@@ -72,6 +73,18 @@ impl FramePacer {
         let next = self.deadline.map_or(now + frame, |d| d + frame).max(now);
         self.deadline = Some(next);
         next - now
+    }
+
+    /// Whether the next frame may start at `at`.
+    pub(crate) fn is_due(&self, at: Instant) -> bool {
+        self.deadline.is_none_or(|deadline| at >= deadline)
+    }
+
+    /// The time from `now` until the next frame may start.
+    pub(crate) fn until_due(&self, now: Instant) -> Duration {
+        self.deadline.map_or(Duration::ZERO, |deadline| {
+            deadline.saturating_duration_since(now)
+        })
     }
 
     /// Forgets the deadline while no frame is due (paused or static).
@@ -298,6 +311,8 @@ impl RunOptions {
         if self.exit_on_stdin_eof {
             let stop = Arc::clone(&stop);
             thread::spawn(move || {
+                // Blocked in `read` until the parent goes; no one waits on it (REPORT PERF-14).
+                frame_audio::qos::set_current_thread_utility();
                 // Returns on EOF or on a read error; both mean the parent is gone.
                 let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
                 stop.store(true, Ordering::Release);
@@ -1388,6 +1403,8 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     );
     print_monitors(&host);
     let mut is_static = b.renderer.is_strictly_static();
+    // A scene without scripts, pointer input or cursor parallax never reads the cursor.
+    host.set_track_cursor(b.renderer.needs_cursor_tracking());
 
     let display = setup
         .settings
@@ -1396,13 +1413,16 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let speed = display.playback_speed.clamp(0.25, 2.0);
     let mut time = 0.0f32;
     let mut last_frame: Option<Instant> = None;
-    let mut pacer = FramePacer::default();
+    let mut clock = FrameClock::new(&host, setup.fps.max(1));
     let mut feeds = Feeds::with_frame_interval(frame);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
+        if !events.topology_diff.is_empty() {
+            clock.relink(host);
+        }
         let rebuilt = recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
@@ -1415,6 +1435,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         if rebuilt {
             last_frame = None;
             is_static = b.renderer.is_strictly_static();
+            host.set_track_cursor(b.renderer.needs_cursor_tracking());
             feeds.resend();
         }
         let (gpu, renderer) = (&b.gpu, &mut b.renderer);
@@ -1452,18 +1473,28 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             }
         }
 
-        feeds.set_paused(events.all_monitors_paused());
-        if !events.all_monitors_paused() {
+        // Nothing of the scene is on screen: no frames, no audio analysis (REPORT PERF-05).
+        let unseen = b.targets.keys().all(|name| host.is_occluded(name));
+        let quiet = events.all_monitors_paused() || unseen;
+        feeds.set_paused(quiet);
+        if !quiet {
             feeds.feed_scene(renderer, gpu);
         }
         if let Some(music) = music.as_mut() {
             music.update(events);
         }
 
-        // A paused display still gets its first frame, so it is not left blank.
-        let due =
-            |name: &str, t: &SceneTarget| !t.drawn || (!is_static && !is_paused(events, name));
-        if b.targets.iter().any(|(name, t)| due(name, t)) {
+        // A paused display still gets its first frame, so it is not left blank. A display that
+        // shows none of it gets nothing: Metal hands out no drawable there (REPORT PERF-05).
+        let due = |name: &str, t: &SceneTarget| {
+            !host.is_occluded(name) && (!t.drawn || (!is_static && !is_paused(events, name)))
+        };
+        let wanted = b.targets.iter().any(|(name, t)| due(name, t));
+        // Frames start on the display's refresh while the link fires (REPORT PERF-04).
+        if wanted && !b.gpu.is_device_lost() && !clock.ready(frame, Instant::now()) {
+            return Ok(clock.until_ready(frame, Instant::now()));
+        }
+        if wanted {
             if let Some(last) = last_frame {
                 time += (started - last).as_secs_f32().min(0.25) * speed;
             }
@@ -1495,10 +1526,10 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         drop(b.renderer.take_sound_ops());
         reveal.update(host, b.targets.values().all(|t| t.drawn));
         Ok(if !any_due && !b.gpu.is_device_lost() {
-            pacer.reset();
+            clock.idle();
             POLL
         } else {
-            pacer.wait(frame, Instant::now())
+            clock.after_frame(frame, Instant::now())
         })
     })
 }
@@ -1616,12 +1647,15 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         .playback_speed
         .clamp(0.25, 2.0);
     let mut last_frame: Option<Instant> = None;
-    let mut pacer = FramePacer::default();
+    let mut clock = FrameClock::new(&host, setup.fps.max(1));
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
+        if !events.topology_diff.is_empty() {
+            clock.relink(host);
+        }
         if recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
@@ -1662,8 +1696,16 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due = |name: &str, t: &SceneTarget| !t.drawn || !is_paused(events, name);
-        if b.targets.iter().any(|(name, t)| due(name, t)) {
+        // A display that shows none of the model gets no frame (REPORT PERF-05).
+        let due = |name: &str, t: &SceneTarget| {
+            !host.is_occluded(name) && (!t.drawn || !is_paused(events, name))
+        };
+        let wanted = b.targets.iter().any(|(name, t)| due(name, t));
+        // Frames start on the display's refresh while the link fires (REPORT PERF-04).
+        if wanted && !b.gpu.is_device_lost() && !clock.ready(frame, Instant::now()) {
+            return Ok(clock.until_ready(frame, Instant::now()));
+        }
+        if wanted {
             let dt = last_frame.map_or(0.0, |last| (started - last).as_secs_f32());
             b.renderer.step(dt * speed);
             last_frame = Some(started);
@@ -1679,10 +1721,10 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         })?;
         reveal.update(host, b.targets.values().all(|t| t.drawn));
         Ok(if !any_due && !b.gpu.is_device_lost() {
-            pacer.reset();
+            clock.idle();
             POLL
         } else {
-            pacer.wait(frame, Instant::now())
+            clock.after_frame(frame, Instant::now())
         })
     })
 }

@@ -718,3 +718,38 @@ split one display into fake ones: `FRAME_SPAN_SPLIT=2 frame-tools run-wallpaper 
   `footprint <pid>` (IOSurface). The branch should use less GPU time (one draw per frame).
 - [ ] **BUG-04**: a scene with a script or particle animation runs at the same speed on one
   display and in Clone on two displays (compare a timed loop).
+
+## macOS REPORT closeout: display link, hidden wallpapers, idle polling
+
+The last items of the macOS performance review. Scene, Live2D and the animated Music wallpaper
+start frames on the display's refresh (`NSView.displayLink`); a link that fires too slowly for the
+frame rate (25 FPS on a 120 Hz display) is asked for twice the rate, and the frame deadline picks
+the ticks. Without ticks (display asleep) the deadline paces frames as before. A wallpaper that is
+not on screen at all (display asleep, screen saver, lock screen, fullscreen Space) draws nothing
+and stops its audio analysis, whatever the pause settings say. A scene without scripts, pointer
+input or cursor parallax no longer reads the cursor. A stopped Music or Spotify is asked less
+often until it posts a notification. The manager wakes at once for worker readiness, the silent
+audio hint, Steam jobs and update checks.
+
+### Checklist
+
+- [ ] **Frame rate**: a scene at 24, 25, 30, 45 and 60 FPS (Settings → target FPS) holds the rate
+  (Metal HUD or Activity Monitor GPU history): flat frame times, no periodic hitch. On a ProMotion
+  display, 25 and 45 also hold the rate.
+- [ ] **Live2D and Music**: a Live2D model and the Music wallpaper with an animated visualizer
+  move smoothly at 30 and 60 FPS.
+- [ ] **Display asleep**: with "Require password" off, let the display sleep while a scene plays
+  with every pause setting off; `top -pid <worker>` shows near 0% CPU, and the scene goes on at
+  once on wake.
+- [ ] **Screen saver and fullscreen Space**: the same with the screen saver (hot corner) and with
+  an app in its own fullscreen Space; the scene continues right after.
+- [ ] **Sound continues**: in the cases above, a scene's added music keeps playing (only drawing
+  and audio analysis stop).
+- [ ] **Two displays**: one display asleep, the other on: the wallpaper keeps playing on the awake
+  display at its frame rate, also when the sleeping one is the main display.
+- [ ] **Cursor**: a scene with cursor parallax or a cursor script still follows the cursor and
+  takes clicks; a plain scene without them looks and plays as before.
+- [ ] **Now playing**: stop Spotify (or Music) for a minute, then press play: within a few seconds
+  the Music wallpaper shows the track again. A YouTube Music tab still shows up within 15 s.
+- [ ] **Manager wake-ups**: an update check shows its result at once, a Steam sign-in shows its QR
+  code at once, and switching wallpapers leaves no gap or double wallpaper.
