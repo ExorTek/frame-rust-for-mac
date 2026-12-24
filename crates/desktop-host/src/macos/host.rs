@@ -68,7 +68,7 @@ pub struct DesktopHost {
     _system_events: SystemEvents,
     last_reconcile: Instant,
     /// Whether the cursor and the primary button are read (`enable_raw_mouse_input`).
-    track_cursor: bool,
+    track_cursor: Cell<bool>,
     /// Whether the pause signals are read; see [`Self::set_pause_sampling`].
     pause_sampling: bool,
     pause_states: Arc<HashMap<String, PauseReason>>,
@@ -133,7 +133,7 @@ impl DesktopHost {
         let mut host = Self {
             mtm,
             app,
-            track_cursor: config.enable_raw_mouse_input,
+            track_cursor: Cell::new(config.enable_raw_mouse_input),
             config,
             windows,
             monitors_in_points: monitors_cache.iter().map(in_points).collect(),
@@ -173,6 +173,33 @@ impl DesktopHost {
         for window in &self.windows {
             window.show();
         }
+    }
+
+    /// A display link at `fps` on the first display's window, which wakes
+    /// [`Self::wait_for_events`] on that display's refresh; `None` without windows or before
+    /// macOS 14. Made again after a display change: the window it follows may be gone.
+    #[must_use]
+    pub fn frame_link(&self, fps: u32) -> Option<super::FrameLink> {
+        self.windows.first()?.frame_link(fps)
+    }
+
+    /// Whether no pixel of the wallpaper on `device_name` is on screen (a sleeping display, the
+    /// screen saver, the lock screen, a fullscreen Space), whatever the pause settings say. A
+    /// window not yet revealed counts as shown, so its first frame is still drawn.
+    #[must_use]
+    pub fn is_occluded(&self, device_name: &str) -> bool {
+        !self.hidden.get()
+            && self
+                .windows
+                .iter()
+                .find(|w| w.monitor().device_name == device_name)
+                .is_some_and(WallpaperWindow::is_occluded)
+    }
+
+    /// Turns cursor reads on or off after the host is open, for a scene that only knows once it is
+    /// loaded whether it follows the cursor (REPORT PERF-03). Off, `cursor` stays `None`.
+    pub fn set_track_cursor(&self, enabled: bool) {
+        self.track_cursor.set(enabled);
     }
 
     /// Turns the pause signals on or off; off, `pause_states` stays empty. For wallpapers that
@@ -243,7 +270,7 @@ impl DesktopHost {
             {
                 self.sample_pause_states(forced);
             }
-            let cursor = if self.track_cursor {
+            let cursor = if self.track_cursor.get() {
                 cursor_snapshot(
                     self.primary_height,
                     &self.monitors_cache,

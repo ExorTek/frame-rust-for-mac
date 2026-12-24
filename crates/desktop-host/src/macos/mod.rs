@@ -3,6 +3,7 @@
 //! The public API follows the Linux host.
 
 mod events;
+mod frame_link;
 mod host;
 mod idle;
 mod input;
@@ -12,6 +13,7 @@ mod tray;
 mod window;
 
 pub use events::wake_main_loop;
+pub use frame_link::FrameLink;
 pub use host::DesktopHost;
 pub use input::ShortClicks;
 pub use monitor::enumerate_monitors;

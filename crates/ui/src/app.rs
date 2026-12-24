@@ -836,6 +836,9 @@ impl UiApp {
             std::thread::spawn(move || {
                 let res = check_for_updates(include_prereleases);
                 let _ = tx.send(res);
+                // Show the result now, not at the loop's next timed wake-up.
+                #[cfg(target_os = "macos")]
+                crate::window::wake_main_loop();
             });
         }
 
@@ -3691,6 +3694,9 @@ impl UiApp {
                 std::thread::spawn(move || {
                     let res = check_for_updates(include_prereleases);
                     let _ = tx.send(res);
+                    // Show the result now, not at the loop's next timed wake-up.
+                    #[cfg(target_os = "macos")]
+                    crate::window::wake_main_loop();
                 });
             }
             UiRequest::InstallUpdate {
@@ -3743,6 +3749,9 @@ impl UiApp {
                             },
                         );
                         let _ = tx.send(res);
+                        // Show the result now, not at the loop's next timed wake-up.
+                        #[cfg(target_os = "macos")]
+                        crate::window::wake_main_loop();
                     });
                 } else if let Some(url) = release_url {
                     let _ = open_external_uri(&url);

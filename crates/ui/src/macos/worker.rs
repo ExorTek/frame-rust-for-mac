@@ -19,6 +19,8 @@ static SILENT_AUDIO_SHOWN: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn report_silent_audio() {
     SILENT_AUDIO.store(true, Ordering::Release);
+    // Show the hint now, not at the manager loop's next timed wake-up (REPORT PERF-13).
+    crate::window::wake_main_loop();
 }
 
 /// `true` the first time a worker has reported silent audio; the hint is shown once per run.
@@ -42,6 +44,8 @@ pub(crate) fn signal(name: &str) {
             flag.store(true, Ordering::Release);
         }
     });
+    // The manager retires the old worker as soon as it sees the flag (REPORT PERF-13).
+    crate::window::wake_main_loop();
 }
 
 /// A flag registered under a name until dropped.

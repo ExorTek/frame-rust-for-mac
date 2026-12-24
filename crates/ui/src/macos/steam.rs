@@ -1065,9 +1065,12 @@ impl Controller {
                     _ => return,
                 };
                 let _ = events.send(msg);
+                // Show the QR code and progress now, not at the loop's next timed wake-up.
+                crate::window::wake_main_loop();
             };
             let result = work(&cancel, &mut emit);
             let _ = tx.send(JobEvent::Finished(job, result));
+            crate::window::wake_main_loop();
         });
         Ok(())
     }
