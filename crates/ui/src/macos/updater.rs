@@ -1,6 +1,6 @@
 //! macOS update checks against the fork's GitHub releases (`ExorTek/frame-rust-for-mac`).
 //!
-//! Releases are tagged `v<x.y.z>-mac.<N>[-suffix]` and carry
+//! Releases are tagged `v<x.y.z>[-suffix]` (ADR 0010) and carry
 //! `frame-rust-<tag>-macos-arm64.dmg` plus `SHA256SUMS-macos.txt`. An update is downloaded into
 //! `~/Downloads`, checked against the checksum file and opened in Finder, then the app quits so the
 //! user can drag the new app into Applications. Nothing is replaced silently.
@@ -30,18 +30,21 @@ const SUMS_LIMIT: u64 = 64 * 1024;
 const API_TIMEOUT: Duration = Duration::from_secs(20);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
-/// A macOS release tag: `v<x.y.z>-mac.<N>[-suffix]`.
+/// A release tag: `v<x.y.z>[-suffix]` (ADR 0010). A suffix (`-rc1`, `-beta.2`) marks a
+/// prerelease. The old `v<x.y.z>-mac.<N>` tags still parse, with `mac.<N>` as their suffix.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct MacTag {
+pub(crate) struct ReleaseTag {
     core: (u32, u32, u32),
-    build: u32,
     suffix: Option<String>,
 }
 
-impl MacTag {
+impl ReleaseTag {
     pub(crate) fn parse(raw: &str) -> Option<Self> {
         let rest = raw.trim().strip_prefix('v')?;
-        let (core, rest) = rest.split_once("-mac.")?;
+        let (core, suffix) = match rest.split_once('-') {
+            Some((core, suffix)) => (core, Some(suffix)),
+            None => (rest, None),
+        };
         let mut parts = core.split('.');
         let mut number = || -> Option<u32> {
             let part = parts.next()?;
@@ -53,45 +56,36 @@ impl MacTag {
         if parts.next().is_some() {
             return None;
         }
-        let (build, suffix) = match rest.split_once('-') {
-            Some((build, suffix)) => (build, Some(suffix)),
-            None => (rest, None),
-        };
-        if build.is_empty() || !build.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
+        // Same rule as `scripts/package-macos.sh`: dot-separated alphanumeric parts.
         let suffix_ok = |s: &str| {
-            !s.is_empty()
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+            s.split('.')
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric()))
         };
         if suffix.is_some_and(|s| !suffix_ok(s)) {
             return None;
         }
         Some(Self {
             core,
-            build: build.parse().ok()?,
             suffix: suffix.map(str::to_owned),
         })
     }
 
-    /// The tag of this build; an unpackaged build counts as `mac.0`.
+    /// The tag of this build; an unpackaged build counts as `v<version>-dev`.
     pub(crate) fn current() -> Self {
         BUILD_TAG
             .and_then(Self::parse)
-            .or_else(|| Self::parse(concat!("v", env!("CARGO_PKG_VERSION"), "-mac.0")))
+            .or_else(|| Self::parse(concat!("v", env!("CARGO_PKG_VERSION"), "-dev")))
             .unwrap_or(Self {
                 core: (0, 0, 0),
-                build: 0,
                 suffix: None,
             })
     }
 }
 
-impl std::fmt::Display for MacTag {
+impl std::fmt::Display for ReleaseTag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (major, minor, patch) = self.core;
-        write!(f, "v{major}.{minor}.{patch}-mac.{}", self.build)?;
+        write!(f, "v{major}.{minor}.{patch}")?;
         if let Some(suffix) = &self.suffix {
             write!(f, "-{suffix}")?;
         }
@@ -99,14 +93,13 @@ impl std::fmt::Display for MacTag {
     }
 }
 
-impl Ord for MacTag {
+impl Ord for ReleaseTag {
     fn cmp(&self, other: &Self) -> Ordering {
         self.core
             .cmp(&other.core)
-            .then(self.build.cmp(&other.build))
             .then_with(|| match (&self.suffix, &other.suffix) {
                 (None, None) => Ordering::Equal,
-                // A suffix (`-rc1`, `-beta.2`) marks a build before the plain one.
+                // A suffix marks a build before the plain one.
                 (None, Some(_)) => Ordering::Greater,
                 (Some(_), None) => Ordering::Less,
                 (Some(a), Some(b)) => natural_cmp(a, b),
@@ -114,7 +107,7 @@ impl Ord for MacTag {
     }
 }
 
-impl PartialOrd for MacTag {
+impl PartialOrd for ReleaseTag {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -156,7 +149,7 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
 }
 
 /// The DMG asset name of a release tag.
-fn dmg_name(tag: &MacTag) -> String {
+fn dmg_name(tag: &ReleaseTag) -> String {
     format!("frame-rust-{tag}-macos-arm64.dmg")
 }
 
@@ -182,7 +175,7 @@ pub(crate) fn is_trusted_download_url(url: &str) -> bool {
 pub(crate) fn pick_release(
     json: &str,
     include_prereleases: bool,
-    current: &MacTag,
+    current: &ReleaseTag,
 ) -> UpdateCheckResult {
     let releases = if include_prereleases {
         serde_json::from_str::<Vec<GithubRelease>>(json)
@@ -201,7 +194,7 @@ pub(crate) fn pick_release(
     let newest = releases
         .into_iter()
         .filter(|r| !r.draft && (include_prereleases || !r.prerelease))
-        .filter_map(|r| MacTag::parse(&r.tag_name).map(|tag| (tag, r)))
+        .filter_map(|r| ReleaseTag::parse(&r.tag_name).map(|tag| (tag, r)))
         .max_by(|(a, _), (b, _)| a.cmp(b));
     let Some((tag, release)) = newest else {
         return UpdateCheckResult {
@@ -245,14 +238,14 @@ pub(crate) fn pick_release(
     }
 }
 
-/// This build's version as the UI shows it, e.g. `2.5.3-mac.1`.
+/// This build's version as the UI shows it, e.g. `3.2.0` or `3.2.0-dev`.
 #[must_use]
 pub fn current_mac_version() -> String {
-    display_version(&MacTag::current())
+    display_version(&ReleaseTag::current())
 }
 
 /// The version shown after a `v` in the UI.
-fn display_version(tag: &MacTag) -> String {
+fn display_version(tag: &ReleaseTag) -> String {
     tag.to_string().trim_start_matches('v').to_string()
 }
 
@@ -265,7 +258,7 @@ fn release_page(html_url: &str) -> String {
     }
 }
 
-fn failed(current: &MacTag, error: String) -> UpdateCheckResult {
+fn failed(current: &ReleaseTag, error: String) -> UpdateCheckResult {
     UpdateCheckResult {
         current_version: display_version(current),
         latest_version: None,
@@ -284,7 +277,7 @@ fn failed(current: &MacTag, error: String) -> UpdateCheckResult {
 /// Checks the fork's GitHub releases for a newer macOS build.
 #[must_use]
 pub fn check_for_updates(include_prereleases: bool) -> UpdateCheckResult {
-    let current = MacTag::current();
+    let current = ReleaseTag::current();
     let (owner, name) = REPO.split_once('/').unwrap_or((REPO, ""));
     let url = format!(
         "https://api.github.com{}",
@@ -475,61 +468,62 @@ fn download_dmg(
 mod tests {
     use super::*;
 
-    fn tag(s: &str) -> MacTag {
-        MacTag::parse(s).unwrap_or_else(|| panic!("{s} should parse"))
+    fn tag(s: &str) -> ReleaseTag {
+        ReleaseTag::parse(s).unwrap_or_else(|| panic!("{s} should parse"))
     }
 
     #[test]
-    fn mac_tags_parse() {
+    fn release_tags_parse() {
+        let t = tag("v3.2.0");
+        assert_eq!((t.core, t.suffix.as_deref()), ((3, 2, 0), None));
+        let t = tag("v3.2.0-rc1");
+        assert_eq!(t.suffix.as_deref(), Some("rc1"));
+        assert_eq!(tag("v3.2.1-beta.2").to_string(), "v3.2.1-beta.2");
+        // Tags from before ADR 0010 keep `mac.<N>` as their suffix.
         let t = tag("v2.5.3-mac.1");
-        assert_eq!((t.core, t.build, t.suffix.as_deref()), ((2, 5, 3), 1, None));
-        let t = tag("v2.5.3-mac.12-rc1");
-        assert_eq!((t.build, t.suffix.as_deref()), (12, Some("rc1")));
-        assert_eq!(
-            tag("v2.5.3-mac.2-beta.1").to_string(),
-            "v2.5.3-mac.2-beta.1"
-        );
+        assert_eq!((t.core, t.suffix.as_deref()), ((2, 5, 3), Some("mac.1")));
+        assert_eq!(t.to_string(), "v2.5.3-mac.1");
         for bad in [
-            "2.5.3-mac.1",
-            "v2.5.3",
-            "v2.5-mac.1",
-            "v2.5.3.1-mac.1",
-            "v2.5.3-mac.",
-            "v2.5.3-mac.x",
-            "v2.5.3-mac.1-",
-            "v2.5.3-mac.1-rc/1",
-            "v+2.5.3-mac.1",
+            "3.2.0",
+            "v3.2",
+            "v3.2.0.1",
+            "v3.2.0-",
+            "v3.2.0-rc.",
+            "v3.2.0-rc-1",
+            "v3.2.0-.x",
+            "v3.2.0-a..b",
+            "v3.2.0-rc/1",
+            "v+3.2.0",
+            "v3.x.0",
+            "vnightly",
         ] {
-            assert!(MacTag::parse(bad).is_none(), "{bad} should not parse");
+            assert!(ReleaseTag::parse(bad).is_none(), "{bad} should not parse");
         }
     }
 
     #[test]
-    fn mac_tags_compare_version_then_build_then_suffix() {
-        assert!(tag("v2.5.4-mac.1") > tag("v2.5.3-mac.9"));
-        assert!(tag("v2.5.3-mac.2") > tag("v2.5.3-mac.1"));
-        assert!(tag("v2.5.3-mac.1") > tag("v2.5.3-mac.1-rc1"));
-        assert!(tag("v2.5.3-mac.1-rc10") > tag("v2.5.3-mac.1-rc9"));
-        assert!(tag("v2.5.3-mac.2-rc1") > tag("v2.5.3-mac.1"));
-        assert!(tag("v3.0.0-mac.0") > tag("v2.10.10-mac.10"));
-        assert_eq!(
-            tag("v2.5.3-mac.1").cmp(&tag("v2.5.3-mac.1")),
-            Ordering::Equal
-        );
+    fn release_tags_compare_version_then_suffix() {
+        assert!(tag("v3.2.1") > tag("v3.2.0"));
+        assert!(tag("v3.2.0") > tag("v3.2.0-rc1"));
+        assert!(tag("v3.2.0-rc10") > tag("v3.2.0-rc9"));
+        assert!(tag("v3.2.0-rc1") > tag("v2.5.3-mac.1"));
+        assert!(tag("v3.2.0") > tag("v2.5.3-mac.1"));
+        assert!(tag("v3.0.0") > tag("v2.10.10"));
+        assert_eq!(tag("v3.2.0").cmp(&tag("v3.2.0")), Ordering::Equal);
     }
 
     #[test]
-    fn an_unpackaged_build_is_mac_zero() {
+    fn an_unpackaged_build_is_dev() {
         if BUILD_TAG.is_none() {
-            let current = MacTag::current();
-            assert_eq!(current.build, 0);
-            assert!(tag("v2.5.3-mac.1") > tag("v2.5.3-mac.0"));
+            let current = ReleaseTag::current();
+            assert_eq!(current.suffix.as_deref(), Some("dev"));
+            assert!(tag(concat!("v", env!("CARGO_PKG_VERSION"))) > current);
         }
     }
 
     #[test]
     fn only_fork_release_downloads_are_trusted() {
-        let ok = "https://github.com/ExorTek/frame-rust-for-mac/releases/download/v2.5.3-mac.1/frame-rust-v2.5.3-mac.1-macos-arm64.dmg";
+        let ok = "https://github.com/ExorTek/frame-rust-for-mac/releases/download/v3.2.0/frame-rust-v3.2.0-macos-arm64.dmg";
         assert!(is_trusted_download_url(ok));
         for bad in [
             "http://github.com/ExorTek/frame-rust-for-mac/releases/download/v1/a.dmg",
@@ -566,15 +560,15 @@ mod tests {
 
     #[test]
     fn stable_channel_reads_the_latest_release() {
-        let current = tag("v2.5.3-mac.0");
-        let res = pick_release(&release("v2.5.3-mac.1", false, false), false, &current);
+        let current = tag("v3.2.0-dev");
+        let res = pick_release(&release("v3.2.0", false, false), false, &current);
         assert!(res.error.is_none());
         assert!(res.update_available);
-        assert_eq!(res.current_version, "2.5.3-mac.0");
-        assert_eq!(res.latest_version.as_deref(), Some("v2.5.3-mac.1"));
+        assert_eq!(res.current_version, "3.2.0-dev");
+        assert_eq!(res.latest_version.as_deref(), Some("v3.2.0"));
         assert_eq!(
             res.msi_name.as_deref(),
-            Some("frame-rust-v2.5.3-mac.1-macos-arm64.dmg")
+            Some("frame-rust-v3.2.0-macos-arm64.dmg")
         );
         assert_eq!(res.msi_sha256.as_deref(), Some("ab".repeat(32).as_str()));
         assert!(
@@ -583,46 +577,60 @@ mod tests {
                 .ends_with("/SHA256SUMS-macos.txt")
         );
 
-        let same = pick_release(
-            &release("v2.5.3-mac.1", false, false),
-            false,
-            &tag("v2.5.3-mac.1"),
-        );
+        let same = pick_release(&release("v3.2.0", false, false), false, &tag("v3.2.0"));
         assert!(!same.update_available);
     }
 
     #[test]
-    fn prerelease_channel_picks_the_newest_published_mac_release() {
+    fn prerelease_channel_picks_the_newest_published_release() {
         let list = format!(
             "[{}, {}, {}, {}]",
-            release("v2.5.3-mac.1", false, false),
-            release("v2.5.4-mac.1-rc1", true, false),
-            release("v2.6.0-mac.1", false, true),
-            r#"{"tag_name": "v9.9.9", "assets": []}"#
+            release("v3.2.0", false, false),
+            release("v3.2.1-rc1", true, false),
+            release("v3.3.0", false, true),
+            r#"{"tag_name": "nightly", "assets": []}"#
         );
-        let current = tag("v2.5.3-mac.1");
+        let current = tag("v3.2.0");
         let res = pick_release(&list, true, &current);
-        assert_eq!(res.latest_version.as_deref(), Some("v2.5.4-mac.1-rc1"));
+        assert_eq!(res.latest_version.as_deref(), Some("v3.2.1-rc1"));
         assert!(res.update_available);
         assert!(pick_release("{}", true, &current).error.is_some());
     }
 
     #[test]
     fn assets_outside_the_fork_are_ignored() {
-        let json = release("v2.5.3-mac.1", false, false).replace(
+        let json = release("v3.2.0", false, false).replace(
             "ExorTek/frame-rust-for-mac/releases/download",
             "evil/x/releases/download",
         );
-        let res = pick_release(&json, false, &tag("v2.5.3-mac.0"));
+        let res = pick_release(&json, false, &tag("v3.2.0-dev"));
         assert!(res.update_available);
         assert!(res.msi_url.is_none());
         assert!(res.sha256sums_url.is_none());
     }
 
     #[test]
+    fn a_legacy_mac_release_is_older_than_a_fork_release() {
+        let list = format!(
+            "[{}, {}]",
+            release("v2.5.3-mac.1", false, false),
+            release("v3.2.0", false, false)
+        );
+        let res = pick_release(&list, true, &tag("v2.5.3-mac.1"));
+        assert_eq!(res.latest_version.as_deref(), Some("v3.2.0"));
+        assert!(res.update_available);
+        let res = pick_release(
+            &release("v2.5.3-mac.1", false, false),
+            false,
+            &tag("v3.2.0"),
+        );
+        assert!(!res.update_available);
+    }
+
+    #[test]
     fn checksums_are_required_and_must_agree() {
         let hash = "cd".repeat(32);
-        let name = "frame-rust-v2.5.3-mac.1-macos-arm64.dmg";
+        let name = "frame-rust-v3.2.0-macos-arm64.dmg";
         let sums = format!("{hash}  {name}\n");
         assert_eq!(expected_sha256(&sums, name, None).unwrap(), hash);
         assert_eq!(
@@ -641,7 +649,7 @@ mod tests {
             let res = check_for_updates(include_prereleases);
             assert!(res.error.is_none(), "{:?}", res.error);
             let latest = res.latest_version.expect("a mac release");
-            assert!(MacTag::parse(&latest).is_some());
+            assert!(ReleaseTag::parse(&latest).is_some());
             assert!(res.msi_url.as_deref().is_some_and(is_trusted_download_url));
             let sums_url = res.sha256sums_url.expect("a checksum file");
             assert!(is_trusted_download_url(&sums_url));

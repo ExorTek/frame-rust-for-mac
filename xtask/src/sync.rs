@@ -2,9 +2,11 @@
 //!
 //! `removed-paths.txt` lists the Windows and Linux paths the fork deleted; `ours-paths.txt` lists
 //! shared paths where the fork keeps its own version. `sync-upstream` merges an upstream ref
-//! without committing, deletes the removed paths again, resets the ours paths and prints the
-//! conflicts that are left. `check-removed` fails while a removed path is tracked.
+//! without committing, deletes the removed paths again, resets the ours paths, keeps the fork's
+//! workspace version (ADR 0010) and prints the conflicts that are left. `check-removed` fails
+//! while a removed path is tracked.
 
+use std::fs;
 use std::process::Command;
 
 const REMOVED: &str = include_str!("../removed-paths.txt");
@@ -171,6 +173,8 @@ pub fn sync_upstream(args: &[String]) -> Result<(), ()> {
         git(&checkout)?;
     }
 
+    let version = keep_fork_version()?;
+
     let left = unmerged_files()?;
     eprintln!("\nsync-upstream: merged {target} without committing.");
     eprintln!("  removed again: {} path(s)", removed.len());
@@ -178,6 +182,7 @@ pub fn sync_upstream(args: &[String]) -> Result<(), ()> {
         eprintln!("    {path}");
     }
     eprintln!("  kept ours: {}", ours.join(", "));
+    eprintln!("  workspace version: {version}");
     if left.is_empty() {
         eprintln!("  conflicts left: none");
     } else {
@@ -191,6 +196,140 @@ pub fn sync_upstream(args: &[String]) -> Result<(), ()> {
          commit on a `sync/upstream-*` branch and open a PR on the fork."
     );
     Ok(())
+}
+
+/// The `version = "..."` value under `[workspace.package]` of a `Cargo.toml`.
+fn workspace_version(toml: &str) -> Option<&str> {
+    let mut in_section = false;
+    for line in toml.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_section = line == "[workspace.package]";
+        } else if in_section && let Some(value) = version_value(line) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// The quoted value of a `version = "..."` line.
+fn version_value(line: &str) -> Option<&str> {
+    let rest = line.trim().strip_prefix("version")?.trim_start();
+    let rest = rest.strip_prefix('=')?.trim();
+    rest.strip_prefix('"')?.strip_suffix('"')
+}
+
+/// `toml` with the `[workspace.package]` version set to `version`, or `None` without that line.
+fn set_workspace_version(toml: &str, version: &str) -> Option<String> {
+    let mut in_section = false;
+    let mut done = false;
+    let mut out = String::with_capacity(toml.len());
+    for line in toml.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_section = trimmed == "[workspace.package]";
+        } else if in_section && !done && version_value(trimmed).is_some() {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let eol = if line.ends_with('\n') { "\n" } else { "" };
+            out.push_str(&format!("{indent}version = \"{version}\"{eol}"));
+            done = true;
+            continue;
+        }
+        out.push_str(line);
+    }
+    done.then_some(out)
+}
+
+/// Resolves the conflict hunks of a merged `Cargo.toml` to ours when every hunk only changes a
+/// `version = "..."` line on both sides. `None` when another conflict is left.
+fn resolve_version_conflicts(text: &str) -> Option<String> {
+    #[derive(PartialEq)]
+    enum Side {
+        Outside,
+        Ours,
+        Base,
+        Theirs,
+    }
+    let mut side = Side::Outside;
+    let (mut ours, mut theirs) = (Vec::new(), Vec::new());
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        match side {
+            Side::Outside if line.starts_with("<<<<<<<") => side = Side::Ours,
+            Side::Outside => out.push_str(line),
+            Side::Ours | Side::Base if line.starts_with("=======") => side = Side::Theirs,
+            Side::Ours if line.starts_with("|||||||") => side = Side::Base,
+            Side::Ours => ours.push(line),
+            Side::Base => {}
+            Side::Theirs if line.starts_with(">>>>>>>") => {
+                let one_version =
+                    |lines: &[&str]| lines.len() == 1 && version_value(lines[0]).is_some();
+                if !one_version(&ours) || !one_version(&theirs) {
+                    return None;
+                }
+                out.push_str(ours[0]);
+                (ours, theirs) = (Vec::new(), Vec::new());
+                side = Side::Outside;
+            }
+            Side::Theirs => theirs.push(line),
+        }
+    }
+    (side == Side::Outside).then_some(out)
+}
+
+/// Keeps the fork's `[workspace.package]` version after the merge (ADR 0010) and refreshes the
+/// workspace entries of `Cargo.lock`. Returns a line for the summary.
+fn keep_fork_version() -> Result<String, ()> {
+    let head = git(&["show", "HEAD:Cargo.toml"])?;
+    let Some(fork) = workspace_version(&head).map(str::to_string) else {
+        return Ok("no [workspace.package] version in HEAD:Cargo.toml, left as is".into());
+    };
+    let upstream = git(&["show", "MERGE_HEAD:Cargo.toml"])
+        .ok()
+        .and_then(|toml| workspace_version(&toml).map(str::to_string))
+        .unwrap_or_else(|| "unknown".into());
+
+    let unmerged = unmerged_files()?;
+    let mut text = fs::read_to_string("Cargo.toml")
+        .map_err(|err| eprintln!("Failed to read Cargo.toml: {err}"))?;
+    if unmerged.iter().any(|p| p == "Cargo.toml") {
+        match resolve_version_conflicts(&text) {
+            Some(resolved) => text = resolved,
+            None => {
+                return Ok(format!(
+                    "upstream {upstream}, fork {fork}; Cargo.toml has other conflicts, \
+                     keep `version = \"{fork}\"` by hand"
+                ));
+            }
+        }
+    }
+    let Some(text) = set_workspace_version(&text, &fork) else {
+        return Ok(format!(
+            "upstream {upstream}; no version line left in Cargo.toml"
+        ));
+    };
+    fs::write("Cargo.toml", text).map_err(|err| eprintln!("Failed to write Cargo.toml: {err}"))?;
+    git(&["add", "--", "Cargo.toml"])?;
+
+    if unmerged.iter().any(|p| p == "Cargo.lock") {
+        git(&["checkout", "--theirs", "--", "Cargo.lock"])?;
+    }
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    eprintln!("> {cargo} update --workspace --offline");
+    let refreshed = Command::new(&cargo)
+        .args(["update", "--workspace", "--offline"])
+        .status()
+        .is_ok_and(|status| status.success());
+    if refreshed {
+        git(&["add", "--", "Cargo.lock"])?;
+        Ok(format!(
+            "upstream {upstream}, kept fork {fork}; Cargo.lock refreshed"
+        ))
+    } else {
+        Ok(format!(
+            "upstream {upstream}, kept fork {fork}; run `cargo update --workspace` and add Cargo.lock"
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -251,6 +390,46 @@ mod tests {
         let ours = patterns(OURS);
         assert!(matches_any(&ours, "README.md"));
         assert!(!matches_any(&ours, "crates/ui/src/app.rs"));
+    }
+
+    const TOML: &str = "[workspace]\nmembers = [\"a\"]\n\n[workspace.package]\nversion = \"3.2.0\"\nedition = \"2024\"\n\n[dependencies]\nversion_check = { version = \"0.9\" }\n";
+
+    #[test]
+    fn workspace_version_reads_only_the_package_section() {
+        assert_eq!(workspace_version(TOML), Some("3.2.0"));
+        assert_eq!(workspace_version("[package]\nversion = \"1.0.0\"\n"), None);
+        assert_eq!(version_value("version   =  \"1.2.3\""), Some("1.2.3"));
+        assert_eq!(version_value("version_check = \"1\""), None);
+    }
+
+    #[test]
+    fn set_workspace_version_rewrites_one_line() {
+        let out = set_workspace_version(&TOML.replace("3.2.0", "3.1.1"), "3.2.0").unwrap();
+        assert_eq!(out, TOML);
+        assert!(set_workspace_version("[workspace]\n", "1.0.0").is_none());
+    }
+
+    #[test]
+    fn version_only_conflicts_resolve_to_ours() {
+        let conflict = TOML.replace(
+            "version = \"3.2.0\"\n",
+            "<<<<<<< HEAD\nversion = \"3.2.0\"\n||||||| base\nversion = \"3.1.0\"\n=======\nversion = \"3.1.1\"\n>>>>>>> upstream/main\n",
+        );
+        assert_eq!(resolve_version_conflicts(&conflict).as_deref(), Some(TOML));
+        let two_way = TOML.replace(
+            "version = \"3.2.0\"\n",
+            "<<<<<<< HEAD\nversion = \"3.2.0\"\n=======\nversion = \"3.1.1\"\n>>>>>>> upstream/main\n",
+        );
+        assert_eq!(resolve_version_conflicts(&two_way).as_deref(), Some(TOML));
+    }
+
+    #[test]
+    fn other_conflicts_are_left_for_a_person() {
+        let deps = "<<<<<<< HEAD\nwgpu = \"31\"\n=======\nwgpu = \"32\"\n>>>>>>> upstream/main\n";
+        assert!(resolve_version_conflicts(deps).is_none());
+        let wide = "<<<<<<< HEAD\nversion = \"3.2.0\"\nedition = \"2024\"\n=======\nversion = \"3.1.1\"\n>>>>>>> x\n";
+        assert!(resolve_version_conflicts(wide).is_none());
+        assert!(resolve_version_conflicts("<<<<<<< HEAD\nversion = \"1\"\n").is_none());
     }
 
     #[test]

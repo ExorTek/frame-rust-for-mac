@@ -223,7 +223,7 @@ wallpaper click, the windows also move aside.
 ## macOS Phase 8: packaging and release
 
 Build the DMG with `scripts/package-macos.sh` (needs `scripts/build-libmpv-macos.sh` first), or
-download it from a `v<version>-mac.<N>` release. Test on a user account that has never run
+download it from a `v<version>` release (`v<version>-mac.<N>` before ADR 0010). Test on a user account that has never run
 frame-rust, so no settings, LaunchAgent or permission grants exist.
 
 ### Checklist
@@ -753,3 +753,29 @@ audio hint, Steam jobs and update checks.
   the Music wallpaper shows the track again. A YouTube Music tab still shows up within 15 s.
 - [ ] **Manager wake-ups**: an update check shows its result at once, a Steam sign-in shows its QR
   code at once, and switching wallpapers leaves no gap or double wallpaper.
+
+## macOS v3.2.0: fork version line (ADR 0010)
+
+Needs `scripts/build-libmpv-macos.sh` output for packaging. The release items need the owner to
+push the tag after the PR is merged.
+
+### Checklist
+
+- [ ] **Dev build**: `cargo run -p frame-ui` (or `cargo xtask dev`). Settings > Updates & About
+  shows version `3.2.0-dev`. **Check Now** does not offer `v2.5.3-mac.1` as an update.
+- [ ] **Package tag check**: `scripts/package-macos.sh v3.1.0` stops with "tag version 3.1.0
+  differs from the workspace version 3.2.0". `scripts/package-macos.sh v3.2.0-mac.1` stops with
+  "does not match v<x.y.z>[-suffix]". `scripts/package-macos.sh v3.2.0-rc1` builds
+  `dist/frame-rust-v3.2.0-rc1-macos-arm64.dmg`. Its `Info.plist` has `CFBundleShortVersionString`
+  and `CFBundleVersion` both set to `3.2.0`.
+- [ ] **Release**: the owner pushes `v3.2.0`. "Release (macOS)" finishes. The release is **not**
+  marked as a pre-release and holds `frame-rust-v3.2.0-macos-arm64.dmg` and
+  `SHA256SUMS-macos.txt`. `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify
+  <dmg> --repo ExorTek/frame-rust-for-mac` pass. The DMG installs and runs.
+- [ ] **Up to date**: the installed `v3.2.0` shows "Up to date" with **Include pre-releases** off
+  and on.
+- [ ] **Pre-release tag** (optional): a later `v3.2.1-rc1` tag makes a pre-release. It is offered
+  only with **Include pre-releases** on.
+- [ ] **Download & Open**: from the dev build, **Download & Open** saves
+  `frame-rust-v3.2.0-macos-arm64.dmg` in `~/Downloads`, opens it in Finder and quits. This also
+  re-checks the open item from Phase 15a.
