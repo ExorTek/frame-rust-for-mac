@@ -94,7 +94,7 @@ pub enum MpvEventKind {
         error: i32,
     },
     /// `MPV_EVENT_HOOK`: playback waits until [`MpvHandle::continue_hook`] is called with `id`.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     Hook {
         /// Identifies the hook to continue.
         id: u64,
@@ -152,17 +152,17 @@ type FnErrorString = unsafe extern "C" fn(c_int) -> *const c_char;
 #[cfg(target_os = "linux")]
 type FnRequestLogMessages = unsafe extern "C" fn(*mut RawMpvHandle, *const c_char) -> c_int;
 type FnFree = unsafe extern "C" fn(*mut c_void);
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 type FnHookAdd = unsafe extern "C" fn(*mut RawMpvHandle, u64, *const c_char, c_int) -> c_int;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 type FnHookContinue = unsafe extern "C" fn(*mut RawMpvHandle, u64) -> c_int;
 
 /// A hook mpv is waiting in (`mpv_event_id::MPV_EVENT_HOOK`).
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub const MPV_EVENT_HOOK: c_int = 25;
 
 /// `struct mpv_event_hook` layout from `include/mpv/client.h`.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[repr(C)]
 struct MpvEventHook {
     name: *const c_char,
@@ -319,7 +319,7 @@ pub struct MpvLibrary {
     fn_error_string: FnErrorString,
     fn_free: FnFree,
     /// `None` for a `libmpv` without hooks.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     hooks: Option<(FnHookAdd, FnHookContinue)>,
     #[cfg(target_os = "linux")]
     fn_request_log_messages: FnRequestLogMessages,
@@ -483,7 +483,7 @@ impl MpvLibrary {
             let fn_wait_event: FnWaitEvent = load_sym(&lib, b"mpv_wait_event\0")?;
             let fn_error_string: FnErrorString = load_sym(&lib, b"mpv_error_string\0")?;
             let fn_free: FnFree = load_sym(&lib, b"mpv_free\0")?;
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             let hooks = match (
                 load_sym::<FnHookAdd>(&lib, b"mpv_hook_add\0"),
                 load_sym::<FnHookContinue>(&lib, b"mpv_hook_continue\0"),
@@ -522,7 +522,7 @@ impl MpvLibrary {
                 fn_wait_event,
                 fn_error_string,
                 fn_free,
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 hooks,
                 #[cfg(target_os = "linux")]
                 fn_request_log_messages,
@@ -887,7 +887,7 @@ impl MpvHandle {
     /// Asks to be called when a file has been opened and before its decoders are created.
     /// Returns `false` if this `libmpv` has no hooks. Every [`MpvEventKind::Hook`] that follows
     /// must be continued, or playback never starts.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub fn add_preload_hook(&self) -> bool {
         let Some((add, _)) = self.lib.hooks else {
             return false;
@@ -897,7 +897,7 @@ impl MpvHandle {
     }
 
     /// Lets the player go on after a hook.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub fn continue_hook(&self, id: u64) {
         if let Some((_, proceed)) = self.lib.hooks {
             // SAFETY: `self.raw` is a live handle; libmpv rejects an unknown `id` with an error.
@@ -934,7 +934,7 @@ impl MpvHandle {
                         error: end.error,
                     });
                 }
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 MPV_EVENT_HOOK if !data.is_null() => {
                     // SAFETY: For this event `data` points to an `mpv_event_hook` owned by
                     // `self.raw` until the next `mpv_wait_event` call.
