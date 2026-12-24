@@ -69,6 +69,8 @@ fn source_path(served: &str) -> Option<&'static str> {
         "i18n/ar.json" => "assets/i18n/ar.json",
         "macos.css" => "src/macos/platform.css",
         "macos.js" => "src/macos/platform.js",
+        // Not served: inserted into `index.html`.
+        "macos.html" => "src/macos/platform.html",
         _ => return None,
     })
 }
@@ -130,7 +132,7 @@ fn watch(root: &Path) {
     }
 }
 
-const WATCHED: [&str; 11] = [
+const WATCHED: [&str; 12] = [
     "index.html",
     "styles.css",
     "app.js",
@@ -142,6 +144,7 @@ const WATCHED: [&str; 11] = [
     "i18n/ar.json",
     "macos.css",
     "macos.js",
+    "macos.html",
 ];
 
 type Snapshot = Vec<(&'static str, Option<SystemTime>)>;

@@ -1,14 +1,47 @@
 //! macOS adaptations: the embedded web UI (written for Windows) and the main-loop pool.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
+
+use wry::http::{Response, StatusCode, header};
 
 /// Hides controls whose feature does not work on macOS yet.
 pub(crate) const CSS: &str = include_str!("platform.css");
 
 /// The macOS parts of the manager page, served as `macos.js` after `app.js` (ADR 0009).
 pub(crate) const JS: &str = include_str!("platform.js");
+
+/// The macOS parts of the manager page markup, inserted into `index.html` (ADR 0009).
+const HTML: &str = include_str!("platform.html");
+
+/// Origin of every UI asset on macOS, with the trailing slash.
+const ORIGIN: &str = "frameui://localhost/";
+
+/// Each fragment of [`HTML`] and the `index.html` text it is inserted before. The fragment goes
+/// at the start of the line where the anchor starts.
+const FRAGMENTS: [(&str, &str); 4] = [
+    (
+        "workshop-id",
+        "<button class=\"filter-toggle-btn is-open\" id=\"btn-ws-filters\"",
+    ),
+    (
+        "steam-bar",
+        "<div class=\"ws-guide-banner\" id=\"ws-guide-banner\"",
+    ),
+    (
+        "steam-card",
+        "<div class=\"win-setting-card is-column\">\n              <div class=\"setting-row-top\">\n                <div>\n                  <div class=\"setting-title\" data-i18n=\"settings.weAssetsFolder\">",
+    ),
+    (
+        "steam-qr",
+        "<div class=\"modal-backdrop\" id=\"update-modal\"",
+    ),
+];
+
+const MARKER: &str = "<!-- @insert:";
 
 #[link(name = "objc")]
 unsafe extern "C" {
@@ -187,10 +220,9 @@ pub(crate) fn adapt_asset(body: &str, origin: &str) -> String {
 }
 
 /// [`adapt_asset`] of an embedded asset, rewritten once per process and then shared: `app.js`
-/// alone is about 5,900 lines (REPORT PERF-15). The cache is keyed by the asset's address, so
-/// `origin` must be the same on every call.
-pub(crate) fn adapt_embedded_asset(body: &'static str, origin: &str) -> &'static [u8] {
-    type Adapted = HashMap<(usize, usize), &'static [u8]>;
+/// alone is about 5,900 lines (REPORT PERF-15). The cache is keyed by the asset's address.
+pub(crate) fn adapt_embedded_asset(body: &'static str) -> &'static str {
+    type Adapted = HashMap<(usize, usize), &'static str>;
     static CACHE: Mutex<Option<Adapted>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let key = (body.as_ptr() as usize, body.len());
@@ -199,14 +231,100 @@ pub(crate) fn adapt_embedded_asset(body: &'static str, origin: &str) -> &'static
         .entry(key)
         .or_insert_with(|| {
             // Leaked once per embedded asset; the set of assets is fixed at build time.
-            Box::leak(adapt_asset(body, origin).into_bytes().into_boxed_slice())
+            adapt_asset(body, ORIGIN).leak()
         })
 }
 
-fn adapt_page(mut out: String, origin: &str) -> String {
+/// The macOS UI assets (`macos.css`, `macos.js`) and, in UI dev mode, the source-tree copy of
+/// any asset dev mode knows. `None` leaves `path` to the shared routes in `protocol.rs`, which
+/// serve the embedded copies through [`adapt_embedded_asset`].
+pub(crate) fn serve_asset(path: &str, language: &str) -> Option<Response<Cow<'static, [u8]>>> {
+    let served = match path {
+        "" => "index.html",
+        // Like the shared routes: only the catalog of the current language is served.
+        catalog if catalog.starts_with("i18n/") => {
+            let lang = catalog.strip_prefix("i18n/")?.strip_suffix(".json")?;
+            if lang != language {
+                return None;
+            }
+            catalog
+        }
+        other => other,
+    };
+    let embedded = match served {
+        "macos.css" => Some(CSS),
+        "macos.js" => Some(JS),
+        _ => None,
+    };
+    // `macos.html` is a source of `index.html`, not a page of its own.
+    #[cfg(debug_assertions)]
+    if served != "macos.html"
+        && let Some(text) = crate::dev_assets::read(served)
+    {
+        let body = Cow::Owned(adapt_asset(&text, ORIGIN).into_bytes());
+        return Some(asset_response(served, body));
+    }
+    let body = Cow::Borrowed(adapt_embedded_asset(embedded?).as_bytes());
+    Some(asset_response(served, body))
+}
+
+fn asset_response(served: &str, body: Cow<'static, [u8]>) -> Response<Cow<'static, [u8]>> {
+    let content_type = match served.rsplit('.').next() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") => "application/json; charset=utf-8",
+        _ => "application/javascript; charset=utf-8",
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(body)
+        .unwrap_or_else(|_| Response::new(Cow::Borrowed(b"".as_slice())))
+}
+
+/// Directory storing on-disk static JPEG grid thumbnails
+/// (`~/Library/Application Support/frame-rust/thumbs`).
+pub(crate) fn thumbnail_cache_dir() -> PathBuf {
+    let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
+    base.join("frame-rust").join("thumbs")
+}
+
+/// The markup of [`HTML`], or its source-tree copy in UI dev mode.
+fn fragments_source() -> Cow<'static, str> {
+    #[cfg(debug_assertions)]
+    if let Some(text) = crate::dev_assets::read("macos.html") {
+        return Cow::Owned(text);
+    }
+    Cow::Borrowed(HTML)
+}
+
+/// The fragment `name` of `source`: the lines after its marker, up to the next marker.
+fn fragment<'a>(source: &'a str, name: &str) -> Option<&'a str> {
+    let start = source.find(&format!("{MARKER}{name} -->\n"))?;
+    let body = &source[start..];
+    let body = &body[body.find('\n')? + 1..];
+    Some(body.find(MARKER).map_or(body, |end| &body[..end]))
+}
+
+/// Inserts each fragment of `source` at the start of the line where its anchor starts.
+fn insert_fragments(mut page: String, source: &str) -> String {
+    for (name, anchor) in FRAGMENTS {
+        let (Some(at), Some(text)) = (page.find(anchor), fragment(source, name)) else {
+            tracing::warn!("macOS UI: cannot insert the `{name}` fragment");
+            continue;
+        };
+        let line = page[..at].rfind('\n').map_or(0, |nl| nl + 1);
+        page.insert_str(line, text);
+    }
+    page
+}
+
+fn adapt_page(out: String, origin: &str) -> String {
     if !out.starts_with("<!DOCTYPE") && !out.starts_with("<!doctype") {
         return out;
     }
+    let mut out = insert_fragments(out, &fragments_source());
     for (key, mac_key, english, mac_english) in WORDING {
         if !key.is_empty() {
             out = out.replace(&format!("=\"{key}\""), &format!("=\"{mac_key}\""));
@@ -233,10 +351,62 @@ mod tests {
     #[test]
     fn an_embedded_asset_is_adapted_once() {
         static PAGE: &str = "<!DOCTYPE html>\n<html lang=\"en\">\n<head></head>https://frameui.localhost/a.js</html>";
-        let first = adapt_embedded_asset(PAGE, "frameui://localhost/");
-        let second = adapt_embedded_asset(PAGE, "frameui://localhost/");
+        let first = adapt_embedded_asset(PAGE);
+        let second = adapt_embedded_asset(PAGE);
         assert_eq!(first.as_ptr(), second.as_ptr());
-        assert_eq!(first, adapt_asset(PAGE, "frameui://localhost/").as_bytes());
+        assert_eq!(first, adapt_asset(PAGE, "frameui://localhost/"));
+    }
+
+    #[test]
+    fn the_origin_is_the_ui_origin() {
+        assert_eq!(ORIGIN, format!("{}/", crate::protocol::UI_ORIGIN));
+    }
+
+    #[test]
+    fn every_fragment_has_one_anchor_in_the_page() {
+        let page = include_str!("../../assets/index.html");
+        for (name, anchor) in FRAGMENTS {
+            assert_eq!(page.matches(anchor).count(), 1, "anchor of `{name}`");
+            let text = fragment(HTML, name).expect(name);
+            assert!(text.ends_with("\n\n"), "`{name}` ends with a blank line");
+            assert!(
+                !page.contains(text.trim()),
+                "`{name}` is already in the page"
+            );
+        }
+        assert_eq!(HTML.matches(MARKER).count(), FRAGMENTS.len());
+    }
+
+    #[test]
+    fn fragments_go_before_their_anchor_line() {
+        let page = "<!DOCTYPE html>\n<body>\n  <div class=\"modal-backdrop\" id=\"update-modal\">\n</body>\n";
+        let source = "<!-- head -->\n<!-- @insert:steam-qr -->\n  <div id=\"qr\"></div>\n\n";
+        assert_eq!(
+            insert_fragments(page.to_owned(), source),
+            "<!DOCTYPE html>\n<body>\n  <div id=\"qr\"></div>\n\n  <div class=\"modal-backdrop\" id=\"update-modal\">\n</body>\n"
+        );
+    }
+
+    #[test]
+    fn mac_assets_are_served_and_shared_ones_are_left_to_protocol() {
+        let css = serve_asset("macos.css", "en").expect("macos.css");
+        assert_eq!(
+            css.headers()[header::CONTENT_TYPE.as_str()],
+            "text/css; charset=utf-8"
+        );
+        let js = serve_asset("macos.js", "en").expect("macos.js");
+        assert_eq!(
+            js.headers()[header::CONTENT_TYPE.as_str()],
+            "application/javascript; charset=utf-8"
+        );
+        assert!(serve_asset("macos.html", "en").is_none());
+        assert!(serve_asset("i18n/tr.json", "en").is_none());
+        // Without dev mode the shared routes serve these.
+        if std::env::var_os(crate::dev_assets::ENV_VAR).is_none() {
+            for path in ["", "index.html", "app.js", "styles.css", "i18n/tr.json"] {
+                assert!(serve_asset(path, "tr").is_none(), "{path}");
+            }
+        }
     }
 
     #[test]
@@ -246,6 +416,15 @@ mod tests {
         assert!(!out.contains("https://frameui.localhost/"));
         assert!(out.contains("data-platform=\"macos\""));
         assert!(out.contains("frameui://localhost/macos.css"));
+        for id in [
+            "ws-id-wrap",
+            "steam-job-bar",
+            "steam-card",
+            "steam-qr-modal",
+        ] {
+            assert_eq!(out.matches(&format!("id=\"{id}\"")).count(), 1, "{id}");
+        }
+        assert!(out.contains("Frame Rust never sees your password."));
         // After `app.js`, so its hooks and `window.__frameApp` exist.
         let app_js = out.find("<script src=\"app.js\"></script>").unwrap();
         let mac_js = out.find("<script src=\"frameui://localhost/macos.js\"></script>");

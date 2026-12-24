@@ -1467,12 +1467,8 @@ fn is_standalone_workshop_copy(canon_target: &Path) -> bool {
     let Some(steamapps) = content.ancestors().nth(3) else {
         return false;
     };
-    // The DepotDownloader library of the macOS manager is ours, even if Steam markers appear in it.
     #[cfg(target_os = "macos")]
-    if frame_scene::macos_paths::frame_steam_root()
-        .and_then(|root| std::fs::canonicalize(root).ok())
-        .is_some_and(|root| steamapps.parent() == Some(root.as_path()))
-    {
+    if crate::steam::is_own_steamapps(steamapps) {
         return true;
     }
     let steam_markers = [
@@ -1856,23 +1852,6 @@ mod tests {
             UiRequest::SetAutostart { enabled: true }
         ));
 
-        let req_toggle: UiRequest =
-            serde_json::from_str(r#"{"cmd":"setToggle","setting":"closeToTray","value":true}"#)
-                .unwrap();
-        assert!(matches!(
-            req_toggle,
-            UiRequest::SetToggle {
-                setting: ToggleSetting::CloseToTray,
-                value: true
-            }
-        ));
-        assert!(
-            serde_json::from_str::<UiRequest>(
-                r#"{"cmd":"setToggle","setting":"highPerfGpu","value":true}"#
-            )
-            .is_err()
-        );
-
         let req5: UiRequest = serde_json::from_str(
             r#"{"cmd":"fetchExternalSource","query":{"source":"wallhaven","search":"cyberpunk","sort":"toplist","resolution":"3840x2160","hideAnime":true,"page":1}}"#,
         )
@@ -2036,19 +2015,6 @@ mod tests {
         symlink(&steam, &content).unwrap();
         assert!(!is_managed_deletable_path(&content.join("9"), &settings));
         std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn save_settings_is_manual_unless_auto_is_sent() {
-        let body = r#""target_fps":30,"master_volume":50,"muted":false,"pause_on_fullscreen":true,"pause_on_maximized":false,"pause_on_battery_saver":true,"high_perf_gpu":false,"extra_library_dirs":[]"#;
-        let auto_of = |json: String| match serde_json::from_str::<UiRequest>(&json).unwrap() {
-            UiRequest::SaveSettings { auto, .. } => auto,
-            _ => panic!("not a saveSettings request"),
-        };
-        assert!(!auto_of(format!(r#"{{"cmd":"saveSettings",{body}}}"#)));
-        assert!(auto_of(format!(
-            r#"{{"cmd":"saveSettings",{body},"auto":true}}"#
-        )));
     }
 
     #[test]

@@ -1,0 +1,66 @@
+<!-- macOS parts of the manager page (ADR 0009). platform.rs inserts each fragment below into
+     index.html, before the anchor its name maps to. A fragment runs to the next marker. -->
+<!-- @insert:workshop-id -->
+            <div class="we-search" id="ws-id-wrap" hidden>
+              <input type="text" id="ws-id-input" placeholder="Workshop ID or link" data-i18n-placeholder="steam.idPlaceholder" autocomplete="off" spellcheck="false" />
+            </div>
+            <button class="win-btn" id="ws-id-download" hidden data-i18n="steam.download">Download</button>
+
+<!-- @insert:steam-bar -->
+          <div class="steam-job-bar" id="steam-job-bar" hidden>
+            <span class="steam-job-text" id="steam-bar-text"></span>
+            <div class="ws-dl-track steam-bar-track" id="steam-bar-track">
+              <div class="ws-dl-fill" id="steam-bar-fill"></div>
+            </div>
+            <span class="ws-dl-pct" id="steam-bar-pct"></span>
+            <button class="win-btn btn-sm" id="steam-bar-cancel" data-i18n="steam.cancel">Cancel</button>
+            <button class="win-btn-accent btn-sm" id="steam-bar-show" hidden data-i18n="steam.show">Show</button>
+            <button class="win-btn btn-sm" id="steam-bar-close" hidden title="Close" data-i18n-title="common.close">&times;</button>
+          </div>
+
+<!-- @insert:steam-card -->
+            <div class="win-setting-card is-column" id="steam-card" hidden>
+              <div class="setting-row-top">
+                <div>
+                  <div class="setting-title" data-i18n="steam.title">Steam Workshop</div>
+                  <div class="setting-desc" id="steam-status"></div>
+                </div>
+                <div class="action-buttons">
+                  <button class="win-btn-accent" id="steam-signin" data-i18n="steam.signIn">Sign in with Steam</button>
+                  <button class="win-btn-accent" id="steam-buy" hidden data-i18n="steam.buy">Buy on Steam</button>
+                  <button class="win-btn" id="steam-signout" hidden data-i18n="steam.signOut">Sign Out</button>
+                </div>
+              </div>
+              <div class="setting-row-top" id="steam-we-row" hidden>
+                <div class="setting-desc" data-i18n="steam.weDesc">Scene wallpapers need the Wallpaper Engine scene files. Video and web wallpapers work without them.</div>
+                <button class="win-btn" id="steam-we-download" data-i18n="steam.weDownload">Download Scene Files</button>
+              </div>
+              <div class="setting-row-top steam-job-row" id="steam-job-row" hidden>
+                <div class="steam-job-main">
+                  <div class="ws-dl-top">
+                    <span class="ws-dl-stage" id="steam-job"></span>
+                    <span class="ws-dl-pct" id="steam-job-pct"></span>
+                  </div>
+                  <div class="ws-dl-track">
+                    <div class="ws-dl-fill" id="steam-job-fill"></div>
+                  </div>
+                </div>
+                <button class="win-btn" id="steam-cancel" data-i18n="steam.cancel">Cancel</button>
+              </div>
+            </div>
+
+<!-- @insert:steam-qr -->
+  <div class="modal-backdrop" id="steam-qr-modal" hidden role="dialog" aria-modal="true" aria-labelledby="steam-qr-title">
+    <div class="upd-dialog steam-qr-dialog">
+      <div class="upd-dialog-head">
+        <h2 class="upd-dialog-title" id="steam-qr-title" data-i18n="steam.qrTitle">Sign in with Steam</h2>
+        <button class="upd-close-btn" id="steam-qr-close" title="Cancel" data-i18n-title="steam.cancel">&times;</button>
+      </div>
+      <div class="upd-dialog-body steam-qr-body">
+        <canvas id="steam-qr-canvas" width="264" height="264"></canvas>
+        <p class="steam-qr-wait" id="steam-qr-wait" data-i18n="steam.qrWait">Connecting to Steam…</p>
+        <p class="setting-desc" data-i18n="steam.qrHelp">Open the Steam Mobile App, tap the Steam Guard shield, then Scan a QR code. frame-rust never sees your password.</p>
+      </div>
+    </div>
+  </div>
+
