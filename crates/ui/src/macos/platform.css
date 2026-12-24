@@ -24,6 +24,12 @@
 .win-setting-card:has(#ob-sync-win-lockscreen),
 
 
+/* Upstream 3.2.0 picture position and stop-after/replay: the macOS image, video and scene
+   paths do not apply them yet. */
+#wp-position-x-row,
+#wp-position-y-row,
+#wp-stop-row,
+
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {
   display: none !important;
