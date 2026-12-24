@@ -26,6 +26,7 @@ use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
+use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
 #[path = "macos_music.rs"]
@@ -52,6 +53,8 @@ const POLL: Duration = Duration::from_millis(100);
 const WEB_POLL: Duration = Duration::from_millis(33);
 /// Wait of a still image once every display has drawn. A display change or a stop ends it early.
 const IMAGE_IDLE_WAIT: Duration = Duration::from_secs(5);
+/// Wait of a still image with added music, so that the music follows pause and mute rules soon.
+const IMAGE_MUSIC_WAIT: Duration = Duration::from_millis(500);
 
 /// Paces frames against a deadline that moves by one frame per tick, so the time spent polling
 /// and rendering, and an overshoot of the previous wait, do not stretch the frame period.
@@ -109,8 +112,9 @@ fn run_image(
     let stop = options.stop_flag()?;
     // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
-    // A still image never pauses.
-    host.set_pause_sampling(false);
+    let mut music = AddedMusic::start(options);
+    // A still image never pauses; only added music follows the pause rules.
+    host.set_pause_sampling(music.is_some());
 
     let config = GpuContextConfig::default();
     let instance = GpuContext::create_instance(config);
@@ -171,7 +175,13 @@ fn run_image(
         }
         let drawn = surfaces.values().all(|(_, dirty)| !*dirty);
         reveal.update(host, drawn);
-        Ok(if drawn { IMAGE_IDLE_WAIT } else { POLL })
+        let idle_wait = if let Some(music) = music.as_mut() {
+            music.update(events);
+            IMAGE_MUSIC_WAIT
+        } else {
+            IMAGE_IDLE_WAIT
+        };
+        Ok(if drawn { idle_wait } else { POLL })
     })
 }
 
@@ -186,6 +196,12 @@ struct RunOptions {
     pause_policy: PausePolicy,
     /// Idle time after which the wallpaper covers the desktop icons (#113); `None` when off.
     icon_cover_after: Option<Duration>,
+    /// The worker's flags when they name added music (`--music`, #118), else empty.
+    music_flags: Vec<String>,
+    /// Whether the wallpaper may make sound; muted for good, added music does not start.
+    audible: bool,
+    /// Mute while another app plays sound; read by runners without a sound of their own.
+    other_audio: OtherAudioSettings,
 }
 
 impl RunOptions {
@@ -197,7 +213,18 @@ impl RunOptions {
             exit_on_stdin_eof: args.iter().any(|a| a == "--exit-on-stdin-eof"),
             pause_policy: PausePolicy::default(),
             icon_cover_after: None,
+            music_flags: Vec::new(),
+            audible: false,
+            other_audio: OtherAudioSettings::default(),
         }
+    }
+
+    /// The music added to the wallpaper, if any and the wallpaper is not muted for good.
+    fn start_music(&self) -> Option<OwnMusic> {
+        if self.music_flags.is_empty() {
+            return None;
+        }
+        OwnMusic::start(&self.music_flags, !self.audible)
     }
 
     fn stop_flag(&self) -> Result<Arc<AtomicBool>, String> {
@@ -212,6 +239,30 @@ impl RunOptions {
             });
         }
         Ok(stop)
+    }
+}
+
+/// Added music (#118) for a wallpaper without sound of its own: a still image or a scene.
+struct AddedMusic {
+    music: OwnMusic,
+    other: OtherAudioMute,
+}
+
+impl AddedMusic {
+    fn start(options: &RunOptions) -> Option<Self> {
+        let music = options.start_music()?;
+        Some(Self {
+            music,
+            other: OtherAudioMute::new(&options.other_audio, true),
+        })
+    }
+
+    /// Silent while every display is paused, another app plays sound or a Mute rule applies.
+    fn update(&mut self, events: &HostFrameEvents) {
+        let paused = events.all_monitors_paused();
+        self.other.set_paused(paused);
+        self.music
+            .update(paused, self.other.active() || events.app_rule_mute);
     }
 }
 
@@ -375,7 +426,10 @@ fn run_video(
         let player = start_player(&lib, window, path, config)?;
         players.insert(window.monitor().device_name.clone(), player);
     }
-    route_audio(&host, &mut players, unmute)?;
+    // Added music plays in place of the video's sound.
+    let mut music = options.start_music();
+    let video_sound = unmute && music.is_none();
+    route_audio(&host, &mut players, video_sound)?;
     let mut other = OtherAudioMute::new(other_audio, unmute);
     let mut silenced = false;
 
@@ -406,7 +460,10 @@ fn run_video(
         other.set_paused(events.all_monitors_paused());
         // Another app's sound or a Mute rule for the front app.
         let silence = other.active() || events.app_rule_mute;
-        if unmute && (!events.topology_diff.is_empty() || silence != silenced) {
+        if let Some(music) = music.as_mut() {
+            music.update(events.all_monitors_paused(), silence);
+        }
+        if video_sound && (!events.topology_diff.is_empty() || silence != silenced) {
             silenced = silence;
             route_audio(host, &mut players, !silence)?;
         }
@@ -700,9 +757,12 @@ fn run_web(
     let mut host = open_host(options, true)?;
     let mut views: HashMap<String, WebWallpaperView> = HashMap::new();
     let owner = audio_owner(&host, |_| true);
+    // Added music plays in place of the page's sound.
+    let mut music = options.start_music();
+    let pages_muted = config.muted || music.is_some();
     for window in host.windows() {
         let name = window.monitor().device_name.clone();
-        let muted = config.muted || owner.as_ref() != Some(&name);
+        let muted = pages_muted || owner.as_ref() != Some(&name);
         views.insert(name, start_view(window, config, muted)?);
     }
 
@@ -735,7 +795,11 @@ fn run_web(
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
         other.set_paused(events.all_monitors_paused());
-        let muted = config.muted || other.active() || events.app_rule_mute;
+        let silence = other.active() || events.app_rule_mute;
+        if let Some(music) = music.as_mut() {
+            music.update(events.all_monitors_paused(), silence);
+        }
+        let muted = pages_muted || silence;
         for (name, view) in &mut views {
             // One view's failed script must not stop the other displays.
             log_view_error(view.pump_ipc());
@@ -938,6 +1002,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, true)?;
     let mut bundle = Some(build_scene(setup, &host)?);
+    let mut music = AddedMusic::start(options);
     let b = current(&mut bundle)?;
 
     let report = b.renderer.report();
@@ -1018,6 +1083,9 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         feeds.set_paused(events.all_monitors_paused());
         if !events.all_monitors_paused() {
             feeds.feed_scene(renderer);
+        }
+        if let Some(music) = music.as_mut() {
+            music.update(events);
         }
 
         // A paused display still gets its first frame, so it is not left blank.
@@ -1498,6 +1566,11 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
     let unmute = volume > 0
         && !args.iter().any(|a| a == "--mute")
         && (args.iter().any(|a| a == "--unmute") || !settings.muted);
+    if parse_str_flag(args, "--music").is_some() {
+        options.music_flags = args.to_vec();
+    }
+    options.audible = unmute;
+    options.other_audio = OtherAudioSettings::from_settings(&settings);
     let display = settings.display_override_for_path(&path);
     match media {
         Media::Image(file) => {

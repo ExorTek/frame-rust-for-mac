@@ -6,6 +6,8 @@ mod live2d;
 mod macos;
 #[cfg(target_os = "macos")]
 mod macos_audio;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod own_music;
 mod phase4a;
 mod phase4b;
 mod phase5;

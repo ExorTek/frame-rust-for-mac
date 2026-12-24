@@ -15,7 +15,7 @@ use objc2_app_kit::{
     NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSModalResponseOK,
     NSOpenPanel, NSView, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSArray, NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::{
     AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
 };
@@ -332,13 +332,23 @@ pub fn wait_for_ui_messages_or_event(timeout_ms: u32, wake_event: Option<WakeHan
     activated(&wake_event)
 }
 
-fn open_panel(folders: bool, title: &str) -> Option<PathBuf> {
+/// Music formats the worker plays (rodio: MP3, Ogg Vorbis, WAV and FLAC), as upstream's filter.
+const MUSIC_EXTENSIONS: [&str; 4] = ["mp3", "ogg", "wav", "flac"];
+
+/// `extensions`: the only file name extensions offered, or all files when empty.
+fn open_panel(folders: bool, title: &str, extensions: &[&str]) -> Option<PathBuf> {
     let mtm = main_thread().ok()?;
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(folders);
     panel.setCanChooseFiles(!folders);
     panel.setAllowsMultipleSelection(false);
     panel.setMessage(Some(&NSString::from_str(title)));
+    if !extensions.is_empty() {
+        let types: Vec<_> = extensions.iter().map(|e| NSString::from_str(e)).collect();
+        // `allowedContentTypes` needs UTType bindings, a new dependency; extensions still work.
+        #[allow(deprecated)]
+        panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&types)));
+    }
     if panel.runModal() != NSModalResponseOK {
         return None;
     }
@@ -351,6 +361,7 @@ pub fn pick_wallpaper_file_dialog(_owner: Option<DialogOwner>, language: &str) -
     open_panel(
         false,
         crate::i18n::tr_or(language, "dialog.pickWallpaper", "Choose a wallpaper file"),
+        &[],
     )
 }
 
@@ -360,13 +371,14 @@ pub fn pick_music_file_dialog(_owner: Option<DialogOwner>, language: &str) -> Op
     open_panel(
         false,
         crate::i18n::tr_or(language, "dialog.musicTitle", "Choose Music"),
+        &MUSIC_EXTENSIONS,
     )
 }
 
 /// Asks for a folder.
 #[must_use]
 pub fn pick_folder_dialog(_owner: Option<DialogOwner>, title: &str) -> Option<PathBuf> {
-    open_panel(true, title)
+    open_panel(true, title, &[])
 }
 
 /// The default accent of the web UI.
