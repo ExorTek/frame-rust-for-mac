@@ -151,13 +151,13 @@ For the manager, build both binaries, start `frame-ui`, then use **Import** and 
 `.model3.json` file.
 
 ### Checklist
-- [ ] **Offscreen**: the PNG shows the whole model with correct masks and no missing parts.
-- [ ] **Live**: the model animates behind the desktop icons on every display.
-- [ ] **Cursor**: head and eyes follow the mouse.
-- [ ] **Click**: a click on the empty desktop over the model plays a tap motion, if it has one.
-- [ ] **Pause**: fullscreen, lock and battery pause the model; paused CPU and GPU are about 0%.
-- [ ] **Manager**: a model can be imported with a preview, applied and is restored after restart.
-- [ ] **Hotplug**: plug and unplug a display while a model runs.
+- [x] **Offscreen**: the PNG shows the whole model with correct masks and no missing parts.
+- [x] **Live**: the model animates behind the desktop icons on every display.
+- [x] **Cursor**: head and eyes follow the mouse.
+- [x] **Click**: a click on the empty desktop over the model plays a tap motion, if it has one.
+- [x] **Pause**: fullscreen, lock and battery pause the model; paused CPU and GPU are about 0%.
+- [x] **Manager**: a model can be imported with a preview, applied and is restored after restart.
+- [x] **Hotplug**: plug and unplug a display while a model runs.
 
 ---
 
