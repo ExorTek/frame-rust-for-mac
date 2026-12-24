@@ -1,5 +1,6 @@
 //! macOS video backend: libmpv render API drawing through `NSOpenGL` into a wallpaper window.
 
+mod blit;
 mod gl;
 mod render;
 
@@ -43,6 +44,58 @@ where
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| VideoError::Render("video must be attached on the main thread".into()))?;
     require_render_api(lib)?;
+    let gl = gl::GlContext::new(mtm, ns_view(window)?, None)?;
+    let core = create_core(lib, hwdec_for(config.backend), config)?;
+    let flip_y = crate::player::render_flip(config.flip_x, config.flip_y).render_flip_y;
+    let target = render::Target::Window {
+        size: (width, height),
+    };
+    // SAFETY: `core` is initialized; on error the thread is joined before `core` drops, and in
+    // `VideoPlayer` the field order does the same. The view outlives both by this function's
+    // contract.
+    let render = unsafe { RenderThread::start(lib, core.as_raw(), vec![gl], target, flip_y) }?;
+    Ok((core, render))
+}
+
+/// Creates one mpv core whose picture every window shows (#85): mpv renders at `size`, and each
+/// window, of the pixel size given with it, shows the centred part of its own shape.
+///
+/// # Safety
+///
+/// Every window must outlive the returned thread handle and mpv handle.
+pub(crate) unsafe fn attach_shared<W>(
+    lib: &Arc<MpvLibrary>,
+    windows: &[(&W, (u32, u32))],
+    size: (u32, u32),
+    config: &VideoPlayerConfig,
+) -> Result<(MpvHandle, RenderThread)>
+where
+    W: HasWindowHandle + ?Sized,
+{
+    let mtm = MainThreadMarker::new()
+        .ok_or_else(|| VideoError::Render("video must be attached on the main thread".into()))?;
+    require_render_api(lib)?;
+    let mut contexts: Vec<gl::GlContext> = Vec::with_capacity(windows.len());
+    for (window, _) in windows {
+        let context = gl::GlContext::new(mtm, ns_view(*window)?, contexts.first())?;
+        contexts.push(context);
+    }
+    let core = create_core(lib, hwdec_for(config.backend), config)?;
+    let flip_y = crate::player::render_flip(config.flip_x, config.flip_y).render_flip_y;
+    let target = render::Target::Shared {
+        size,
+        sizes: windows.iter().map(|(_, size)| *size).collect(),
+    };
+    // SAFETY: as in `attach`; the views outlive both by this function's contract.
+    let render = unsafe { RenderThread::start(lib, core.as_raw(), contexts, target, flip_y) }?;
+    Ok((core, render))
+}
+
+/// The `NSView` behind an AppKit window handle, borrowed for as long as `window`.
+fn ns_view<W>(window: &W) -> Result<&NSView>
+where
+    W: HasWindowHandle + ?Sized,
+{
     let raw = window
         .window_handle()
         .map_err(|e| VideoError::Render(format!("no window handle: {e}")))?
@@ -51,14 +104,7 @@ where
         return Err(VideoError::Unsupported("non-AppKit window handle"));
     };
     // SAFETY: an AppKit handle carries a valid `NSView*`, borrowed for as long as `window`.
-    let view: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
-    let gl = gl::GlContext::new(mtm, view)?;
-    let core = create_core(lib, hwdec_for(config.backend), config)?;
-    // SAFETY: `core` is initialized; on error the thread is joined before `core` drops, and in
-    // `VideoPlayer` the field order does the same. The view outlives both by this function's
-    // contract.
-    let render = unsafe { RenderThread::start(lib, core.as_raw(), gl, width, height) }?;
-    Ok((core, render))
+    Ok(unsafe { handle.ns_view.cast::<NSView>().as_ref() })
 }
 
 #[cfg(test)]

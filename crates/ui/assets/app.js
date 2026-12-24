@@ -496,7 +496,6 @@
     shownSettings: {},
     settingsTab: "quality",
     appRulesDraft: [],
-    runningApps: [],
     playlistsDraft: [],
     activePlaylistIdDraft: null,
     toastTimer: null,
@@ -586,8 +585,19 @@
     }
   }
 
-  // macOS downloads Workshop items through DepotDownloader instead of the Steam client.
+  // macOS logic lives in `macos.js`, which the macOS build injects after this file (ADR 0009).
   const IS_MAC = document.documentElement.dataset.platform === "macos";
+
+  /** Calls the `macos.js` hook `name`; `undefined` elsewhere or when it has none. */
+  function mac(name, ...args) {
+    const hooks = IS_MAC && window.__frameMac;
+    return hooks && hooks[name] ? hooks[name](...args) : undefined;
+  }
+
+  window.__frameApp = {
+    state, t, post, showToast, switchView, renderAll, renderAppRules, renderSettingsTab,
+    renderWorkshopInspector, renderWorkshopGuideBanner, collectSettingsPayload,
+  };
 
   function normPath(p) {
     if (!p) return "";
@@ -660,18 +670,6 @@
     const linuxError = kind === "error" && document.documentElement.dataset.platform === "linux";
     state.toastTimer = setTimeout(() => { el.hidden = true; }, linuxError ? 15000 : 3600);
   }
-
-  // macOS: an instant switch could not be applied or saved. Only that switch goes back, so other
-  // settings not yet saved with "Save & Apply" are kept.
-  window.__frameToggleFailed = function (setting, value, message) {
-    const id = setting === "globalHotkeys" ? "set-global-hotkeys" : "set-close-tray";
-    const el = document.getElementById(id);
-    if (el) el.checked = Boolean(value);
-    if (state.settings) {
-      state.settings[setting === "globalHotkeys" ? "globalHotkeysEnabled" : setting] = Boolean(value);
-    }
-    if (message) showToast("error", message);
-  };
 
   // GNOME Shell extension setup (Linux only; Rust never sends it elsewhere).
   const SETUP_TEXT = {
@@ -824,193 +822,6 @@
   window.__frameReceiveWorkshop = function (res) {
     receivePage(state.workshop, res, res.query && res.query.request, renderWorkshop);
   };
-
-  window.__frameReceiveSteam = function (steam) {
-    const prev = state.steam;
-    state.steam = steam;
-    if (steam.lastItem && (!prev || prev.lastItem !== steam.lastItem)) state.steamBarDismissed = false;
-    renderSteamBar();
-    renderSteamSettings();
-    renderSteamQr();
-    renderWorkshopGuideBanner();
-    if (state.discoverSource === "workshop") renderWorkshopInspector();
-  };
-
-  function workshopEmptyHint() {
-    return IS_MAC
-      ? t("mac.workshop.emptyHint", "Select any wallpaper to see its details and download it from Steam.")
-      : t("workshop.emptyHint", "Select any wallpaper to inspect details and subscribe via your Steam client.");
-  }
-
-  function steamReady() {
-    const s = state.steam;
-    return Boolean(s && s.user && s.owned !== false);
-  }
-
-  function steamJobText(s) {
-    if (!s || !s.job) return "";
-    if (s.job === "signIn") return t("steam.job.signIn", "Waiting for Steam sign-in…");
-    if (s.installing) return t("steam.bar.installing", "Preparing the Steam downloader (first use only)…");
-    if (s.job === "weFiles") return t("steam.job.weFiles", "Downloading scene files…");
-    return t("steam.job.item", "Downloading Workshop item {id}…", { id: s.job.slice("workshop:".length) });
-  }
-
-  // Fills a `.ws-dl-fill` bar and its percent label; no progress yet shows a moving bar.
-  function paintSteamProgress(fill, pctEl, s) {
-    const pct = s && typeof s.progress === "number" ? s.progress : 0;
-    fill.classList.toggle("is-indeterminate", pct <= 0);
-    fill.style.width = `${pct}%`;
-    pctEl.textContent = pct > 0 ? `${Math.floor(pct)}%` : "";
-  }
-
-  // Draws the QR code DepotDownloader prints as text: one line per module row and "██" (two
-  // characters) per dark module, spaces for light ones.
-  function drawSteamQr(lines) {
-    const canvas = document.getElementById("steam-qr-canvas");
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!lines.length) return;
-    const cols = Math.ceil(Math.max(...lines.map((l) => [...l].length)) / 2);
-    const rows = lines.length;
-    const cell = Math.max(1, Math.floor(Math.min(canvas.width / cols, canvas.height / rows)));
-    const ox = Math.floor((canvas.width - cols * cell) / 2);
-    const oy = Math.floor((canvas.height - rows * cell) / 2);
-    ctx.fillStyle = "#000";
-    lines.forEach((line, r) => {
-      const chars = [...line];
-      for (let c = 0; c < cols; c += 1) {
-        if (chars[c * 2] === "█") ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
-      }
-    });
-  }
-
-  function renderSteamQr() {
-    const modal = document.getElementById("steam-qr-modal");
-    if (!modal || !IS_MAC) return;
-    const s = state.steam;
-    const signingIn = Boolean(s && s.job === "signIn");
-    modal.hidden = !signingIn;
-    if (!signingIn) return;
-    const qr = s.qr || [];
-    document.getElementById("steam-qr-canvas").hidden = qr.length === 0;
-    const wait = document.getElementById("steam-qr-wait");
-    wait.hidden = qr.length > 0;
-    wait.textContent = s.installing
-      ? t("steam.qrInstalling", "Downloading the Steam downloader (32 MB, first use only)…")
-      : t("steam.qrWait", "Connecting to Steam…");
-    drawSteamQr(qr);
-  }
-
-  function steamItemTitle(id) {
-    const ws = state.workshop.items.find((i) => i.id === id);
-    const local = state.library.find((w) => w.id === id);
-    return (local && local.title) || (ws && ws.title) || id;
-  }
-
-  function renderSteamBar() {
-    const bar = document.getElementById("steam-job-bar");
-    if (!bar || !IS_MAC) return;
-    const s = state.steam;
-    const running = Boolean(s && s.job && s.job !== "signIn");
-    const done = Boolean(!running && s && s.lastItem && !state.steamBarDismissed);
-    bar.hidden = !running && !done;
-    if (bar.hidden) return;
-    const text = document.getElementById("steam-bar-text");
-    const fill = document.getElementById("steam-bar-fill");
-    const pctEl = document.getElementById("steam-bar-pct");
-    document.getElementById("steam-bar-track").hidden = !running;
-    document.getElementById("steam-bar-cancel").hidden = !running;
-    document.getElementById("steam-bar-show").hidden = running;
-    document.getElementById("steam-bar-close").hidden = running;
-    if (running) {
-      const id = s.job.startsWith("workshop:") ? s.job.slice("workshop:".length) : null;
-      text.textContent = id && !s.installing
-        ? t("steam.bar.item", "Downloading {title}…", { title: steamItemTitle(id) })
-        : steamJobText(s);
-      paintSteamProgress(fill, pctEl, s);
-    } else {
-      text.textContent = t("steam.bar.done", "Downloaded {title}", { title: steamItemTitle(s.lastItem) });
-      pctEl.textContent = "";
-    }
-  }
-
-  function showSteamItem(id) {
-    const local = state.library.find((w) => w.id === id);
-    switchView("installed");
-    if (local) {
-      state.selectedKey = local.key;
-      renderAll();
-    }
-  }
-
-  function renderSteamSettings() {
-    const card = document.getElementById("steam-card");
-    if (!card || !IS_MAC) return;
-    card.hidden = false;
-    const s = state.steam;
-    if (!s) return;
-    const status = document.getElementById("steam-status");
-    if (!s.user) {
-      status.textContent = t("steam.status.signedOut", "Sign in with the Steam Mobile App to download Workshop wallpapers. Your account must own Wallpaper Engine.");
-    } else if (s.owned === false) {
-      status.textContent = t("steam.status.notOwned", "Signed in as {user}. This account does not own Wallpaper Engine; buy it on Steam to download Workshop wallpapers.", { user: s.user });
-    } else {
-      status.textContent = t("steam.status.ready", "Signed in as {user}.", { user: s.user });
-    }
-    const busy = Boolean(s.job);
-    const signIn = document.getElementById("steam-signin");
-    signIn.hidden = Boolean(s.user);
-    signIn.disabled = busy;
-    document.getElementById("steam-buy").hidden = s.owned !== false;
-    document.getElementById("steam-signout").hidden = !s.user;
-    document.getElementById("steam-we-row").hidden = !steamReady();
-    const weBtn = document.getElementById("steam-we-download");
-    weBtn.disabled = busy;
-    weBtn.textContent = s.weFiles
-      ? t("steam.weUpdate", "Update Scene Files")
-      : t("steam.weDownload", "Download Scene Files");
-    const jobRow = document.getElementById("steam-job-row");
-    jobRow.hidden = !busy || s.job === "signIn";
-    if (!jobRow.hidden) {
-      document.getElementById("steam-job").textContent = steamJobText(s);
-      paintSteamProgress(document.getElementById("steam-job-fill"), document.getElementById("steam-job-pct"), s);
-    }
-  }
-
-  function renderMacWorkshopActions(item) {
-    const subBtn = document.getElementById("ws-btn-subscribe");
-    const dlBtn = document.getElementById("ws-btn-steam-downloads");
-    const hint = document.getElementById("ws-insp-hint");
-    const box = document.getElementById("ws-dl-progress");
-    const s = state.steam;
-    const running = Boolean(s && s.job === `workshop:${item.id}`);
-    if (dlBtn) dlBtn.hidden = true;
-    box.hidden = !running;
-    if (item.installed) return;
-    if (s && s.owned === false) {
-      subBtn.disabled = false;
-      subBtn.textContent = t("steam.buy", "Buy on Steam");
-      hint.textContent = t("steam.hintNotOwned", "Workshop downloads need Wallpaper Engine on your Steam account.");
-      return;
-    }
-    subBtn.disabled = running || Boolean(s && s.job);
-    subBtn.textContent = running
-      ? t("common.downloading", "Downloading…")
-      : (s && s.user ? t("steam.download", "Download") : t("steam.signInDownload", "Sign in & Download"));
-    if (running) {
-      document.getElementById("ws-dl-stage").textContent = steamJobText(s);
-      paintSteamProgress(document.getElementById("ws-dl-fill"), document.getElementById("ws-dl-pct"), s);
-      document.getElementById("ws-dl-bytes").textContent = t("steam.viaSteam", "From Steam");
-      hint.textContent = t("steam.hintRunning", "The item appears in Installed when the download ends.");
-    } else if (!s || !s.user) {
-      hint.textContent = t("steam.hintSignIn", "Sign in with the Steam Mobile App once; downloads then take one click.");
-    } else if (item.wallpaperType === "Scene" && !s.weFiles) {
-      hint.textContent = t("steam.hintScene", "Scene wallpapers also need the scene files: Settings > Library and System.");
-    } else {
-      hint.textContent = t("steam.hintDownload", "Downloads from Steam into your library.");
-    }
-  }
 
   window.__frameReceiveExternal = function (res) {
     const list = res && state.external[res.source];
@@ -1609,17 +1420,11 @@
       case "connecting":
         return t("update.stage.connecting", "Connecting to GitHub Releases…");
       case "downloading":
-        return IS_MAC
-          ? t("mac.update.stage.downloading", "Downloading the disk image…")
-          : t("update.stage.downloading", "Downloading Windows installer…");
+        return mac("updateText", "stage.downloading") || t("update.stage.downloading", "Downloading Windows installer…");
       case "verifying":
-        return IS_MAC
-          ? t("mac.update.stage.verifying", "Verifying the disk image…")
-          : t("update.stage.verifying", "Verifying Windows Installer package…");
+        return mac("updateText", "stage.verifying") || t("update.stage.verifying", "Verifying Windows Installer package…");
       case "launching":
-        return IS_MAC
-          ? t("mac.update.stage.opened", "Opened in Finder")
-          : t("update.stage.launching", "Closing frame-rust to install update…");
+        return mac("updateText", "stage.opened") || t("update.stage.launching", "Closing frame-rust to install update…");
       default:
         return (prog && prog.message) || t("update.downloading", "Downloading…");
     }
@@ -1652,9 +1457,7 @@
         ? t("update.downloadingPct", "Downloading {pct}%", { pct: prog.percent })
         : t("update.updating", "Updating…");
     } else if (isDone) {
-      headerLabel.textContent = IS_MAC
-        ? t("mac.update.opened", "Disk Image Opened")
-        : t("update.installerReady", "Installer Ready");
+      headerLabel.textContent = mac("updateText", "opened") || t("update.installerReady", "Installer Ready");
     } else {
       headerLabel.textContent = t("update.updateVersion", "Update {version}", { version: latestVer });
     }
@@ -1712,14 +1515,12 @@
           : t("update.connecting", "Connecting…"));
       document.getElementById("upd-progress-bytes").textContent = bytesText;
       document.getElementById("upd-progress-hint").textContent = isDone
-        ? (IS_MAC
-          ? t("mac.update.dragToApplications", "Quit Frame Rust, then drag it into Applications")
-          : t("update.setupLaunched", "Setup Wizard launched"))
+        ? (mac("updateText", "dragToApplications") || t("update.setupLaunched", "Setup Wizard launched"))
         : (upd.msiName || t("update.verifiedMsi", "Verified MSI installer"));
 
       installBtn.disabled = true;
       installBtn.textContent = isDone
-        ? (IS_MAC ? t("mac.update.opened", "Disk Image Opened") : t("update.installerLaunched", "Installer Launched"))
+        ? (mac("updateText", "opened") || t("update.installerLaunched", "Installer Launched"))
         : t("update.downloadingPctEllipsis", "Downloading {pct}%…", { pct });
       dismissBtn.textContent = isDone ? t("update.close", "Close") : t("update.hide", "Hide");
     } else {
@@ -1727,7 +1528,7 @@
       progCard.hidden = true;
       installBtn.disabled = false;
       installBtn.textContent = (upd.msiUrl && !state.isPortableInstall)
-        ? (IS_MAC ? t("mac.update.downloadOpen", "Download & Open") : t("update.downloadInstall", "Download & Install"))
+        ? (mac("updateText", "downloadOpen") || t("update.downloadInstall", "Download & Install"))
         : t("update.openDownloadPage", "Open Download Page");
       dismissBtn.textContent = t("update.later", "Later");
     }
@@ -1763,13 +1564,7 @@
     banner.hidden = !shouldShow;
     if (!shouldShow) return;
 
-    if (IS_MAC) {
-      text.textContent = t(
-        "steam.guide",
-        "Sign in with the Steam Mobile App once, then use Download here or paste a Workshop ID or link above. Your Steam account must own Wallpaper Engine."
-      );
-      return;
-    }
+    if (mac("renderWorkshopGuide", text)) return;
     if (state.weInstalled) {
       text.innerHTML = t(
         "discover.guide.weDetected",
@@ -1805,8 +1600,7 @@
     const isWh = next === "wallhaven";
 
     document.getElementById("ws-search-wrap").hidden = isFree || next === "wallsflow";
-    document.getElementById("ws-id-wrap").hidden = !(IS_MAC && isWs);
-    document.getElementById("ws-id-download").hidden = !(IS_MAC && isWs);
+    mac("showWorkshopIdInput", isWs);
     document.getElementById("ws-btn-search").hidden = isFree || next === "wallsflow";
     document.getElementById("btn-ws-filters").hidden = !isWs;
     document.getElementById("btn-ws-guide-help").hidden = !isWs;
@@ -2210,7 +2004,7 @@
       empty.hidden = false;
       body.hidden = true;
       empty.querySelector(".inspector-empty-title").textContent = t("workshop.title", "Steam Workshop");
-      empty.querySelector("p").textContent = workshopEmptyHint();
+      empty.querySelector("p").textContent = mac("workshopEmptyHint") || t("workshop.emptyHint", "Select any wallpaper to inspect details and subscribe via your Steam client.");
       return;
     }
     empty.hidden = true;
@@ -2962,7 +2756,7 @@
       empty.hidden = false;
       body.hidden = true;
       empty.querySelector(".inspector-empty-title").textContent = t("workshop.title", "Steam Workshop");
-      empty.querySelector("p").textContent = workshopEmptyHint();
+      empty.querySelector("p").textContent = mac("workshopEmptyHint") || t("workshop.emptyHint", "Select any wallpaper to inspect details and subscribe via your Steam client.");
       return;
     }
 
@@ -3020,7 +2814,7 @@
       subBtn.textContent = t("workshop.subscribe", "Subscribe in Steam");
       hint.textContent = t("workshop.hintSubscribe", "Opens in your Steam client (or use Browser). Once subscribed, frame-rust detects the Steam download and adds it to Installed automatically.");
     }
-    if (IS_MAC) renderMacWorkshopActions(item);
+    mac("renderWorkshopActions", item);
   }
 
   function triggerWorkshopPrimaryAction(item) {
@@ -3038,14 +2832,7 @@
         return;
       }
     }
-    if (IS_MAC) {
-      if (state.steam && state.steam.owned === false) {
-        post({ cmd: "openExternalUrl", url: state.steam.storeUrl });
-      } else {
-        post({ cmd: "workshopDownload", id_or_link: item.id });
-      }
-      return;
-    }
+    if (mac("workshopPrimaryAction", item)) return;
     post({ cmd: "openSteamWorkshop", id: item.id });
   }
 
@@ -3941,170 +3728,8 @@
     renderPlaylistsManager();
   }
 
-  // macOS: a sidebar with eight sections. The cards keep their IDs and are moved, so
-  // `renderSettings` and every listener work as on Windows.
-  const MAC_SETTINGS_SECTIONS = [
-    ["general", "mac.settings.section.general", "General", [
-      ["settings.group.language", "Language", ["#set-language"]],
-      ["settings.group.windowStartup", "Window & Startup Behavior", ["#set-start-windows", "#set-close-tray", "@wizard"]],
-    ]],
-    ["display", "mac.settings.section.display", "Display & Performance", [
-      ["settings.group.display", "Display", ["#set-default-monitor"]],
-      ["settings.group.graphics", "Graphics", ["#quality-presets", "#set-fps", "#set-render-scale", "#set-particle-density"]],
-      ["@advanced", "", ["#set-bloom", "#set-shadow-quality", "#set-reflections", "#set-ssao"]],
-    ]],
-    ["pause", "mac.settings.section.pauseAudio", "Pause & Audio", [
-      ["settings.group.pausePower", "Pause & Power", ["#set-pause-fs", "#set-pause-max", "#set-pause-bat", "#set-pause-battery"]],
-      ["settings.group.audio", "Audio", ["#set-volume", "#set-muted", "#set-mute-other-audio"]],
-    ]],
-    ["rules", "mac.settings.section.appRules", "App Rules", [
-      [null, "", ["#app-rules-list"]],
-    ]],
-    ["playlists", "mac.settings.section.playlists", "Playlists", [
-      ["settings.group.playlists", "Custom Playlists", ["#playlists-list", "#per-display-playlists-card"]],
-      ["settings.group.autoCycle", "Playlist Auto-Cycle", ["#set-playlist-interval", "#set-playlist-fav", "#set-playlist-shuffle"]],
-    ]],
-    ["shortcuts", "mac.settings.section.shortcuts", "Shortcuts", [
-      [null, "", ["#set-global-hotkeys", ".hotkey-legend-card"]],
-    ]],
-    ["library", "mac.settings.section.library", "Library", [
-      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#hidden-wallpapers-card"]],
-    ]],
-    ["updates", "mac.settings.section.updates", "Updates & About", [
-      ["settings.group.updates", "Updates & Diagnostics", ["#set-check-updates", "#set-include-prereleases", "#btn-open-logs", "@config"]],
-    ]],
-  ];
-
-  function macTextEl(tag, className, key, fallback) {
-    const el = document.createElement(tag);
-    if (className) el.className = className;
-    el.dataset.i18n = key;
-    el.textContent = fallback;
-    return el;
-  }
-
-  /** A settings row built on macOS for a control that lives in the page head on Windows. */
-  function macSettingRow(key, fallback, control, desc) {
-    const card = document.createElement("div");
-    card.className = "win-setting-card";
-    const lead = document.createElement("div");
-    lead.className = "setting-lead";
-    const text = document.createElement("div");
-    text.appendChild(macTextEl("div", "setting-title", key, fallback));
-    if (desc) {
-      const d = document.createElement("div");
-      d.className = "setting-desc";
-      d.appendChild(desc);
-      text.appendChild(d);
-    }
-    lead.appendChild(text);
-    card.append(lead, control);
-    return card;
-  }
-
-  function macSettingsCard(ref) {
-    if (ref === "@wizard") {
-      return macSettingRow("mac.settings.setupWizard", "Setup Wizard", document.getElementById("btn-run-wizard"));
-    }
-    if (ref === "@config") {
-      return macSettingRow("mac.settings.configFile", "Settings file", document.getElementById("btn-open-config-dir"),
-        document.getElementById("settings-config-path"));
-    }
-    const el = document.querySelector(ref);
-    return el && (el.closest(".win-setting-card") || el);
-  }
-
-  function setupMacSettingsLayout() {
-    const subnav = document.getElementById("settings-subnav");
-    if (!subnav) return;
-    const layout = document.createElement("div");
-    layout.className = "mac-settings";
-    const nav = document.createElement("nav");
-    nav.className = "mac-settings-nav";
-    nav.id = "mac-settings-nav";
-    nav.setAttribute("role", "tablist");
-    nav.setAttribute("aria-orientation", "vertical");
-    nav.dataset.i18nAriaLabel = "settings.categoriesAria";
-    nav.setAttribute("aria-label", "Settings Categories");
-    const panes = document.createElement("div");
-    panes.className = "mac-settings-panes";
-    for (const [id, key, fallback, groups] of MAC_SETTINGS_SECTIONS) {
-      const tab = macTextEl("button", "mac-settings-tab", key, fallback);
-      tab.type = "button";
-      tab.id = `mac-settings-tab-${id}`;
-      tab.dataset.macSection = id;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", `mac-settings-pane-${id}`);
-      nav.appendChild(tab);
-
-      const pane = document.createElement("section");
-      pane.className = "mac-settings-pane";
-      pane.id = `mac-settings-pane-${id}`;
-      pane.dataset.macPane = id;
-      pane.setAttribute("role", "tabpanel");
-      pane.setAttribute("aria-labelledby", tab.id);
-      pane.appendChild(macTextEl("h2", "mac-settings-title", key, fallback));
-      for (const [labelKey, labelText, refs] of groups) {
-        const stack = document.createElement("div");
-        stack.className = "settings-stack";
-        for (const ref of refs) {
-          const card = macSettingsCard(ref);
-          if (card) stack.appendChild(card);
-        }
-        if (labelKey === "@advanced") {
-          const details = document.createElement("details");
-          details.className = "mac-settings-advanced";
-          details.appendChild(macTextEl("summary", "settings-group-label", "mac.settings.advanced", "Advanced"));
-          details.appendChild(stack);
-          pane.appendChild(details);
-          continue;
-        }
-        if (labelKey) pane.appendChild(macTextEl("div", "settings-group-label", labelKey, labelText));
-        pane.appendChild(stack);
-      }
-      panes.appendChild(pane);
-    }
-    layout.append(nav, panes);
-    subnav.after(layout);
-
-    nav.addEventListener("click", (e) => {
-      const tab = e.target.closest("[data-mac-section]");
-      if (!tab) return;
-      state.settingsTab = tab.dataset.macSection;
-      renderSettingsTab();
-    });
-    nav.addEventListener("keydown", (e) => {
-      const keys = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
-      if (!(e.key in keys)) return;
-      e.preventDefault();
-      const ids = MAC_SETTINGS_SECTIONS.map(([id]) => id);
-      const at = ids.indexOf(state.settingsTab);
-      const step = keys[e.key];
-      const next = Number.isFinite(step)
-        ? (at + step + ids.length) % ids.length
-        : (step < 0 ? 0 : ids.length - 1);
-      state.settingsTab = ids[next];
-      renderSettingsTab();
-      document.getElementById(`mac-settings-tab-${ids[next]}`).focus();
-    });
-    state.settingsTab = "general";
-  }
-
   function renderSettingsTab() {
-    if (IS_MAC && document.getElementById("mac-settings-nav")) {
-      const ids = MAC_SETTINGS_SECTIONS.map(([id]) => id);
-      if (!ids.includes(state.settingsTab)) state.settingsTab = "general";
-      document.querySelectorAll("#mac-settings-nav [data-mac-section]").forEach((tab) => {
-        const active = tab.dataset.macSection === state.settingsTab;
-        tab.classList.toggle("is-active", active);
-        tab.setAttribute("aria-selected", active ? "true" : "false");
-        tab.tabIndex = active ? 0 : -1;
-      });
-      document.querySelectorAll(".mac-settings-pane").forEach((pane) => {
-        pane.hidden = pane.dataset.macPane !== state.settingsTab;
-      });
-      return;
-    }
+    if (mac("renderSettingsTab")) return;
     const activeTab = state.settingsTab || "quality";
     document.querySelectorAll("#settings-subnav .settings-subtab").forEach((btn) => {
       const active = btn.dataset.settingsTab === activeTab;
@@ -4115,68 +3740,6 @@
       pane.hidden = pane.dataset.settingsPane !== activeTab;
     });
   }
-
-  // macOS: rules name bundle IDs, picked from the running apps or typed in.
-  function setupMacAppPicker(input) {
-    // The placeholder is set in `renderMacAppPicker`, so the Windows one is not restored.
-    delete input.dataset.i18nPlaceholder;
-    const row = document.createElement("div");
-    row.className = "rule-add-row";
-    row.id = "app-rule-picker";
-    const sel = document.createElement("select");
-    sel.id = "app-rule-running";
-    sel.className = "win-select";
-    sel.addEventListener("change", () => {
-      if (sel.value) input.value = sel.value;
-      input.focus();
-    });
-    const refresh = document.createElement("button");
-    refresh.type = "button";
-    refresh.id = "btn-refresh-running-apps";
-    refresh.className = "win-btn";
-    refresh.addEventListener("click", () => post({ cmd: "listRunningApps" }));
-    row.append(sel, refresh);
-    const addRow = input.closest(".rule-add-row");
-    addRow.parentNode.insertBefore(row, addRow);
-    renderMacAppPicker();
-    post({ cmd: "listRunningApps" });
-  }
-
-  function renderMacAppPicker() {
-    const sel = document.getElementById("app-rule-running");
-    if (!sel) return;
-    const label = t("mac.appRules.pick", "Choose a running app");
-    sel.setAttribute("aria-label", label);
-    const refresh = document.getElementById("btn-refresh-running-apps");
-    if (refresh) refresh.textContent = t("mac.appRules.refresh", "Refresh");
-    const input = document.getElementById("app-rule-exe");
-    if (input) input.placeholder = t("mac.appRules.placeholder", "Bundle ID, e.g. com.apple.Safari");
-    const apps = state.runningApps || [];
-    const prev = sel.value;
-    sel.innerHTML = "";
-    const first = document.createElement("option");
-    first.value = "";
-    first.textContent = label;
-    sel.appendChild(first);
-    apps.forEach((app) => {
-      const opt = document.createElement("option");
-      opt.value = app.bundleId;
-      opt.textContent = `${app.name} (${app.bundleId})`;
-      sel.appendChild(opt);
-    });
-    sel.value = apps.some((app) => app.bundleId === prev) ? prev : "";
-  }
-
-  function runningAppName(bundleId) {
-    const id = String(bundleId || "").toLowerCase();
-    const app = (state.runningApps || []).find((a) => String(a.bundleId).toLowerCase() === id);
-    return app ? app.name : "";
-  }
-
-  window.__frameReceiveRunningApps = function (apps) {
-    state.runningApps = Array.isArray(apps) ? apps : [];
-    renderAppRules();
-  };
 
   // WebKitGTK titles `window.confirm` "JavaScript - frameui://…", so Linux draws its own.
   function confirmDelete(message, onConfirm) {
@@ -4212,7 +3775,7 @@
   }
 
   function renderAppRules() {
-    if (IS_MAC) renderMacAppPicker();
+    mac("renderAppPicker");
     const list = document.getElementById("app-rules-list");
     if (!list) return;
     list.innerHTML = "";
@@ -4233,13 +3796,7 @@
       li.className = "dir-item";
       const main = document.createElement("div");
       main.className = "rule-item-main";
-      const appName = IS_MAC ? runningAppName(rule.exe_name) : "";
-      if (appName) {
-        const name = document.createElement("span");
-        name.className = "rule-app-name";
-        name.textContent = appName;
-        main.appendChild(name);
-      }
+      mac("decorateRule", main, rule);
       const code = document.createElement("code");
       code.textContent = rule.exe_name;
       const badge = document.createElement("span");
@@ -4265,10 +3822,7 @@
     let exe = String(exeRaw || "").trim();
     if (!exe) return;
     if (IS_MAC) {
-      // A bundle ID, stored lowercased like `normalize_exe_name` does.
-      exe = exe.toLowerCase();
-      const picker = document.getElementById("app-rule-running");
-      if (picker) picker.value = "";
+      exe = mac("normalizeRuleExe", exe);
     } else {
       exe = exe.split(/[\\/]/).pop().trim().toLowerCase();
       if (!exe) return;
@@ -4562,7 +4116,7 @@
       btn.addEventListener("click", () => {
         state.extraDirsDraft.splice(idx, 1);
         renderExtraDirs();
-        scheduleMacAutoSave();
+        mac("scheduleAutoSave");
       });
       li.appendChild(span);
       li.appendChild(btn);
@@ -4607,8 +4161,8 @@
       if (window.__frameYouTubeTabOpened) window.__frameYouTubeTabOpened();
     } else if (viewName === "displays") {
       requestAnimationFrame(renderDisplays);
-    } else if (viewName === "settings" && IS_MAC) {
-      post({ cmd: "listRunningApps" });
+    } else if (viewName === "settings") {
+      mac("settingsOpened");
     }
   }
 
@@ -4673,41 +4227,6 @@
       we_assets_override: weAssets.length > 0 ? weAssets : null,
       extra_library_dirs: state.extraDirsDraft,
     };
-  }
-
-  // macOS applies each change at once. These have their own commands and are left out.
-  const MAC_OWN_COMMAND_FIELDS = ["start_with_windows", "close_to_tray", "global_hotkeys_enabled", "language"];
-  const MAC_OWN_COMMAND_IDS = ["set-start-windows", "set-close-tray", "set-global-hotkeys", "set-language", "set-active-playlist"];
-  let macAutoSaveTimer = 0;
-
-  function scheduleMacAutoSave(delayMs = 150) {
-    if (!IS_MAC || !state.settings) return;
-    clearTimeout(macAutoSaveTimer);
-    macAutoSaveTimer = setTimeout(() => {
-      const payload = collectSettingsPayload();
-      for (const field of MAC_OWN_COMMAND_FIELDS) delete payload[field];
-      // As with Save & Apply: the form shows what the backend keeps after sanitizing.
-      state.shownSettings = {};
-      post({ cmd: "saveSettings", ...payload, auto: true });
-    }, delayMs);
-  }
-
-  function wireMacAutoSave() {
-    const view = document.getElementById("view-settings");
-    view.addEventListener("change", (e) => {
-      const id = e.target && e.target.id;
-      if (!id || !id.startsWith("set-") || MAC_OWN_COMMAND_IDS.includes(id)) return;
-      scheduleMacAutoSave(id === "set-volume" ? 300 : 150);
-    });
-    // The slider saves once it rests, not on every step.
-    view.addEventListener("input", (e) => {
-      if (e.target && e.target.id === "set-volume") scheduleMacAutoSave(300);
-    });
-    view.addEventListener("click", (e) => {
-      if (e.target.closest("#quality-presets .win-seg, #fps-presets .win-seg, #set-render-scale .win-seg, #set-particle-density .win-seg")) {
-        scheduleMacAutoSave();
-      }
-    });
   }
 
   function wireEvents() {
@@ -4961,40 +4480,7 @@
       const item = state.workshop.items.find((i) => i.id === state.workshop.selectedId);
       if (item) post({ cmd: "openSteamWorkshopBrowser", id: item.id });
     });
-    if (IS_MAC) {
-      const idInput = document.getElementById("ws-id-input");
-      const downloadById = () => {
-        const value = idInput.value.trim();
-        if (value) post({ cmd: "workshopDownload", id_or_link: value });
-      };
-      document.getElementById("ws-id-download").addEventListener("click", downloadById);
-      idInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") downloadById();
-      });
-      document.getElementById("steam-signin").addEventListener("click", () => post({ cmd: "steamSignIn" }));
-      document.getElementById("steam-signout").addEventListener("click", () => post({ cmd: "steamSignOut" }));
-      document.getElementById("steam-buy").addEventListener("click", () => {
-        if (state.steam) post({ cmd: "openExternalUrl", url: state.steam.storeUrl });
-      });
-      document.getElementById("steam-we-download").addEventListener("click", () => post({ cmd: "weFilesDownload" }));
-      document.getElementById("steam-cancel").addEventListener("click", () => post({ cmd: "steamCancel" }));
-      document.getElementById("steam-qr-close").addEventListener("click", () => post({ cmd: "steamCancel" }));
-      document.getElementById("steam-bar-cancel").addEventListener("click", () => post({ cmd: "steamCancel" }));
-      document.getElementById("steam-bar-show").addEventListener("click", () => {
-        if (state.steam && state.steam.lastItem) showSteamItem(state.steam.lastItem);
-        state.steamBarDismissed = true;
-        renderSteamBar();
-      });
-      document.getElementById("steam-bar-close").addEventListener("click", () => {
-        state.steamBarDismissed = true;
-        renderSteamBar();
-      });
-      const onWorkshop = state.discoverSource === "workshop";
-      document.getElementById("ws-id-wrap").hidden = !onWorkshop;
-      document.getElementById("ws-id-download").hidden = !onWorkshop;
-      renderSteamSettings();
-      post({ cmd: "steamStatus" });
-    }
+    mac("wireWorkshop");
     const wsDlBtn = document.getElementById("ws-btn-steam-downloads");
     if (wsDlBtn) {
       wsDlBtn.addEventListener("click", () => {
@@ -5253,7 +4739,7 @@
 
     const ruleExeInp = document.getElementById("app-rule-exe");
     const ruleActionSel = document.getElementById("app-rule-action");
-    if (IS_MAC) setupMacAppPicker(ruleExeInp);
+    mac("setupAppPicker", ruleExeInp);
     document.getElementById("btn-add-app-rule").addEventListener("click", () => {
       addOrUpdateAppRule(ruleExeInp.value, ruleActionSel.value || "pause");
       ruleExeInp.value = "";
@@ -5524,7 +5010,7 @@
       post({ cmd: "saveSettings", ...collectSettingsPayload() });
     });
 
-    if (IS_MAC) wireMacAutoSave();
+    mac("wireAutoSave");
 
     const startWinToggle = document.getElementById("set-start-windows");
     if (startWinToggle) {
@@ -5533,23 +5019,7 @@
       });
     }
 
-    // macOS saves these switches with their own commands; the auto-save leaves them out.
-    if (IS_MAC) {
-      [
-        ["set-close-tray", "closeToTray"],
-        ["set-global-hotkeys", "globalHotkeys"],
-      ].forEach(([id, setting]) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.addEventListener("change", () => {
-          const value = Boolean(el.checked);
-          if (state.settings) {
-            state.settings[setting === "globalHotkeys" ? "globalHotkeysEnabled" : setting] = value;
-          }
-          post({ cmd: "setToggle", setting, value });
-        });
-      });
-    }
+    mac("wireToggles");
 
     window.addEventListener("keydown", (e) => {
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
@@ -5896,7 +5366,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    if (IS_MAC) setupMacSettingsLayout();
+    mac("setupSettingsLayout");
     captureI18nDefaults();
     wireEvents();
     wireNetworkMonitor();

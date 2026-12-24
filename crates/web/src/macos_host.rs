@@ -151,9 +151,12 @@ fn parse_range(value: &str, length: u64) -> Option<(u64, u64)> {
     (start <= end).then_some((start, end))
 }
 
-/// Largest body of one partial response. The handler runs on the main thread, and media loaders
-/// ask for `bytes=0-` of files that can be gigabytes long; they request the rest afterwards.
+/// Largest body of one partial response. Media loaders ask for `bytes=0-` of files that can be
+/// gigabytes long; they request the rest afterwards.
 const MAX_RANGE_BYTES: u64 = 8 * 1024 * 1024;
+/// Largest file sent whole to a request without `Range`; a longer one gets its first
+/// [`MAX_RANGE_BYTES`] as a partial response, so one `fetch()` cannot load gigabytes (REPORT BUG-05).
+const MAX_WHOLE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Reads the file, or the requested byte range of it (media seeking needs ranges).
 fn read(path: &Path, range: Option<&str>) -> std::io::Result<Response<Cow<'static, [u8]>>> {
@@ -168,7 +171,11 @@ fn read(path: &Path, range: Option<&str>) -> std::io::Result<Response<Cow<'stati
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::ACCEPT_RANGES, "bytes");
     let mut body = Vec::new();
-    if let Some((start, end)) = range.and_then(|r| parse_range(r, length)) {
+    let whole_too_long = (range.is_none() && length > MAX_WHOLE_BYTES).then(|| (0, length - 1));
+    if let Some((start, end)) = range
+        .and_then(|r| parse_range(r, length))
+        .or(whole_too_long)
+    {
         let end = end.min(start.saturating_add(MAX_RANGE_BYTES - 1));
         file.seek(SeekFrom::Start(start))?;
         file.take(end - start + 1).read_to_end(&mut body)?;
@@ -224,6 +231,7 @@ impl WebWallpaperView {
             .canonicalize()
             .ok()
             .filter(|_| entry_disk.is_file())
+            .map(Arc::new)
             .ok_or(WebError::EntryNotFound(entry_disk))?;
 
         let user = config
@@ -257,9 +265,14 @@ impl WebWallpaperView {
             builder = builder.with_initialization_script(script);
         }
         let webview = builder
-            .with_custom_protocol(
+            .with_asynchronous_custom_protocol(
                 WALLPAPER_PROTOCOL_SCHEME.to_string(),
-                move |_id, request| serve(&root, &request),
+                move |_id, request, responder| {
+                    // Files are read off the main thread, which also runs the render loop
+                    // (REPORT BUG-05).
+                    let root = Arc::clone(&root);
+                    std::thread::spawn(move || responder.respond(serve(&root, &request)));
+                },
             )
             .with_ipc_handler(move |request| {
                 if let Ok(mut inbox) = ipc_sink.lock() {
@@ -638,6 +651,41 @@ mod tests {
             .unwrap();
         let response = serve(&root, &ranged);
         assert_eq!(response.body().len() as u64, MAX_RANGE_BYTES);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_whole_file_request_is_capped_above_the_limit() {
+        let root = std::env::temp_dir().join(format!("frame-web-whole-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // Sparse files: nothing is written to disk.
+        File::create(root.join("small.bin"))
+            .unwrap()
+            .set_len(MAX_RANGE_BYTES + 1)
+            .unwrap();
+        File::create(root.join("huge.bin"))
+            .unwrap()
+            .set_len(MAX_WHOLE_BYTES + 1)
+            .unwrap();
+        let root = root.canonicalize().unwrap();
+        let whole = |name: &str| {
+            let request = Request::builder()
+                .uri(format!("frame://localhost/{name}"))
+                .body(Vec::new())
+                .unwrap();
+            serve(&root, &request)
+        };
+
+        let small = whole("small.bin");
+        assert_eq!(small.status(), StatusCode::OK);
+        assert_eq!(small.body().len() as u64, MAX_RANGE_BYTES + 1);
+        let huge = whole("huge.bin");
+        assert_eq!(huge.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(huge.body().len() as u64, MAX_RANGE_BYTES);
+        assert_eq!(
+            huge.headers()[header::CONTENT_RANGE],
+            format!("bytes 0-{}/{}", MAX_RANGE_BYTES - 1, MAX_WHOLE_BYTES + 1)
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

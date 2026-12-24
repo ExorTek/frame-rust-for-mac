@@ -99,6 +99,8 @@ impl UiApp {
                     ),
                     Job::Workshop(id) => {
                         self.rescan_library();
+                        // Announced here, so the folder watcher must not repeat it.
+                        let _ = self.watcher.poll_changes();
                         (
                             "ok",
                             self.tr_ui_fmt(

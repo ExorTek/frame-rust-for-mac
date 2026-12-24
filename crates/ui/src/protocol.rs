@@ -91,33 +91,6 @@ pub const UI_ORIGIN: &str = "frameui://localhost";
 #[cfg(not(windows))]
 pub const UI_ENTRY_URL: &str = "frameui://localhost/index.html";
 
-/// The embedded assets are written for Windows; on macOS their origin is rewritten and the page
-/// is tagged with the platform.
-fn platform_asset(body: Cow<'static, str>) -> Cow<'static, [u8]> {
-    #[cfg(not(target_os = "macos"))]
-    {
-        match body {
-            Cow::Borrowed(text) => Cow::Borrowed(text.as_bytes()),
-            Cow::Owned(text) => Cow::Owned(text.into_bytes()),
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        Cow::Owned(crate::platform::adapt_asset(&body, &format!("{UI_ORIGIN}/")).into_bytes())
-    }
-}
-
-/// The UI asset `served` (its URL path): the embedded copy, or in UI dev mode (macOS debug builds
-/// with `FRAME_UI_DEV=1`) the file in the source tree.
-fn asset(served: &str, embedded: &'static str) -> Cow<'static, str> {
-    #[cfg(all(target_os = "macos", debug_assertions))]
-    if let Some(text) = crate::dev_assets::read(served) {
-        return Cow::Owned(text);
-    }
-    let _ = served;
-    Cow::Borrowed(embedded)
-}
-
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const PICKER_JS: &str = include_str!("../assets/picker.js");
 const PICKER_CSS: &str = include_str!("../assets/picker.css");
@@ -180,73 +153,53 @@ pub fn serve_ui_request(
     let raw_path = request.uri().path();
     let trimmed = raw_path.trim_start_matches('/');
 
+    #[cfg(target_os = "macos")]
+    if let Some(response) = crate::platform::serve_asset(trimmed, language) {
+        return response;
+    }
     match trimmed {
-        "" | "index.html" => text_response(
-            StatusCode::OK,
-            "text/html; charset=utf-8",
-            asset("index.html", INDEX_HTML),
-        ),
-        "styles.css" => text_response(
-            StatusCode::OK,
-            "text/css; charset=utf-8",
-            asset("styles.css", STYLES_CSS),
-        ),
-        #[cfg(target_os = "macos")]
-        "macos.css" => text_response(
-            StatusCode::OK,
-            "text/css; charset=utf-8",
-            asset("macos.css", crate::platform::CSS),
-        ),
+        "" | "index.html" => text_response(StatusCode::OK, "text/html; charset=utf-8", INDEX_HTML),
+        "styles.css" => text_response(StatusCode::OK, "text/css; charset=utf-8", STYLES_CSS),
         "app.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            asset("app.js", APP_JS),
+            APP_JS,
         ),
         "previews.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            asset("previews.js", PREVIEWS_JS),
+            PREVIEWS_JS,
         ),
         "picker.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            asset("picker.js", PICKER_JS),
+            PICKER_JS,
         ),
-        "picker.css" => text_response(
-            StatusCode::OK,
-            "text/css; charset=utf-8",
-            asset("picker.css", PICKER_CSS),
-        ),
+        "picker.css" => text_response(StatusCode::OK, "text/css; charset=utf-8", PICKER_CSS),
         "youtube.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            asset("youtube.js", YOUTUBE_JS),
+            YOUTUBE_JS,
         ),
         "music.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
-            asset("music.js", MUSIC_JS),
+            MUSIC_JS,
         ),
         "i18n/zh-CN.json" if language == "zh-CN" => text_response(
             StatusCode::OK,
             "application/json; charset=utf-8",
-            asset("i18n/zh-CN.json", ZH_CN_JSON),
+            ZH_CN_JSON,
         ),
-        "i18n/tr.json" if language == "tr" => text_response(
-            StatusCode::OK,
-            "application/json; charset=utf-8",
-            asset("i18n/tr.json", TR_JSON),
-        ),
-        "i18n/es.json" if language == "es" => text_response(
-            StatusCode::OK,
-            "application/json; charset=utf-8",
-            asset("i18n/es.json", ES_JSON),
-        ),
-        "i18n/ar.json" if language == "ar" => text_response(
-            StatusCode::OK,
-            "application/json; charset=utf-8",
-            asset("i18n/ar.json", AR_JSON),
-        ),
+        "i18n/tr.json" if language == "tr" => {
+            text_response(StatusCode::OK, "application/json; charset=utf-8", TR_JSON)
+        }
+        "i18n/es.json" if language == "es" => {
+            text_response(StatusCode::OK, "application/json; charset=utf-8", ES_JSON)
+        }
+        "i18n/ar.json" if language == "ar" => {
+            text_response(StatusCode::OK, "application/json; charset=utf-8", AR_JSON)
+        }
         "logo.png" => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/png")
@@ -267,11 +220,16 @@ pub fn serve_ui_request(
 }
 
 /// Directory storing on-disk static JPEG grid thumbnails (`%LOCALAPPDATA%\frame-rust\thumbs`).
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 fn thumbnail_cache_dir() -> PathBuf {
-    let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("thumbs")
 }
+
+#[cfg(target_os = "macos")]
+use crate::platform::thumbnail_cache_dir;
 
 /// Directory storing on-disk static JPEG grid thumbnails (`%LOCALAPPDATA%\frame-rust\thumbs`).
 ///
@@ -311,7 +269,6 @@ pub fn is_video_preview_path(path: &Path) -> bool {
         })
 }
 
-#[cfg(windows)]
 /// RAII guard for per-call COM initialization on the protocol handler thread.
 #[cfg(windows)]
 struct ComInitGuard {
@@ -342,7 +299,6 @@ impl Drop for ComInitGuard {
     }
 }
 
-#[cfg(windows)]
 /// RAII guard ensuring a GDI `HBITMAP` is released with `DeleteObject`.
 #[cfg(windows)]
 struct OwnedBitmap(HBITMAP);
@@ -375,7 +331,6 @@ impl Drop for OwnedDc {
     }
 }
 
-#[cfg(windows)]
 /// RAII guard pairing `MFStartup` with `MFShutdown`.
 #[cfg(windows)]
 struct MfInitGuard;
@@ -1030,13 +985,15 @@ fn serve_preview(
 fn text_response(
     status: StatusCode,
     content_type: &'static str,
-    body: Cow<'static, str>,
+    body: &'static str,
 ) -> Response<Cow<'static, [u8]>> {
+    #[cfg(target_os = "macos")]
+    let body = crate::platform::adapt_embedded_asset(body);
     Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::CACHE_CONTROL, "no-store")
-        .body(platform_asset(body))
+        .body(Cow::Borrowed(body.as_bytes()))
         .unwrap_or_else(|_| Response::new(Cow::Borrowed(b"".as_slice())))
 }
 

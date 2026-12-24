@@ -26,6 +26,8 @@ use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
+use crate::macos_clone;
+use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
 #[path = "macos_music.rs"]
@@ -52,6 +54,30 @@ const POLL: Duration = Duration::from_millis(100);
 const WEB_POLL: Duration = Duration::from_millis(33);
 /// Wait of a still image once every display has drawn. A display change or a stop ends it early.
 const IMAGE_IDLE_WAIT: Duration = Duration::from_secs(5);
+/// Wait of a still image with added music, so that the music follows pause and mute rules soon.
+const IMAGE_MUSIC_WAIT: Duration = Duration::from_millis(500);
+
+/// Paces frames against a deadline that moves by one frame per tick, so the time spent polling
+/// and rendering, and an overshoot of the previous wait, do not stretch the frame period.
+#[derive(Debug, Default)]
+pub(crate) struct FramePacer {
+    deadline: Option<Instant>,
+}
+
+impl FramePacer {
+    /// How long to wait after a frame that ended at `now`. A deadline that is already past moves
+    /// to `now`, so a stall is not caught up with a burst of frames.
+    pub(crate) fn wait(&mut self, frame: Duration, now: Instant) -> Duration {
+        let next = self.deadline.map_or(now + frame, |d| d + frame).max(now);
+        self.deadline = Some(next);
+        next - now
+    }
+
+    /// Forgets the deadline while no frame is due (paused or static).
+    pub(crate) fn reset(&mut self) {
+        self.deadline = None;
+    }
+}
 
 /// Shows a still image behind the desktop icons on every display until Ctrl-C.
 pub(crate) fn cmd_run_image(args: &[String]) -> Result<(), String> {
@@ -87,8 +113,9 @@ fn run_image(
     let stop = options.stop_flag()?;
     // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
-    // A still image never pauses.
-    host.set_pause_sampling(false);
+    let mut music = AddedMusic::start(options);
+    // A still image never pauses; only added music follows the pause rules.
+    host.set_pause_sampling(music.is_some());
 
     let config = GpuContextConfig::default();
     let instance = GpuContext::create_instance(config);
@@ -149,7 +176,13 @@ fn run_image(
         }
         let drawn = surfaces.values().all(|(_, dirty)| !*dirty);
         reveal.update(host, drawn);
-        Ok(if drawn { IMAGE_IDLE_WAIT } else { POLL })
+        let idle_wait = if let Some(music) = music.as_mut() {
+            music.update(events);
+            IMAGE_MUSIC_WAIT
+        } else {
+            IMAGE_IDLE_WAIT
+        };
+        Ok(if drawn { idle_wait } else { POLL })
     })
 }
 
@@ -162,6 +195,16 @@ struct RunOptions {
     /// Stop when stdin closes, so a worker never outlives the UI that started it.
     exit_on_stdin_eof: bool,
     pause_policy: PausePolicy,
+    /// Idle time after which the wallpaper covers the desktop icons (#113); `None` when off.
+    icon_cover_after: Option<Duration>,
+    /// The worker's flags when they name added music (`--music`, #118), else empty.
+    music_flags: Vec<String>,
+    /// Whether the wallpaper may make sound; muted for good, added music does not start.
+    audible: bool,
+    /// Mute while another app plays sound; read by runners without a sound of their own.
+    other_audio: OtherAudioSettings,
+    /// Clone mode on every display with one decode for a video (#85, experimental).
+    single_decode: bool,
 }
 
 impl RunOptions {
@@ -172,7 +215,20 @@ impl RunOptions {
             announce_ready: parse_str_flag(args, "--ready-event").is_some(),
             exit_on_stdin_eof: args.iter().any(|a| a == "--exit-on-stdin-eof"),
             pause_policy: PausePolicy::default(),
+            icon_cover_after: None,
+            music_flags: Vec::new(),
+            audible: false,
+            other_audio: OtherAudioSettings::default(),
+            single_decode: false,
         }
+    }
+
+    /// The music added to the wallpaper, if any and the wallpaper is not muted for good.
+    fn start_music(&self) -> Option<OwnMusic> {
+        if self.music_flags.is_empty() {
+            return None;
+        }
+        OwnMusic::start(&self.music_flags, !self.audible)
     }
 
     fn stop_flag(&self) -> Result<Arc<AtomicBool>, String> {
@@ -187,6 +243,30 @@ impl RunOptions {
             });
         }
         Ok(stop)
+    }
+}
+
+/// Added music (#118) for a wallpaper without sound of its own: a still image or a scene.
+struct AddedMusic {
+    music: OwnMusic,
+    other: OtherAudioMute,
+}
+
+impl AddedMusic {
+    fn start(options: &RunOptions) -> Option<Self> {
+        let music = options.start_music()?;
+        Some(Self {
+            music,
+            other: OtherAudioMute::new(&options.other_audio, true),
+        })
+    }
+
+    /// Silent while every display is paused, another app plays sound or a Mute rule applies.
+    fn update(&mut self, events: &HostFrameEvents) {
+        let paused = events.all_monitors_paused();
+        self.other.set_paused(paused);
+        self.music
+            .update(paused, self.other.active() || events.app_rule_mute);
     }
 }
 
@@ -233,14 +313,21 @@ fn stop_on_ctrl_c() -> Result<Arc<AtomicBool>, String> {
 /// `track_cursor`: whether the wallpaper follows the cursor or takes clicks; image and video do
 /// not, and then the host reads neither the cursor nor the window list for it.
 fn open_host(options: &RunOptions, track_cursor: bool) -> Result<DesktopHost, String> {
-    DesktopHost::new(DesktopHostConfig {
+    let mut host = DesktopHost::new(DesktopHostConfig {
         enable_raw_mouse_input: track_cursor,
         target_monitor: options.monitor.clone(),
         start_hidden: options.announce_ready,
         pause_policy: options.pause_policy.clone(),
         ..DesktopHostConfig::default()
     })
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    host.set_icon_cover_after(options.icon_cover_after);
+    Ok(host)
+}
+
+/// The idle time after which the desktop icons are covered; `0` minutes is off.
+fn icon_cover_after(minutes: u32) -> Option<Duration> {
+    (minutes > 0).then(|| Duration::from_secs(u64::from(minutes.min(1440)) * 60))
 }
 
 fn print_monitors(host: &DesktopHost) {
@@ -338,12 +425,32 @@ fn run_video(
     let stop = options.stop_flag()?;
     // `players` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
+    if options.single_decode
+        && macos_clone::can_share(
+            &display_sizes(&host),
+            config.scale_mode == VideoScaleMode::Center,
+        )
+    {
+        return run_video_clone(
+            &lib,
+            host,
+            &stop,
+            path,
+            config,
+            unmute,
+            other_audio,
+            options,
+        );
+    }
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     for window in host.windows() {
         let player = start_player(&lib, window, path, config)?;
         players.insert(window.monitor().device_name.clone(), player);
     }
-    route_audio(&host, &mut players, unmute)?;
+    // Added music plays in place of the video's sound.
+    let mut music = options.start_music();
+    let video_sound = unmute && music.is_none();
+    route_audio(&host, &mut players, video_sound)?;
     let mut other = OtherAudioMute::new(other_audio, unmute);
     let mut silenced = false;
 
@@ -374,7 +481,10 @@ fn run_video(
         other.set_paused(events.all_monitors_paused());
         // Another app's sound or a Mute rule for the front app.
         let silence = other.active() || events.app_rule_mute;
-        if unmute && (!events.topology_diff.is_empty() || silence != silenced) {
+        if let Some(music) = music.as_mut() {
+            music.update(events.all_monitors_paused(), silence);
+        }
+        if video_sound && (!events.topology_diff.is_empty() || silence != silenced) {
             silenced = silence;
             route_audio(host, &mut players, !silence)?;
         }
@@ -407,13 +517,102 @@ fn run_video(
                     .map_err(|e| e.to_string())?;
             }
         } else {
-            let drawn = players
-                .values()
-                .all(|p| p.query_stats().video_width.is_some());
+            // Two property reads, not the eleven of `query_stats` (REPORT PERF-15).
+            let drawn = players.values().all(VideoPlayer::is_video_ready);
             reveal.update(host, drawn);
         }
         Ok(POLL)
     })
+}
+
+/// The pixel size of every display of the host.
+fn display_sizes(host: &DesktopHost) -> Vec<(u32, u32)> {
+    host.windows()
+        .iter()
+        .map(|w| (w.monitor().bounds.width(), w.monitor().bounds.height()))
+        .collect()
+}
+
+/// Clone mode with one decoder (#85): one player whose picture every display shows. It follows
+/// the pause state of all displays together, and is started again when the displays change.
+#[allow(clippy::too_many_arguments)]
+fn run_video_clone(
+    lib: &Arc<MpvLibrary>,
+    mut host: DesktopHost,
+    stop: &AtomicBool,
+    path: &Path,
+    config: &VideoPlayerConfig,
+    unmute: bool,
+    other_audio: &OtherAudioSettings,
+    options: &RunOptions,
+) -> Result<(), String> {
+    // Declared after `host`, so it is dropped before the windows it draws into.
+    let mut player = Some(start_clone_player(lib, &host, path, config)?);
+    let mut music = options.start_music();
+    let video_sound = unmute && music.is_none();
+    let mut other = OtherAudioMute::new(other_audio, unmute);
+    let mut silenced = None;
+    println!(
+        "Video wallpaper `{}` in Clone mode: one decoder for {} displays. Press Ctrl-C to stop.",
+        path.display(),
+        host.windows().len()
+    );
+    print_monitors(&host);
+
+    let mut reveal = Reveal::new(options);
+    run_until_stopped(&mut host, stop, options.max_seconds, |host, events| {
+        if !events.topology_diff.is_empty() {
+            // Removed windows stay alive until the next poll, after the old player is gone.
+            player = None;
+            player = Some(start_clone_player(lib, host, path, config)?);
+            silenced = None;
+        }
+        let player = player.as_mut().ok_or("no video player")?;
+        let paused = events.all_monitors_paused();
+        other.set_paused(paused);
+        let silence = other.active() || events.app_rule_mute;
+        if let Some(music) = music.as_mut() {
+            music.update(paused, silence);
+        }
+        if silenced != Some(silence) {
+            silenced = Some(silence);
+            player
+                .set_muted(!video_sound || silence)
+                .map_err(|e| e.to_string())?;
+        }
+        for event in player.drain_events_detailed() {
+            if let MpvEventKind::EndFile { reason, error } = event
+                && reason == MPV_END_FILE_REASON_ERROR
+            {
+                return Err(format!("mpv could not play the file (error {error})"));
+            }
+        }
+        if reveal.pending() {
+            reveal.update(host, player.is_video_ready());
+        } else {
+            player.set_paused(paused).map_err(|e| e.to_string())?;
+        }
+        Ok(POLL)
+    })
+}
+
+/// One player for every window of `host`, rendering at the size of the largest display.
+fn start_clone_player(
+    lib: &Arc<MpvLibrary>,
+    host: &DesktopHost,
+    path: &Path,
+    config: &VideoPlayerConfig,
+) -> Result<VideoPlayer, String> {
+    let windows: Vec<(&WallpaperWindow, (u32, u32))> = host
+        .windows()
+        .iter()
+        .map(|w| (w, (w.monitor().bounds.width(), w.monitor().bounds.height())))
+        .collect();
+    let size = macos_clone::picture_size(&display_sizes(host));
+    let player = VideoPlayer::attach_shared(lib, &windows, size, config.clone())
+        .map_err(|e| e.to_string())?;
+    player.load_file(path).map_err(|e| e.to_string())?;
+    Ok(player)
 }
 
 fn start_player(
@@ -669,9 +868,12 @@ fn run_web(
     let mut host = open_host(options, true)?;
     let mut views: HashMap<String, WebWallpaperView> = HashMap::new();
     let owner = audio_owner(&host, |_| true);
+    // Added music plays in place of the page's sound.
+    let mut music = options.start_music();
+    let pages_muted = config.muted || music.is_some();
     for window in host.windows() {
         let name = window.monitor().device_name.clone();
-        let muted = config.muted || owner.as_ref() != Some(&name);
+        let muted = pages_muted || owner.as_ref() != Some(&name);
         views.insert(name, start_view(window, config, muted)?);
     }
 
@@ -704,7 +906,11 @@ fn run_web(
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
         other.set_paused(events.all_monitors_paused());
-        let muted = config.muted || other.active() || events.app_rule_mute;
+        let silence = other.active() || events.app_rule_mute;
+        if let Some(music) = music.as_mut() {
+            music.update(events.all_monitors_paused(), silence);
+        }
+        let muted = pages_muted || silence;
         for (name, view) in &mut views {
             // One view's failed script must not stop the other displays.
             log_view_error(view.pump_ipc());
@@ -832,9 +1038,12 @@ fn build_scene(
     let (gpu, targets) = scene_targets(host)?;
     let format = target_format(&targets)?;
     let (mut max_w, mut max_h) = (1, 1);
+    let mut backing_scale = f32::INFINITY;
     for window in host.windows() {
-        let bounds = window.monitor().bounds;
+        let monitor = window.monitor();
+        let bounds = monitor.bounds;
         (max_w, max_h) = (max_w.max(bounds.width()), max_h.max(bounds.height()));
+        backing_scale = backing_scale.min(monitor.scale_factor());
     }
 
     let display = setup
@@ -851,6 +1060,8 @@ fn build_scene(
     if !overrides.is_empty() {
         assets = assets.with_user_property_overrides(overrides);
     }
+    quality.scene_target_scale =
+        authored_scale((max_w, max_h), backing_scale, authored_size(&assets));
     let mut renderer = SceneRenderer::load_for_viewport_with_quality(
         &gpu,
         &assets,
@@ -870,6 +1081,31 @@ fn build_scene(
     })
 }
 
+/// The scene's own canvas size (`general.orthogonalprojection`), if the scene file gives one.
+fn authored_size(assets: &SceneAssetSource) -> Option<(u32, u32)> {
+    let doc = frame_scene::SceneDocument::parse_str(&assets.read_scene_json()?).ok()?;
+    let projection = doc.general.orthogonalprojection?;
+    (projection.width > 0 && projection.height > 0).then_some((projection.width, projection.height))
+}
+
+/// The size factor for a scene's full-frame target on a display of `physical` pixels. A scene
+/// authored smaller than the display renders its effects at its own size instead of the full
+/// Retina pixel count, but never below the display's size in points. The swapchain stays at
+/// `physical`, so the final blit upsamples once.
+fn authored_scale(physical: (u32, u32), backing_scale: f32, authored: Option<(u32, u32)>) -> f32 {
+    let Some((aw, ah)) = authored else {
+        return 1.0;
+    };
+    let (pw, ph) = (physical.0.max(1) as f32, physical.1.max(1) as f32);
+    let floor = if backing_scale.is_finite() && backing_scale > 1.0 {
+        1.0 / backing_scale
+    } else {
+        1.0
+    };
+    // The smallest size at which the authored canvas still covers the display pixel for pixel.
+    (aw as f32 / pw).max(ah as f32 / ph).clamp(floor, 1.0)
+}
+
 /// Renders a scene behind the desktop icons on every display. Scene sound is not played on macOS
 /// yet.
 fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
@@ -877,6 +1113,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, true)?;
     let mut bundle = Some(build_scene(setup, &host)?);
+    let mut music = AddedMusic::start(options);
     let b = current(&mut bundle)?;
 
     let report = b.renderer.report();
@@ -901,6 +1138,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let speed = display.playback_speed.clamp(0.25, 2.0);
     let mut time = 0.0f32;
     let mut last_frame: Option<Instant> = None;
+    let mut pacer = FramePacer::default();
     let mut feeds = Feeds::with_frame_interval(frame);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
@@ -957,14 +1195,17 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         if !events.all_monitors_paused() {
             feeds.feed_scene(renderer);
         }
+        if let Some(music) = music.as_mut() {
+            music.update(events);
+        }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<String> = targets
-            .iter()
+        let due: Vec<_> = targets
+            .iter_mut()
             .filter(|(name, t)| !t.drawn || (!is_static && !is_paused(events, name)))
-            .map(|(name, _)| name.clone())
             .collect();
-        if due.is_empty() {
+        let any_due = !due.is_empty();
+        if !any_due {
             last_frame = None;
         } else {
             if let Some(last) = last_frame {
@@ -972,10 +1213,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             }
             last_frame = Some(started);
         }
-        for name in &due {
-            let Some(target) = targets.get_mut(name) else {
-                continue;
-            };
+        for (name, target) in due {
             let cursor = events
                 .cursor
                 .as_ref()
@@ -996,10 +1234,11 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         // Nothing plays them, and the renderer queues them until they are taken.
         drop(renderer.take_sound_ops());
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if due.is_empty() && !gpu.is_device_lost() {
+        Ok(if !any_due && !gpu.is_device_lost() {
+            pacer.reset();
             POLL
         } else {
-            frame.saturating_sub(started.elapsed())
+            pacer.wait(frame, Instant::now())
         })
     })
 }
@@ -1117,6 +1356,7 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         .playback_speed
         .clamp(0.25, 2.0);
     let mut last_frame: Option<Instant> = None;
+    let mut pacer = FramePacer::default();
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
@@ -1160,22 +1400,19 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<String> = targets
-            .iter()
+        let due: Vec<_> = targets
+            .iter_mut()
             .filter(|(name, t)| !t.drawn || !is_paused(events, name))
-            .map(|(name, _)| name.clone())
             .collect();
-        if due.is_empty() {
+        let any_due = !due.is_empty();
+        if !any_due {
             last_frame = None;
         } else {
             let dt = last_frame.map_or(0.0, |last| (started - last).as_secs_f32());
             renderer.step(dt * speed);
             last_frame = Some(started);
         }
-        for name in &due {
-            let Some(target) = targets.get_mut(name) else {
-                continue;
-            };
+        for (_, target) in due {
             match target.surface.render_live2d_frame(gpu, renderer) {
                 Ok(()) => target.drawn = true,
                 // No drawable right now, for example while the window is covered.
@@ -1186,10 +1423,11 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
             }
         }
         reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if due.is_empty() && !gpu.is_device_lost() {
+        Ok(if !any_due && !gpu.is_device_lost() {
+            pacer.reset();
             POLL
         } else {
-            frame.saturating_sub(started.elapsed())
+            pacer.wait(frame, Instant::now())
         })
     })
 }
@@ -1218,6 +1456,7 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
     let settings = AppSettings::load_or_default(&AppSettings::default_path())?;
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
     let setup = SceneSetup {
         path: &path,
         settings_path: &path,
@@ -1238,6 +1477,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     let settings = AppSettings::load_or_default(&AppSettings::default_path())?;
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
     let setup = SceneSetup {
         path: &path,
         settings_path: &path,
@@ -1364,6 +1604,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
     let settings = AppSettings::load_or_default(&config_path)?;
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
     music_wallpaper::run(&settings, target_fps(args, &settings), &options)
 }
 
@@ -1429,12 +1670,21 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
     };
     let media = resolve_media(&path)?;
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
+    options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
 
     let volume =
         parse_opt_u64_flag(args, "--volume").map_or(settings.master_volume, |v| v.min(100) as u8);
     let unmute = volume > 0
         && !args.iter().any(|a| a == "--mute")
         && (args.iter().any(|a| a == "--unmute") || !settings.muted);
+    if parse_str_flag(args, "--music").is_some() {
+        options.music_flags = args.to_vec();
+    }
+    options.audible = unmute;
+    options.single_decode = settings.single_decode_clone
+        && settings.display_mode.eq_ignore_ascii_case("clone")
+        && options.monitor.is_none();
+    options.other_audio = OtherAudioSettings::from_settings(&settings);
     let display = settings.display_override_for_path(&path);
     match media {
         Media::Image(file) => {
@@ -1485,12 +1735,72 @@ mod tests {
     use super::*;
 
     #[test]
+    fn icon_cover_is_off_at_zero_and_capped_at_a_day() {
+        assert_eq!(icon_cover_after(0), None);
+        assert_eq!(icon_cover_after(5), Some(Duration::from_secs(300)));
+        assert_eq!(icon_cover_after(10_000), Some(Duration::from_secs(86_400)));
+    }
+
+    #[test]
+    fn frame_pacer_keeps_the_period_when_a_frame_runs_late() {
+        let frame = Duration::from_millis(30);
+        let t0 = Instant::now();
+        let mut pacer = FramePacer::default();
+        // First frame: a full frame from now.
+        assert_eq!(pacer.wait(frame, t0), frame);
+        // The wait overshot by 2 ms and the frame took 5 ms: the deadline still moves by 30 ms.
+        let now = t0 + frame + Duration::from_millis(7);
+        assert_eq!(pacer.wait(frame, now), Duration::from_millis(23));
+        // Far behind: no burst, the deadline restarts at now.
+        let late = t0 + Duration::from_millis(500);
+        assert_eq!(pacer.wait(frame, late), Duration::ZERO);
+        assert_eq!(pacer.wait(frame, late), frame);
+        pacer.reset();
+        let later = late + Duration::from_secs(1);
+        assert_eq!(pacer.wait(frame, later), frame);
+    }
+
+    /// The scene target size `authored_scale` gives on a display of `physical` pixels.
+    fn target(physical: (u32, u32), backing: f32, authored: Option<(u32, u32)>) -> (u32, u32) {
+        let f = authored_scale(physical, backing, authored);
+        (
+            (physical.0 as f32 * f).round() as u32,
+            (physical.1 as f32 * f).round() as u32,
+        )
+    }
+
+    #[test]
+    fn authored_scale_caps_a_small_scene_on_retina() {
+        // 14-inch-class panel, 1080p scene: about 1920 wide, display aspect kept.
+        assert_eq!(target((3456, 2234), 2.0, Some((1920, 1080))), (1920, 1241));
+        // 4K scene: full resolution.
+        assert_eq!(target((3456, 2234), 2.0, Some((3840, 2160))), (3456, 2234));
+        // Tiny scene: not below the size in points.
+        assert_eq!(target((3456, 2234), 2.0, Some((640, 360))), (1728, 1117));
+        // Portrait display, landscape 1080p scene: the width decides.
+        assert_eq!(target((2160, 3840), 2.0, Some((1920, 1080))), (1920, 3413));
+    }
+
+    #[test]
+    fn authored_scale_leaves_other_cases_alone() {
+        // Non-Retina display.
+        assert_eq!(authored_scale((1920, 1080), 1.0, Some((1280, 720))), 1.0);
+        // No authored size (perspective or `auto` scene).
+        assert_eq!(authored_scale((3456, 2234), 2.0, None), 1.0);
+        // No display reported a scale.
+        assert_eq!(
+            authored_scale((3456, 2234), f32::INFINITY, Some((1920, 1080))),
+            1.0
+        );
+    }
+
+    #[test]
     fn video_config_follows_the_display_override() {
-        for (x, y, vf) in [
-            (false, false, None),
-            (true, false, Some("hflip")),
-            (false, true, Some("vflip")),
-            (true, true, Some("hflip,vflip")),
+        for (x, y, rotate_180, render_flip_y) in [
+            (false, false, false, true),
+            (true, false, true, false),
+            (false, true, false, false),
+            (true, true, true, true),
         ] {
             let display = frame_scene::WallpaperDisplayOverride {
                 alignment: "contain".into(),
@@ -1502,8 +1812,11 @@ mod tests {
             let config = video_config(&display, 40);
             assert_eq!((config.flip_x, config.flip_y), (x, y));
             assert_eq!(
-                frame_video::player::mpv_flip_vf(config.flip_x, config.flip_y),
-                vf
+                frame_video::player::render_flip(config.flip_x, config.flip_y),
+                frame_video::player::RenderFlip {
+                    rotate_180,
+                    render_flip_y
+                }
             );
             assert_eq!(config.scale_mode, VideoScaleMode::parse("contain").unwrap());
             assert!((config.speed - 1.5).abs() < f64::EPSILON);

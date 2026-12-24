@@ -12,6 +12,9 @@ mod notify;
 #[cfg(target_os = "macos")]
 #[path = "macos/process.rs"]
 mod process;
+#[cfg(target_os = "macos")]
+#[path = "macos/qos.rs"]
+mod qos;
 pub mod sound;
 #[cfg(target_os = "macos")]
 #[path = "macos/subprocess.rs"]

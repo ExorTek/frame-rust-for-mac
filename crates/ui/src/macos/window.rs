@@ -1,22 +1,21 @@
 //! The manager window: a titled `NSWindow` hosting the `wry` web view, with the same API as the
 //! Win32 window module.
 
-use std::cell::Cell;
-use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::Sel;
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2::runtime::{AnyObject, Sel};
+use objc2::{MainThreadMarker, MainThreadOnly, class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSBackingStoreType,
-    NSEventMask, NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponseOK, NSOpenPanel, NSView,
-    NSWindow, NSWindowStyleMask,
+    NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSModalResponseOK,
+    NSOpenPanel, NSView, NSWindow, NSWindowStyleMask,
 };
-use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSArray, NSDate, NSDefaultRunLoopMode, NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::{
     AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
 };
@@ -24,12 +23,17 @@ use serde::Serialize;
 
 const MIN_WINDOW_WIDTH: f64 = 960.0;
 const MIN_WINDOW_HEIGHT: f64 = 600.0;
-/// Web view messages arrive without an `NSEvent`, so waits stay short while it is open.
-const MAX_OPEN_WAIT_MS: u32 = 50;
-const MAX_CLOSED_WAIT_MS: u32 = 250;
 
-thread_local! {
-    static WINDOW_OPEN: Cell<bool> = const { Cell::new(false) };
+/// Set once the loop has waited for events, so `NSApp` exists before another thread posts to it.
+static LOOP_STARTED: AtomicBool = AtomicBool::new(false);
+/// A wake event is queued and not yet picked up by a wait; later wakes need no second event.
+static WAKE_POSTED: AtomicBool = AtomicBool::new(false);
+/// The window opened since the last [`take_window_opened`].
+static WINDOW_OPENED: AtomicBool = AtomicBool::new(false);
+
+/// Whether the window opened since the last call.
+pub(crate) fn take_window_opened() -> bool {
+    WINDOW_OPENED.swap(false, Ordering::AcqRel)
 }
 
 /// Accent palette applied to the web UI.
@@ -55,8 +59,43 @@ pub enum WindowSyncEvent {
     VisibleSized(u32, u32),
 }
 
-/// Signaled by a second launch of the app.
-pub type WakeHandle = Arc<UnixDatagram>;
+/// Set by a second launch of the app (see `instance.rs`).
+pub type WakeHandle = Arc<AtomicBool>;
+
+/// Ends the loop's current wait. Callable from any thread.
+///
+/// Web view messages and background results arrive without an `NSEvent`, so the wait would not
+/// end on its own (REPORT PERF-13). This posts an application-defined event, which ends it.
+pub(crate) fn wake_main_loop() {
+    if !LOOP_STARTED.load(Ordering::Acquire) || WAKE_POSTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    autoreleasepool(|_| {
+        // SAFETY: `otherEventWithType:...` takes these argument types and returns an
+        // autoreleased `NSEvent` (or nil), kept alive by the pool. `NSApp` exists because the
+        // loop has started, and `postEvent:atStart:` may be called from any thread (AppKit docs).
+        unsafe {
+            let event: *mut AnyObject = msg_send![
+                class!(NSEvent),
+                otherEventWithType: NSEventType::ApplicationDefined,
+                location: NSPoint::new(0.0, 0.0),
+                modifierFlags: NSEventModifierFlags::empty(),
+                timestamp: 0.0_f64,
+                windowNumber: 0_isize,
+                context: std::ptr::null_mut::<AnyObject>(),
+                subtype: 0_i16,
+                data1: 0_isize,
+                data2: 0_isize
+            ];
+            if event.is_null() {
+                WAKE_POSTED.store(false, Ordering::Release);
+                return;
+            }
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let _: () = msg_send![app, postEvent: event, atStart: false];
+        }
+    });
+}
 
 /// The dialog owner; `NSOpenPanel` runs app-modal and needs none.
 #[derive(Debug, Clone, Copy)]
@@ -104,7 +143,7 @@ impl UiWindow {
         window.center();
         let view = window.contentView().ok_or("window has no content view")?;
         let this = Self { mtm, window, view };
-        WINDOW_OPEN.set(true);
+        WINDOW_OPENED.store(true, Ordering::Release);
         this.focus();
         Ok(this)
     }
@@ -185,7 +224,6 @@ impl UiWindow {
 
 impl Drop for UiWindow {
     fn drop(&mut self) {
-        WINDOW_OPEN.set(false);
         self.window.close();
         // Back to a menu-bar-only app.
         NSApplication::sharedApplication(self.mtm)
@@ -254,6 +292,9 @@ fn pump(timeout: Duration) {
         return;
     };
     let app = NSApplication::sharedApplication(mtm);
+    LOOP_STARTED.store(true, Ordering::Release);
+    // A wake from now on must post a new event to end this wait.
+    WAKE_POSTED.store(false, Ordering::Release);
     autoreleasepool(|_| {
         // SAFETY: `NSDefaultRunLoopMode` is an immutable constant exported by Foundation.
         let mode = unsafe { NSDefaultRunLoopMode };
@@ -280,30 +321,34 @@ pub fn pump_thread_messages() {
 /// Sleeps until an event arrives or `timeout_ms` elapses. Returns `true` when a second launch
 /// asked for the window.
 pub fn wait_for_ui_messages_or_event(timeout_ms: u32, wake_event: Option<WakeHandle>) -> bool {
-    let cap = if WINDOW_OPEN.get() {
-        MAX_OPEN_WAIT_MS
-    } else {
-        MAX_CLOSED_WAIT_MS
+    let activated = |flag: &Option<WakeHandle>| {
+        flag.as_ref()
+            .is_some_and(|flag| flag.swap(false, Ordering::AcqRel))
     };
-    pump(Duration::from_millis(u64::from(timeout_ms.min(cap))));
-    // The socket is non-blocking; drain it so one wake is reported once.
-    let mut woken = false;
-    if let Some(socket) = wake_event {
-        let mut buf = [0_u8; 8];
-        while socket.recv(&mut buf).is_ok() {
-            woken = true;
-        }
+    if activated(&wake_event) {
+        return true;
     }
-    woken
+    pump(Duration::from_millis(u64::from(timeout_ms)));
+    activated(&wake_event)
 }
 
-fn open_panel(folders: bool, title: &str) -> Option<PathBuf> {
+/// Music formats the worker plays (rodio: MP3, Ogg Vorbis, WAV and FLAC), as upstream's filter.
+const MUSIC_EXTENSIONS: [&str; 4] = ["mp3", "ogg", "wav", "flac"];
+
+/// `extensions`: the only file name extensions offered, or all files when empty.
+fn open_panel(folders: bool, title: &str, extensions: &[&str]) -> Option<PathBuf> {
     let mtm = main_thread().ok()?;
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseDirectories(folders);
     panel.setCanChooseFiles(!folders);
     panel.setAllowsMultipleSelection(false);
     panel.setMessage(Some(&NSString::from_str(title)));
+    if !extensions.is_empty() {
+        let types: Vec<_> = extensions.iter().map(|e| NSString::from_str(e)).collect();
+        // `allowedContentTypes` needs UTType bindings, a new dependency; extensions still work.
+        #[allow(deprecated)]
+        panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&types)));
+    }
     if panel.runModal() != NSModalResponseOK {
         return None;
     }
@@ -316,6 +361,7 @@ pub fn pick_wallpaper_file_dialog(_owner: Option<DialogOwner>, language: &str) -
     open_panel(
         false,
         crate::i18n::tr_or(language, "dialog.pickWallpaper", "Choose a wallpaper file"),
+        &[],
     )
 }
 
@@ -325,13 +371,14 @@ pub fn pick_music_file_dialog(_owner: Option<DialogOwner>, language: &str) -> Op
     open_panel(
         false,
         crate::i18n::tr_or(language, "dialog.musicTitle", "Choose Music"),
+        &MUSIC_EXTENSIONS,
     )
 }
 
 /// Asks for a folder.
 #[must_use]
 pub fn pick_folder_dialog(_owner: Option<DialogOwner>, title: &str) -> Option<PathBuf> {
-    open_panel(true, title)
+    open_panel(true, title, &[])
 }
 
 /// The default accent of the web UI.

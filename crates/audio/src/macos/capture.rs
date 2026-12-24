@@ -118,6 +118,7 @@ impl WasapiLoopbackCapture {
             thread::Builder::new()
                 .name("frame-audio-tap".to_string())
                 .spawn(move || {
+                    crate::qos::set_current_thread_utility();
                     capture_thread(&Shared {
                         stop: &stop,
                         paused: &paused,

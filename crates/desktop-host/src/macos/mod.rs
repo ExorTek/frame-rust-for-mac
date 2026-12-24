@@ -4,6 +4,7 @@
 
 mod events;
 mod host;
+mod idle;
 mod input;
 mod monitor;
 mod pause;

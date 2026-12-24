@@ -268,7 +268,10 @@ impl SmtcMediaMonitor {
         monitor.threads = [
             thread::Builder::new()
                 .name("frame-audio-now-playing".to_string())
-                .spawn(move || worker.run()),
+                .spawn(move || {
+                    crate::qos::set_current_thread_utility();
+                    worker.run();
+                }),
             thread::Builder::new()
                 .name("frame-audio-transport".to_string())
                 .spawn(move || transport.run_transport()),

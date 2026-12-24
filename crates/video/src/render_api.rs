@@ -95,6 +95,7 @@ unsafe extern "C" fn on_mpv_update(ctx: *mut c_void) {
 pub(crate) struct RenderContext {
     api: RenderApi,
     raw: *mut RawRenderContext,
+    flip_y: bool,
 }
 
 impl RenderContext {
@@ -144,7 +145,17 @@ impl RenderContext {
                 lib.error_string(code)
             )));
         }
-        Ok(Self { api, raw })
+        Ok(Self {
+            api,
+            raw,
+            flip_y: true,
+        })
+    }
+
+    /// Sets the `FLIP_Y` render parameter (`true`, the default, is upright in the default
+    /// framebuffer; `false` mirrors the video vertically).
+    pub(crate) const fn set_flip_y(&mut self, flip_y: bool) {
+        self.flip_y = flip_y;
     }
 
     /// Registers [`on_mpv_update`] with `shared` as its context.
@@ -168,13 +179,18 @@ impl RenderContext {
 
     /// Renders the current frame into the default framebuffer of size `(width, height)`.
     pub(crate) fn render(&self, width: u32, height: u32) -> Result<()> {
+        self.render_to(0, width, height)
+    }
+
+    /// Renders the current frame into the framebuffer object `fbo` of size `(width, height)`.
+    pub(crate) fn render_to(&self, fbo: u32, width: u32, height: u32) -> Result<()> {
         let mut fbo = MpvOpenglFbo {
-            fbo: 0,
+            fbo: fbo as c_int,
             w: width as c_int,
             h: height as c_int,
             internal_format: 0,
         };
-        let mut flip_y: c_int = 1;
+        let mut flip_y = c_int::from(self.flip_y);
         let mut params = [
             MpvRenderParam {
                 kind: render_param::OPENGL_FBO,
@@ -212,9 +228,9 @@ impl Drop for RenderContext {
     }
 }
 
-/// Pre-init mpv options shared with the Windows player (minimal RAM, CPU and startup latency).
+/// Pre-init mpv options shared with upstream's players (minimal RAM, CPU and startup latency).
 /// Each is non-fatal if an older libmpv rejects it.
-const TUNING_OPTIONS: [(&str, &str); 23] = [
+const TUNING_OPTIONS: [(&str, &str); 24] = [
     ("config", "no"),
     ("load-scripts", "no"),
     ("ytdl", "no"),
@@ -238,7 +254,31 @@ const TUNING_OPTIONS: [(&str, &str); 23] = [
     ("scale", "bilinear"),
     ("cscale", "bilinear"),
     ("dscale", "bilinear"),
+    ("stop-screensaver", "no"),
 ];
+
+/// mpv's built-in Lua scripts (statistics overlay, console, selection menus and the like), as
+/// upstream turns them off. No wallpaper can reach them without input or an OSD, but each one
+/// costs a Lua state and they start a subtitle renderer: `load-scripts=no` does not cover them.
+const BUILTIN_SCRIPT_OPTIONS: [(&str, &str); 8] = [
+    ("load-stats-overlay", "no"),
+    ("load-console", "no"),
+    ("load-osd-console", "no"),
+    ("load-auto-profiles", "no"),
+    ("load-select", "no"),
+    ("load-positioning", "no"),
+    ("load-commands", "no"),
+    ("load-context-menu", "no"),
+];
+
+/// Most software decoder frame threads, as upstream. mpv's default follows the core count, and
+/// FFmpeg keeps one more picture per thread; hardware decoding does not use them.
+const MAX_DECODER_THREADS: usize = 6;
+
+/// The `vd-lavc-threads` value on a machine with `cores` logical processors.
+fn decoder_threads(cores: usize) -> String {
+    cores.clamp(1, MAX_DECODER_THREADS).to_string()
+}
 
 /// Backend options for the render API: `vo=libmpv` and `dither-depth=no`. The hardware decoder is
 /// chosen by [`hwdec_for`].
@@ -276,10 +316,14 @@ pub(crate) fn create_core(
     config: &VideoPlayerConfig,
 ) -> Result<MpvHandle> {
     let handle = lib.create_handle()?;
-    for (opt, val) in TUNING_OPTIONS {
+    for (opt, val) in TUNING_OPTIONS.into_iter().chain(BUILTIN_SCRIPT_OPTIONS) {
         if let Err(err) = handle.set_option_string(opt, val) {
             tracing::debug!(option = opt, value = val, error = %err, "optional mpv tuning skipped");
         }
+    }
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    if let Err(error) = handle.set_option_string("vd-lavc-threads", &decoder_threads(cores)) {
+        tracing::debug!(%error, "keeping mpv's decoder thread count");
     }
     for (opt, val) in BACKEND_OPTIONS {
         handle.set_option_string(opt, val)?;
@@ -290,13 +334,12 @@ pub(crate) fn create_core(
         }
     }
     handle.set_option_string("hwdec", hwdec)?;
-    if let Some(vf) = crate::player::mpv_flip_vf(config.flip_x, config.flip_y) {
-        // Video filters need frames in system memory.
-        for (opt, val) in [("hwdec", "auto-copy"), ("vf", vf)] {
-            if let Err(err) = handle.set_option_string(opt, val) {
-                tracing::warn!(option = opt, value = val, error = %err, "mpv flip option not applied");
-            }
-        }
+    // A mirror stays on the GPU: a video filter would copy every hardware frame back to the CPU
+    // (REPORT PERF-07). The vertical part is the render thread's `FLIP_Y`.
+    if crate::player::render_flip(config.flip_x, config.flip_y).rotate_180
+        && let Err(err) = handle.set_option_string("video-rotate", "180")
+    {
+        tracing::warn!(error = %err, "mpv video-rotate not applied; the video is not mirrored");
     }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;
@@ -363,6 +406,22 @@ pub(crate) fn stop_and_join(shared: &RenderShared, worker: JoinHandle<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decoder_threads_follow_the_cores_up_to_the_cap() {
+        assert_eq!(decoder_threads(0), "1");
+        assert_eq!(decoder_threads(2), "2");
+        assert_eq!(decoder_threads(14), "6");
+    }
+
+    #[test]
+    fn builtin_scripts_are_all_turned_off() {
+        assert!(
+            BUILTIN_SCRIPT_OPTIONS
+                .iter()
+                .all(|(opt, val)| opt.starts_with("load-") && *val == "no")
+        );
+    }
 
     #[test]
     fn a_muted_player_selects_no_audio_track() {

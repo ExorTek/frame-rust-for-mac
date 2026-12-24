@@ -2417,54 +2417,6 @@ html, body {
   pointer-events: none;
 }
 
-/* macOS Steam sign-in QR dialog. */
-.steam-qr-dialog { max-width: 360px; }
-.steam-qr-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 20px;
-  text-align: center;
-}
-#steam-qr-canvas {
-  width: 264px;
-  height: 264px;
-  background: #fff;
-  border-radius: 6px;
-  image-rendering: pixelated;
-}
-
-/* macOS Steam download bar in Discover. */
-.steam-job-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 12px 0;
-  padding: 8px 12px;
-  border: 1px solid var(--stroke-subtle);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-}
-.steam-job-bar[hidden] { display: none; }
-.steam-job-text {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.steam-bar-track { flex: 1 1 120px; }
-.steam-job-row { align-items: center; gap: 16px; }
-.steam-job-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-#ws-id-wrap { flex: 0 1 220px; min-width: 150px; }
-
 /* Arabic: keep letters joined */
 html[dir="rtl"] * { letter-spacing: normal !important; }
 

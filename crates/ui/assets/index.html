@@ -466,11 +466,6 @@
 
             <button class="win-btn-accent" id="ws-btn-search" data-i18n="discover.search">Search</button>
 
-            <div class="we-search" id="ws-id-wrap" hidden>
-              <input type="text" id="ws-id-input" placeholder="Workshop ID or link" data-i18n-placeholder="steam.idPlaceholder" autocomplete="off" spellcheck="false" />
-            </div>
-            <button class="win-btn" id="ws-id-download" hidden data-i18n="steam.download">Download</button>
-
             <button class="filter-toggle-btn is-open" id="btn-ws-filters" title="Toggle Workshop Filter Results sidebar" data-i18n-title="discover.toggleFiltersTitle">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
                 <path d="M2 4H14M4 8H12M6 12H10" stroke-linecap="round"/>
@@ -514,17 +509,6 @@
             <div class="pager" id="ws-pager">
               <span class="pager-label" id="ws-page-label" aria-live="polite"></span>
             </div>
-          </div>
-
-          <div class="steam-job-bar" id="steam-job-bar" hidden>
-            <span class="steam-job-text" id="steam-bar-text"></span>
-            <div class="ws-dl-track steam-bar-track" id="steam-bar-track">
-              <div class="ws-dl-fill" id="steam-bar-fill"></div>
-            </div>
-            <span class="ws-dl-pct" id="steam-bar-pct"></span>
-            <button class="win-btn btn-sm" id="steam-bar-cancel" data-i18n="steam.cancel">Cancel</button>
-            <button class="win-btn-accent btn-sm" id="steam-bar-show" hidden data-i18n="steam.show">Show</button>
-            <button class="win-btn btn-sm" id="steam-bar-close" hidden title="Close" data-i18n-title="common.close">&times;</button>
           </div>
 
           <div class="ws-guide-banner" id="ws-guide-banner" hidden>
@@ -1497,36 +1481,6 @@
 
           <div class="settings-group-label" data-i18n="settings.group.library">Library &amp; Wallpaper Engine Assets</div>
           <div class="settings-stack">
-            <div class="win-setting-card is-column" id="steam-card" hidden>
-              <div class="setting-row-top">
-                <div>
-                  <div class="setting-title" data-i18n="steam.title">Steam Workshop</div>
-                  <div class="setting-desc" id="steam-status"></div>
-                </div>
-                <div class="action-buttons">
-                  <button class="win-btn-accent" id="steam-signin" data-i18n="steam.signIn">Sign in with Steam</button>
-                  <button class="win-btn-accent" id="steam-buy" hidden data-i18n="steam.buy">Buy on Steam</button>
-                  <button class="win-btn" id="steam-signout" hidden data-i18n="steam.signOut">Sign Out</button>
-                </div>
-              </div>
-              <div class="setting-row-top" id="steam-we-row" hidden>
-                <div class="setting-desc" data-i18n="steam.weDesc">Scene wallpapers need the Wallpaper Engine scene files. Video and web wallpapers work without them.</div>
-                <button class="win-btn" id="steam-we-download" data-i18n="steam.weDownload">Download Scene Files</button>
-              </div>
-              <div class="setting-row-top steam-job-row" id="steam-job-row" hidden>
-                <div class="steam-job-main">
-                  <div class="ws-dl-top">
-                    <span class="ws-dl-stage" id="steam-job"></span>
-                    <span class="ws-dl-pct" id="steam-job-pct"></span>
-                  </div>
-                  <div class="ws-dl-track">
-                    <div class="ws-dl-fill" id="steam-job-fill"></div>
-                  </div>
-                </div>
-                <button class="win-btn" id="steam-cancel" data-i18n="steam.cancel">Cancel</button>
-              </div>
-            </div>
-
             <div class="win-setting-card is-column">
               <div class="setting-row-top">
                 <div>
@@ -1876,20 +1830,6 @@
   </div>
 
   <!-- Native Windows 11 Update Modal Dialog (Version Diff, Release Notes, Live Download Progress Bar) -->
-  <div class="modal-backdrop" id="steam-qr-modal" hidden role="dialog" aria-modal="true" aria-labelledby="steam-qr-title">
-    <div class="upd-dialog steam-qr-dialog">
-      <div class="upd-dialog-head">
-        <h2 class="upd-dialog-title" id="steam-qr-title" data-i18n="steam.qrTitle">Sign in with Steam</h2>
-        <button class="upd-close-btn" id="steam-qr-close" title="Cancel" data-i18n-title="steam.cancel">&times;</button>
-      </div>
-      <div class="upd-dialog-body steam-qr-body">
-        <canvas id="steam-qr-canvas" width="264" height="264"></canvas>
-        <p class="steam-qr-wait" id="steam-qr-wait" data-i18n="steam.qrWait">Connecting to Steam…</p>
-        <p class="setting-desc" data-i18n="steam.qrHelp">Open the Steam Mobile App, tap the Steam Guard shield, then Scan a QR code. frame-rust never sees your password.</p>
-      </div>
-    </div>
-  </div>
-
   <div class="modal-backdrop" id="update-modal" hidden role="dialog" aria-modal="true" aria-labelledby="upd-modal-title">
     <div class="upd-dialog">
       <div class="upd-dialog-head">

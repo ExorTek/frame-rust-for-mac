@@ -91,6 +91,7 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
+    let mut pacer = FramePacer::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if recover(
@@ -163,19 +164,15 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             && last_draw.elapsed() >= PROGRESS_INTERVAL;
         let redraw = changed || continuous || progress;
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<String> = targets
-            .iter()
+        let due: Vec<_> = targets
+            .iter_mut()
             .filter(|(name, t)| !t.drawn || (redraw && !is_paused(events, name)))
-            .map(|(name, _)| name.clone())
             .collect();
         if !due.is_empty() {
             renderer.step_simulation();
             last_draw = started;
         }
-        for name in &due {
-            let Some(target) = targets.get_mut(name) else {
-                continue;
-            };
+        for (_, target) in due {
             let time = start.elapsed().as_secs_f32();
             match target.surface.render_music_frame(gpu, renderer, time) {
                 Ok(()) => target.drawn = true,
@@ -187,14 +184,18 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
             }
         }
         reveal.update(host, targets.values().all(|t| t.drawn));
+        if !continuous || all_paused || gpu.is_device_lost() {
+            pacer.reset();
+        }
         Ok(if gpu.is_device_lost() {
             frame
         } else if all_paused {
             POLL
         } else if continuous {
-            frame.saturating_sub(started.elapsed())
-        } else if config.show_controls {
-            // Fast enough not to miss a click.
+            pacer.wait(frame, Instant::now())
+        } else if config.show_controls && events.cursor.as_ref().is_some_and(|c| c.over_desktop) {
+            // Fast enough for the hover highlight. Clicks are not missed at `IDLE_POLL`: the host
+            // keeps short clicks between polls (REPORT PERF-15).
             WEB_POLL
         } else {
             IDLE_POLL

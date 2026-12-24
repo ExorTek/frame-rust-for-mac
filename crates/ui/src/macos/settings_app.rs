@@ -44,3 +44,41 @@ impl UiApp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::ipc::{ToggleSetting, UiRequest};
+
+    #[test]
+    fn set_toggle_parses_only_known_settings() {
+        let req_toggle: UiRequest =
+            serde_json::from_str(r#"{"cmd":"setToggle","setting":"closeToTray","value":true}"#)
+                .unwrap();
+        assert!(matches!(
+            req_toggle,
+            UiRequest::SetToggle {
+                setting: ToggleSetting::CloseToTray,
+                value: true
+            }
+        ));
+        assert!(
+            serde_json::from_str::<UiRequest>(
+                r#"{"cmd":"setToggle","setting":"highPerfGpu","value":true}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn save_settings_is_manual_unless_auto_is_sent() {
+        let body = r#""target_fps":30,"master_volume":50,"muted":false,"pause_on_fullscreen":true,"pause_on_maximized":false,"pause_on_battery_saver":true,"high_perf_gpu":false,"extra_library_dirs":[]"#;
+        let auto_of = |json: String| match serde_json::from_str::<UiRequest>(&json).unwrap() {
+            UiRequest::SaveSettings { auto, .. } => auto,
+            _ => panic!("not a saveSettings request"),
+        };
+        assert!(!auto_of(format!(r#"{{"cmd":"saveSettings",{body}}}"#)));
+        assert!(auto_of(format!(
+            r#"{{"cmd":"saveSettings",{body},"auto":true}}"#
+        )));
+    }
+}

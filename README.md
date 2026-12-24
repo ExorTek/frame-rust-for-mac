@@ -36,6 +36,8 @@
 
 Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). It is developed and released in this fork; upstream links Mac users here.
 
+**How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes. Shared code may differ from upstream where macOS needs it ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
+
 > **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), the Linux app (experimental) starts with its [Linux user guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
 
 ---
@@ -73,8 +75,8 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 - **Several displays:** a different wallpaper on each one, or the same on all.
 - **Playlists:** timed rotation, per display if you like, with **Next Wallpaper** and **Next Playlist** in the menu bar.
 - **Pause rules:** a covering window, locked screen, battery, Low Power Mode, other audio playing, or per app (picked from the running apps).
-- **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume and properties.
-- **Extras:** start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
+- **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume, properties and your own music (MP3, Ogg, WAV, FLAC).
+- **Extras:** hide the desktop icons when idle, decode a cloned video once for all displays (experimental), start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
 
 ### Finding wallpapers
 
@@ -83,7 +85,7 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 
 The interface is available in English, Turkish, Spanish, Arabic and Simplified Chinese.
 
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene memory release, other online sources, YouTube import, your own music with a wallpaper, one decode for cloned video, hiding desktop icons when idle.
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene sound (music you add to a scene plays), video layers inside scenes, scene memory release, other online sources, YouTube import.
 
 ## Now Playing
 

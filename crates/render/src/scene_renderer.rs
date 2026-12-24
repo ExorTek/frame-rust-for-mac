@@ -179,6 +179,10 @@ pub struct SceneQualityConfig {
     pub skip_text: bool,
     /// Optional per-wallpaper GPU color & tone adjustments (`Default` = zero-cost identity).
     pub color: ColorAdjustments,
+    /// Extra size factor (`0.25..=1.0`) for the full-frame scene target only; layer textures and
+    /// framing still follow the viewport. macOS lowers it on Retina displays for scenes authored
+    /// smaller than the display. `1.0` keeps the target at the viewport size.
+    pub scene_target_scale: f32,
 }
 
 impl Default for SceneQualityConfig {
@@ -193,6 +197,7 @@ impl Default for SceneQualityConfig {
             alignment: SceneAlignment::Cover,
             skip_text: false,
             color: ColorAdjustments::default(),
+            scene_target_scale: 1.0,
         }
     }
 }
@@ -216,6 +221,7 @@ impl SceneQualityConfig {
             alignment: SceneAlignment::Cover,
             skip_text: false,
             color: ColorAdjustments::default(),
+            scene_target_scale: 1.0,
         }
     }
 }
@@ -2253,6 +2259,15 @@ impl SceneRenderer {
                 cap_rt_dimensions_to(target_w.max(64), ortho_h, rt_max_dim)
             } else {
                 cap_rt_dimensions_to(ortho_w, ortho_h, rt_max_dim)
+            };
+            let target_scale = quality.scene_target_scale.clamp(0.25, 1.0);
+            let (rt_w, rt_h) = if target_scale < 1.0 {
+                (
+                    ((rt_w as f32 * target_scale).round() as u32).max(1),
+                    ((rt_h as f32 * target_scale).round() as u32).max(1),
+                )
+            } else {
+                (rt_w, rt_h)
             };
             let rt = Arc::new(GpuTexture::render_target(
                 gpu,

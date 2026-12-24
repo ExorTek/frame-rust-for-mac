@@ -11,6 +11,7 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEventMask};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPort, NSRunLoop};
 
 use super::events::{SystemEvents, take_pause_event, take_screens_changed, take_wake};
+use super::idle::{COVERED_POLL, cover_wanted, idle_check_needed, input_idle_time};
 use super::input::{PressState, ShortClicks, WindowCache, cursor_snapshot};
 use super::monitor::{Screen, primary_height, screens};
 use super::pause::{
@@ -89,6 +90,10 @@ pub struct DesktopHost {
     window_cache: WindowCache,
     /// Set while windows created with `start_hidden` have not been revealed.
     hidden: Cell<bool>,
+    /// Idle time after which the windows cover the desktop icons; `None` when off (#113).
+    icon_cover_after: Option<Duration>,
+    /// Whether the windows are above the desktop icons now.
+    icons_covered: bool,
 }
 
 impl DesktopHost {
@@ -149,6 +154,8 @@ impl DesktopHost {
             window_cache: WindowCache::default(),
             monitors_cache,
             hidden,
+            icon_cover_after: None,
+            icons_covered: false,
         };
         host.sample_pause_states(true);
         Ok(host)
@@ -178,6 +185,27 @@ impl DesktopHost {
         }
     }
 
+    /// Covers the desktop icons after `after` without input, until the next input (#113);
+    /// `None` turns it off and uncovers them at the next poll.
+    pub fn set_icon_cover_after(&mut self, after: Option<Duration>) {
+        self.icon_cover_after = after;
+    }
+
+    /// Moves the windows above or below the icons when the idle time says so.
+    fn update_icon_cover(&mut self) {
+        if !idle_check_needed(self.icon_cover_after, self.icons_covered) {
+            return;
+        }
+        let cover = cover_wanted(self.icon_cover_after, input_idle_time());
+        if cover != self.icons_covered {
+            tracing::debug!(cover, "desktop icons");
+            for window in &self.windows {
+                window.set_above_icons(cover);
+            }
+            self.icons_covered = cover;
+        }
+    }
+
     /// Pumps AppKit events and reconciles the windows with the attached displays.
     ///
     /// A window whose monitor appears in `topology_diff.removed` stays alive until the next call.
@@ -203,6 +231,12 @@ impl DesktopHost {
             } else {
                 MonitorTopologyDiff::default()
             };
+            if !diff.added.is_empty() && self.icons_covered {
+                for window in &self.windows {
+                    window.set_above_icons(true);
+                }
+            }
+            self.update_icon_cover();
             let forced = take_pause_event() || check_pause_now || !diff.is_empty();
             if self.pause_sampling
                 && sample_due(forced, self.last_pause_check.elapsed(), PAUSE_INTERVAL)
@@ -246,7 +280,14 @@ impl DesktopHost {
 
     /// Runs the main run loop for `timeout`, which is what delivers `WKWebView` callbacks.
     /// Returns early after a display change or [`super::wake_main_loop`].
+    /// While the icons are covered, the wait is at most `COVERED_POLL`, so they come back right
+    /// after the first input.
     pub fn wait_for_events(&self, timeout: Duration) {
+        let timeout = if self.icons_covered {
+            timeout.min(COVERED_POLL)
+        } else {
+            timeout
+        };
         let deadline = Instant::now() + timeout;
         // SAFETY: `NSDefaultRunLoopMode` is an immutable constant exported by Foundation.
         let mode = unsafe { NSDefaultRunLoopMode };

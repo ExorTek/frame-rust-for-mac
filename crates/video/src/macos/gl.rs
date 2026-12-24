@@ -36,8 +36,12 @@ unsafe impl Send for GlContext {}
 
 impl GlContext {
     /// Creates a context and binds it to `view`, which must outlive the returned value: the
-    /// context does not retain it.
-    pub(super) fn new(mtm: MainThreadMarker, view: &NSView) -> Result<Self> {
+    /// context does not retain it. With `share`, textures are shared with that context.
+    pub(super) fn new(
+        mtm: MainThreadMarker,
+        view: &NSView,
+        share: Option<&GlContext>,
+    ) -> Result<Self> {
         let mut attributes = [
             NSOpenGLPFAOpenGLProfile,
             NSOpenGLProfileVersion3_2Core,
@@ -57,9 +61,12 @@ impl GlContext {
             )
         }
         .ok_or_else(|| VideoError::Render("no suitable OpenGL pixel format".into()))?;
-        let context =
-            NSOpenGLContext::initWithFormat_shareContext(NSOpenGLContext::alloc(), &format, None)
-                .ok_or_else(|| VideoError::Render("cannot create an OpenGL context".into()))?;
+        let context = NSOpenGLContext::initWithFormat_shareContext(
+            NSOpenGLContext::alloc(),
+            &format,
+            share.map(|s| &*s.context),
+        )
+        .ok_or_else(|| VideoError::Render("cannot create an OpenGL context".into()))?;
         // SAFETY: path of a system framework whose initializers are safe to run.
         let library = unsafe { Library::new(OPENGL_FRAMEWORK) }
             .map_err(|err| VideoError::Render(format!("cannot open OpenGL: {err}")))?;
@@ -93,7 +100,7 @@ impl GlContext {
         self.context.update(mtm);
     }
 
-    fn proc_address(&self, name: &CStr) -> *mut c_void {
+    pub(super) fn proc_address(&self, name: &CStr) -> *mut c_void {
         // SAFETY: the symbol is only used as an opaque address and handed to mpv.
         unsafe {
             self.library

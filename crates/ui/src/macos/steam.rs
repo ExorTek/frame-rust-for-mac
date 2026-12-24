@@ -38,13 +38,22 @@ pub fn library_root() -> Option<PathBuf> {
     frame_scene::macos_paths::frame_steam_root()
 }
 
+/// Whether `steamapps` is the `steamapps` folder of [`library_root`]: the DepotDownloader library
+/// of the manager is ours, even if Steam markers appear in it.
+pub(crate) fn is_own_steamapps(steamapps: &Path) -> bool {
+    library_root()
+        .and_then(|root| std::fs::canonicalize(root).ok())
+        .is_some_and(|root| steamapps.parent() == Some(root.as_path()))
+}
+
 /// `assets/` of the Wallpaper Engine files downloaded into [`library_root`].
 #[must_use]
 pub fn we_assets_dir() -> Option<PathBuf> {
     library_root().map(|r| frame_scene::WallpaperEnginePaths::from_library_root(&r).assets_dir)
 }
 
-fn sha256_file(path: &Path) -> Result<String, String> {
+/// SHA-256 of a file in lowercase hex, read by `shasum` in a stream (not loaded into memory).
+pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     let out = Command::new("/usr/bin/shasum")
         .args(["-a", "256", "--"])
         .arg(path)

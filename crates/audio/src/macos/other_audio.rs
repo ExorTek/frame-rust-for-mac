@@ -63,7 +63,10 @@ impl OtherAudioMonitor {
             let playing = Arc::clone(&other_playing);
             thread::Builder::new()
                 .name("frame-audio-processes".to_string())
-                .spawn(move || watch(&stop, &wake, &playing, &ignored))
+                .spawn(move || {
+                    crate::qos::set_current_thread_utility();
+                    watch(&stop, &wake, &playing, &ignored);
+                })
                 .ok()
         };
         Self {
@@ -254,20 +257,37 @@ fn other_processes(
     others
 }
 
+/// A `WebKit` audio service's host as last read by `lsof`: foreign or not (`None`: unknown),
+/// when it was read and how many reads in a row found no host.
+type HostLookup = (Option<bool>, Instant, u32);
+
 /// Which `WebKit` audio services belong to other apps, by pid.
 #[derive(Default)]
-struct WebKitHosts(HashMap<i32, (Option<bool>, Instant)>);
+struct WebKitHosts(HashMap<i32, HostLookup>);
+
+/// How long a lookup stays valid: a known host 60 s; an unknown one 3 s, then 10 s, then 60 s,
+/// so `lsof` is not run every 3 s while such a service plays (REPORT PERF-15).
+fn lookup_valid_for(known: Option<bool>, misses: u32) -> Duration {
+    Duration::from_secs(match (known, misses) {
+        (Some(_), _) | (None, 3..) => 60,
+        (None, 2) => 10,
+        (None, _) => 3,
+    })
+}
 
 impl WebKitHosts {
     /// `false` while the host is unknown: missing another app's sound is better than muting the
     /// wallpaper on its own.
     fn is_foreign(&mut self, pid: i32, ignored: &[String], stop: &AtomicBool) -> bool {
-        if let Some((known, at)) = self.0.get(&pid)
-            && (known.is_some() && at.elapsed() < Duration::from_secs(60)
-                || at.elapsed() < Duration::from_secs(3))
-        {
-            return known.unwrap_or(false);
-        }
+        let misses = match self.0.get(&pid) {
+            Some(&(known, at, misses)) => {
+                if at.elapsed() < lookup_valid_for(known, misses) {
+                    return known.unwrap_or(false);
+                }
+                misses
+            }
+            None => 0,
+        };
         let pid_text = pid.to_string();
         let foreign = subprocess::run(
             "/usr/sbin/lsof",
@@ -279,7 +299,8 @@ impl WebKitHosts {
         .and_then(|out| {
             webkit_host(&String::from_utf8_lossy(&out)).map(|h| is_foreign_host(h, ignored))
         });
-        self.0.insert(pid, (foreign, Instant::now()));
+        let misses = if foreign.is_some() { 0 } else { misses + 1 };
+        self.0.insert(pid, (foreign, Instant::now(), misses));
         foreign.unwrap_or(false)
     }
 }
@@ -298,6 +319,17 @@ fn webkit_host(open_files: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_webkit_host_is_looked_up_less_and_less_often() {
+        let secs = |known, misses| lookup_valid_for(known, misses).as_secs();
+        assert_eq!(
+            [secs(None, 1), secs(None, 2), secs(None, 3), secs(None, 9)],
+            [3, 10, 60, 60]
+        );
+        assert_eq!(secs(Some(true), 0), 60);
+        assert_eq!(secs(Some(false), 0), 60);
+    }
 
     #[test]
     fn webkit_host_is_read_from_the_cache_path() {
