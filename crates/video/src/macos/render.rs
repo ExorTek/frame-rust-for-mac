@@ -2,7 +2,8 @@
 //!
 //! One thread per player renders into the context's default framebuffer. The `NSOpenGLContext`
 //! sits behind a mutex that the thread holds while it draws and the main thread holds while it
-//! resizes or detaches the view.
+//! resizes or detaches the view. A player shown on several displays (#85) has one context per
+//! window: mpv renders once into a shared texture, which each window then copies (`blit.rs`).
 
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -10,19 +11,35 @@ use std::thread::JoinHandle;
 
 use objc2::MainThreadMarker;
 
+use super::blit::SharedFrame;
 use super::gl::{GlContext, get_proc_address};
 use crate::error::{Result, VideoError};
 use crate::mpv_ffi::{MPV_RENDER_UPDATE_FRAME, MpvLibrary, RawMpvHandle};
 use crate::render_api::{RenderContext, RenderShared, RenderSignal, START_TIMEOUT, stop_and_join};
 
-fn lock(gl: &Mutex<GlContext>) -> MutexGuard<'_, GlContext> {
+/// The window contexts; the first is the one mpv renders with.
+type Contexts = Vec<GlContext>;
+
+fn lock(gl: &Mutex<Contexts>) -> MutexGuard<'_, Contexts> {
     gl.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Where the render thread draws.
+#[derive(Clone)]
+pub(super) enum Target {
+    /// Into the default framebuffer of the only context, at the posted window size.
+    Window { size: (u32, u32) },
+    /// Once into a texture of `size`, then into every context's window of `sizes[i]`.
+    Shared {
+        size: (u32, u32),
+        sizes: Vec<(u32, u32)>,
+    },
 }
 
 /// Handle to a running render thread. Created, resized and dropped on the main thread.
 pub(crate) struct RenderThread {
     shared: Arc<RenderShared>,
-    gl: Arc<Mutex<GlContext>>,
+    gl: Arc<Mutex<Contexts>>,
     worker: Option<JoinHandle<()>>,
 }
 
@@ -32,15 +49,20 @@ impl RenderThread {
     /// # Safety
     ///
     /// `mpv` must be an initialized `mpv_handle*` that stays alive until the returned value has
-    /// been dropped, and the view `gl` draws into must stay alive until then.
+    /// been dropped, and the views `gl` draws into must stay alive until then. `gl` holds one
+    /// context for [`Target::Window`] and one per window for [`Target::Shared`].
     pub(super) unsafe fn start(
         lib: &Arc<MpvLibrary>,
         mpv: *mut RawMpvHandle,
-        gl: GlContext,
-        width: u32,
-        height: u32,
+        gl: Contexts,
+        target: Target,
         flip_y: bool,
     ) -> Result<Self> {
+        if gl.is_empty() {
+            return Err(VideoError::Render(
+                "no OpenGL context to render with".into(),
+            ));
+        }
         let shared = Arc::new(RenderShared {
             signal: Mutex::new(RenderSignal::default()),
             wake: Condvar::new(),
@@ -50,7 +72,6 @@ impl RenderThread {
         let (thread_lib, thread_shared, thread_gl) =
             (Arc::clone(lib), Arc::clone(&shared), Arc::clone(&gl));
         let mpv = mpv as usize;
-        let size = (width.max(1), height.max(1));
         let worker = std::thread::Builder::new()
             .name("frame-video-render".to_owned())
             .spawn(move || {
@@ -59,7 +80,7 @@ impl RenderThread {
                     mpv,
                     &thread_gl,
                     &thread_shared,
-                    size,
+                    target,
                     flip_y,
                     &ready_tx,
                 );
@@ -87,7 +108,9 @@ impl RenderThread {
             tracing::warn!("ignoring a video resize off the main thread");
             return;
         };
-        lock(&self.gl).update(mtm);
+        for context in lock(&self.gl).iter() {
+            context.update(mtm);
+        }
         self.shared
             .post(|signal| signal.resize = Some((width, height)));
     }
@@ -106,23 +129,24 @@ impl Drop for RenderThread {
 fn render_main(
     lib: &MpvLibrary,
     mpv: usize,
-    gl: &Mutex<GlContext>,
+    gl: &Mutex<Contexts>,
     shared: &Arc<RenderShared>,
-    mut size: (u32, u32),
+    target: Target,
     flip_y: bool,
     ready: &mpsc::Sender<Result<()>>,
 ) {
     let created = {
         let guard = lock(gl);
-        guard.make_current();
+        guard[0].make_current();
         // SAFETY: `mpv` is initialized and outlives the thread (start's contract). The GL context
-        // is current and lives in the `Arc`, at a stable address, until after `context` is dropped.
+        // is current and lives in the `Arc`, at a stable address (the vector is never changed),
+        // until after `context` is dropped.
         unsafe {
             RenderContext::create(
                 lib,
                 mpv as *mut RawMpvHandle,
                 get_proc_address,
-                std::ptr::from_ref::<GlContext>(&guard).cast_mut().cast(),
+                std::ptr::from_ref::<GlContext>(&guard[0]).cast_mut().cast(),
                 None,
             )
         }
@@ -135,6 +159,22 @@ fn render_main(
             return;
         }
     };
+    let (mut size, frame) = match target {
+        Target::Window { size } => ((size.0.max(1), size.1.max(1)), None),
+        Target::Shared { size, sizes } => {
+            let guard = lock(gl);
+            match SharedFrame::new(&guard, size, &sizes) {
+                Ok(frame) => (size, Some(frame)),
+                Err(err) => {
+                    guard[0].make_current();
+                    drop(context);
+                    GlContext::clear_current();
+                    let _ = ready.send(Err(err));
+                    return;
+                }
+            }
+        }
+    };
     context.set_flip_y(flip_y);
     context.set_update_callback(shared);
     let _ = ready.send(Ok(()));
@@ -145,23 +185,42 @@ fn render_main(
             break;
         }
         let resized = wake.resize.is_some();
-        if let Some(new_size) = wake.resize {
+        if let Some(new_size) = wake.resize
+            && frame.is_none()
+        {
             size = (new_size.0.max(1), new_size.1.max(1));
         }
         let guard = lock(gl);
-        guard.make_current();
+        guard[0].make_current();
         let flags = context.update();
-        if resized || flags & MPV_RENDER_UPDATE_FRAME != 0 {
-            if let Err(err) = context.render(size.0, size.1) {
-                tracing::error!(error = %err, "video rendering failed; stopping the render thread");
-                break;
+        if !(resized || flags & MPV_RENDER_UPDATE_FRAME != 0) {
+            continue;
+        }
+        let rendered = match &frame {
+            None => context.render(size.0, size.1).map(|()| guard[0].flush()),
+            Some(frame) => {
+                let (fbo, (width, height)) = frame.target();
+                context.render_to(fbo, width, height).map(|()| {
+                    frame.finish_render();
+                    for (index, output) in guard.iter().enumerate() {
+                        output.make_current();
+                        frame.present(index);
+                        output.flush();
+                    }
+                })
             }
-            guard.flush();
+        };
+        if let Err(err) = rendered {
+            tracing::error!(error = %err, "video rendering failed; stopping the render thread");
+            break;
         }
     }
-    // Free the render context with the GL context current.
+    // Free the GL objects and the render context with the primary context current.
     let guard = lock(gl);
-    guard.make_current();
+    if let Some(frame) = frame {
+        frame.destroy(&guard);
+    }
+    guard[0].make_current();
     drop(context);
     GlContext::clear_current();
 }

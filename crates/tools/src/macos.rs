@@ -26,6 +26,7 @@ use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
+use crate::macos_clone;
 use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
@@ -202,6 +203,8 @@ struct RunOptions {
     audible: bool,
     /// Mute while another app plays sound; read by runners without a sound of their own.
     other_audio: OtherAudioSettings,
+    /// Clone mode on every display with one decode for a video (#85, experimental).
+    single_decode: bool,
 }
 
 impl RunOptions {
@@ -216,6 +219,7 @@ impl RunOptions {
             music_flags: Vec::new(),
             audible: false,
             other_audio: OtherAudioSettings::default(),
+            single_decode: false,
         }
     }
 
@@ -421,6 +425,23 @@ fn run_video(
     let stop = options.stop_flag()?;
     // `players` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
+    if options.single_decode
+        && macos_clone::can_share(
+            &display_sizes(&host),
+            config.scale_mode == VideoScaleMode::Center,
+        )
+    {
+        return run_video_clone(
+            &lib,
+            host,
+            &stop,
+            path,
+            config,
+            unmute,
+            other_audio,
+            options,
+        );
+    }
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     for window in host.windows() {
         let player = start_player(&lib, window, path, config)?;
@@ -502,6 +523,96 @@ fn run_video(
         }
         Ok(POLL)
     })
+}
+
+/// The pixel size of every display of the host.
+fn display_sizes(host: &DesktopHost) -> Vec<(u32, u32)> {
+    host.windows()
+        .iter()
+        .map(|w| (w.monitor().bounds.width(), w.monitor().bounds.height()))
+        .collect()
+}
+
+/// Clone mode with one decoder (#85): one player whose picture every display shows. It follows
+/// the pause state of all displays together, and is started again when the displays change.
+#[allow(clippy::too_many_arguments)]
+fn run_video_clone(
+    lib: &Arc<MpvLibrary>,
+    mut host: DesktopHost,
+    stop: &AtomicBool,
+    path: &Path,
+    config: &VideoPlayerConfig,
+    unmute: bool,
+    other_audio: &OtherAudioSettings,
+    options: &RunOptions,
+) -> Result<(), String> {
+    // Declared after `host`, so it is dropped before the windows it draws into.
+    let mut player = Some(start_clone_player(lib, &host, path, config)?);
+    let mut music = options.start_music();
+    let video_sound = unmute && music.is_none();
+    let mut other = OtherAudioMute::new(other_audio, unmute);
+    let mut silenced = None;
+    println!(
+        "Video wallpaper `{}` in Clone mode: one decoder for {} displays. Press Ctrl-C to stop.",
+        path.display(),
+        host.windows().len()
+    );
+    print_monitors(&host);
+
+    let mut reveal = Reveal::new(options);
+    run_until_stopped(&mut host, stop, options.max_seconds, |host, events| {
+        if !events.topology_diff.is_empty() {
+            // Removed windows stay alive until the next poll, after the old player is gone.
+            player = None;
+            player = Some(start_clone_player(lib, host, path, config)?);
+            silenced = None;
+        }
+        let player = player.as_mut().ok_or("no video player")?;
+        let paused = events.all_monitors_paused();
+        other.set_paused(paused);
+        let silence = other.active() || events.app_rule_mute;
+        if let Some(music) = music.as_mut() {
+            music.update(paused, silence);
+        }
+        if silenced != Some(silence) {
+            silenced = Some(silence);
+            player
+                .set_muted(!video_sound || silence)
+                .map_err(|e| e.to_string())?;
+        }
+        for event in player.drain_events_detailed() {
+            if let MpvEventKind::EndFile { reason, error } = event
+                && reason == MPV_END_FILE_REASON_ERROR
+            {
+                return Err(format!("mpv could not play the file (error {error})"));
+            }
+        }
+        if reveal.pending() {
+            reveal.update(host, player.is_video_ready());
+        } else {
+            player.set_paused(paused).map_err(|e| e.to_string())?;
+        }
+        Ok(POLL)
+    })
+}
+
+/// One player for every window of `host`, rendering at the size of the largest display.
+fn start_clone_player(
+    lib: &Arc<MpvLibrary>,
+    host: &DesktopHost,
+    path: &Path,
+    config: &VideoPlayerConfig,
+) -> Result<VideoPlayer, String> {
+    let windows: Vec<(&WallpaperWindow, (u32, u32))> = host
+        .windows()
+        .iter()
+        .map(|w| (w, (w.monitor().bounds.width(), w.monitor().bounds.height())))
+        .collect();
+    let size = macos_clone::picture_size(&display_sizes(host));
+    let player = VideoPlayer::attach_shared(lib, &windows, size, config.clone())
+        .map_err(|e| e.to_string())?;
+    player.load_file(path).map_err(|e| e.to_string())?;
+    Ok(player)
 }
 
 fn start_player(
@@ -1570,6 +1681,9 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
         options.music_flags = args.to_vec();
     }
     options.audible = unmute;
+    options.single_decode = settings.single_decode_clone
+        && settings.display_mode.eq_ignore_ascii_case("clone")
+        && options.monitor.is_none();
     options.other_audio = OtherAudioSettings::from_settings(&settings);
     let display = settings.display_override_for_path(&path);
     match media {

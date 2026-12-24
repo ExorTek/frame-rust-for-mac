@@ -351,6 +351,32 @@ impl VideoPlayer {
         }
     }
 
+    /// macOS: one player whose picture every window shows (#85); see
+    /// `crate::macos::attach_shared`. Same main-thread and window lifetime contract as
+    /// [`Self::attach_to_window`], for every window.
+    #[cfg(target_os = "macos")]
+    pub fn attach_shared<W>(
+        lib: &Arc<MpvLibrary>,
+        windows: &[(&W, (u32, u32))],
+        size: (u32, u32),
+        config: VideoPlayerConfig,
+    ) -> Result<Self>
+    where
+        W: HasWindowHandle,
+    {
+        // SAFETY: the contract above; `render` is dropped before `handle` (field order).
+        let (handle, render) = unsafe { crate::macos::attach_shared(lib, windows, size, &config) }?;
+        Ok(Self {
+            render: Some(render),
+            handle,
+            paused: false,
+            muted: config.muted,
+            volume: config.volume.clamp(0.0, 100.0),
+            scale_mode: config.scale_mode,
+            backend: config.backend,
+        })
+    }
+
     /// Returns `true` once the first video frame has been swapped into the Wayland window, which
     /// is when the window becomes visible with picture content.
     #[cfg(target_os = "linux")]

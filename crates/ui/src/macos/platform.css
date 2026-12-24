@@ -23,8 +23,6 @@
 .win-setting-card:has(#ob-sync-win-wallpaper),
 .win-setting-card:has(#ob-sync-win-lockscreen),
 
-/* Upstream 3.0 feature the macOS worker does not run yet: one decode for cloned video (#85). */
-.win-setting-card:has(#set-single-decode),
 
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {

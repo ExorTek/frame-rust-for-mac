@@ -179,8 +179,13 @@ impl RenderContext {
 
     /// Renders the current frame into the default framebuffer of size `(width, height)`.
     pub(crate) fn render(&self, width: u32, height: u32) -> Result<()> {
+        self.render_to(0, width, height)
+    }
+
+    /// Renders the current frame into the framebuffer object `fbo` of size `(width, height)`.
+    pub(crate) fn render_to(&self, fbo: u32, width: u32, height: u32) -> Result<()> {
         let mut fbo = MpvOpenglFbo {
-            fbo: 0,
+            fbo: fbo as c_int,
             w: width as c_int,
             h: height as c_int,
             internal_format: 0,
