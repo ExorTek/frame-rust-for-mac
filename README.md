@@ -75,8 +75,8 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 - **Several displays:** a different wallpaper on each one, or the same on all.
 - **Playlists:** timed rotation, per display if you like, with **Next Wallpaper** and **Next Playlist** in the menu bar.
 - **Pause rules:** a covering window, locked screen, battery, Low Power Mode, other audio playing, or per app (picked from the running apps).
-- **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume and properties.
-- **Extras:** start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
+- **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume, properties and your own music (MP3, Ogg, WAV, FLAC).
+- **Extras:** hide the desktop icons when idle, decode a cloned video once for all displays (experimental), start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
 
 ### Finding wallpapers
 
@@ -85,7 +85,7 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 
 The interface is available in English, Turkish, Spanish, Arabic and Simplified Chinese.
 
-**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene sound, video layers inside scenes, scene memory release, other online sources, YouTube import, your own music with a wallpaper, one decode for cloned video, hiding desktop icons when idle.
+**Not on macOS yet:** application (`.exe`) wallpapers, span layout, scene sound (music you add to a scene plays), video layers inside scenes, scene memory release, other online sources, YouTube import.
 
 ## Now Playing
 

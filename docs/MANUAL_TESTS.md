@@ -619,3 +619,37 @@ BUG-06 and BUG-07. BUG-04 moves to Phase 16 with PERF-11.
 - [ ] **Web wallpaper**: a web wallpaper that loads a large file (video or data, over 64 MB)
   still plays; the wallpaper stays smooth while it loads.
 - [ ] **Update**: installing an update verifies the disk image (no SHA-256 error) and opens it.
+
+## macOS Phase 17: follow-ups from v3.0.0
+
+Your own music with a wallpaper (#118), hiding the desktop icons when idle (#113), one decode for
+cloned video (#85), upstream's mpv tuning, and the Live2D background resize. Use the app
+(`cargo xtask` build or the DMG) unless a command is given.
+
+### Checklist
+
+- [ ] **Music on video**: in the inspector of a video wallpaper, choose an MP3 under "Your own
+  music". The picker offers only MP3, Ogg, WAV and FLAC files. The music loops in place of the
+  video's sound; removing it brings the video's sound back.
+- [ ] **Music on web, picture and scene**: the same for a web wallpaper, a still picture and a
+  scene. With music, the picture shows the audio switch and volume rows.
+- [ ] **Music and pause rules**: the music pauses under a fullscreen app (with that rule on) and
+  goes on after; it stops while another app plays sound (with "mute on other audio" on) and for a
+  Mute app rule; the wallpaper volume and mute switch apply to it.
+- [ ] **Music on several displays**: with the same wallpaper on every display, the music plays
+  once.
+- [ ] **Icons when idle**: Settings > Display & Performance > "Hide desktop icons when idle":
+  After 1 minute. Leave the Mac alone: after a minute the wallpaper covers the desktop icons; the
+  first mouse move or key brings them back at once.
+- [ ] **Icons and pause**: while the icons are covered, a fullscreen app still pauses the
+  wallpaper; desktop widgets come back with the icons. Quitting the app while they are covered
+  shows them again.
+- [ ] **Icons off**: with "Never", the icons stay.
+- [ ] **One decode for cloned video** (two displays): Settings > Display & Performance > "Clone:
+  decode video once (experimental)" on, Clone mode, a video on all displays. Both displays play the same
+  frame in sync, without black screens; plug a display in and out and it carries on. Compare
+  `footprint <pid>` and the GPU time of the worker with the setting on and off.
+- [ ] **Video memory**: a video that VideoToolbox cannot decode (for example an MPEG-4 Part 2
+  file) plays smoothly as before.
+- [ ] **Live2D background**: a Live2D model whose background image is wider than 16384 pixels
+  shows the background scaled down instead of black.
