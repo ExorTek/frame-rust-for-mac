@@ -1749,6 +1749,8 @@ impl WallpaperSupervisor {
         if monitor_key == "default" && settings.display_mode.eq_ignore_ascii_case("span") {
             #[cfg(windows)]
             cmd.arg("--span");
+            #[cfg(target_os = "macos")]
+            cmd.arg("--span");
             #[cfg(target_os = "linux")]
             tracing::warn!("span mode is not supported on Linux; showing a copy per monitor");
         }

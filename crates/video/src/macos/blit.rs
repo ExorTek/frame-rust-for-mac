@@ -98,10 +98,24 @@ pub(super) fn cover_source(texture: (u32, u32), target: (u32, u32)) -> (i32, i32
     (x0 as i32, y0 as i32, (x0 + w) as i32, (y0 + h) as i32)
 }
 
+/// The part of a `texture`-sized picture that `slice` names (`[x, y, width, height]` in `0..1`,
+/// top-left origin), as `(x0, y0, x1, y1)` in OpenGL's bottom-up texture rows.
+pub(super) fn slice_source(texture: (u32, u32), slice: [f32; 4]) -> (i32, i32, i32, i32) {
+    let (tw, th) = (texture.0.max(1) as f32, texture.1.max(1) as f32);
+    let [x, y, w, h] = slice.map(|v| v.clamp(0.0, 1.0));
+    let x0 = (x * tw).round() as i32;
+    let x1 = ((x + w).min(1.0) * tw).round() as i32;
+    let y0 = ((1.0 - (y + h).min(1.0)) * th).round() as i32;
+    let y1 = ((1.0 - y) * th).round() as i32;
+    (x0, y0, x1, y1)
+}
+
 /// A framebuffer object of one context around the shared texture.
 struct Output {
     fbo: u32,
     size: (u32, u32),
+    /// Span mode: the part of the picture this output shows.
+    slice: Option<[f32; 4]>,
 }
 
 /// The shared picture and one framebuffer per output context. Created and dropped on the render
@@ -115,11 +129,13 @@ pub(super) struct SharedFrame {
 
 impl SharedFrame {
     /// Creates the texture in `contexts[0]` and a framebuffer around it in every context.
-    /// `sizes[i]` is the pixel size of the window of `contexts[i]`. Leaves `contexts[0]` current.
+    /// `sizes[i]` is the pixel size of the window of `contexts[i]`, and `slices[i]` the part of
+    /// the picture it shows in span mode. Leaves `contexts[0]` current.
     pub(super) fn new(
         contexts: &[GlContext],
         size: (u32, u32),
         sizes: &[(u32, u32)],
+        slices: Option<&[[f32; 4]]>,
     ) -> Result<Self> {
         let primary = contexts
             .first()
@@ -155,12 +171,13 @@ impl SharedFrame {
             size,
             outputs: Vec::new(),
         };
-        for (context, &out_size) in contexts.iter().zip(sizes) {
+        for (index, (context, &out_size)) in contexts.iter().zip(sizes).enumerate() {
             context.make_current();
             let fbo = this.framebuffer()?;
             this.outputs.push(Output {
                 fbo,
                 size: out_size,
+                slice: slices.and_then(|s| s.get(index).copied()),
             });
         }
         primary.make_current();
@@ -214,7 +231,10 @@ impl SharedFrame {
         let Some(output) = self.outputs.get(index) else {
             return;
         };
-        let (x0, y0, x1, y1) = cover_source(self.size, output.size);
+        let (x0, y0, x1, y1) = output.slice.map_or_else(
+            || cover_source(self.size, output.size),
+            |slice| slice_source(self.size, slice),
+        );
         let fns = self.fns;
         // SAFETY: the output's context is current and `output.fbo` belongs to it.
         unsafe {
@@ -255,7 +275,21 @@ impl SharedFrame {
 
 #[cfg(test)]
 mod tests {
-    use super::cover_source;
+    use super::{cover_source, slice_source};
+
+    #[test]
+    fn a_span_slice_is_counted_from_the_bottom_rows() {
+        // The right half of a 3840x1080 picture.
+        assert_eq!(
+            slice_source((3840, 1080), [0.5, 0.0, 0.5, 1.0]),
+            (1920, 0, 3840, 1080)
+        );
+        // The top quarter: OpenGL rows count from the bottom.
+        assert_eq!(
+            slice_source((1000, 1000), [0.0, 0.0, 1.0, 0.25]),
+            (0, 750, 1000, 1000)
+        );
+    }
 
     #[test]
     fn a_display_of_the_same_shape_shows_the_whole_picture() {

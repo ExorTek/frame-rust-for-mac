@@ -67,6 +67,9 @@ pub struct WebWallpaperView {
     flip: (bool, bool),
     /// Physical size of the view, for mirroring cursor points.
     size: Cell<(u32, u32)>,
+    /// Physical position of the view in its window; negative in span mode, where the page is as
+    /// large as every display together and each window shows its part.
+    origin: Cell<(i32, i32)>,
 }
 
 /// `frame://localhost/<entry>`: how `WKWebView` addresses a custom protocol.
@@ -294,6 +297,7 @@ impl WebWallpaperView {
             ipc_inbox,
             flip: (config.flip_x, config.flip_y),
             size: Cell::new((config.width, config.height)),
+            origin: Cell::new((0, 0)),
         })
     }
 
@@ -309,10 +313,23 @@ impl WebWallpaperView {
     ///
     /// `WKWebView` rejects the bounds.
     pub fn resize(&self, width: u32, height: u32) -> Result<()> {
+        self.place((0, 0), (width, height))
+    }
+
+    /// Puts the view at `origin` in its window, `size` large, both in physical pixels (span
+    /// mode: the origin is negative, and the window shows only its part of the page).
+    ///
+    /// # Errors
+    ///
+    /// `WKWebView` rejects the bounds.
+    pub fn place(&self, origin: (i32, i32), size: (u32, u32)) -> Result<()> {
+        let mut rect = bounds(size.0, size.1);
+        rect.position = PhysicalPosition::new(origin.0, origin.1).into();
         self.webview
-            .set_bounds(bounds(width, height))
+            .set_bounds(rect)
             .map_err(|e| WebError::WebView(e.to_string()))?;
-        self.size.set((width, height));
+        self.size.set(size);
+        self.origin.set(origin);
         Ok(())
     }
 
@@ -471,7 +488,8 @@ impl WebWallpaperView {
 
     /// The point the page sees for a cursor point on the (possibly mirrored) view.
     fn page_point(&self, x: i32, y: i32) -> (i32, i32) {
-        mirror_point((x, y), self.size.get(), self.flip.0, self.flip.1)
+        let (ox, oy) = self.origin.get();
+        mirror_point((x - ox, y - oy), self.size.get(), self.flip.0, self.flip.1)
     }
 
     /// Sends the cursor, in physical pixels of this monitor, to the page; mirrored with a

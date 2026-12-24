@@ -27,6 +27,7 @@ use frame_web::{WebWallpaperConfig, WebWallpaperView};
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
 use crate::macos_clone;
+use crate::macos_span::{DrawInto, Shared, draw_due};
 use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
 
@@ -110,6 +111,9 @@ fn run_image(
     flip: ImageFlip,
     options: &RunOptions,
 ) -> Result<(), String> {
+    if options.span {
+        return run_image_span(path, fit, flip, options);
+    }
     let stop = options.stop_flag()?;
     // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
@@ -186,6 +190,61 @@ fn run_image(
     })
 }
 
+/// A still image across every display (span mode): drawn once into the shared picture, then
+/// copied to each display. Displays are redrawn only after a change.
+fn run_image_span(
+    path: &Path,
+    fit: ImageFit,
+    flip: ImageFlip,
+    options: &RunOptions,
+) -> Result<(), String> {
+    let stop = options.stop_flag()?;
+    // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
+    let mut host = open_host(options, false)?;
+    let mut music = AddedMusic::start(options);
+    host.set_pause_sampling(music.is_some());
+    let (gpu, targets) = scene_targets(&host)?;
+    let wallpaper =
+        ImageWallpaper::load(&gpu, path, target_format(&targets)?).map_err(|e| e.to_string())?;
+    let share = ShareMode {
+        span: true,
+        unscaled: false,
+    };
+    let mut bundle = GpuBundle::new(gpu, targets, wallpaper, &host, share)?;
+    println!(
+        "Image wallpaper `{}` spanning {} monitor(s). Press Ctrl-C to stop.",
+        path.display(),
+        bundle.targets.len()
+    );
+    print_monitors(&host);
+
+    let mut reveal = Reveal::new(options);
+    run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+        bundle.sync(host, events)?;
+        bundle.draw(
+            |_, t| !t.drawn,
+            |image, gpu, into| match into {
+                DrawInto::Canvas(canvas) => {
+                    canvas.draw_image(gpu, image, fit, flip);
+                    Ok(())
+                }
+                DrawInto::Display(surface) => {
+                    frame_render::macos_span::present_image(gpu, surface, image, fit, flip)
+                }
+            },
+        )?;
+        let drawn = bundle.targets.values().all(|t| t.drawn);
+        reveal.update(host, drawn);
+        let idle_wait = if let Some(music) = music.as_mut() {
+            music.update(events);
+            IMAGE_MUSIC_WAIT
+        } else {
+            IMAGE_IDLE_WAIT
+        };
+        Ok(if drawn { idle_wait } else { POLL })
+    })
+}
+
 /// Options shared by the image and video runners.
 struct RunOptions {
     monitor: Option<String>,
@@ -205,6 +264,8 @@ struct RunOptions {
     other_audio: OtherAudioSettings,
     /// Clone mode on every display with one decode for a video (#85, experimental).
     single_decode: bool,
+    /// Span mode: one wallpaper across every display (`--span`, Phase 16).
+    span: bool,
 }
 
 impl RunOptions {
@@ -220,6 +281,7 @@ impl RunOptions {
             audible: false,
             other_audio: OtherAudioSettings::default(),
             single_decode: false,
+            span: args.iter().any(|a| a == "--span"),
         }
     }
 
@@ -425,11 +487,13 @@ fn run_video(
     let stop = options.stop_flag()?;
     // `players` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
-    if options.single_decode
-        && macos_clone::can_share(
-            &display_sizes(&host),
-            config.scale_mode == VideoScaleMode::Center,
-        )
+    let span = options.span && host.windows().len() > 1;
+    if span
+        || options.single_decode
+            && macos_clone::can_share(
+                &display_sizes(&host),
+                config.scale_mode == VideoScaleMode::Center,
+            )
     {
         return run_video_clone(
             &lib,
@@ -537,6 +601,8 @@ fn display_sizes(host: &DesktopHost) -> Vec<(u32, u32)> {
 
 /// Clone mode with one decoder (#85): one player whose picture every display shows. It follows
 /// the pause state of all displays together, and is started again when the displays change.
+/// In span mode (`options.span`) the picture covers the union of the displays and each display
+/// shows its part of it.
 #[allow(clippy::too_many_arguments)]
 fn run_video_clone(
     lib: &Arc<MpvLibrary>,
@@ -549,14 +615,16 @@ fn run_video_clone(
     options: &RunOptions,
 ) -> Result<(), String> {
     // Declared after `host`, so it is dropped before the windows it draws into.
-    let mut player = Some(start_clone_player(lib, &host, path, config)?);
+    let span = options.span;
+    let mut player = Some(start_clone_player(lib, &host, path, config, span)?);
     let mut music = options.start_music();
     let video_sound = unmute && music.is_none();
     let mut other = OtherAudioMute::new(other_audio, unmute);
     let mut silenced = None;
     println!(
-        "Video wallpaper `{}` in Clone mode: one decoder for {} displays. Press Ctrl-C to stop.",
+        "Video wallpaper `{}` in {} mode: one decoder for {} displays. Press Ctrl-C to stop.",
         path.display(),
+        if span { "Span" } else { "Clone" },
         host.windows().len()
     );
     print_monitors(&host);
@@ -566,11 +634,11 @@ fn run_video_clone(
         if !events.topology_diff.is_empty() {
             // Removed windows stay alive until the next poll, after the old player is gone.
             player = None;
-            player = Some(start_clone_player(lib, host, path, config)?);
+            player = Some(start_clone_player(lib, host, path, config, span)?);
             silenced = None;
         }
         let player = player.as_mut().ok_or("no video player")?;
-        let (width, height) = macos_clone::picture_size(&display_sizes(host));
+        let ((width, height), _) = shared_video_picture(host, span);
         player.fit_to_display(width, height);
         let paused = events.all_monitors_paused();
         other.set_paused(paused);
@@ -600,20 +668,41 @@ fn run_video_clone(
     })
 }
 
-/// One player for every window of `host`, rendering at the size of the largest display.
+/// The size of the one video picture and, in span mode, the part each window shows. Without
+/// span, the size of the largest display.
+fn shared_video_picture(host: &DesktopHost, span: bool) -> ((u32, u32), Option<Vec<[f32; 4]>>) {
+    let picture = span
+        .then(|| {
+            crate::macos_span::Picture::for_host(
+                host,
+                true,
+                false,
+                crate::macos_span::MAX_CANVAS_SIDE,
+            )
+        })
+        .flatten();
+    match picture {
+        Some(picture) => (picture.size(), Some(picture.slice_list())),
+        None => (macos_clone::picture_size(&display_sizes(host)), None),
+    }
+}
+
+/// One player for every window of `host`, rendering at the size of the largest display, or of
+/// the union of the displays in span mode.
 fn start_clone_player(
     lib: &Arc<MpvLibrary>,
     host: &DesktopHost,
     path: &Path,
     config: &VideoPlayerConfig,
+    span: bool,
 ) -> Result<VideoPlayer, String> {
     let windows: Vec<(&WallpaperWindow, (u32, u32))> = host
         .windows()
         .iter()
         .map(|w| (w, (w.monitor().bounds.width(), w.monitor().bounds.height())))
         .collect();
-    let size = macos_clone::picture_size(&display_sizes(host));
-    let player = VideoPlayer::attach_shared(lib, &windows, size, config.clone())
+    let (size, slices) = shared_video_picture(host, span);
+    let player = VideoPlayer::attach_shared(lib, &windows, size, slices.as_deref(), config.clone())
         .map_err(|e| e.to_string())?;
     // The one picture all displays show (#126).
     player.fit_to_display(size.0, size.1);
@@ -870,6 +959,52 @@ fn start_view(
     WebWallpaperView::build_for_window(window, config).map_err(|e| e.to_string())
 }
 
+/// Span mode: every view is as large as the union of the displays and moved so that its window
+/// shows its part of the page. Without span (or with one display), each view fills its window.
+fn place_views(host: &DesktopHost, views: &HashMap<String, WebWallpaperView>, span: bool) {
+    let picture = span
+        .then(|| {
+            crate::macos_span::Picture::for_host(
+                host,
+                true,
+                false,
+                crate::macos_span::MAX_CANVAS_SIDE,
+            )
+        })
+        .flatten();
+    let Some(layout) = picture.as_ref().and_then(|p| p.layout()) else {
+        if span {
+            for window in host.windows() {
+                let bounds = window.monitor().bounds;
+                if let Some(view) = views.get(&window.monitor().device_name) {
+                    log_view_error(view.resize(bounds.width(), bounds.height()));
+                }
+            }
+        }
+        return;
+    };
+    let union = layout.union();
+    for window in host.windows() {
+        let monitor = window.monitor();
+        let (Some(view), Some(rect)) = (
+            views.get(&monitor.device_name),
+            layout.display(&monitor.device_name),
+        ) else {
+            continue;
+        };
+        let scale = f64::from(monitor.scale_factor());
+        let origin = (
+            (-(rect.x - union.x) * scale).round() as i32,
+            (-(rect.y - union.y) * scale).round() as i32,
+        );
+        let size = (
+            (union.width * scale).round() as u32,
+            (union.height * scale).round() as u32,
+        );
+        log_view_error(view.place(origin, size));
+    }
+}
+
 fn log_view_error(result: frame_web::Result<()>) {
     if let Err(e) = result {
         eprintln!("web wallpaper warning: {e}");
@@ -895,6 +1030,7 @@ fn run_web(
         let muted = pages_muted || owner.as_ref() != Some(&name);
         views.insert(name, start_view(window, config, muted)?);
     }
+    place_views(&host, &views, options.span);
 
     println!(
         "Web wallpaper `{}` on {} monitor(s). Press Ctrl-C to stop.",
@@ -921,6 +1057,9 @@ fn run_web(
                 let view = start_view(window, config, true)?;
                 views.insert(monitor.device_name.clone(), view);
             }
+        }
+        if !events.topology_diff.is_empty() {
+            place_views(host, &views, options.span);
         }
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
@@ -984,10 +1123,102 @@ struct SceneTarget {
 
 /// What one frame of a GPU runner draws with; rebuilt whole after a device loss.
 struct GpuBundle<R> {
-    // Fields drop in order: the surfaces and the renderer go before the device.
+    // Fields drop in order: the canvas, the surfaces and the renderer go before the device.
+    /// One picture for every display (span, or clone with displays of one shape).
+    shared: Option<Shared>,
+    share: ShareMode,
     targets: HashMap<String, SceneTarget>,
     renderer: R,
     gpu: GpuContext,
+}
+
+/// How a GPU runner may share one picture between its displays.
+#[derive(Clone, Copy)]
+struct ShareMode {
+    span: bool,
+    /// The content is drawn at its own pixel size, so clone mode needs displays of one size.
+    unscaled: bool,
+}
+
+impl<R> GpuBundle<R> {
+    fn new(
+        gpu: GpuContext,
+        targets: HashMap<String, SceneTarget>,
+        renderer: R,
+        host: &DesktopHost,
+        share: ShareMode,
+    ) -> Result<Self, String> {
+        let mut shared = None;
+        Shared::sync(
+            &mut shared,
+            &gpu,
+            target_format(&targets)?,
+            host,
+            share.span,
+            share.unscaled,
+        );
+        Ok(Self {
+            shared,
+            share,
+            targets,
+            renderer,
+            gpu,
+        })
+    }
+
+    /// Follows display changes: the surfaces, and the shared picture.
+    fn sync(&mut self, host: &DesktopHost, events: &HostFrameEvents) -> Result<(), String> {
+        let diff = &events.topology_diff;
+        if diff.added.is_empty() && diff.updated.is_empty() && diff.removed.is_empty() {
+            return Ok(());
+        }
+        sync_targets(&self.gpu, host, events, &mut self.targets)?;
+        if let Ok(format) = target_format(&self.targets)
+            && Shared::sync(
+                &mut self.shared,
+                &self.gpu,
+                format,
+                host,
+                self.share.span,
+                self.share.unscaled,
+            )
+        {
+            // Every display shows another part of the picture now.
+            for target in self.targets.values_mut() {
+                target.drawn = false;
+            }
+        }
+        Ok(())
+    }
+
+    /// Draws the displays that `due` accepts, through the shared picture when there is one.
+    fn draw(
+        &mut self,
+        due: impl Fn(&str, &SceneTarget) -> bool,
+        draw: impl FnMut(&mut R, &GpuContext, DrawInto<'_>) -> Result<(), RenderError>,
+    ) -> Result<bool, String> {
+        let Self {
+            shared,
+            targets,
+            renderer,
+            gpu,
+            ..
+        } = self;
+        let due: Vec<_> = targets
+            .iter_mut()
+            .filter(|(name, t)| due(name, t))
+            .map(|(name, t)| (name, &mut t.surface, &mut t.drawn))
+            .collect();
+        let any = !due.is_empty();
+        let mut draw = draw;
+        draw_due(gpu, shared.as_ref(), due, |into| draw(renderer, gpu, into))?;
+        Ok(any)
+    }
+
+    /// `0..1` of display `name` as `0..1` of what the renderer draws.
+    fn map(&self, name: &str, local: (f32, f32)) -> (f32, f32) {
+        Shared::map(self.shared.as_ref(), name, local)
+    }
 }
 
 /// Rebuilds allowed within [`REBUILD_WINDOW`] before a worker gives up after device losses.
@@ -1049,10 +1280,11 @@ fn current<R>(slot: &mut Option<GpuBundle<R>>) -> Result<&mut GpuBundle<R>, Stri
     slot.as_mut().ok_or_else(|| DEVICE_LOST.to_string())
 }
 
-/// Loads the scene for the displays of `host`.
+/// Loads the scene for the displays of `host`; `span` draws one scene across all of them.
 fn build_scene(
     setup: &SceneSetup<'_>,
     host: &DesktopHost,
+    span: bool,
 ) -> Result<GpuBundle<SceneRenderer>, String> {
     let (gpu, targets) = scene_targets(host)?;
     let format = target_format(&targets)?;
@@ -1068,6 +1300,17 @@ fn build_scene(
     let display = setup
         .settings
         .display_override_for_path(setup.settings_path);
+    let share = ShareMode {
+        span,
+        unscaled: SceneAlignment::parse(&display.alignment) == SceneAlignment::Center,
+    };
+    let max_side = gpu.device().limits().max_texture_dimension_2d;
+    if let Some(picture) =
+        crate::macos_span::Picture::for_host(host, share.span, share.unscaled, max_side)
+    {
+        // The scene is laid out once for the whole picture.
+        (max_w, max_h) = picture.size();
+    }
     let mut quality = SceneQualityConfig::from_settings(setup.settings);
     quality.alignment = SceneAlignment::parse(&display.alignment);
     quality.color = frame_render::ColorAdjustments::from_display_override(&display);
@@ -1093,11 +1336,7 @@ fn build_scene(
     // No scene sound on macOS yet, so the encoded tracks are not kept.
     drop(renderer.take_sound_specs());
     renderer.run_script_gc();
-    Ok(GpuBundle {
-        targets,
-        renderer,
-        gpu,
-    })
+    GpuBundle::new(gpu, targets, renderer, host, share)
 }
 
 /// The scene's own canvas size (`general.orthogonalprojection`), if the scene file gives one.
@@ -1131,7 +1370,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let stop = options.stop_flag()?;
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, true)?;
-    let mut bundle = Some(build_scene(setup, &host)?);
+    let mut bundle = Some(build_scene(setup, &host, options.span)?);
     let mut music = AddedMusic::start(options);
     let b = current(&mut bundle)?;
 
@@ -1167,21 +1406,18 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         let rebuilt = recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
-            || build_scene(setup, host),
+            || build_scene(setup, host, options.span),
             &mut budget,
             started,
         )?;
-        let GpuBundle {
-            targets,
-            renderer,
-            gpu,
-        } = current(&mut bundle)?;
+        let b = current(&mut bundle)?;
+        b.sync(host, events)?;
         if rebuilt {
             last_frame = None;
-            is_static = renderer.is_strictly_static();
+            is_static = b.renderer.is_strictly_static();
             feeds.resend();
         }
-        sync_targets(gpu, host, events, targets)?;
+        let (gpu, renderer) = (&b.gpu, &mut b.renderer);
 
         for event in pointer.update(
             events.cursor.as_ref(),
@@ -1195,8 +1431,14 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
                 continue;
             };
             let bounds = window.monitor().bounds;
-            let x = event.at.0 as f32 / bounds.width().max(1) as f32;
-            let y = event.at.1 as f32 / bounds.height().max(1) as f32;
+            let (x, y) = Shared::map(
+                b.shared.as_ref(),
+                &event.monitor,
+                (
+                    event.at.0 as f32 / bounds.width().max(1) as f32,
+                    event.at.1 as f32 / bounds.height().max(1) as f32,
+                ),
+            );
             match event.kind {
                 PointerKind::Move(_) => renderer.dispatch_cursor_move(x, y),
                 PointerKind::Button(true) => {
@@ -1219,41 +1461,40 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<_> = targets
-            .iter_mut()
-            .filter(|(name, t)| !t.drawn || (!is_static && !is_paused(events, name)))
-            .collect();
-        let any_due = !due.is_empty();
-        if !any_due {
-            last_frame = None;
-        } else {
+        let due =
+            |name: &str, t: &SceneTarget| !t.drawn || (!is_static && !is_paused(events, name));
+        if b.targets.iter().any(|(name, t)| due(name, t)) {
             if let Some(last) = last_frame {
                 time += (started - last).as_secs_f32().min(0.25) * speed;
             }
             last_frame = Some(started);
+        } else {
+            last_frame = None;
         }
-        for (name, target) in due {
-            let cursor = events
-                .cursor
-                .as_ref()
-                .filter(|c| &c.monitor_device == name)
-                .map(|c| c.normalized_xy);
-            match target
-                .surface
-                .render_scene_frame(gpu, renderer, time, cursor)
-            {
-                Ok(()) => target.drawn = true,
-                // No drawable right now, for example while the window is covered.
-                Err(RenderError::SurfaceAcquire(_)) => {}
-                // The next frame rebuilds after a device loss.
-                Err(_) if gpu.is_device_lost() => {}
-                Err(e) => return Err(e.to_string()),
+        // The cursor wherever it is: a shared picture is one canvas, and in clone mode every
+        // display shows the same scene, so one cursor serves all (BUG-04).
+        let cursor = events
+            .cursor
+            .as_ref()
+            .filter(|c| b.targets.contains_key(&c.monitor_device))
+            .map(|c| b.map(&c.monitor_device, c.normalized_xy));
+        // Displays after the first only draw the frame again (BUG-04).
+        let mut stepped = false;
+        let any_due = b.draw(due, |renderer, gpu, into| match into {
+            DrawInto::Canvas(canvas) => {
+                canvas.render_scene(gpu, renderer, time, cursor);
+                Ok(())
             }
-        }
+            DrawInto::Display(surface) => {
+                renderer.set_draw_only(std::mem::replace(&mut stepped, true));
+                surface.render_scene_frame(gpu, renderer, time, cursor)
+            }
+        })?;
+        b.renderer.set_draw_only(false);
         // Nothing plays them, and the renderer queues them until they are taken.
-        drop(renderer.take_sound_ops());
-        reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if !any_due && !gpu.is_device_lost() {
+        drop(b.renderer.take_sound_ops());
+        reveal.update(host, b.targets.values().all(|t| t.drawn));
+        Ok(if !any_due && !b.gpu.is_device_lost() {
             pacer.reset();
             POLL
         } else {
@@ -1341,11 +1582,11 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
             Live2DRenderer::load(&gpu, &model3_path, format, clear_color, bg_image.as_deref())
                 .map_err(|e| e.to_string())?;
         renderer.set_alignment(alignment);
-        Ok(GpuBundle {
-            targets,
-            renderer,
-            gpu,
-        })
+        let share = ShareMode {
+            span: options.span,
+            unscaled: alignment == SceneAlignment::Center,
+        };
+        GpuBundle::new(gpu, targets, renderer, host, share)
     };
 
     let stop = options.stop_flag()?;
@@ -1390,12 +1631,8 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         )? {
             last_frame = None;
         }
-        let GpuBundle {
-            targets,
-            renderer,
-            gpu,
-        } = current(&mut bundle)?;
-        sync_targets(gpu, host, events, targets)?;
+        let b = current(&mut bundle)?;
+        b.sync(host, events)?;
 
         for event in pointer.update(
             events.cursor.as_ref(),
@@ -1406,8 +1643,14 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
                 continue;
             };
             let bounds = window.monitor().bounds;
-            let x = event.at.0 as f32 / bounds.width().max(1) as f32;
-            let y = event.at.1 as f32 / bounds.height().max(1) as f32;
+            let (x, y) = b.map(
+                &event.monitor,
+                (
+                    event.at.0 as f32 / bounds.width().max(1) as f32,
+                    event.at.1 as f32 / bounds.height().max(1) as f32,
+                ),
+            );
+            let renderer = &mut b.renderer;
             match event.kind {
                 // The model follows the cursor only over the desktop (see `Pointer`).
                 PointerKind::Move(_) => renderer.set_mouse_norm(x, y),
@@ -1419,30 +1662,23 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
         }
 
         // A paused display still gets its first frame, so it is not left blank.
-        let due: Vec<_> = targets
-            .iter_mut()
-            .filter(|(name, t)| !t.drawn || !is_paused(events, name))
-            .collect();
-        let any_due = !due.is_empty();
-        if !any_due {
-            last_frame = None;
-        } else {
+        let due = |name: &str, t: &SceneTarget| !t.drawn || !is_paused(events, name);
+        if b.targets.iter().any(|(name, t)| due(name, t)) {
             let dt = last_frame.map_or(0.0, |last| (started - last).as_secs_f32());
-            renderer.step(dt * speed);
+            b.renderer.step(dt * speed);
             last_frame = Some(started);
+        } else {
+            last_frame = None;
         }
-        for (_, target) in due {
-            match target.surface.render_live2d_frame(gpu, renderer) {
-                Ok(()) => target.drawn = true,
-                // No drawable right now, for example while the window is covered.
-                Err(RenderError::SurfaceAcquire(_)) => {}
-                // The next frame rebuilds after a device loss.
-                Err(_) if gpu.is_device_lost() => {}
-                Err(e) => return Err(e.to_string()),
+        let any_due = b.draw(due, |renderer, gpu, into| match into {
+            DrawInto::Canvas(canvas) => {
+                canvas.render_live2d(gpu, renderer);
+                Ok(())
             }
-        }
-        reveal.update(host, targets.values().all(|t| t.drawn));
-        Ok(if !any_due && !gpu.is_device_lost() {
+            DrawInto::Display(surface) => surface.render_live2d_frame(gpu, renderer),
+        })?;
+        reveal.update(host, b.targets.values().all(|t| t.drawn));
+        Ok(if !any_due && !b.gpu.is_device_lost() {
             pacer.reset();
             POLL
         } else {
@@ -1664,7 +1900,10 @@ fn target_monitor(
         return explicit;
     }
     let restoring = args.first().is_none_or(|a| a.starts_with("--"));
-    if crate::phase5::wants_all_displays(args, settings, restoring) {
+    // Span mode covers every display.
+    if crate::phase5::wants_all_displays(args, settings, restoring)
+        || args.iter().any(|a| a == "--span")
+    {
         return None;
     }
     let default = settings.resolved_default_monitor();

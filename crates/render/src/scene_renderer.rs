@@ -2762,6 +2762,8 @@ pub struct SceneRenderer {
     audio_spectrum: RefCell<AudioSpectrumSnapshot>,
     script_engine: Option<RefCell<SceneScriptEngine>>,
     last_time_sec: Cell<Option<f32>>,
+    /// See [`SceneRenderer::set_draw_only`].
+    draw_only: Cell<bool>,
     last_pointer: Cell<Option<[f32; 2]>>,
     pointer_state: Cell<[f32; 4]>,
     ubo_scratch: RefCell<Vec<u8>>,
@@ -5928,6 +5930,7 @@ impl SceneRenderer {
             audio_spectrum: RefCell::new(AudioSpectrumSnapshot::SILENT),
             script_engine: script_engine.map(RefCell::new),
             last_time_sec: Cell::new(None),
+            draw_only: Cell::new(false),
             last_pointer: Cell::new(None),
             pointer_state: Cell::new([0.0; 4]),
             ubo_scratch: RefCell::new(Vec::with_capacity(2048)),
@@ -7194,6 +7197,12 @@ impl SceneRenderer {
         self.target_format
     }
 
+    /// While on, a `render_to_view` for the time of the previous one draws that frame again for
+    /// another display without stepping scripts, parallax or frame time (macOS, REPORT BUG-04).
+    pub fn set_draw_only(&self, on: bool) {
+        self.draw_only.set(on);
+    }
+
     /// Encodes and submits one full scene frame (including all multi-pass effect graphs) into `target_view`.
     pub fn render_to_view(
         &self,
@@ -7244,7 +7253,11 @@ impl SceneRenderer {
 
         let [cx, cy] = self.view_center();
         let (mouse_x, mouse_y) = cursor_norm.unwrap_or((0.5, 0.5));
-        let frametime = match self.last_time_sec.replace(Some(time_sec)) {
+        let prev_time = self.last_time_sec.replace(Some(time_sec));
+        // Another display drawn for the same time only draws: nothing is stepped again (BUG-04).
+        let repeat = self.draw_only.get() && prev_time == Some(time_sec);
+        let frametime = match prev_time {
+            Some(_) if repeat => 0.0,
             Some(prev) => (time_sec - prev).clamp(1.0 / 240.0, 0.1),
             None => 1.0 / 60.0,
         };
@@ -7257,7 +7270,9 @@ impl SceneRenderer {
         }
         let parallax = self.parallax.get();
         let is_flat = matches!(self.camera_mode, SceneCameraMode::Ortho);
-        let [parallax_x, parallax_y] = if parallax.enabled && is_flat {
+        let [parallax_x, parallax_y] = if repeat {
+            self.parallax_cursor.get()
+        } else if parallax.enabled && is_flat {
             let smooth = if parallax.delay <= 1e-3 {
                 1.0
             } else {
@@ -7777,7 +7792,7 @@ impl SceneRenderer {
         // Advance SceneScript engine once per frame if this scene has active scripts.
         let audio_snap = *self.audio_spectrum.borrow();
         let cursor_world = self.cursor_world_pos(mouse_x, mouse_y);
-        if let Some(se_cell) = &self.script_engine {
+        if let Some(se_cell) = self.script_engine.as_ref().filter(|_| !repeat) {
             let mut se = se_cell.borrow_mut();
             let camera = ScriptCamera {
                 zoom: self.zoom.get(),
@@ -9428,7 +9443,7 @@ impl SceneMonitorSurface {
         }
     }
 
-    fn with_frame_view<F>(&self, gpu: &GpuContext, draw: F) -> Result<()>
+    pub(crate) fn with_frame_view<F>(&self, gpu: &GpuContext, draw: F) -> Result<()>
     where
         F: FnOnce(&wgpu::TextureView, u32, u32),
     {
