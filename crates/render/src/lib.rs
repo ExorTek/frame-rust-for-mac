@@ -8,6 +8,7 @@ pub mod context;
 pub mod error;
 mod hlsl_implicit;
 pub mod image_wallpaper;
+mod lazy_font;
 pub mod live2d;
 #[cfg(target_os = "macos")]
 mod macos_live2d;

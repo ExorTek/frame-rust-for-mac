@@ -1,6 +1,7 @@
 //! WASAPI loopback audio capture and FFT spectrum extraction matching
 //! Wallpaper Engine's 128-band stereo audio array format.
 
+mod cover;
 pub mod fft;
 #[cfg_attr(target_os = "macos", path = "macos/media.rs")]
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "media_unsupported.rs")]
@@ -23,6 +24,7 @@ mod subprocess;
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "wasapi_unsupported.rs")]
 pub mod wasapi;
 
+pub use cover::{CoverColors, MediaCover, without_player_frame};
 pub use fft::{AudioSpectrumSnapshot, BANDS_PER_CHANNEL, FFT_SIZE, SpectrumAnalyzer};
 #[cfg(target_os = "linux")]
 pub use linux::{OtherAudioMonitor, SmtcMediaMonitor, WasapiLoopbackCapture};

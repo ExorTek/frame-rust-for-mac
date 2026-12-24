@@ -947,6 +947,24 @@ fn cmd_icon_guard(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Shrinks videos that are far larger than where they are shown (#126). `shared` is the size of
+/// the one picture a single decode Clone shows everywhere.
+#[cfg(windows)]
+fn fit_players(
+    host: &DesktopHost,
+    players: &HashMap<String, VideoPlayer>,
+    shared: Option<(u32, u32)>,
+) {
+    for win in host.windows() {
+        let monitor = win.monitor();
+        if let Some(player) = players.get(&monitor.device_name) {
+            let (width, height) =
+                shared.unwrap_or_else(|| (monitor.bounds.width(), monitor.bounds.height()));
+            player.fit_to_display(width, height);
+        }
+    }
+}
+
 #[cfg(any(windows, target_os = "linux"))]
 fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let input = args
@@ -1168,6 +1186,8 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             player_cfg.clone(),
         )
         .map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        player.fit_to_display(win.monitor().bounds.width(), win.monitor().bounds.height());
         player.load_file(&media_path).map_err(|e| e.to_string())?;
         players.insert(win.monitor().device_name.clone(), player);
     }
@@ -1201,6 +1221,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         let wait_start = Instant::now();
         while !stop.load(Ordering::Acquire) && wait_start.elapsed() < Duration::from_secs(3) {
             let _ = host.poll_events(false);
+            // Before the first frame is called ready, so the change is not seen.
+            fit_players(
+                &host,
+                &players,
+                clone_show.as_ref().map(clone_show::CloneShow::size),
+            );
             let mut all_ready = !players.is_empty();
             for player in players.values() {
                 let _ = player.drain_events();
@@ -1229,6 +1255,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let mut last_pause_check = Instant::now();
     let mut logged_stats = false;
     let mut was_all_paused = false;
+    let mut trimmed_after_load = false;
     let mut audio_owner = audio_owner::AudioOwner::default();
     let mut own_music = own_music::OwnMusic::start(flag_args, muted || synthetic);
     #[cfg(windows)]
@@ -1294,6 +1321,11 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
                         player_cfg.clone(),
                     )
                     .map_err(|e| e.to_string())?;
+                    #[cfg(windows)]
+                    player.fit_to_display(
+                        win.monitor().bounds.width(),
+                        win.monitor().bounds.height(),
+                    );
                     player.load_file(&media_path).map_err(|e| e.to_string())?;
                     players.insert(added.device_name.clone(), player);
                 }
@@ -1390,7 +1422,13 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
                     win.monitor().bounds.height(),
                     player_cfg.clone(),
                 )
-                .and_then(|player| player.load_file(&media_path).map(|()| player))
+                .and_then(|player| {
+                    player.fit_to_display(
+                        win.monitor().bounds.width(),
+                        win.monitor().bounds.height(),
+                    );
+                    player.load_file(&media_path).map(|()| player)
+                })
             };
             match rebuilt {
                 Ok(player) => {
@@ -1400,6 +1438,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             }
         }
 
+        #[cfg(windows)]
+        fit_players(
+            &host,
+            &players,
+            clone_show.as_ref().map(clone_show::CloneShow::size),
+        );
         #[cfg(windows)]
         if let (Some(show), Some(player)) = (clone_show.as_mut(), players.values().next()) {
             show.update(&host, player);
@@ -1421,6 +1465,12 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             }
         }
 
+        // Once the player is up, pages only loading used are given back, as the other workers
+        // do (#126).
+        if !trimmed_after_load && start.elapsed() >= Duration::from_secs(4) {
+            trimmed_after_load = true;
+            frame_desktop_host::trim_process_working_set();
+        }
         if events.all_monitors_paused() {
             if !was_all_paused {
                 was_all_paused = true;

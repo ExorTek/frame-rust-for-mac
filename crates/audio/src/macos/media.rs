@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::cover::MediaCover;
 pub use crate::media_types::{
     MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand,
 };
@@ -466,11 +467,13 @@ impl Worker {
             if previous.has_same_track_key(&next) {
                 next.thumbnail_bytes.clone_from(&previous.thumbnail_bytes);
                 next.thumbnail_rev = previous.thumbnail_rev;
+                next.cover.clone_from(&previous.cover);
             } else {
                 next.thumbnail_bytes = self.artwork(&next);
                 next.thumbnail_rev = previous.thumbnail_rev.wrapping_add(u64::from(
                     previous.thumbnail_bytes.is_some() || next.thumbnail_bytes.is_some(),
                 ));
+                next.cover = decode_cover(&next);
             }
             if self.publish(next.clone(), sampled_at, start) {
                 previous = next;
@@ -808,6 +811,13 @@ fn parse_raw_data(output: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// The cover in `snapshot.thumbnail_bytes`, decoded once per track so the renderer and the
+/// scripts get its pixels and colors from `snapshot.cover`.
+fn decode_cover(snapshot: &MediaMetadataSnapshot) -> Option<Arc<MediaCover>> {
+    let file = snapshot.thumbnail_bytes.as_deref()?;
+    MediaCover::decode_from(file, &snapshot.source_app_id).map(Arc::new)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1139,5 +1149,24 @@ mod tests {
         assert_eq!(parse_raw_data("«data tdtaFFD8»\n"), Some(vec![0xff, 0xd8]));
         assert_eq!(parse_raw_data("«data tdtaF»"), None);
         assert_eq!(parse_raw_data("missing value"), None);
+    }
+
+    #[test]
+    fn decode_cover_reads_the_artwork_and_skips_what_is_not_an_image() {
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 40, 40, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mut snapshot = MediaMetadataSnapshot {
+            thumbnail_bytes: Some(Arc::from(png.as_slice())),
+            ..MediaMetadataSnapshot::default()
+        };
+        let cover = decode_cover(&snapshot).expect("a PNG decodes");
+        assert!(cover.is_from(&png));
+
+        snapshot.thumbnail_bytes = Some(Arc::from(&b"not an image"[..]));
+        assert!(decode_cover(&snapshot).is_none());
+        snapshot.thumbnail_bytes = None;
+        assert!(decode_cover(&snapshot).is_none());
     }
 }
