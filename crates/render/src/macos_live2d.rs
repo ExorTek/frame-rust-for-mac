@@ -165,11 +165,15 @@ fn check_texture_budget(bytes: &[u8], max_size: u32, used: &AtomicU64) -> std::i
     Ok(())
 }
 
-/// Decodes an image no larger than `max_size` on either side.
-pub(crate) fn open_bounded_image(path: &Path, max_size: u32) -> Option<image::DynamicImage> {
+/// Most bytes decoding a background image may allocate: `image`'s default, which upstream's
+/// decode uses too. An image wider or taller than the GPU limit still decodes and is resized
+/// after, as upstream does; this cap keeps a huge one from being decoded at all.
+pub(crate) const BACKGROUND_MAX_ALLOC: u64 = 512 * 1024 * 1024;
+
+/// Decodes a background image that needs at most `max_alloc` bytes.
+pub(crate) fn open_background_image(path: &Path, max_alloc: u64) -> Option<image::DynamicImage> {
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(max_size);
-    limits.max_image_height = Some(max_size);
+    limits.max_alloc = Some(max_alloc);
     let mut reader = image::ImageReader::open(path)
         .ok()?
         .with_guessed_format()
@@ -184,6 +188,30 @@ pub(crate) fn open_bounded_image(path: &Path, max_size: u32) -> Option<image::Dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn write_png(name: &str, width: u32, height: u32) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("frame-live2d-bg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        image::RgbaImage::new(width, height).save(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_background_wider_than_the_gpu_limit_still_decodes() {
+        let path = write_png("wide.png", 16_400, 2);
+        let img = open_background_image(&path, BACKGROUND_MAX_ALLOC).expect("decodes");
+        assert_eq!((img.width(), img.height()), (16_400, 2));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_background_past_the_allocation_cap_is_skipped() {
+        let path = write_png("big.png", 100, 100);
+        assert!(open_background_image(&path, 1024).is_none());
+        assert!(open_background_image(&path, 100 * 100 * 4 * 2).is_some());
+        let _ = std::fs::remove_file(path);
+    }
 
     /// A `.moc3` with only a header, offset table, count table and the keyform band counts.
     fn synthetic_moc3(bands: &[i32], truncate: bool) -> Vec<u8> {

@@ -585,10 +585,13 @@ impl Live2DRenderer {
                 },
             ],
         });
-        // macOS decodes the background within the texture limit instead of resizing it after.
+        // macOS caps the memory a background decode may take; a larger image is resized below.
         #[cfg(target_os = "macos")]
         let open_image = |path: &Path| {
-            crate::macos_live2d::open_bounded_image(path, device.limits().max_texture_dimension_2d)
+            crate::macos_live2d::open_background_image(
+                path,
+                crate::macos_live2d::BACKGROUND_MAX_ALLOC,
+            )
         };
         let (bg_tex_w, bg_tex_h, bg_pixels, bg_image_size) = match bg_image_path
             .and_then(open_image)
