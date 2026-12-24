@@ -94,6 +94,21 @@ pub struct WallpaperDisplayOverride {
     /// Mirror wallpaper vertically (#93).
     #[serde(default)]
     pub flip_y: bool,
+    /// Which part stays in view when `cover` cuts the picture: `0.0` its left edge, `1.0` its
+    /// right edge, `0.5` the middle.
+    #[serde(default = "default_middle")]
+    pub position_x: f32,
+    /// The same from the top (`0.0`) to the bottom (`1.0`).
+    #[serde(default = "default_middle")]
+    pub position_y: f32,
+    /// A video stops on its last picture instead of looping: `Some(0)` after playing once,
+    /// `Some(n)` after `n` seconds. `None` loops for ever.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_after: Option<u32>,
+}
+
+fn default_middle() -> f32 {
+    0.5
 }
 
 impl Default for WallpaperDisplayOverride {
@@ -108,6 +123,9 @@ impl Default for WallpaperDisplayOverride {
             gamma: 1.0,
             flip_x: false,
             flip_y: false,
+            position_x: 0.5,
+            position_y: 0.5,
+            stop_after: None,
         }
     }
 }
@@ -122,6 +140,9 @@ impl WallpaperDisplayOverride {
         self.brightness = clamp_finite(self.brightness, 0.0, 2.0, 1.0);
         self.contrast = clamp_finite(self.contrast, 0.0, 2.0, 1.0);
         self.gamma = clamp_finite(self.gamma, 0.25, 2.5, 1.0);
+        self.position_x = clamp_finite(self.position_x, 0.0, 1.0, 0.5);
+        self.position_y = clamp_finite(self.position_y, 0.0, 1.0, 0.5);
+        self.stop_after = self.stop_after.map(|seconds| seconds.min(3600));
     }
 
     /// Returns `true` when any color or tone adjustment differs from neutral identity.
@@ -389,8 +410,7 @@ pub struct AppSettings {
     pub allow_web_pointer_input: bool,
     /// Minimize UI window to system tray instead of exiting when clicking Close (`X`, default `true`).
     pub close_to_tray: bool,
-    /// In Clone mode, decode a video once and show it on every display (experimental,
-    /// Windows only).
+    /// Decode a video once when every display shows it (experimental, Windows only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub single_decode_clone: bool,
     /// Set by Stop: the assignments are kept, but nothing starts by itself until a wallpaper
@@ -463,6 +483,10 @@ pub struct AppSettings {
     /// Custom user-created named wallpaper playlists.
     #[serde(default)]
     pub playlists: Vec<NamedPlaylist>,
+    /// Folders the user sorts the library into. Same shape as a playlist, but only for browsing:
+    /// the files stay where they are and nothing rotates through them.
+    #[serde(default)]
+    pub library_folders: Vec<NamedPlaylist>,
     /// Currently selected named playlist ID used for rotation and Next Wallpaper (if any).
     #[serde(default)]
     pub active_playlist_id: Option<String>,
@@ -528,6 +552,7 @@ impl Default for AppSettings {
             wallpaper_audio: BTreeMap::new(),
             wallpaper_display: BTreeMap::new(),
             playlists: Vec::new(),
+            library_folders: Vec::new(),
             active_playlist_id: None,
             monitor_playlists: BTreeMap::new(),
             music: MusicWallpaperConfig::default(),
@@ -872,6 +897,15 @@ impl AppSettings {
         self.wallpaper_display.insert(key, override_val);
     }
 
+    /// Whether any wallpaper is set to stop on its last picture, which is what the replay
+    /// shortcut is for.
+    #[must_use]
+    pub fn has_play_limits(&self) -> bool {
+        self.wallpaper_display
+            .values()
+            .any(|display| display.stop_after.is_some())
+    }
+
     /// Toggles `wallpaper_path` in the persistent favorites list and returns the new favorite state.
     pub fn toggle_favorite(&mut self, wallpaper_path: &Path) -> bool {
         let key = normalize_wallpaper_key(wallpaper_path);
@@ -1027,20 +1061,8 @@ impl AppSettings {
             }
         }
         self.app_rules = clean_rules;
-        self.playlists
-            .retain(|pl| !pl.id.trim().is_empty() && !pl.name.trim().is_empty());
-        for pl in &mut self.playlists {
-            pl.id = pl.id.trim().to_string();
-            pl.name = pl.name.trim().to_string();
-            let mut seen = std::collections::HashSet::new();
-            pl.items.retain(|k| {
-                let norm = normalize_playlist_item(k);
-                !norm.is_empty() && seen.insert(norm)
-            });
-            for k in &mut pl.items {
-                *k = normalize_playlist_item(k);
-            }
-        }
+        sanitize_lists(&mut self.playlists);
+        sanitize_lists(&mut self.library_folders);
         if let Some(ref active_id) = self.active_playlist_id
             && !self.playlists.iter().any(|p| &p.id == active_id)
         {
@@ -1176,9 +1198,44 @@ pub fn normalize_wallpaper_key(path: &Path) -> String {
     }
 }
 
+/// Trims named lists of wallpapers and drops unnamed ones and repeated entries.
+fn sanitize_lists(lists: &mut Vec<NamedPlaylist>) {
+    lists.retain(|list| !list.id.trim().is_empty() && !list.name.trim().is_empty());
+    for list in lists {
+        list.id = list.id.trim().to_string();
+        list.name = list.name.trim().to_string();
+        let mut seen = std::collections::HashSet::new();
+        list.items.retain(|k| {
+            let norm = normalize_playlist_item(k);
+            !norm.is_empty() && seen.insert(norm)
+        });
+        for k in &mut list.items {
+            *k = normalize_playlist_item(k);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_folders_are_cleaned_and_persist() {
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "library_folders": [
+                { "id": " f1 ", "name": " Anime ", "items": ["c:/walls/a", "c:/walls/a", ""] },
+                { "id": "f2", "name": "  " },
+            ],
+        }))
+        .unwrap();
+        settings.sanitize();
+        assert_eq!(settings.library_folders.len(), 1);
+        let folder = &settings.library_folders[0];
+        assert_eq!((folder.id.as_str(), folder.name.as_str()), ("f1", "Anime"));
+        assert_eq!(folder.items.len(), 1, "{:?}", folder.items);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["library_folders"][0]["name"], "Anime");
+    }
 
     #[test]
     fn web_pointer_input_is_opt_in_and_persists() {

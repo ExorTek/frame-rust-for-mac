@@ -209,6 +209,8 @@
             </button>
           </div>
 
+          <div class="folder-bar" id="folder-bar" hidden></div>
+
           <div class="pane-body-row">
             <!-- Collapsible Wallpaper Engine "Filter Results" Sidebar (Installed) -->
             <aside class="filter-drawer" id="lib-filter-drawer" hidden>
@@ -355,6 +357,32 @@
                     <option value="stretch" data-i18n="inspector.alignStretch">Stretch</option>
                     <option value="center" data-i18n="inspector.alignCenter">Center (1:1)</option>
                   </select>
+                </div>
+                <div class="prop-row is-stacked" id="wp-position-x-row">
+                  <div class="prop-label" data-i18n="inspector.positionX">Horizontal position</div>
+                  <div class="prop-slider-wrap">
+                    <input type="range" class="win-slider" id="wp-position-x" min="0" max="100" step="1" value="50" />
+                    <span class="mono-val" id="wp-position-x-val">50%</span>
+                  </div>
+                </div>
+                <div class="prop-row is-stacked" id="wp-position-y-row">
+                  <div class="prop-label" data-i18n="inspector.positionY">Vertical position</div>
+                  <div class="prop-slider-wrap">
+                    <input type="range" class="win-slider" id="wp-position-y" min="0" max="100" step="1" value="50" />
+                    <span class="mono-val" id="wp-position-y-val">50%</span>
+                  </div>
+                </div>
+                <div class="prop-row is-stacked" id="wp-stop-row">
+                  <div class="prop-label" data-i18n="inspector.playback">Playback</div>
+                  <select id="wp-stop-after" class="win-select">
+                    <option value="-1" data-i18n="inspector.playLoop">Loop</option>
+                    <option value="0" data-i18n="inspector.playOnce">Play once, then hold the last frame</option>
+                    <option value="5" data-i18n="inspector.play5">Stop after 5 seconds</option>
+                    <option value="10" data-i18n="inspector.play10">Stop after 10 seconds</option>
+                    <option value="30" data-i18n="inspector.play30">Stop after 30 seconds</option>
+                    <option value="60" data-i18n="inspector.play60">Stop after 1 minute</option>
+                  </select>
+                  <div class="setting-desc" id="wp-stop-hint" data-i18n="inspector.playHint">Ctrl+Alt+R plays it again (Ctrl+Alt+Shift+R if another program uses that).</div>
                 </div>
                 <div class="prop-row is-stacked" id="wp-speed-row">
                   <div class="prop-label" data-i18n="inspector.playbackSpeed">Playback Speed</div>
@@ -1884,6 +1912,7 @@
     <button class="ctx-item" data-action="apply" role="menuitem" data-i18n="inspector.applyWallpaper">Apply Wallpaper</button>
     <button class="ctx-item" data-action="favorite" id="ctx-fav-label" role="menuitem" data-i18n="ctx.addFavorite">Add to Favorites</button>
     <div class="ctx-playlists" id="ctx-playlists-wrap" hidden></div>
+    <div class="ctx-playlists" id="ctx-folders-wrap"></div>
     <button class="ctx-item" data-action="openFolder" role="menuitem" data-i18n="inspector.openFolderTitle">Open in File Explorer</button>
     <button class="ctx-item" data-action="copyId" role="menuitem" data-i18n="ctx.copyId">Copy ID</button>
     <div class="ctx-sep"></div>
