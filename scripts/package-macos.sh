@@ -2,8 +2,8 @@
 # Packages frame-rust for macOS (Apple Silicon): an ad-hoc signed "Frame Rust.app" inside a DMG.
 #
 # Usage: scripts/package-macos.sh [tag]
-#   tag: v<version>-mac.<N>[-suffix], e.g. v2.5.0-mac.1 or v2.5.0-mac.1-rc1.
-#        Defaults to v<workspace version>-mac.0.
+#   tag: v<version>[-suffix], e.g. v3.2.0 or v3.2.0-rc1 (ADR 0010). A suffix marks a prerelease.
+#        Defaults to v<workspace version>-dev.
 #
 # Needs third_party/mpv/macos/{libmpv.2.dylib,licenses/} from scripts/build-libmpv-macos.sh.
 # Uses only tools that ship with macOS and Xcode (sips, iconutil, plutil, codesign, hdiutil).
@@ -33,11 +33,10 @@ cargo_version="$(awk '
 ' Cargo.toml)"
 [[ -n "$cargo_version" ]] || die "workspace version not found in Cargo.toml"
 
-tag="${1:-v${cargo_version}-mac.0}"
-tag_re='^v([0-9]+\.[0-9]+\.[0-9]+)-mac\.([0-9]+)(-[0-9A-Za-z.]+)?$'
-[[ "$tag" =~ $tag_re ]] || die "tag \`$tag\` does not match v<x.y.z>-mac.<N>[-suffix]"
+tag="${1:-v${cargo_version}-dev}"
+tag_re='^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
+[[ "$tag" =~ $tag_re ]] || die "tag \`$tag\` does not match v<x.y.z>[-suffix]"
 version="${BASH_REMATCH[1]}"
-mac_build="${BASH_REMATCH[2]}"
 [[ "$version" == "$cargo_version" ]] ||
     die "tag version $version differs from the workspace version $cargo_version"
 
@@ -84,7 +83,7 @@ plutil -insert CFBundleExecutable -string frame-rust "$plist"
 plutil -insert CFBundleIconFile -string AppIcon "$plist"
 plutil -insert CFBundlePackageType -string APPL "$plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$plist"
-plutil -insert CFBundleVersion -string "$version.$mac_build" "$plist"
+plutil -insert CFBundleVersion -string "$version" "$plist"
 plutil -insert NSHighResolutionCapable -bool true "$plist"
 plutil -lint "$plist" >/dev/null
 

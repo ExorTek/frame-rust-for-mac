@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the latest `v*-mac.*` release of this fork. Windows and Linux builds are
+Security fixes go into the latest `v<x.y.z>` release of this fork. Windows and Linux builds are
 maintained upstream: report issues in them at
 [aliumutidiz/frame-rust](https://github.com/aliumutidiz/frame-rust/security/advisories/new).
 
@@ -18,7 +18,7 @@ Include steps to reproduce and the affected version.
 
 ## Release integrity
 
-- The DMG is built and uploaded by GitHub Actions (`release-macos.yml`) from a `v*-mac.*` tag.
+- The DMG is built and uploaded by GitHub Actions (`release-macos.yml`) from a `v<x.y.z>` tag (ADR 0010).
 - Every release has `SHA256SUMS-macos.txt`: `shasum -a 256 -c SHA256SUMS-macos.txt`.
 - Every DMG has a build provenance attestation:
   `gh attestation verify <dmg> --repo ExorTek/frame-rust-for-mac`.

@@ -38,6 +38,8 @@ Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://git
 
 **How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes. Shared code may differ from upstream where macOS needs it ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
+**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release). Version 3.2.0 is based on upstream v3.1.0 (`3d2e82f`) ([ADR 0010](docs/adr/0010-fork-versioning.md)).
+
 > **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), the Linux app (experimental) starts with its [Linux user guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
 
 ---
