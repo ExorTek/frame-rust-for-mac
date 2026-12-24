@@ -1193,7 +1193,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
 
         feeds.set_paused(events.all_monitors_paused());
         if !events.all_monitors_paused() {
-            feeds.feed_scene(renderer);
+            feeds.feed_scene(renderer, gpu);
         }
         if let Some(music) = music.as_mut() {
             music.update(events);
