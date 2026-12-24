@@ -653,3 +653,29 @@ cloned video (#85), upstream's mpv tuning, and the Live2D background resize. Use
   file) plays smoothly as before.
 - [ ] **Live2D background**: a Live2D model whose background image is wider than 16384 pixels
   shows the background scaled down instead of black.
+
+## macOS Phase 18: shrink very large videos (upstream #126)
+
+A video at least a third larger than its display is scaled down by VideoToolbox (`scale_vt`)
+before it is drawn. On the built-in 3456x2234 display only videos above about 4.6K shrink, so use
+an 8K clip there; a 4K clip shrinks on a 1080p or 1440p display. Run the worker from a terminal to
+see its log: `frame-tools run-video <file> --seconds 30`.
+
+### Checklist
+
+- [ ] **8K HEVC**: the log shows a `VideoToolbox scaling` line with `scale_vt` and a size just
+  above the display, and `hwdec: videotoolbox`. The picture is sharp, smooth and not shifted
+  against the same clip before this change.
+- [ ] **4K on the built-in display**: no `VideoToolbox scaling` line; plays as before.
+- [ ] **Scale modes**: the 8K clip in Fill, Fit and Stretch shrinks (Fit to the smaller side);
+  Center shows no scaling line.
+- [ ] **Flip**: the 8K clip flipped horizontally, vertically and both plays the right way round.
+- [ ] **Software and HDR**: an 8K H.264 clip (decoded in software) and an HDR or 10-bit HEVC clip
+  log a second `VideoToolbox scaling` line with an empty `vf` (scaler taken out) and play as
+  before.
+- [ ] **Clone, one decode** (two displays): the 8K clip in Clone mode with "decode video once" on
+  shrinks to the shared picture size (the largest display) and looks the same on both.
+- [ ] **Display change**: plug a display in or change the resolution while the 8K clip plays; it
+  carries on without a black screen.
+- [ ] **Measure** (optional, desktop visible): GPU time (`ioreg -r -c AGXDeviceUserClient -l -w0`)
+  and `footprint <pid>` (IOSurface) of the worker for the 8K clip on `main` and on this branch.

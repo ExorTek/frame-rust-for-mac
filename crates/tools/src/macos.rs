@@ -472,6 +472,8 @@ fn run_video(
                 player.resize(monitor.bounds.width(), monitor.bounds.height());
             }
         }
+        // Every poll, as upstream does (#126); a new player is fitted in `start_player`.
+        fit_players(host, &players);
         for monitor in &events.topology_diff.added {
             if let Some(window) = find(host, &monitor.device_name) {
                 let player = start_player(&lib, window, path, config)?;
@@ -568,6 +570,8 @@ fn run_video_clone(
             silenced = None;
         }
         let player = player.as_mut().ok_or("no video player")?;
+        let (width, height) = macos_clone::picture_size(&display_sizes(host));
+        player.fit_to_display(width, height);
         let paused = events.all_monitors_paused();
         other.set_paused(paused);
         let silence = other.active() || events.app_rule_mute;
@@ -611,6 +615,8 @@ fn start_clone_player(
     let size = macos_clone::picture_size(&display_sizes(host));
     let player = VideoPlayer::attach_shared(lib, &windows, size, config.clone())
         .map_err(|e| e.to_string())?;
+    // The one picture all displays show (#126).
+    player.fit_to_display(size.0, size.1);
     player.load_file(path).map_err(|e| e.to_string())?;
     Ok(player)
 }
@@ -627,8 +633,21 @@ fn start_player(
     let player =
         VideoPlayer::attach_to_window(lib, window, bounds.width(), bounds.height(), config.clone())
             .map_err(|e| e.to_string())?;
+    // Before loading, so that a scaler is in place before the decoder exists (#126).
+    player.fit_to_display(bounds.width(), bounds.height());
     player.load_file(path).map_err(|e| e.to_string())?;
     Ok(player)
+}
+
+/// Shrinks videos far larger than their display (#126): upstream's `fit_players`. Called every
+/// poll; a player whose decoded picture does not suit the scaler loses it again.
+fn fit_players(host: &DesktopHost, players: &HashMap<String, VideoPlayer>) {
+    for window in host.windows() {
+        let monitor = window.monitor();
+        if let Some(player) = players.get(&monitor.device_name) {
+            player.fit_to_display(monitor.bounds.width(), monitor.bounds.height());
+        }
+    }
 }
 
 /// Exactly one player has sound if `audible`: the primary display's, else any. Without it, and at

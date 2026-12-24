@@ -1,6 +1,7 @@
 //! macOS video backend: libmpv render API drawing through `NSOpenGL` into a wallpaper window.
 
 mod blit;
+mod fit;
 mod gl;
 mod render;
 
@@ -10,6 +11,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+pub(crate) use fit::Fit;
 pub(crate) use render::RenderThread;
 
 use crate::error::{Result, VideoError};

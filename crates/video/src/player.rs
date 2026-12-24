@@ -276,6 +276,9 @@ pub struct VideoPlayer {
     /// The factor of the scaler now in the filter chain.
     #[cfg(windows)]
     shrunk_by: Cell<Option<f64>>,
+    /// macOS: shrinking with `VideoToolbox` (#126).
+    #[cfg(target_os = "macos")]
+    fit: crate::macos::Fit,
 }
 
 /// A video is shrunk only if it is at least this much larger than the display needs.
@@ -380,6 +383,7 @@ impl VideoPlayer {
                 volume: config.volume.clamp(0.0, 100.0),
                 scale_mode: config.scale_mode,
                 backend: config.backend,
+                fit: crate::macos::Fit::new(config.scale_mode),
             })
         }
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -412,6 +416,7 @@ impl VideoPlayer {
             volume: config.volume.clamp(0.0, 100.0),
             scale_mode: config.scale_mode,
             backend: config.backend,
+            fit: crate::macos::Fit::new(config.scale_mode),
         })
     }
 
@@ -622,6 +627,15 @@ impl VideoPlayer {
         })
     }
 
+    /// macOS: shrinks a video far larger than its display with `VideoToolbox` before the
+    /// renderer sees it (#126). Same calling rules as on Windows: once before loading a file, then
+    /// regularly. `width` x `height` is the picture size: the display, or the shared picture of
+    /// a single-decode Clone.
+    #[cfg(target_os = "macos")]
+    pub fn fit_to_display(&self, width: u32, height: u32) {
+        self.fit.fit_to_display(&self.handle, width, height);
+    }
+
     /// Shrinks a video far larger than its display on the video processor, before the renderer
     /// sees it (#126): about 110 MB less graphics memory for a 4K video on a 1080p display, and
     /// less GPU time.
@@ -829,6 +843,13 @@ impl VideoPlayer {
         for event in &events {
             if let MpvEventKind::Hook { id } = *event {
                 self.before_decoding();
+                self.handle.continue_hook(id);
+            }
+        }
+        #[cfg(target_os = "macos")]
+        for event in &events {
+            if let MpvEventKind::Hook { id } = *event {
+                self.fit.before_decoding(&self.handle);
                 self.handle.continue_hook(id);
             }
         }
