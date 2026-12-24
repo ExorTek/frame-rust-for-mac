@@ -504,6 +504,7 @@ mod tests {
     #[test]
     fn release_tags_compare_version_then_suffix() {
         assert!(tag("v3.2.1") > tag("v3.2.0"));
+        assert!(tag("v3.3.0") > tag("v3.2.0"));
         assert!(tag("v3.2.0") > tag("v3.2.0-rc1"));
         assert!(tag("v3.2.0-rc10") > tag("v3.2.0-rc9"));
         assert!(tag("v3.2.0-rc1") > tag("v2.5.3-mac.1"));

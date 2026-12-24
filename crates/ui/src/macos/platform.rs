@@ -378,6 +378,15 @@ mod tests {
     }
 
     #[test]
+    fn hidden_upstream_rows_still_exist_in_the_page() {
+        let page = include_str!("../../assets/index.html");
+        for id in ["wp-position-x-row", "wp-position-y-row", "wp-stop-row"] {
+            assert!(CSS.contains(&format!("#{id},")), "`{id}` is hidden");
+            assert_eq!(page.matches(&format!("id=\"{id}\"")).count(), 1, "`{id}`");
+        }
+    }
+
+    #[test]
     fn fragments_go_before_their_anchor_line() {
         let page = "<!DOCTYPE html>\n<body>\n  <div class=\"modal-backdrop\" id=\"update-modal\">\n</body>\n";
         let source = "<!-- head -->\n<!-- @insert:steam-qr -->\n  <div id=\"qr\"></div>\n\n";

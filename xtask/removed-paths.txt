@@ -62,6 +62,7 @@ crates/ui/src/hotkeys.rs
 crates/ui/src/icons.rs
 crates/ui/src/instance.rs
 crates/ui/src/static_wallpaper.rs
+crates/ui/src/update_helper.rs
 crates/ui/src/window.rs
 
 # web: Windows and Linux only

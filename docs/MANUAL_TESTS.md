@@ -779,3 +779,24 @@ push the tag after the PR is merged.
 - [ ] **Download & Open**: from the dev build, **Download & Open** saves
   `frame-rust-v3.2.0-macos-arm64.dmg` in `~/Downloads`, opens it in Finder and quits. This also
   re-checks the open item from Phase 15a.
+
+## macOS v3.3.0: upstream 3.2.0 sync and updater test
+
+Upstream 3.2.0 (`5e1c0e5`) merged on `sync/upstream-3.2.0`; the fork version is `3.3.0`. The
+updater items need an installed `v3.2.0` and the owner's `v3.3.0` tag after the PR is merged.
+
+### Checklist
+
+- [ ] **Library folders** (upstream #132): **+ New folder** makes a folder; right-click a
+  wallpaper > **Folders** adds it; the folder chip lists only its wallpapers; rename and delete
+  work, and a deleted folder's wallpapers stay in **All**.
+- [ ] **Hidden on macOS**: the inspector shows no **Horizontal/Vertical position** sliders and no
+  **Playback** (stop-after) row for an image, a video or a scene.
+- [ ] **Single decode**: Settings still reads "Clone: decode video once (experimental)" (and the
+  Turkish text "Klon: ..."). With two displays in Clone it still decodes once (Phase 17).
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
+  Music wallpaper each start; a scene with particle trails or a parented layer looks as before.
+- [ ] **Updater**: with `v3.2.0` installed from its DMG, the owner pushes `v3.3.0`. Once "Release
+  (macOS)" finishes, the installed app's **Check Now** offers `v3.3.0`. **Download & Open**
+  saves `frame-rust-v3.3.0-macos-arm64.dmg` in `~/Downloads`, opens it and quits. After copying
+  the app, Settings > Updates & About shows `3.3.0` and **Check Now** says "Up to date".
