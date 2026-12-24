@@ -8,6 +8,7 @@ pub mod jsonc;
 pub mod library;
 #[cfg(target_os = "macos")]
 pub mod macos_paths;
+pub mod macos_project;
 pub mod material;
 pub mod music;
 pub mod particle;

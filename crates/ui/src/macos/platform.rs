@@ -7,6 +7,9 @@ use std::sync::{Mutex, PoisonError};
 /// Hides controls whose feature does not work on macOS yet.
 pub(crate) const CSS: &str = include_str!("platform.css");
 
+/// The macOS parts of the manager page, served as `macos.js` after `app.js` (ADR 0009).
+pub(crate) const JS: &str = include_str!("platform.js");
+
 #[link(name = "objc")]
 unsafe extern "C" {
     fn objc_autoreleasePoolPush() -> *mut c_void;
@@ -216,6 +219,11 @@ fn adapt_page(mut out: String, origin: &str) -> String {
             &format!("  <link rel=\"stylesheet\" href=\"{origin}macos.css\" />\n</head>"),
             1,
         )
+        .replacen(
+            "</body>",
+            &format!("  <script src=\"{origin}macos.js\"></script>\n</body>"),
+            1,
+        )
 }
 
 #[cfg(test)]
@@ -238,6 +246,10 @@ mod tests {
         assert!(!out.contains("https://frameui.localhost/"));
         assert!(out.contains("data-platform=\"macos\""));
         assert!(out.contains("frameui://localhost/macos.css"));
+        // After `app.js`, so its hooks and `window.__frameApp` exist.
+        let app_js = out.find("<script src=\"app.js\"></script>").unwrap();
+        let mac_js = out.find("<script src=\"frameui://localhost/macos.js\"></script>");
+        assert!(mac_js.is_some_and(|at| at > app_js));
         assert!(out.contains("data-i18n=\"mac.settings.startAtLogin\""));
         assert!(!out.contains("Start with Windows"));
         assert!(out.contains("data-i18n=\"mac.music.disclaimer\""));
@@ -290,6 +302,25 @@ mod tests {
         ] {
             assert_eq!(display_name(text), want, "{text}");
         }
+    }
+
+    #[test]
+    fn every_hook_app_js_calls_is_defined() {
+        let app = include_str!("../../assets/app.js");
+        let hooks = JS
+            .split("window.__frameMac = {")
+            .nth(1)
+            .expect("hook table");
+        let mut calls = 0;
+        for call in app.split("mac(\"").skip(1) {
+            let name = &call[..call.find('"').expect("closing quote")];
+            let defined = [format!("\n    {name}("), format!("\n    {name}:")]
+                .iter()
+                .any(|def| hooks.contains(def.as_str()));
+            assert!(defined, "macos.js has no hook `{name}`");
+            calls += 1;
+        }
+        assert!(calls > 0);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,12 +74,8 @@ use crate::youtube::{
     probe_youtube_url, save_youtube_stream_wallpaper,
 };
 
-/// Selects the folder in Finder. Plain `open` would launch a folder named like a bundle.
 #[cfg(target_os = "macos")]
-fn show_folder(dir: &std::path::Path) {
-    // `status` also reaps the child; `open` returns at once.
-    let _ = Command::new("/usr/bin/open").arg("-R").arg(dir).status();
-}
+use mac::{detect_system_language, open_display_settings, show_folder};
 
 #[path = "app_browse.rs"]
 mod picker;
@@ -121,7 +117,6 @@ impl Default for UiAppConfig {
 /// not plain `CoInitializeEx`, or drag-and-drop silently fails with `E_OUTOFMEMORY`).
 #[cfg(windows)]
 struct ComApartmentGuard {
-    #[cfg(windows)]
     uninit: bool,
 }
 
@@ -425,42 +420,6 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
-    /// macOS: puts one instant switch back to `value` and shows `message`.
-    #[cfg(target_os = "macos")]
-    fn push_toggle_failed(&self, setting: crate::ipc::ToggleSetting, value: bool, message: &str) {
-        let setting = match setting {
-            crate::ipc::ToggleSetting::CloseToTray => "closeToTray",
-            crate::ipc::ToggleSetting::GlobalHotkeys => "globalHotkeys",
-        };
-        let Ok(message) = serde_json::to_string(message) else {
-            return;
-        };
-        let script = format!(
-            "window.__frameToggleFailed && window.__frameToggleFailed(\"{setting}\", {value}, {message});"
-        );
-        let _ = self.webview.evaluate_script(&script);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn push_steam_state(&self, state: &crate::steam::SteamUiState) {
-        let Ok(json) = serde_json::to_string(state) else {
-            return;
-        };
-        let script = format!("window.__frameReceiveSteam && window.__frameReceiveSteam({json});");
-        let _ = self.webview.evaluate_script(&script);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn push_running_apps(&self, apps: &[crate::running_apps::RunningApp]) {
-        let Ok(json) = serde_json::to_string(apps) else {
-            return;
-        };
-        let script = format!(
-            "window.__frameReceiveRunningApps && window.__frameReceiveRunningApps({json});"
-        );
-        let _ = self.webview.evaluate_script(&script);
-    }
-
     fn push_external_page(&self, page: &ExternalSourcePageResult) {
         let Ok(json) = serde_json::to_string(page) else {
             return;
@@ -666,19 +625,6 @@ fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
         0x001f => "tr",
         0x000a => "es",
         0x0001 => "ar",
-        _ => "en",
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn detect_system_language() -> &'static str {
-    let preferred = objc2_foundation::NSLocale::preferredLanguages()
-        .firstObject()
-        .map(|l| l.to_string())
-        .unwrap_or_default();
-    match preferred.split('-').next() {
-        Some("zh") => "zh-CN",
-        Some("tr") => "tr",
         _ => "en",
     }
 }
@@ -979,14 +925,7 @@ impl UiApp {
 
         while self.running {
             #[cfg(target_os = "macos")]
-            let _pool = crate::platform::LoopPool::new();
-
-            #[cfg(all(target_os = "macos", debug_assertions))]
-            if let Some(change) = crate::dev_assets::take_change()
-                && let Some(ref session) = self.session
-            {
-                let _ = session.webview.evaluate_script(change.script());
-            }
+            let _pool = self.begin_loop_pass();
 
             if let Some(limit) = self.config.max_seconds
                 && started.elapsed() >= Duration::from_secs(limit)
@@ -1426,17 +1365,7 @@ impl UiApp {
             }
 
             #[cfg(target_os = "macos")]
-            if self.session.is_some() && crate::macos_worker::take_silent_audio() {
-                let toast = UiToast {
-                    kind: "info".into(),
-                    message: self.tr_ui_fmt(
-                        "toast.audioSilent",
-                        "No system audio reaches the wallpaper. Allow Frame Rust under System Settings > Privacy & Security > Screen & System Audio Recording.",
-                        &[],
-                    ),
-                };
-                self.push_state_to_ui(Some(toast));
-            }
+            self.poll_silent_audio();
 
             #[cfg(target_os = "linux")]
             self.follow_setup();
@@ -3631,11 +3560,7 @@ impl UiApp {
                 }
             }
             #[cfg(target_os = "macos")]
-            UiRequest::ListRunningApps => {
-                if let Some(ref session) = self.session {
-                    session.push_running_apps(&crate::running_apps::running_apps());
-                }
-            }
+            UiRequest::ListRunningApps => self.list_running_apps(),
             req @ (UiRequest::SteamStatus
             | UiRequest::SteamSignIn
             | UiRequest::SteamSignOut
@@ -3829,11 +3754,7 @@ impl UiApp {
                 #[cfg(target_os = "linux")]
                 let res = crate::linux::open::open_display_settings();
                 #[cfg(target_os = "macos")]
-                let res = Command::new("/usr/bin/open")
-                    .arg("x-apple.systempreferences:com.apple.Displays-Settings.extension")
-                    .spawn()
-                    .map(drop)
-                    .map_err(|e| e.to_string());
+                let res = open_display_settings();
                 if let Err(err) = res {
                     tracing::warn!("could not open the display settings: {err}");
                     self.push_state_to_ui(Some(UiToast {
@@ -4393,6 +4314,11 @@ mod steam_app;
 #[cfg(target_os = "macos")]
 #[path = "macos/settings_app.rs"]
 mod settings_app;
+
+/// Finder, System Settings, system language and page pushes (macOS).
+#[cfg(target_os = "macos")]
+#[path = "macos/app_mac.rs"]
+mod mac;
 
 /// The one message to show: a change that was not saved matters more than "done".
 fn toast_with_save_error(toast: Option<UiToast>, save_error: Option<String>) -> Option<UiToast> {

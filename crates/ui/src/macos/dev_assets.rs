@@ -68,6 +68,7 @@ fn source_path(served: &str) -> Option<&'static str> {
         "i18n/es.json" => "assets/i18n/es.json",
         "i18n/ar.json" => "assets/i18n/ar.json",
         "macos.css" => "src/macos/platform.css",
+        "macos.js" => "src/macos/platform.js",
         _ => return None,
     })
 }
@@ -129,7 +130,7 @@ fn watch(root: &Path) {
     }
 }
 
-const WATCHED: [&str; 10] = [
+const WATCHED: [&str; 11] = [
     "index.html",
     "styles.css",
     "app.js",
@@ -140,6 +141,7 @@ const WATCHED: [&str; 10] = [
     "i18n/es.json",
     "i18n/ar.json",
     "macos.css",
+    "macos.js",
 ];
 
 type Snapshot = Vec<(&'static str, Option<SystemTime>)>;
@@ -199,6 +201,8 @@ mod tests {
         );
         let mac = read_from(root.as_deref(), "macos.css").expect("platform.css on disk");
         assert_eq!(mac, crate::platform::CSS);
+        let mac = read_from(root.as_deref(), "macos.js").expect("platform.js on disk");
+        assert_eq!(mac, crate::platform::JS);
     }
 
     #[test]

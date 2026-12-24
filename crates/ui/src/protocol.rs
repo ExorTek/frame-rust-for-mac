@@ -205,6 +205,12 @@ pub fn serve_ui_request(
             "text/css; charset=utf-8",
             asset("macos.css", crate::platform::CSS),
         ),
+        #[cfg(target_os = "macos")]
+        "macos.js" => text_response(
+            StatusCode::OK,
+            "application/javascript; charset=utf-8",
+            asset("macos.js", crate::platform::JS),
+        ),
         "app.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
