@@ -28,9 +28,15 @@ pub(super) fn detect_system_language() -> &'static str {
         .firstObject()
         .map(|l| l.to_string())
         .unwrap_or_default();
+    language_for(&preferred)
+}
+
+/// The UI language for a preferred language such as `ru-RU`, as upstream picks it on Linux.
+fn language_for(preferred: &str) -> &'static str {
     match preferred.split('-').next() {
         Some("zh") => "zh-CN",
         Some("tr") => "tr",
+        Some("ru") => "ru",
         _ => "en",
     }
 }
@@ -104,5 +110,20 @@ impl UiApp {
             };
             self.push_state_to_ui(Some(toast));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::language_for;
+
+    #[test]
+    fn system_languages_map_to_ui_languages() {
+        assert_eq!(language_for("ru-RU"), "ru");
+        assert_eq!(language_for("ru"), "ru");
+        assert_eq!(language_for("zh-Hans-CN"), "zh-CN");
+        assert_eq!(language_for("tr-TR"), "tr");
+        assert_eq!(language_for("de-DE"), "en");
+        assert_eq!(language_for(""), "en");
     }
 }

@@ -215,8 +215,27 @@ mod tests {
                 ("zh-CN", zh_cn_catalog()),
                 ("es", es_catalog()),
                 ("ar", ar_catalog()),
+                ("ru", ru_catalog()),
             ] {
                 assert!(catalog.contains_key(key), "{language} catalog misses {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_russian_catalog_has_every_key_of_the_other_catalogs() {
+        let ru = ru_catalog();
+        for (language, catalog) in [
+            ("tr", tr_catalog()),
+            ("zh-CN", zh_cn_catalog()),
+            ("es", es_catalog()),
+            ("ar", ar_catalog()),
+        ] {
+            for key in catalog.keys() {
+                assert!(
+                    ru.contains_key(key),
+                    "ru misses {key}, which {language} has"
+                );
             }
         }
     }
@@ -228,6 +247,7 @@ mod tests {
             ("zh-CN", zh_cn_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("ru", ru_catalog()),
         ] {
             for key in [
                 "mac.appRules.pick",
@@ -246,6 +266,7 @@ mod tests {
             ("tr", tr_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("ru", ru_catalog()),
         ] {
             for key in [
                 "settings.includePrereleases",
@@ -263,6 +284,7 @@ mod tests {
             ("tr", tr_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("ru", ru_catalog()),
         ] {
             assert!(
                 catalog.contains_key("inspector.propSchemeColor"),
