@@ -1,9 +1,14 @@
 //! Cursor position and primary button, read without any permission.
 
 use std::cell::Cell;
+use std::ptr::NonNull;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use objc2_app_kit::NSEvent;
+use block2::RcBlock;
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2_app_kit::{NSEvent, NSEventMask};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType, CGMouseButton};
 
 use super::pause::{AppWindow, application_windows};
@@ -270,9 +275,84 @@ fn hover_over_desktop((x, y): (i32, i32), points: &[MonitorInfo], windows: &[App
         && !windows.iter().any(|w| w.bounds.contains_point(x, y))
 }
 
+/// CSS pixels of one line of a wheel that scrolls by lines, as `WebKit` counts it.
+const WHEEL_LINE_PX: f64 = 40.0;
+
+/// Converts the vertical scroll of one event to CSS pixels, positive towards the end of a page
+/// as in a `WheelEvent`. A trackpad (`precise`) reports points, which are CSS pixels; a wheel
+/// reports lines. AppKit's delta is positive when the content moves down, so the sign flips.
+fn wheel_css_px(scrolling_delta_y: f64, precise: bool) -> f64 {
+    let px = if precise {
+        scrolling_delta_y
+    } else {
+        scrolling_delta_y * WHEEL_LINE_PX
+    };
+    -px
+}
+
+/// Scroll wheel movement over other apps, which includes the Finder desktop, added up until
+/// taken. A global event monitor needs no permission for mouse events. Removed on drop.
+pub(crate) struct WheelMonitor {
+    token: Retained<AnyObject>,
+    total: Rc<Cell<f64>>,
+}
+
+impl std::fmt::Debug for WheelMonitor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WheelMonitor")
+            .field("total", &self.total.get())
+            .finish_non_exhaustive()
+    }
+}
+
+impl WheelMonitor {
+    /// Starts the monitor; `None` when AppKit refuses it. Main thread only: AppKit calls the
+    /// handler on the main thread while the run loop runs.
+    pub(crate) fn start() -> Option<Self> {
+        let total = Rc::new(Cell::new(0.0));
+        let sink = Rc::clone(&total);
+        let block = RcBlock::new(move |event: NonNull<NSEvent>| {
+            // SAFETY: AppKit passes an event that stays valid for the call.
+            let event = unsafe { event.as_ref() };
+            let px = wheel_css_px(event.scrollingDeltaY(), event.hasPreciseScrollingDeltas());
+            if px.is_finite() {
+                sink.set(sink.get() + px);
+            }
+        });
+        let token = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+            NSEventMask::ScrollWheel,
+            &block,
+        )?;
+        Some(Self { token, total })
+    }
+
+    /// The CSS pixels scrolled since the last call.
+    pub(crate) fn take(&self) -> f64 {
+        self.total.replace(0.0)
+    }
+}
+
+impl Drop for WheelMonitor {
+    fn drop(&mut self) {
+        // SAFETY: `token` is the object `addGlobalMonitorForEventsMatchingMask:handler:` returned,
+        // and it is removed exactly once.
+        unsafe { NSEvent::removeMonitor(&self.token) };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_lines_and_trackpad_points_become_css_pixels() {
+        // A wheel notch towards the user scrolls down: AppKit says -1 line.
+        assert!((wheel_css_px(-1.0, false) - 40.0).abs() < f64::EPSILON);
+        assert!((wheel_css_px(2.0, false) + 80.0).abs() < f64::EPSILON);
+        // A trackpad reports points, taken as they are.
+        assert!((wheel_css_px(-12.5, true) - 12.5).abs() < f64::EPSILON);
+        assert!(wheel_css_px(0.0, true).abs() < f64::EPSILON);
+    }
     use crate::PixelRect;
     use crate::macos::pause::in_points;
 

@@ -1,6 +1,6 @@
 //! Multi-monitor macOS desktop host.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,7 +12,7 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPort, NSRunLoop};
 
 use super::events::{SystemEvents, take_pause_event, take_screens_changed, take_wake};
 use super::idle::{COVERED_POLL, cover_wanted, idle_check_needed, input_idle_time};
-use super::input::{PressState, ShortClicks, WindowCache, cursor_snapshot};
+use super::input::{PressState, ShortClicks, WheelMonitor, WindowCache, cursor_snapshot};
 use super::monitor::{Screen, primary_height, screens};
 use super::pause::{
     AppWindow, FrontApp, MonitorSignals, SystemState, app_rule_mute, application_windows,
@@ -94,6 +94,8 @@ pub struct DesktopHost {
     icon_cover_after: Option<Duration>,
     /// Whether the windows are above the desktop icons now.
     icons_covered: bool,
+    /// Scroll wheel monitor, on while the pointer is over the desktop (#111).
+    wheel: RefCell<Option<WheelMonitor>>,
 }
 
 impl DesktopHost {
@@ -156,6 +158,7 @@ impl DesktopHost {
             hidden,
             icon_cover_after: None,
             icons_covered: false,
+            wheel: RefCell::new(None),
         };
         host.sample_pause_states(true);
         Ok(host)
@@ -210,6 +213,27 @@ impl DesktopHost {
             self.pause_states = Arc::default();
             self.app_rule_mute = false;
         }
+    }
+
+    /// Listens for the scroll wheel while `on`, which the caller sets while the pointer is over
+    /// the desktop (#111). Off, what was scrolled and not taken is dropped.
+    pub fn capture_wheel(&self, on: bool) {
+        let mut wheel = self.wheel.borrow_mut();
+        if on && wheel.is_none() {
+            *wheel = WheelMonitor::start();
+            if wheel.is_none() {
+                tracing::debug!("scroll wheel monitor refused");
+            }
+        } else if !on {
+            *wheel = None;
+        }
+    }
+
+    /// CSS pixels scrolled since the last call, positive towards the end of a page; `0.0` while
+    /// the wheel is not captured.
+    #[must_use]
+    pub fn take_wheel(&self) -> f64 {
+        self.wheel.borrow().as_ref().map_or(0.0, WheelMonitor::take)
     }
 
     /// Covers the desktop icons after `after` without input, until the next input (#113);

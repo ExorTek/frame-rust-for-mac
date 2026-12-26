@@ -516,6 +516,42 @@ impl WebWallpaperView {
             "window.__frameBridge && window.__frameBridge.dispatchMouseButton({x}, {y}, {is_down});"
         ))
     }
+
+    /// Sends the scroll wheel to the page at the cursor, in physical pixels of this monitor
+    /// (#111). `delta_y` is in CSS pixels, positive towards the end of the page. A flipped page
+    /// scrolls the other way, so it follows the wheel on screen.
+    ///
+    /// # Errors
+    ///
+    /// The script cannot be queued.
+    pub fn forward_mouse_wheel(&self, x: i32, y: i32, delta_y: f64) -> Result<()> {
+        let (x, y) = self.page_point(x, y);
+        let delta_y = if self.flip.1 { -delta_y } else { delta_y };
+        self.run(&wheel_js(x, y, delta_y))
+    }
+}
+
+/// A wheel event for the page, then the scroll a real wheel would do unless the page cancelled
+/// it: a synthetic `WheelEvent` does not scroll by itself. The nearest scrollable ancestor of
+/// the element under the cursor scrolls, else the document. `x` and `y` are physical pixels.
+fn wheel_js(x: i32, y: i32, delta_y: f64) -> String {
+    let delta_y = if delta_y.is_finite() {
+        delta_y.clamp(-10_000.0, 10_000.0)
+    } else {
+        0.0
+    };
+    format!(
+        "(function(){{\
+const r=Number(window.devicePixelRatio)||1,cx={x}/r,cy={y}/r,dy={delta_y:.2};\
+const t=document.elementFromPoint(cx,cy)||document.scrollingElement||document.body;\
+if(!t)return;\
+const ev=new WheelEvent('wheel',{{bubbles:true,cancelable:true,clientX:cx,clientY:cy,deltaX:0,deltaY:dy,deltaMode:0}});\
+if(!t.dispatchEvent(ev))return;\
+for(let e=t;e&&e!==document.documentElement;e=e.parentElement){{\
+const o=getComputedStyle(e).overflowY;\
+if((o==='auto'||o==='scroll'||o==='overlay')&&e.scrollHeight>e.clientHeight){{e.scrollBy(0,dy);return;}}}}\
+const d=document.scrollingElement;if(d)d.scrollBy(0,dy);}})();"
+    )
 }
 
 fn bounds(width: u32, height: u32) -> Rect {
@@ -536,6 +572,17 @@ mod tests {
     fn get(root: &Path, uri: &str) -> StatusCode {
         let request = Request::builder().uri(uri).body(Vec::new()).unwrap();
         serve(root, &request).status()
+    }
+
+    #[test]
+    fn wheel_script_scrolls_unless_the_page_cancels() {
+        let js = wheel_js(200, 100, 40.0);
+        assert!(js.contains("cx=200/r,cy=100/r,dy=40.00"));
+        assert!(js.contains("new WheelEvent('wheel'"));
+        assert!(js.contains("if(!t.dispatchEvent(ev))return;"));
+        assert!(js.contains("e.scrollBy(0,dy)"));
+        assert!(wheel_js(0, 0, f64::NAN).contains("dy=0.00"));
+        assert!(wheel_js(0, 0, 1e9).contains("dy=10000.00"));
     }
 
     #[test]
