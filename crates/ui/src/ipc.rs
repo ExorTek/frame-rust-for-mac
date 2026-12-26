@@ -30,7 +30,7 @@ pub enum UiRequest {
     Bootstrap,
     /// Persist and apply the selected UI language immediately.
     SetLanguage {
-        /// Language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, or `"ar"`).
+        /// Language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, or `"ru"`).
         language: String,
     },
     /// Re-scan Steam Workshop, WE default presets, and custom directories.
@@ -246,6 +246,9 @@ pub enum UiRequest {
         /// Unload scene GPU textures and swapchains while paused to free VRAM (#27).
         #[serde(default)]
         pause_free_memory: Option<bool>,
+        /// Show the last picture of the wallpaper while it loads again.
+        #[serde(default)]
+        wallpaper_cache: Option<bool>,
         /// Automatically mute wallpaper audio when another application plays audio.
         #[serde(default)]
         mute_on_other_audio: Option<bool>,
@@ -293,7 +296,7 @@ pub enum UiRequest {
         playlist_favorites_only: Option<bool>,
         /// Shuffle playlist rotation order.
         playlist_shuffle: Option<bool>,
-        /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, or `"ar"`).
+        /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, or `"ru"`).
         #[serde(default)]
         language: Option<String>,
         /// Optional manual WE `assets/` path override.
@@ -856,7 +859,7 @@ impl UiMusicSettingsDto {
 pub struct UiSettingsDto {
     /// Host operating system (`"windows"` or `"linux"`), used by the UI for platform wording.
     pub platform: &'static str,
-    /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, or `"ar"`).
+    /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
     pub quality_preset: String,
@@ -888,6 +891,8 @@ pub struct UiSettingsDto {
     pub pause_on_battery: bool,
     /// Unload scene GPU memory while paused ("Stop (free memory)").
     pub pause_free_memory: bool,
+    /// Show the last picture of the wallpaper while it loads again.
+    pub wallpaper_cache: bool,
     /// Automatically mute wallpaper audio when another app is playing sound.
     pub mute_on_other_audio: bool,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, `"span"`).
@@ -966,6 +971,7 @@ impl From<&AppSettings> for UiSettingsDto {
             pause_on_battery_saver: s.pause_on_battery_saver,
             pause_on_battery: s.pause_on_battery,
             pause_free_memory: s.pause_free_memory,
+            wallpaper_cache: s.wallpaper_cache,
             mute_on_other_audio: s.mute_on_other_audio,
             display_mode: s.display_mode.clone(),
             default_monitor: s.resolved_default_monitor().to_string(),

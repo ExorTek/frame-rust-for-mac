@@ -1815,10 +1815,14 @@ fn strip_html_basic(input: &str) -> String {
 }
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars {
+    let Some((end, _)) = s.char_indices().nth(max_chars) else {
         return s.to_string();
-    }
-    let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+    };
+    // Leave room for the ellipsis within the character limit.
+    let mut prefix = s[..end].chars();
+    prefix.next_back();
+    let mut out = String::with_capacity(prefix.as_str().len() + '…'.len_utf8());
+    out.push_str(prefix.as_str());
     out.push('…');
     out
 }

@@ -2,7 +2,7 @@
   "use strict";
 
   const DEFAULT_LANGUAGE = "en";
-  const SUPPORTED_LANGUAGES = new Set(["en", "zh-CN", "tr", "es", "ar"]);
+  const SUPPORTED_LANGUAGES = new Set(["en", "zh-CN", "tr", "es", "ar", "ru"]);
   const i18n = {
     language: DEFAULT_LANGUAGE,
     requested: DEFAULT_LANGUAGE,
@@ -680,8 +680,10 @@
     state.toastTimer = setTimeout(() => { el.hidden = true; }, linuxError ? 15000 : 3600);
   }
 
-  // GNOME Shell extension setup (Linux only; Rust never sends it elsewhere).
+  // Things the computer needs before everything works: the GNOME Shell extension on Linux, and a
+  // recent enough graphics driver on Windows (#167).
   const SETUP_TEXT = {
+    vulkanOutdated: ["setup.vulkanOutdated", "Your graphics driver is too old for the video engine, so videos play in a basic mode and YouTube streams are off. Update your graphics driver, or install the Vulkan runtime from vulkan.lunarg.com."],
     notInstalled: ["setup.notInstalled", "Wallpapers need the frame-rust GNOME extension. Install the frame-rust package (or the extension files), then log out and back in."],
     needsRelogin: ["setup.needsRelogin", "Log out and back in to finish setup."],
     outdated: ["setup.outdated", "frame-rust was updated. Log out and back in to load its new GNOME extension. Until then, windows and the lock screen do not pause wallpapers."],
@@ -3777,6 +3779,17 @@
       .filter((el) => !INSTANT_SETTINGS.includes(el.id));
   }
 
+  /** The cache only speeds up the return from a pause that freed the memory. */
+  function syncWallpaperCacheCard() {
+    const off = !document.getElementById("set-pause-free-mem").checked;
+    const card = document.getElementById("card-wallpaper-cache");
+    card.classList.toggle("needs-other", off);
+    card.title = off
+      ? t("settings.wallpaperCacheNeeds", "Turn on \"Free GPU memory when paused\" to use this option.")
+      : "";
+    document.getElementById("set-wallpaper-cache").disabled = off;
+  }
+
   /**
    * Fills the Settings form without reverting unsaved edits: a state push (an app rule added,
    * a wallpaper applied) only overwrites a control whose saved value changed.
@@ -3807,6 +3820,7 @@
     document.getElementById("set-volume-val").textContent = `${volume.value}%`;
     syncFpsPresetButtons(Number(document.getElementById("set-fps").value));
     syncQualityPresetButtons();
+    syncWallpaperCacheCard();
   }
 
   function fillSettingsForm() {
@@ -3837,6 +3851,7 @@
     if (pauseBatteryEl) pauseBatteryEl.checked = Boolean(state.settings.pauseOnBattery);
     const pauseFreeMemEl = document.getElementById("set-pause-free-mem");
     if (pauseFreeMemEl) pauseFreeMemEl.checked = Boolean(state.settings.pauseFreeMemory);
+    document.getElementById("set-wallpaper-cache").checked = Boolean(state.settings.wallpaperCache);
     const muteOtherEl = document.getElementById("set-mute-other-audio");
     if (muteOtherEl) muteOtherEl.checked = Boolean(state.settings.muteOnOtherAudio);
     const hotkeysEl = document.getElementById("set-global-hotkeys");
@@ -4373,6 +4388,7 @@
       pause_on_battery_saver: document.getElementById("set-pause-bat").checked,
       pause_on_battery: document.getElementById("set-pause-battery").checked,
       pause_free_memory: Boolean(document.getElementById("set-pause-free-mem") && document.getElementById("set-pause-free-mem").checked),
+      wallpaper_cache: Boolean(document.getElementById("set-wallpaper-cache") && document.getElementById("set-wallpaper-cache").checked),
       mute_on_other_audio: document.getElementById("set-mute-other-audio").checked,
       default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
       global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
@@ -5115,6 +5131,7 @@
         syncQualityPresetButtons();
       });
     });
+    document.getElementById("set-pause-free-mem").addEventListener("change", syncWallpaperCacheCard);
     document.getElementById("set-fps").addEventListener("input", (e) => {
       syncFpsPresetButtons(Number(e.target.value));
       state.qualityDraft.preset = detectMatchingQualityPreset();

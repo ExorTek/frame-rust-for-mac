@@ -52,6 +52,9 @@ pub enum GraphicsBackendPreference {
     Metal,
 }
 
+/// Resource descriptors (textures and buffers in bind groups) a device can hold at once.
+const MAX_NON_SAMPLER_BINDINGS: u32 = 1 << 17;
+
 /// Configuration for creating a `GpuContext`.
 #[derive(Debug, Clone, Copy)]
 pub struct GpuContextConfig {
@@ -104,6 +107,21 @@ pub struct GpuContext {
     device_lost: Arc<AtomicBool>,
     pending_upload_bytes: AtomicUsize,
     upload_flush_lock: Mutex<()>,
+}
+
+/// Guard of [`GpuContext::keep_awake`].
+pub struct KeepAwake {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for KeepAwake {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl GpuContext {
@@ -232,6 +250,10 @@ impl GpuContext {
                 // Effects passing a neighbourhood of UVs (outlines, oscilloscopes) need more
                 // varyings than the downlevel default allows.
                 max_inter_stage_shader_variables: adapter.limits().max_inter_stage_shader_variables,
+                // Direct3D 12 allocates a heap for this many resource descriptors up front, and
+                // the default of a million costs some 30 MB that no scene uses. The heaviest
+                // scene tried needs a few thousand.
+                max_non_sampler_bindings: MAX_NON_SAMPLER_BINDINGS,
                 ..wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits())
             },
             default_queue: wgpu::QueueDescriptor {
@@ -311,6 +333,47 @@ impl GpuContext {
             );
         }
         Some(text)
+    }
+
+    /// Keeps an integrated GPU busy with next to nothing until the guard is dropped.
+    ///
+    /// The Intel driver waits for the GPU inside some allocations. With the GPU idle, nobody tells
+    /// it that the work is done until the next tick of a slow timer, so loading a scene stopped for
+    /// up to 500 ms several times, at a different allocation each time (seen with a UHD 770 and
+    /// driver 32.0.101.7095). With other work going through, the wait ends at once.
+    #[must_use]
+    pub fn keep_awake(&self) -> Option<KeepAwake> {
+        let idles = cfg!(windows)
+            && self.summary.backend == wgpu::Backend::Dx12
+            && self.summary.device_type == wgpu::DeviceType::IntegratedGpu;
+        if !idles {
+            return None;
+        }
+        let (device, queue) = (self.device.clone(), self.queue.clone());
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("keep-awake"),
+            size: 64 * 1024,
+            usage: wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let lost = Arc::clone(&self.device_lost);
+        let thread = std::thread::Builder::new()
+            .name("gpu-keep-awake".into())
+            .spawn(move || {
+                while !stopped.load(Ordering::Acquire) && !lost.load(Ordering::Acquire) {
+                    let mut encoder = device.create_command_encoder(&Default::default());
+                    encoder.clear_buffer(&buffer, 0, None);
+                    queue.submit([encoder.finish()]);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            })
+            .ok()?;
+        Some(KeepAwake {
+            stop,
+            thread: Some(thread),
+        })
     }
 
     /// Returns the active `wgpu::Queue`.
