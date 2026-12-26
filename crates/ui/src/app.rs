@@ -81,6 +81,8 @@ use mac::{detect_system_language, open_display_settings, show_folder};
 mod picker;
 #[path = "app_trial.rs"]
 mod trying;
+#[path = "app_upkeep.rs"]
+mod upkeep;
 
 /// Longest time between two looks at the rotation timers; listing the monitors has a cost.
 const ROTATION_CHECK_INTERVAL: Duration = Duration::from_secs(10);
@@ -395,6 +397,16 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
+    /// Says in the window that the video engine cannot load with this graphics driver (#167).
+    #[cfg(windows)]
+    fn push_vulkan_notice(&self) {
+        if frame_desktop_host::system::vulkan_is_outdated() {
+            let _ = self.webview.evaluate_script(
+                "window.__frameReceiveSetup && window.__frameReceiveSetup({state:'vulkanOutdated'});",
+            );
+        }
+    }
+
     fn push_trial(&self, trial: Option<&UiTrial>) {
         let Ok(json) = serde_json::to_string(&trial) else {
             return;
@@ -594,6 +606,7 @@ pub struct UiApp {
     update_download_in_flight: bool,
     pending_update_msi: Option<PathBuf>,
     latest_update: Option<UpdateCheckResult>,
+    upkeep: upkeep::Upkeep,
     we_installed: bool,
     watcher: WorkshopFolderWatcher,
     accent: WindowsAccentPalette,
@@ -625,6 +638,7 @@ fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
         0x001f => "tr",
         0x000a => "es",
         0x0001 => "ar",
+        0x0019 => "ru",
         _ => "en",
     }
 }
@@ -649,6 +663,7 @@ fn language_from_locale(var: impl Fn(&str) -> Option<String>) -> &'static str {
         match entry.split(['_', '.', '@', '-']).next() {
             Some("zh") => return "zh-CN",
             Some("tr") => return "tr",
+            Some("ru") => return "ru",
             Some("en" | "C" | "POSIX") => return "en",
             _ => {}
         }
@@ -745,9 +760,9 @@ impl UiApp {
         let we_installed = ws_dir.is_some()
             || frame_scene::resolve_we_assets_dir(settings.we_assets_override.as_deref()).is_some();
         let watcher = WorkshopFolderWatcher::new(ws_dir);
+        // A run that ends by itself is a test run.
+        let check_updates_online = config.max_seconds.is_none();
         let accent = read_windows_accent_palette();
-
-        let auto_check_updates = settings.check_for_updates && config.max_seconds.is_none();
 
         let hotkeys = if settings.global_hotkeys_enabled {
             GlobalHotkeys::register_default().ok()
@@ -809,6 +824,7 @@ impl UiApp {
             update_download_in_flight: false,
             pending_update_msi: None,
             latest_update: None,
+            upkeep: upkeep::Upkeep::new(check_updates_online),
             we_installed,
             watcher,
             accent,
@@ -830,18 +846,6 @@ impl UiApp {
         };
         app.sync_global_hotkeys();
         app.sync_tray_playlists();
-
-        if auto_check_updates {
-            let tx = app.update_tx.clone();
-            let include_prereleases = app.settings.include_prereleases;
-            std::thread::spawn(move || {
-                let res = check_for_updates(include_prereleases);
-                let _ = tx.send(res);
-                // Show the result now, not at the loop's next timed wake-up.
-                #[cfg(target_os = "macos")]
-                crate::window::wake_main_loop();
-            });
-        }
 
         if let Some(backup) = recovered_from {
             tracing::warn!("settings were unreadable; kept as {}", backup.display());
@@ -1237,27 +1241,9 @@ impl UiApp {
                 self.push_state_to_ui(Some(toast));
             }
             while let Ok(upd) = self.update_rx.try_recv() {
-                let notify_toast = if let Some(ref err) = upd.error {
-                    tracing::warn!("update check failed: {err}");
-                    None
-                } else if upd.update_available {
-                    let version = upd.latest_version.as_deref().unwrap_or("new").to_string();
-                    Some(UiToast {
-                        kind: "info".into(),
-                        message: self.tr_ui_fmt(
-                            "toast.updateAvailable",
-                            "Update {version} is available",
-                            &[("version", version.as_str())],
-                        ),
-                    })
-                } else {
-                    None
-                };
-                self.latest_update = Some(upd);
-                if self.session.is_some() {
-                    self.push_state_to_ui(notify_toast);
-                }
+                self.receive_update_check(upd);
             }
+            self.tick_upkeep();
             let mut latest_prog: Option<UpdateDownloadProgress> = None;
             while let Ok(p) = self.update_progress_rx.try_recv() {
                 latest_prog = Some(p);
@@ -1933,6 +1919,8 @@ impl UiApp {
         };
         session.push_state(&snapshot);
         self.push_trial();
+        #[cfg(windows)]
+        session.push_vulkan_notice();
         #[cfg(target_os = "linux")]
         if let Some(setup) = &self.setup {
             session.push_setup(setup.notice());
@@ -2039,6 +2027,7 @@ impl UiApp {
                     "tr" => "tr",
                     "es" => "es",
                     "ar" => "ar",
+                    "ru" => "ru",
                     _ => "en",
                 }
                 .to_string();
@@ -2781,6 +2770,7 @@ impl UiApp {
                 pause_on_battery_saver,
                 pause_on_battery,
                 pause_free_memory,
+                wallpaper_cache,
                 mute_on_other_audio,
                 display_mode,
                 default_monitor,
@@ -2853,6 +2843,9 @@ impl UiApp {
                 }
                 if let Some(pfm) = pause_free_memory {
                     self.settings.pause_free_memory = pfm;
+                }
+                if let Some(cache) = wallpaper_cache {
+                    self.settings.wallpaper_cache = cache;
                 }
                 if let Some(mo) = mute_on_other_audio {
                     self.settings.mute_on_other_audio = mo;
@@ -3713,6 +3706,7 @@ impl UiApp {
                 }
             },
             UiRequest::CheckForUpdates => {
+                self.upkeep.forget_announced();
                 let tx = self.update_tx.clone();
                 self.push_state_to_ui(Some(UiToast {
                     kind: "info".into(),
@@ -4438,6 +4432,7 @@ mod tests {
             language_from_locale(|n| pairs.iter().find(|p| p.0 == n).map(|p| p.1.to_string()))
         };
         assert_eq!(of(&[("LANG", "tr_TR.UTF-8")]), "tr");
+        assert_eq!(of(&[("LANG", "ru_RU.UTF-8")]), "ru");
         assert_eq!(
             of(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "de:zh_CN")]),
             "zh-CN"
@@ -4455,6 +4450,7 @@ mod tests {
         assert_eq!(language_from_windows_lang_id(0x0c0a), "es"); // Spanish (Spain)
         assert_eq!(language_from_windows_lang_id(0x240a), "es"); // Spanish (Colombia)
         assert_eq!(language_from_windows_lang_id(0x080a), "es"); // Spanish (Mexico)
+        assert_eq!(language_from_windows_lang_id(0x0419), "ru"); // Russian (Russia)
         assert_eq!(language_from_windows_lang_id(0x0409), "en"); // English (US)
         assert_eq!(language_from_windows_lang_id(0x0411), "en"); // Japanese
     }

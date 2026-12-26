@@ -154,13 +154,16 @@ fn means_its_folder(path: &Path) -> bool {
 /// The item for a loose file, or `None` when it is not a wallpaper.
 fn file_item(path: &Path, root: &Path, folder: &str) -> Option<FoundItem> {
     let name = file_name(path);
-    let kind = match extension(path).as_str() {
+    let extension = extension(path);
+    let video = VIDEO_EXTENSIONS.contains(&extension.as_str());
+    let image = IMAGE_EXTENSIONS.contains(&extension.as_str());
+    let kind = match extension.as_str() {
         "gif" => ItemKind::Gif,
         "html" | "htm" => ItemKind::Web,
         "pkg" => ItemKind::Scene,
         _ if name.to_ascii_lowercase().ends_with(".model3.json") => ItemKind::Live2D,
-        _ if is_video(path) => ItemKind::Video,
-        _ if is_image(path) => ItemKind::Image,
+        _ if video => ItemKind::Video,
+        _ if image => ItemKind::Image,
         _ => return None,
     };
     let title = path
@@ -174,8 +177,8 @@ fn file_item(path: &Path, root: &Path, folder: &str) -> Option<FoundItem> {
         title,
         folder: folder.to_string(),
         kind,
-        preview: (is_video(path) || is_image(path)).then(|| path.to_path_buf()),
-        media: is_video(path).then(|| path.to_path_buf()),
+        preview: (video || image).then(|| path.to_path_buf()),
+        media: video.then(|| path.to_path_buf()),
     })
 }
 
@@ -316,7 +319,7 @@ impl<F: FnMut(usize)> Walk<'_, F> {
         };
         if is_project {
             let parent = dir.parent().filter(|_| depth > 0);
-            let folder = parent.map(&relative).unwrap_or_default();
+            let folder = parent.map(relative).unwrap_or_default();
             if let Some(item) = project_item(dir, root, &folder) {
                 self.push(item);
             }

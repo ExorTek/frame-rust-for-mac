@@ -6,8 +6,10 @@
 
 use std::ptr::NonNull;
 
+use objc2::ClassType;
 use objc2::msg_send;
-use objc2_app_kit::NSWorkspace;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
     CGSessionCopyCurrentDictionary, CGWindowListCopyWindowInfo, CGWindowListOption,
@@ -186,6 +188,51 @@ pub(crate) fn monitor_state(
         return reason;
     }
     hidden_reason(own, policy).unwrap_or(reason)
+}
+
+/// The app whose window made `monitor` count as covered by `reason`, for the log (#155): the
+/// topmost window over its work area (maximised) or over the whole display (fullscreen).
+pub(crate) fn covering_pid(
+    monitor: &MonitorInfo,
+    safe_top: i32,
+    windows: &[AppWindow],
+    tolerance: i32,
+    reason: PauseReason,
+) -> Option<i32> {
+    let mut area = monitor.clone();
+    area.bounds.top += safe_top;
+    let rect = match reason {
+        PauseReason::MaximizedWindow => area.work_area,
+        PauseReason::BorderlessFullscreen | PauseReason::ExclusiveFullscreen => area.bounds,
+        _ => return None,
+    };
+    windows
+        .iter()
+        .find(|w| rect.is_covered_by(w.bounds, tolerance))
+        .map(|w| w.pid)
+}
+
+/// The bundle ID of the running app with `pid`, or `None`.
+pub(crate) fn bundle_id_of(pid: i32) -> Option<String> {
+    // `runningApplicationWithProcessIdentifier:` is gated behind the `libc` feature.
+    // SAFETY: the class method takes a `pid_t` (`i32`) and returns a retained app or nil.
+    let app: Option<Retained<NSRunningApplication>> = unsafe {
+        msg_send![
+            NSRunningApplication::class(),
+            runningApplicationWithProcessIdentifier: pid
+        ]
+    };
+    Some(app?.bundleIdentifier()?.to_string())
+}
+
+/// The log line for a display whose pause reason changed (#155). Names an app by its bundle ID,
+/// never a window title.
+pub(crate) fn describe_pause(device: &str, reason: PauseReason, app: Option<&str>) -> String {
+    match app {
+        Some(app) => format!("paused on {device}: {reason:?}, covered by {app}"),
+        None if reason.is_paused() => format!("paused on {device}: {reason:?}"),
+        None => format!("resumed on {device}"),
+    }
 }
 
 /// The front app, or `None` when it is this process or has no bundle ID.
@@ -630,5 +677,41 @@ mod tests {
             &policy,
         );
         assert_eq!(reason, PauseReason::OnBattery);
+    }
+
+    #[test]
+    fn the_log_names_the_covering_app_by_its_window() {
+        let monitor = in_points(&external());
+        let windows = [
+            AppWindow {
+                pid: 7,
+                bounds: PixelRect::new(1600, 100, 1700, 200),
+            },
+            AppWindow {
+                pid: 9,
+                bounds: monitor.work_area,
+            },
+        ];
+        let pid = |reason| covering_pid(&monitor, 0, &windows, 0, reason);
+        assert_eq!(pid(PauseReason::MaximizedWindow), Some(9));
+        // The work area leaves out the menu bar, so it does not fill the display.
+        assert_eq!(pid(PauseReason::BorderlessFullscreen), None);
+        assert_eq!(pid(PauseReason::OnBattery), None);
+    }
+
+    #[test]
+    fn pause_log_lines() {
+        assert_eq!(
+            describe_pause("2", PauseReason::MaximizedWindow, Some("com.apple.Safari")),
+            "paused on 2: MaximizedWindow, covered by com.apple.Safari"
+        );
+        assert_eq!(
+            describe_pause("1", PauseReason::SessionLocked, None),
+            "paused on 1: SessionLocked"
+        );
+        assert_eq!(
+            describe_pause("1", PauseReason::Active, None),
+            "resumed on 1"
+        );
     }
 }

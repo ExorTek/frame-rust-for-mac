@@ -284,6 +284,41 @@ impl WallpaperSupervisor {
         &self.worker_exe
     }
 
+    /// Deletes the cache of the wallpapers that are no longer on any display, or all of it when the
+    /// setting is off. `applied` is about to replace what `monitor_key` shows.
+    #[cfg(windows)]
+    fn tidy_wallpaper_cache(&self, monitor_key: &str, applied: &Path, settings: &AppSettings) {
+        // The tests must not touch the folder of the real application.
+        if cfg!(test) {
+            return;
+        }
+        let mut in_use = Vec::new();
+        if settings.uses_wallpaper_cache() {
+            in_use.push(applied);
+        }
+        // `default` replaces what every display shows.
+        if settings.uses_wallpaper_cache() && !matches!(monitor_key, "" | "default") {
+            let running = self
+                .workers
+                .iter()
+                .map(|(k, slot)| (k, &slot.wallpaper_path));
+            // At startup the displays get their wallpapers one by one: count the saved ones.
+            let saved = settings
+                .monitors
+                .iter()
+                .map(|(k, m)| (k, &m.wallpaper_path));
+            let others = running.chain(saved).filter(|(k, _)| *k != monitor_key);
+            in_use.extend(others.map(|(_, path)| path.as_path()));
+            in_use.extend(
+                settings
+                    .other_monitors
+                    .iter()
+                    .map(|m| m.wallpaper_path.as_path()),
+            );
+        }
+        frame_scene::wallpaper_cache::keep_only(in_use);
+    }
+
     /// Launches (or replaces) the wallpaper on `monitor_key` (`"default"` for all monitors, or a
     /// specific Windows display device name like `\\.\DISPLAY1`). The other monitors keep
     /// showing what they showed.
@@ -294,6 +329,8 @@ impl WallpaperSupervisor {
         title: Option<String>,
         settings: &AppSettings,
     ) -> Result<(), String> {
+        #[cfg(windows)]
+        self.tidy_wallpaper_cache(monitor_key.trim(), &wallpaper_path, settings);
         let connected = connected_monitors();
         self.apply_with_monitors(monitor_key, wallpaper_path, title, settings, &connected)
     }
@@ -1051,7 +1088,9 @@ impl WallpaperSupervisor {
                     self.completed_network_bytes = self
                         .completed_network_bytes
                         .saturating_add(take_slot_bytes(&slot.telemetry));
-                    if !exit.success() {
+                    if exit.success() {
+                        tracing::info!(monitor = %slot.monitor_key, "wallpaper worker exited");
+                    } else {
                         let detail = read_last_worker_error_line();
                         let msg = detail.unwrap_or_else(|| {
                             format!("Worker ({}) exited with status {exit}", slot.monitor_key)
@@ -1111,7 +1150,9 @@ impl WallpaperSupervisor {
                     self.completed_network_bytes = self
                         .completed_network_bytes
                         .saturating_add(take_slot_bytes(&slot.telemetry));
-                    if !exit.success() {
+                    if exit.success() {
+                        tracing::info!(monitor = %slot.monitor_key, "wallpaper worker exited");
+                    } else {
                         let detail = read_last_worker_error_line();
                         let msg = detail.unwrap_or_else(|| {
                             format!("Worker ({}) exited with status {exit}", slot.monitor_key)
@@ -1632,7 +1673,7 @@ impl WallpaperSupervisor {
                 any = true;
             }
         }
-        any.then(|| (total_bytes as f32) / (1024.0 * 1024.0))
+        any.then_some((total_bytes as f32) / (1024.0 * 1024.0))
     }
 
     /// Sums the physical footprint of all running workers in MiB.

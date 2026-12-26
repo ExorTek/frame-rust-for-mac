@@ -1058,6 +1058,7 @@ fn run_web(
     let mut feeds = Feeds::with_frame_interval(WEB_POLL);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
+    let mut wheel_at: Option<CursorSnapshot> = None;
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         for name in &events.topology_diff.removed {
             views.remove(name);
@@ -1111,6 +1112,7 @@ fn run_web(
                 PointerKind::Button(down) => view.forward_mouse_button(x, y, down),
             });
         }
+        forward_wheel(host, events.cursor.as_ref(), &mut wheel_at, &views);
         reveal.update(host, views.values().all(WebWallpaperView::is_loaded));
         Ok(if events.all_monitors_paused() {
             POLL
@@ -1118,6 +1120,29 @@ fn run_web(
             WEB_POLL
         })
     })
+}
+
+/// Gives the scroll wheel to the page under the cursor while it is over the empty desktop
+/// (#111). `last` keeps the cursor between polls that do not report it. The wheel is listened
+/// for only while the cursor is over the desktop.
+fn forward_wheel(
+    host: &DesktopHost,
+    cursor: Option<&CursorSnapshot>,
+    last: &mut Option<CursorSnapshot>,
+    views: &HashMap<String, WebWallpaperView>,
+) {
+    if let Some(cursor) = cursor {
+        *last = Some(cursor.clone());
+    }
+    let delta = host.take_wheel();
+    let target = last.as_ref().filter(|c| c.over_desktop);
+    if delta != 0.0
+        && let Some(c) = target
+        && let Some(view) = views.get(&c.monitor_device).filter(|v| !v.is_paused())
+    {
+        log_view_error(view.forward_mouse_wheel(c.local_px.0, c.local_px.1, delta));
+    }
+    host.capture_wheel(target.is_some());
 }
 
 /// Where a scene wallpaper lives and how it is drawn.

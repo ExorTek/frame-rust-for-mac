@@ -800,3 +800,39 @@ updater items need an installed `v3.2.0` and the owner's `v3.3.0` tag after the 
   (macOS)" finishes, the installed app's **Check Now** offers `v3.3.0`. **Download & Open**
   saves `frame-rust-v3.3.0-macos-arm64.dmg` in `~/Downloads`, opens it and quits. After copying
   the app, Settings > Updates & About shows `3.3.0` and **Check Now** says "Up to date".
+
+## macOS sync 3.3.0: upstream 3.3.0 sync and fork 3.4.0
+
+Upstream 3.3.0 (`26da6f6`) and upstream main up to `85fc3b9` merged on `sync/upstream-3.3.0`; the
+fork version is `3.4.0`. The updater item needs an installed `v3.3.0` and the owner's `v3.4.0` tag
+after the PR is merged.
+
+### Checklist
+
+- [ ] **Scenes** (upstream #156, #166): a heavy scene keeps its frame rate and its memory stays
+  flat for 30 minutes (Activity Monitor); blurred text has no dark edge; particle trails, emitters
+  with a negative speed, ropes, the moons of `3597772384` and rain drops on glass look like
+  Wallpaper Engine. A scene that reads `engine.timeOfDay` in `init()` starts without errors.
+- [ ] **Mouse wheel** (#111): a web wallpaper with a long scrollable panel scrolls with the wheel
+  and with two-finger trackpad scrolling while the pointer is over the empty desktop. It does not
+  scroll while the pointer is over another window or a desktop icon area covered by a window, or
+  while the display is paused. A flipped page scrolls the way the wheel moves on screen.
+- [ ] **Update check while running** (#165): with a newer release published, a running app
+  shows an "Update ... is available" toast once (window open). `frame-rust.log` gets a "still
+  running" line every 30 minutes (#173).
+- [ ] **Pause log** (#155): maximise a window over a display; `worker-last.log` shows
+  `paused on <display>: MaximizedWindow, covered by <bundle ID>`, and `resumed on <display>`
+  after it is restored.
+- [ ] **Russian**: Settings > Language > Русский translates the whole window, including the
+  macOS settings sections, Steam Workshop, the updater and the per-app rule picker. With macOS's
+  first preferred language set to Russian, a fresh settings file starts in Russian.
+- [ ] **Page header** (upstream header fix): in Russian and Spanish, the header buttons of each
+  page stay inside the window at the smallest window size.
+- [ ] **Each type plays**: an image, a video (also a 4K video on a smaller display), a scene, a
+  web wallpaper, a Live2D model and the Music wallpaper each start.
+- [ ] **Hidden on macOS**: Settings shows no "Create wallpaper cache" and no "Free GPU memory
+  when paused".
+- [ ] **Updater**: with `v3.3.0` installed from its DMG, the owner pushes `v3.4.0`. The installed
+  app offers `v3.4.0` (at start or within 6 hours), **Download & Open** opens
+  `frame-rust-v3.4.0-macos-arm64.dmg` and quits; after copying, Settings > Updates & About shows
+  `3.4.0`.

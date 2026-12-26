@@ -1,6 +1,6 @@
 //! Multi-monitor macOS desktop host.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,11 +12,12 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSPort, NSRunLoop};
 
 use super::events::{SystemEvents, take_pause_event, take_screens_changed, take_wake};
 use super::idle::{COVERED_POLL, cover_wanted, idle_check_needed, input_idle_time};
-use super::input::{PressState, ShortClicks, WindowCache, cursor_snapshot};
+use super::input::{PressState, ShortClicks, WheelMonitor, WindowCache, cursor_snapshot};
 use super::monitor::{Screen, primary_height, screens};
 use super::pause::{
     AppWindow, FrontApp, MonitorSignals, SystemState, app_rule_mute, application_windows,
-    display_asleep, frontmost_app, in_points, monitor_state, system_state,
+    bundle_id_of, covering_pid, describe_pause, display_asleep, frontmost_app, in_points,
+    monitor_state, system_state,
 };
 use super::window::WallpaperWindow;
 use crate::{
@@ -94,6 +95,8 @@ pub struct DesktopHost {
     icon_cover_after: Option<Duration>,
     /// Whether the windows are above the desktop icons now.
     icons_covered: bool,
+    /// Scroll wheel monitor, on while the pointer is over the desktop (#111).
+    wheel: RefCell<Option<WheelMonitor>>,
 }
 
 impl DesktopHost {
@@ -156,6 +159,7 @@ impl DesktopHost {
             hidden,
             icon_cover_after: None,
             icons_covered: false,
+            wheel: RefCell::new(None),
         };
         host.sample_pause_states(true);
         Ok(host)
@@ -210,6 +214,27 @@ impl DesktopHost {
             self.pause_states = Arc::default();
             self.app_rule_mute = false;
         }
+    }
+
+    /// Listens for the scroll wheel while `on`, which the caller sets while the pointer is over
+    /// the desktop (#111). Off, what was scrolled and not taken is dropped.
+    pub fn capture_wheel(&self, on: bool) {
+        let mut wheel = self.wheel.borrow_mut();
+        if on && wheel.is_none() {
+            *wheel = WheelMonitor::start();
+            if wheel.is_none() {
+                tracing::debug!("scroll wheel monitor refused");
+            }
+        } else if !on {
+            *wheel = None;
+        }
+    }
+
+    /// CSS pixels scrolled since the last call, positive towards the end of a page; `0.0` while
+    /// the wheel is not captured.
+    #[must_use]
+    pub fn take_wheel(&self) -> f64 {
+        self.wheel.borrow().as_ref().map_or(0.0, WheelMonitor::take)
     }
 
     /// Covers the desktop icons after `after` without input, until the next input (#113);
@@ -361,7 +386,7 @@ impl DesktopHost {
             };
             let hidden = self.hidden.get();
             let mut occluded = Vec::new();
-            let states = self
+            let states: HashMap<String, PauseReason> = self
                 .monitors_in_points
                 .iter()
                 .map(|m| {
@@ -390,6 +415,25 @@ impl DesktopHost {
                     (m.device_name.clone(), reason)
                 })
                 .collect();
+            // The worker's stderr is its log: say what paused a display (#155).
+            for (name, reason) in &states {
+                if self.pause_states.get(name) == Some(reason)
+                    || (self.pause_states.is_empty() && !reason.is_paused())
+                {
+                    continue;
+                }
+                let app = self
+                    .monitors_in_points
+                    .iter()
+                    .find(|m| &m.device_name == name)
+                    .and_then(|m| {
+                        let safe_top = self.safe_tops.get(name).copied().unwrap_or(0);
+                        let tolerance = policy.fullscreen_tolerance_px;
+                        covering_pid(m, safe_top, windows, tolerance, *reason)
+                    })
+                    .and_then(bundle_id_of);
+                eprintln!("{}", describe_pause(name, *reason, app.as_deref()));
+            }
             if occluded != self.occluded {
                 tracing::debug!(?occluded, "wallpaper windows hidden");
                 self.occluded = occluded;

@@ -9347,6 +9347,49 @@ impl SceneRenderer {
                 self.target_format
             )));
         }
+        self.render_and_read_back(gpu, width, height, time_sec, cursor_norm)
+    }
+
+    /// Draws the frame of `time_sec` once more and returns it as opaque BGRA8 pixels.
+    #[cfg(windows)]
+    pub fn capture_frame(
+        &self,
+        gpu: &GpuContext,
+        width: u32,
+        height: u32,
+        time_sec: f32,
+        cursor_norm: Option<(f32, f32)>,
+    ) -> Result<crate::still_frame::Picture> {
+        let swap = match self.target_format {
+            wgpu::TextureFormat::Rgba8Unorm => true,
+            wgpu::TextureFormat::Bgra8Unorm => false,
+            other => {
+                return Err(RenderError::Io(format!("cannot read back {other:?}")));
+            }
+        };
+        let mut bgra = self.render_and_read_back(gpu, width, height, time_sec, cursor_norm)?;
+        for pixel in bgra.as_chunks_mut::<4>().0 {
+            if swap {
+                pixel.swap(0, 2);
+            }
+            pixel[3] = 255;
+        }
+        Ok(crate::still_frame::Picture {
+            width: width.max(1),
+            height: height.max(1),
+            bgra,
+        })
+    }
+
+    /// The pixels are in `target_format`, 4 bytes each.
+    fn render_and_read_back(
+        &self,
+        gpu: &GpuContext,
+        width: u32,
+        height: u32,
+        time_sec: f32,
+        cursor_norm: Option<(f32, f32)>,
+    ) -> Result<Vec<u8>> {
         let w = width.max(1);
         let h = height.max(1);
         let extent = wgpu::Extent3d {
@@ -9360,7 +9403,7 @@ impl SceneRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
+            format: self.target_format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
@@ -9464,6 +9507,8 @@ enum SceneSurfaceInner {
 /// Manages one monitor's presentation surface configured for `Unorm` WE scene rendering.
 pub struct SceneMonitorSurface {
     inner: SceneSurfaceInner,
+    /// Marks the ends of the last two frames drawn here, the older one first.
+    in_flight: [Cell<Option<wgpu::SubmissionIndex>>; 2],
 }
 
 impl SceneMonitorSurface {
@@ -9478,6 +9523,7 @@ impl SceneMonitorSurface {
         surface.configure(gpu.device(), &config);
         Ok(Self {
             inner: SceneSurfaceInner::Wgpu { surface, config },
+            in_flight: Default::default(),
         })
     }
 
@@ -9493,6 +9539,7 @@ impl SceneMonitorSurface {
         let blt = crate::d3d11_blt::D3d11BltSurface::new(gpu, hwnd_isize, width, height)?;
         Ok(Self {
             inner: SceneSurfaceInner::D3d11Blt(blt),
+            in_flight: Default::default(),
         })
     }
 
@@ -9536,6 +9583,30 @@ impl SceneMonitorSurface {
     }
 
     pub(crate) fn with_frame_view<F>(&self, gpu: &GpuContext, draw: F) -> Result<()>
+    where
+        F: FnOnce(&wgpu::TextureView, u32, u32),
+    {
+        // Two frames in flight at most: the CPU prepares one while the graphics card draws the
+        // other. A card that falls behind would otherwise let frames pile up, and the memory each
+        // queued frame takes is not given back: a few hundred MB after one slow moment (#156).
+        // The timeout only guards against a lost device.
+        let [older, newer] = &self.in_flight;
+        if let Some(frame) = older.take() {
+            let _ = gpu.device().poll(wgpu::PollType::Wait {
+                submission_index: Some(frame),
+                timeout: Some(std::time::Duration::from_secs(1)),
+            });
+        }
+        let drawn = self.draw_and_present(gpu, draw);
+        older.set(newer.take());
+        newer.set(
+            gpu.queue()
+                .submit(std::iter::empty::<wgpu::CommandBuffer>()),
+        );
+        drawn
+    }
+
+    fn draw_and_present<F>(&self, gpu: &GpuContext, draw: F) -> Result<()>
     where
         F: FnOnce(&wgpu::TextureView, u32, u32),
     {
@@ -11050,7 +11121,9 @@ fn build_layer_effect_passes(
             if fbo.name.is_empty() {
                 continue;
             }
-            let (fw, fh) = if let Some(fit) = fbo.fit
+            let (fw, fh) = if let (Some(width), Some(height)) = (fbo.width, fbo.height) {
+                (width.clamp(1, rt_max_dim), height.clamp(1, rt_max_dim))
+            } else if let Some(fit) = fbo.fit
                 && fit > 0
             {
                 let max_side = layer_rt_size.0.max(layer_rt_size.1).max(1) as f32;
@@ -11068,7 +11141,19 @@ fn build_layer_effect_passes(
                 )
             };
             let is_persistent = fbo.unique == Some(true) || stateful_fbos.contains(&fbo.name);
-            let rt = if is_persistent {
+            let repeats = fbo
+                .uvs
+                .as_deref()
+                .is_some_and(|uvs| uvs.eq_ignore_ascii_case("repeat"));
+            let rt = if repeats {
+                Arc::new(GpuTexture::tile_target(
+                    gpu,
+                    fw,
+                    fh,
+                    OFFSCREEN_FORMAT,
+                    &format!("rt-tile-{}-{}", layer_name, fbo.name),
+                ))
+            } else if is_persistent {
                 Arc::new(GpuTexture::render_target(
                     gpu,
                     fw,

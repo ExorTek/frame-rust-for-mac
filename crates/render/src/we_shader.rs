@@ -2666,11 +2666,13 @@ fn rewrite_int_for_loop_float_bounds(code: &str) -> String {
         return code.to_string();
     }
     let header = &code[open + 1..close];
-    let parts: Vec<&str> = header.split(';').collect();
-    if parts.len() != 3 {
+    let mut parts = header.split(';');
+    let (Some(init), Some(cond), Some(step), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
         return code.to_string();
-    }
-    let init_trim = parts[0].trim();
+    };
+    let init_trim = init.trim();
     if !init_trim.starts_with("int ") {
         return code.to_string();
     }
@@ -2689,7 +2691,7 @@ fn rewrite_int_for_loop_float_bounds(code: &str) -> String {
     } else {
         init_trim.to_string()
     };
-    let cond_trim = parts[1].trim();
+    let cond_trim = cond.trim();
     let new_cond = if let Some((lhs, op, rhs)) = ["<=", ">=", "<", ">"]
         .iter()
         .find_map(|&op| cond_trim.split_once(op).map(|(l, r)| (l, op, r)))
@@ -2703,7 +2705,7 @@ fn rewrite_int_for_loop_float_bounds(code: &str) -> String {
         &code[..open],
         new_init,
         new_cond,
-        parts[2].trim(),
+        step.trim(),
         &code[close + 1..]
     )
 }

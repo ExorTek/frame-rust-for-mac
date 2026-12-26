@@ -16,6 +16,7 @@ pub mod project;
 pub mod scene;
 pub mod steam;
 pub mod stream;
+pub mod wallpaper_cache;
 pub mod youtube;
 
 pub use config::{

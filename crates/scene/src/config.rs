@@ -353,7 +353,7 @@ impl MusicWallpaperConfig {
 pub struct AppSettings {
     /// Schema version for forward migrations.
     pub version: u32,
-    /// UI language code (`"auto"` on first launch, then `"en"`, `"zh-CN"`, `"tr"`, `"es"`, or `"ar"`).
+    /// UI language code (`"auto"` on first launch, then `"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
     pub quality_preset: String,
@@ -387,6 +387,10 @@ pub struct AppSettings {
     /// to return VRAM to idle for fullscreen games ("Stop (free memory)" mode, issue #27).
     #[serde(default)]
     pub pause_free_memory: bool,
+    /// Keep the last picture of the wallpapers in use, to show it while they load again after a
+    /// pause that freed their memory. Does nothing without `pause_free_memory`.
+    #[serde(default)]
+    pub wallpaper_cache: bool,
     /// Automatically mute wallpaper audio whenever another application is actively playing sound.
     pub mute_on_other_audio: bool,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, or `"span"`).
@@ -518,6 +522,7 @@ impl Default for AppSettings {
             pause_on_battery_saver: true,
             pause_on_battery: false,
             pause_free_memory: false,
+            wallpaper_cache: false,
             mute_on_other_audio: false,
             display_mode: "per_monitor".to_string(),
             default_monitor: "default".to_string(),
@@ -561,6 +566,12 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Whether wallpapers keep a cache: without freeing their memory there is nothing to reload.
+    #[must_use]
+    pub const fn uses_wallpaper_cache(&self) -> bool {
+        self.wallpaper_cache && self.pause_free_memory
+    }
+
     /// Returns the default per-user configuration path.
     #[must_use]
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -1020,6 +1031,7 @@ impl AppSettings {
             "tr" | "tr-tr" | "tr_tr" => "tr".to_string(),
             value if value.split(['-', '_']).next() == Some("es") => "es".to_string(),
             "ar" | "ar-sa" | "ar_sa" | "ar-eg" => "ar".to_string(),
+            "ru" | "ru-ru" | "ru_ru" => "ru".to_string(),
             _ => "en".to_string(),
         };
         self.target_fps = self.target_fps.clamp(1, 240);
@@ -1503,6 +1515,15 @@ mod tests {
         let tr_roundtrip: AppSettings =
             serde_json::from_str(&tr_cfg.to_pretty_json().unwrap()).unwrap();
         assert_eq!(tr_roundtrip.language, "tr");
+
+        for language in ["ru", "ru-RU", "ru_RU"] {
+            let mut russian = AppSettings {
+                language: language.to_string(),
+                ..AppSettings::default()
+            };
+            russian.sanitize();
+            assert_eq!(russian.language, "ru");
+        }
 
         for language in ["es", "es-ES", "es_CO", "es-MX"] {
             let mut spanish = AppSettings {

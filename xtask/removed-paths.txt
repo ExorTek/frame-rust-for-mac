@@ -36,6 +36,7 @@ crates/desktop-host/src/embed.rs
 crates/desktop-host/src/host.rs
 crates/desktop-host/src/icons.rs
 crates/desktop-host/src/raii.rs
+crates/desktop-host/src/system.rs
 crates/desktop-host/src/tray.rs
 crates/desktop-host/src/window.rs
 
@@ -43,6 +44,7 @@ crates/desktop-host/src/window.rs
 crates/render/src/adapter.rs
 crates/render/src/d3d11_blt.rs
 crates/render/src/shared_present.rs
+crates/render/src/still_frame.rs
 crates/render/src/video_share.rs
 crates/render/src/video_tex.rs
 
