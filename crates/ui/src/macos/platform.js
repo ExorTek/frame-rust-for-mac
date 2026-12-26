@@ -461,6 +461,9 @@
     downloadOpen: "Download & Open",
   };
 
+  // desktophut.com link-out (owner, 2026-12-26): its terms forbid listing and in-app downloads.
+  const DESKTOPHUT_URL = "https://www.desktophut.com/";
+
   // Called by `app.js` through `mac(name, ...)`.
   window.__frameMac = {
     updateText: (key) => t(`mac.update.${key}`, UPDATE_TEXT[key]),
@@ -537,6 +540,9 @@
       document.getElementById("steam-signout").addEventListener("click", () => post({ cmd: "steamSignOut" }));
       document.getElementById("steam-buy").addEventListener("click", () => {
         if (state.steam) post({ cmd: "openExternalUrl", url: state.steam.storeUrl });
+      });
+      document.getElementById("mac-desktophut-open").addEventListener("click", () => {
+        post({ cmd: "openExternalUrl", url: DESKTOPHUT_URL });
       });
       document.getElementById("steam-we-download").addEventListener("click", () => post({ cmd: "weFilesDownload" }));
       document.getElementById("steam-cancel").addEventListener("click", () => post({ cmd: "steamCancel" }));

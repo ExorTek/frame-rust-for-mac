@@ -22,13 +22,17 @@ const ORIGIN: &str = "frameui://localhost/";
 
 /// Each fragment of [`HTML`] and the `index.html` text it is inserted before. The fragment goes
 /// at the start of the line where the anchor starts.
-const FRAGMENTS: [(&str, &str); 4] = [
+const FRAGMENTS: [(&str, &str); 5] = [
     (
         "workshop-id",
         "<button class=\"filter-toggle-btn is-open\" id=\"btn-ws-filters\"",
     ),
     (
         "steam-bar",
+        "<div class=\"ws-guide-banner\" id=\"ws-guide-banner\"",
+    ),
+    (
+        "desktophut",
         "<div class=\"ws-guide-banner\" id=\"ws-guide-banner\"",
     ),
     (
