@@ -16,7 +16,8 @@ use super::input::{PressState, ShortClicks, WheelMonitor, WindowCache, cursor_sn
 use super::monitor::{Screen, primary_height, screens};
 use super::pause::{
     AppWindow, FrontApp, MonitorSignals, SystemState, app_rule_mute, application_windows,
-    display_asleep, frontmost_app, in_points, monitor_state, system_state,
+    bundle_id_of, covering_pid, describe_pause, display_asleep, frontmost_app, in_points,
+    monitor_state, system_state,
 };
 use super::window::WallpaperWindow;
 use crate::{
@@ -385,7 +386,7 @@ impl DesktopHost {
             };
             let hidden = self.hidden.get();
             let mut occluded = Vec::new();
-            let states = self
+            let states: HashMap<String, PauseReason> = self
                 .monitors_in_points
                 .iter()
                 .map(|m| {
@@ -414,6 +415,25 @@ impl DesktopHost {
                     (m.device_name.clone(), reason)
                 })
                 .collect();
+            // The worker's stderr is its log: say what paused a display (#155).
+            for (name, reason) in &states {
+                if self.pause_states.get(name) == Some(reason)
+                    || (self.pause_states.is_empty() && !reason.is_paused())
+                {
+                    continue;
+                }
+                let app = self
+                    .monitors_in_points
+                    .iter()
+                    .find(|m| &m.device_name == name)
+                    .and_then(|m| {
+                        let safe_top = self.safe_tops.get(name).copied().unwrap_or(0);
+                        let tolerance = policy.fullscreen_tolerance_px;
+                        covering_pid(m, safe_top, windows, tolerance, *reason)
+                    })
+                    .and_then(bundle_id_of);
+                eprintln!("{}", describe_pause(name, *reason, app.as_deref()));
+            }
             if occluded != self.occluded {
                 tracing::debug!(?occluded, "wallpaper windows hidden");
                 self.occluded = occluded;
