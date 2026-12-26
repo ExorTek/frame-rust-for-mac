@@ -51,3 +51,6 @@ Workshop items or the scene `assets/` folder. Steam offers no HTTP download for 
 - GPL-2.0 applies to DepotDownloader as a separate program the user downloads; the app ships none of it.
 - A revoked sign-in or a removed token store needs a new QR sign-in.
 - Steam may change its protocol; DepotDownloader must then be updated.
+- 2026-12-26 (owner): Discover also has a desktophut.com link-out that opens the site in the
+  default browser. Its terms forbid scraping, bulk download and bypassing its ads, so the app does
+  not list or download its wallpapers; the user imports the downloaded file.

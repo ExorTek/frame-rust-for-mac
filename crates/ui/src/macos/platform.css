@@ -1,7 +1,7 @@
 /* Controls hidden on macOS until their feature exists there. */
 
 /* Online sources and YouTube import. Discover shows only the Steam Workshop,
-   downloaded through DepotDownloader (ADR 0008). */
+   downloaded through DepotDownloader (ADR 0008), plus a desktophut.com link-out. */
 #discover-source-pivot,
 .ws-guide-actions,
 .folder-tab[data-view="youtube"],
@@ -236,3 +236,14 @@
   gap: 6px;
 }
 #ws-id-wrap { flex: 0 1 220px; min-width: 150px; }
+
+/* desktophut.com link-out in Discover: opens the site in the browser only. */
+.mac-desktophut {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 12px 0;
+  padding: 6px 12px;
+}
+.mac-desktophut-hint { flex: 1 1 auto; min-width: 0; }
+.mac-desktophut button { flex: 0 0 auto; }
