@@ -18,7 +18,7 @@ die() {
 
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] ||
     die "this script packages on Apple Silicon macOS only"
-for tool in cargo sips iconutil plutil codesign hdiutil lipo otool shasum; do
+for tool in cargo sips iconutil plutil codesign hdiutil lipo otool install_name_tool shasum; do
     command -v "$tool" >/dev/null || die "\`$tool\` not found"
 done
 
@@ -46,21 +46,26 @@ mpv_dir="$root/third_party/mpv/macos"
 
 echo "==> building release binaries"
 # The update check compares releases with the tag this build was packaged from.
-FRAME_MAC_TAG="$tag" cargo build --release --locked -p frame-ui -p frame-tools
+FRAME_MAC_TAG="$tag" cargo build --release --locked -p frame-ui -p frame-tools -p frame-mediaremote
 
 dist="$root/dist"
 app_name="Frame Rust.app"
 app="$dist/$app_name"
 contents="$app/Contents"
 rm -rf "$app"
-mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
+mkdir -p "$contents/MacOS" "$contents/Helpers" "$contents/Frameworks" "$contents/Resources"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "==> assembling $app"
 cp target/release/frame-ui "$contents/MacOS/frame-rust"
-cp target/release/frame-tools "$contents/MacOS/frame-tools"
+# The worker stays out of Contents/MacOS, so it does not run as the app itself (ADR 0007).
+cp target/release/frame-tools "$contents/Helpers/frame-tools"
 cp "$mpv_dir/libmpv.2.dylib" "$contents/Frameworks/libmpv.2.dylib"
+# Loaded into /usr/bin/perl by the worker for now playing (ADR 0003); its id must not name the
+# build folder.
+cp target/release/libframe_mediaremote.dylib "$contents/Frameworks/libframe_mediaremote.dylib"
+install_name_tool -id @rpath/libframe_mediaremote.dylib "$contents/Frameworks/libframe_mediaremote.dylib"
 cp LICENSE "$contents/Resources/LICENSE"
 cp THIRD_PARTY_NOTICES.txt "$contents/Resources/THIRD_PARTY_NOTICES.txt"
 cp -R "$mpv_dir/licenses" "$contents/Resources/licenses"
@@ -88,20 +93,21 @@ plutil -insert NSHighResolutionCapable -bool true "$plist"
 plutil -lint "$plist" >/dev/null
 
 echo "==> checking binaries"
-for binary in "$contents/MacOS/frame-rust" "$contents/MacOS/frame-tools" "$contents/Frameworks/libmpv.2.dylib"; do
+for binary in "$contents/MacOS/frame-rust" "$contents/Helpers/frame-tools" "$contents/Frameworks/libmpv.2.dylib" "$contents/Frameworks/libframe_mediaremote.dylib"; do
     archs="$(lipo -archs "$binary")"
     [[ "$archs" == arm64 ]] || die "$binary has architectures \`$archs\`, expected arm64"
 done
-for binary in "$contents/MacOS/frame-rust" "$contents/MacOS/frame-tools"; do
+for binary in "$contents/MacOS/frame-rust" "$contents/Helpers/frame-tools" "$contents/Frameworks/libframe_mediaremote.dylib"; do
     # libmpv is loaded at runtime, so only system libraries may be linked.
     libs="$(otool -L "$binary")" || die "otool failed on $binary"
-    foreign="$(tail -n +2 <<<"$libs" | awk '{ print $1 }' | grep -Ev '^(/usr/lib/|/System/)' || true)"
+    foreign="$(tail -n +2 <<<"$libs" | awk '{ print $1 }' | grep -Ev '^(/usr/lib/|/System/|@rpath/libframe_mediaremote\.dylib$)' || true)"
     [[ -z "$foreign" ]] || die "$binary links non-system libraries: $foreign"
 done
 
 echo "==> ad-hoc signing"
 codesign --force --sign - --timestamp=none "$contents/Frameworks/libmpv.2.dylib"
-codesign --force --sign - --timestamp=none "$contents/MacOS/frame-tools"
+codesign --force --sign - --timestamp=none "$contents/Frameworks/libframe_mediaremote.dylib"
+codesign --force --sign - --timestamp=none "$contents/Helpers/frame-tools"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 
