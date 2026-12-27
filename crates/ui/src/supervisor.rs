@@ -2216,6 +2216,10 @@ pub fn resolve_worker_executable() -> PathBuf {
         if nested.is_file() {
             return nested;
         }
+        #[cfg(target_os = "macos")]
+        if let Some(helper) = crate::macos_worker::bundled_worker(dir) {
+            return helper;
+        }
         let sibling = dir.join(WORKER_BIN);
         if sibling.is_file() {
             return sibling;

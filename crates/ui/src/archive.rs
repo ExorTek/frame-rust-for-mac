@@ -607,6 +607,10 @@ fn render_live2d_preview_thumbnail(model3_path: &Path, out_png: &Path) -> bool {
 fn locate_frame_tools_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
+    #[cfg(target_os = "macos")]
+    if let Some(helper) = crate::macos_worker::bundled_worker(dir) {
+        return Some(helper);
+    }
     [
         dir.join(format!("frame-tools{}", std::env::consts::EXE_SUFFIX)),
         dir.join("bin")

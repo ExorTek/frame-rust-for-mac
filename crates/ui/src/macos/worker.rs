@@ -4,10 +4,19 @@
 //! Job Object: each worker holds a pipe on stdin and exits when the UI's end closes.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+/// The worker of the packaged app: `Contents/Helpers/frame-tools`, given the manager's folder
+/// (`Contents/MacOS`). Outside `Contents/MacOS` the worker does not take on the app's bundle
+/// identity (ADR 0007).
+pub(crate) fn bundled_worker(exe_dir: &Path) -> Option<PathBuf> {
+    let path = exe_dir.parent()?.join("Helpers").join("frame-tools");
+    path.is_file().then_some(path)
+}
 
 /// Line a worker prints once its first frame is up.
 pub(crate) const READY_LINE: &str = "frame-ready";
@@ -130,6 +139,20 @@ pub(crate) fn phys_footprint_bytes(pid: u32) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_packaged_worker_is_in_helpers() {
+        let root =
+            std::env::temp_dir().join(format!("frame-bundled-worker-{}", std::process::id()));
+        let macos = root.join("Contents/MacOS");
+        let helpers = root.join("Contents/Helpers");
+        std::fs::create_dir_all(&macos).expect("MacOS");
+        std::fs::create_dir_all(&helpers).expect("Helpers");
+        assert_eq!(bundled_worker(&macos), None);
+        std::fs::write(helpers.join("frame-tools"), b"").expect("worker");
+        assert_eq!(bundled_worker(&macos), Some(helpers.join("frame-tools")));
+        std::fs::remove_dir_all(&root).expect("clean up");
+    }
 
     #[test]
     fn the_own_process_has_a_footprint() {
