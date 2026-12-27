@@ -341,6 +341,11 @@ pub(crate) fn create_core(
     {
         tracing::warn!(error = %err, "mpv video-rotate not applied; the video is not mirrored");
     }
+    if let Some(zoom) = crate::player::mpv_zoom(config.zoom)
+        && let Err(err) = handle.set_option_string("video-zoom", &zoom)
+    {
+        tracing::debug!(error = %err, "zoom not applied");
+    }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;
     // A muted player selects no audio track, so nothing is decoded and no audio output is opened

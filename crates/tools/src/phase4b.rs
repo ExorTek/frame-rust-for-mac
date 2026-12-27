@@ -242,6 +242,7 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
             saved_settings.display_override_for_path(preset_dir.as_deref().unwrap_or(&scene_path));
         quality.alignment = SceneAlignment::parse(&disp.alignment);
         quality.position = [disp.position_x, disp.position_y];
+        quality.zoom = disp.zoom;
         quality.color = frame_render::ColorAdjustments::from_display_override(&disp);
     }
     let t0 = Instant::now();
@@ -563,6 +564,7 @@ impl SceneRenderBundle {
             let disp = settings.display_override_for_path(preset_dir.unwrap_or(scene_path));
             quality.alignment = SceneAlignment::parse(&disp.alignment);
             quality.position = [disp.position_x, disp.position_y];
+            quality.zoom = disp.zoom;
             quality.color = frame_render::ColorAdjustments::from_display_override(&disp);
             merged_overrides.extend(settings.property_overrides_for_path(scene_path));
             if let Some(pdir) = preset_dir {
@@ -1075,6 +1077,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             }
 
             let ev = host.poll_events(check_pause).map_err(|e| e.to_string())?;
+            crate::trim_after_display_change(!ev.topology_diff.is_empty());
             if ev.quit_requested {
                 break 'run_loop;
             }

@@ -22,8 +22,8 @@ pub mod youtube;
 pub use config::{
     AppRule, AppRuleAction, AppSettings, MONITOR_PLAYLIST_ALL, MONITOR_PLAYLIST_OFF,
     MonitorPlaylistConfig, MonitorWallpaperAssignment, MusicWallpaperConfig, NamedPlaylist,
-    SETTINGS_SCHEMA_VERSION, WallpaperAudioOverride, WallpaperDisplayOverride,
-    normalize_wallpaper_key,
+    SETTINGS_SCHEMA_VERSION, Shortcut, ShortcutKeys, WallpaperAudioOverride,
+    WallpaperDisplayOverride, normalize_wallpaper_key, parse_shortcut,
 };
 pub use files::{
     MAX_ASSET_BYTES, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, read_file, read_text_file,
@@ -68,7 +68,7 @@ pub use stream::{
 };
 pub use youtube::{
     ValidatedYouTubeUrl, YouTubeQuality, build_youtube_folder_slug, find_external_ffmpeg,
-    find_external_ytdlp, is_valid_video_id, parse_and_validate_youtube_url,
+    find_external_ytdlp, http_proxy, is_valid_video_id, parse_and_validate_youtube_url,
 };
 
 /// Returns the crate identifier for smoke testing the workspace layout.

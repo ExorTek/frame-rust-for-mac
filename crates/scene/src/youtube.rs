@@ -401,6 +401,16 @@ fn find_external_tool(
     None
 }
 
+/// The proxy setting as it can be used: an `http://host:port` address, which both `yt-dlp` and the
+/// video player understand (the player knows no SOCKS). `None` for anything else, empty included.
+#[must_use]
+pub fn http_proxy(value: &str) -> Option<&str> {
+    let value = value.trim();
+    let address = value.strip_prefix("http://")?;
+    let plain = !address.is_empty() && !value.chars().any(|c| c.is_whitespace() || c.is_control());
+    (plain && value.len() <= 512).then_some(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,5 +543,27 @@ mod tests {
         assert_eq!(YouTubeQuality::parse("4K"), Some(YouTubeQuality::P2160));
         assert_eq!(YouTubeQuality::parse("2160p"), Some(YouTubeQuality::P2160));
         assert_eq!(YouTubeQuality::parse("best"), None);
+    }
+
+    #[test]
+    fn only_an_http_address_is_a_proxy() {
+        assert_eq!(
+            http_proxy(" http://127.0.0.1:7890 "),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            http_proxy("http://user:pw@proxy:80"),
+            Some("http://user:pw@proxy:80")
+        );
+        for other in [
+            "",
+            "127.0.0.1:7890",
+            "socks5://127.0.0.1:1080",
+            "http://",
+            "http://a b",
+            "--exec=x",
+        ] {
+            assert_eq!(http_proxy(other), None, "{other}");
+        }
     }
 }

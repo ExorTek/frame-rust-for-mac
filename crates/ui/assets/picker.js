@@ -482,7 +482,13 @@
     const inGrid = e.target.closest && e.target.closest(".picker-grid");
     const onControl = e.target.closest && e.target.closest("button") && !inGrid;
     if (onControl || !view.cards.length) return;
-    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns(), ArrowDown: columns() };
+    const isRtl = document.documentElement.dir === "rtl";
+    const steps = {
+      ArrowLeft: isRtl ? 1 : -1,
+      ArrowRight: isRtl ? -1 : 1,
+      ArrowUp: -columns(),
+      ArrowDown: columns(),
+    };
     if (e.key in steps) move(view.active + steps[e.key]);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(view.cards.length - 1);

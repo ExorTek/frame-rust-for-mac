@@ -140,6 +140,8 @@ pub struct VideoPlayerConfig {
     /// Which part stays in view when the picture is cut to fill the display, from `0.0` (left or
     /// top edge) to `1.0`; `0.5` is the middle.
     pub position: (f32, f32),
+    /// How much closer than the scale mode puts it the picture is shown (`1.0` = as it is).
+    pub zoom: f32,
     /// Loop file seamlessly forever (`true` by default for wallpapers).
     pub loop_file: bool,
     /// Optional explicit D3D11 adapter name (e.g. `"AMD Radeon 780M Graphics"`) to keep
@@ -192,6 +194,12 @@ pub const fn render_flip(flip_x: bool, flip_y: bool) -> RenderFlip {
     }
 }
 
+/// The value of mpv's `video-zoom` for a zoom factor, which it counts in doublings. `None` at
+/// `1.0`, where the option is left alone.
+pub(crate) fn mpv_zoom(zoom: f32) -> Option<String> {
+    (zoom > 1.001).then(|| format!("{:.4}", zoom.min(3.0).log2()))
+}
+
 /// Options applied when loading a remote HTTPS stream URL into [`VideoPlayer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamLoadOptions {
@@ -218,6 +226,7 @@ impl Default for VideoPlayerConfig {
             flip_x: false,
             flip_y: false,
             position: (0.5, 0.5),
+            zoom: 1.0,
             loop_file: true,
             d3d11_adapter: None,
             stream_mode: false,

@@ -760,6 +760,12 @@ impl PuppetRig {
         }
     }
 
+    /// Number of animation layers in this rig.
+    #[must_use]
+    pub const fn layer_count(&self) -> usize {
+        self.layers.len()
+    }
+
     /// Original `animationlayers` JSON index for each animation layer in this rig.
     #[must_use]
     pub fn layer_source_indices(&self) -> Vec<usize> {

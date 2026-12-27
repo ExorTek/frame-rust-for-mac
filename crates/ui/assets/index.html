@@ -367,6 +367,13 @@
                     <option value="center" data-i18n="inspector.alignCenter">Center (1:1)</option>
                   </select>
                 </div>
+                <div class="prop-row is-stacked" id="wp-zoom-row">
+                  <div class="prop-label" data-i18n="inspector.zoom">Zoom</div>
+                  <div class="prop-control">
+                    <input type="range" class="win-slider" id="wp-zoom" min="100" max="300" step="5" value="100" />
+                    <span class="mono-val" id="wp-zoom-val">100%</span>
+                  </div>
+                </div>
                 <div class="prop-row is-stacked" id="wp-position-x-row">
                   <div class="prop-label" data-i18n="inspector.positionX">Horizontal position</div>
                   <div class="prop-slider-wrap">
@@ -1371,6 +1378,17 @@
               <div class="hotkey-row"><span data-i18n="settings.hotkey.next">Next wallpaper in playlist</span><kbd class="kbd-badge">Ctrl + Alt + N</kbd></div>
               <div class="setting-desc" data-linux-only hidden data-i18n="settings.hotkey.gnomeNote">On GNOME, global shortcuts need version 48 or newer.</div>
             </div>
+
+            <div class="win-setting-card is-column" data-windows-only>
+              <div class="setting-row-top">
+                <div>
+                  <div class="setting-title" data-i18n="settings.shortcuts">Your shortcuts</div>
+                  <div class="setting-desc" data-i18n="settings.shortcutsDesc">Show a playlist or the next wallpaper with keys of your choice. Other programs no longer get those keys.</div>
+                </div>
+              </div>
+              <div class="shortcut-list" id="shortcut-list"></div>
+              <button type="button" class="win-btn btn-sm shortcut-add" id="btn-add-shortcut" data-i18n="settings.shortcutAdd">Add shortcut</button>
+            </div>
           </div>
           </section>
 
@@ -1391,6 +1409,7 @@
                 <option value="en" data-i18n="language.en">English</option>
                 <option value="es" data-i18n="language.es">Español</option>
                 <option value="ar" data-i18n="language.ar">العربية</option>
+                <option value="fa" data-i18n="language.fa">فارسی</option>
                 <option value="tr" data-i18n="language.tr">Türkçe</option>
                 <option value="ru" data-i18n="language.ru">Русский</option>
                 <option value="zh-CN" data-i18n="language.zhCn">简体中文</option>
@@ -1498,11 +1517,29 @@
             <div class="win-setting-card is-column">
               <div class="setting-row-top">
                 <div>
+                  <div class="setting-title" data-i18n="settings.youtubeProxy">Proxy for YouTube</div>
+                  <div class="setting-desc" data-i18n="settings.youtubeProxyDesc">Used to add and play YouTube videos. Leave blank for none.</div>
+                </div>
+              </div>
+              <input type="text" id="set-youtube-proxy" class="win-input" placeholder="http://127.0.0.1:7890" spellcheck="false" />
+            </div>
+
+            <div class="win-setting-card is-column">
+              <div class="setting-row-top">
+                <div>
                   <div class="setting-title" data-i18n="settings.extraFolders">Extra library folders</div>
                 </div>
                 <button class="win-btn" id="btn-browse-dir" data-i18n="settings.addFolder">Add Folder…</button>
               </div>
               <ul class="dir-list" id="dir-list"></ul>
+            </div>
+
+            <div class="win-setting-card">
+              <div>
+                <div class="setting-title" data-i18n="settings.weImportTitle">Folders and playlists from Wallpaper Engine</div>
+                <div class="setting-desc" data-i18n="settings.weImportDesc">Adds its folders and the playlists your screens use. Nothing there or here is removed.</div>
+              </div>
+              <button class="win-btn" id="btn-we-import" data-i18n="settings.weImportButton">Import</button>
             </div>
 
             <div class="win-setting-card" id="hidden-wallpapers-card" hidden>
@@ -1914,6 +1951,18 @@
           </div>
           <label class="win-toggle"><input type="checkbox" id="set-playlist-shuffle" /><span class="win-toggle-track"></span></label>
         </div>
+
+        <div class="win-setting-card">
+          <div class="setting-lead">
+            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
+              <path d="M9 3V8.5M5.6 4.8a6 6 0 1 0 6.8 0" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <div class="setting-title" data-i18n="settings.changeOnStart">Change when frame-rust starts</div>
+            </div>
+          </div>
+          <label class="win-toggle"><input type="checkbox" id="set-playlist-on-start" /><span class="win-toggle-track"></span></label>
+        </div>
       </div>
     </div>
   </div>
@@ -1969,6 +2018,7 @@
 
   <!-- Native Windows 11 Flyout Context Menu for Wallpaper Cards -->
   <div class="ctx-menu" id="ctx-menu" hidden role="menu">
+    <div class="ctx-playlists-label" id="ctx-count" hidden></div>
     <button class="ctx-item" data-action="apply" role="menuitem" data-i18n="inspector.applyWallpaper">Apply Wallpaper</button>
     <button class="ctx-item" data-action="favorite" id="ctx-fav-label" role="menuitem" data-i18n="ctx.addFavorite">Add to Favorites</button>
     <div class="ctx-playlists" id="ctx-playlists-wrap" hidden></div>

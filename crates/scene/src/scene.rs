@@ -648,6 +648,15 @@ pub struct SceneObject {
     /// Light intensity.
     #[serde(default)]
     pub intensity: Option<DynamicValue>,
+    /// Half angle in degrees inside which a spot light is at full strength.
+    #[serde(default)]
+    pub innercone: Option<DynamicValue>,
+    /// Half angle in degrees at which a spot light has faded out.
+    #[serde(default)]
+    pub outercone: Option<DynamicValue>,
+    /// How sharply a light fades towards its radius.
+    #[serde(default)]
+    pub exponent: Option<DynamicValue>,
     /// Whether this light or 3D model casts real-time shadows.
     #[serde(default, deserialize_with = "crate::flex::opt_bool")]
     pub castshadow: Option<bool>,

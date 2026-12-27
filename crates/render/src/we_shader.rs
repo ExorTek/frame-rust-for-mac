@@ -475,6 +475,11 @@ fn compute_shader_cache_hash(
     }]);
     feed(&(expanded.len() as u64).to_le_bytes());
     feed(expanded.as_bytes());
+    // This code of ours is put into the shader after the key is taken, so it is part of the key:
+    // a changed helper must not meet a translation made with the old one.
+    if expanded.contains("#require LightingV1") {
+        feed(CLEAN_ROOM_LIGHTING_V1_GLSL.as_bytes());
+    }
     for (k, v) in combos {
         feed(k.as_bytes());
         feed(&v.to_le_bytes());
@@ -742,11 +747,14 @@ fn preprocess_conditionals(source: &str, defines: &mut HashMap<String, i64>) -> 
 }
 
 /// Clean-room direct PBR lighting helper injected when a WE shader declares `#require LightingV1`
-/// with `LIGHTING=1`. Evaluates up to 4 dynamic scene lights from `g_LightsPosition` and
-/// `g_LightsColorPremultiplied` (`.rgb = color * intensity * r^2`, `.w = radius`).
+/// with `LIGHTING=1`, for up to 4 scene lights. Fall-off, cone and direction follow what
+/// Wallpaper Engine draws: colour times intensity, `(1 - distance / radius) ^ exponent`, a smooth
+/// step between the cosines of the cone's angles, and no fall-off for a directional light.
 const CLEAN_ROOM_LIGHTING_V1_GLSL: &str = r#"
 uniform vec3 g_LightsPosition[4];
-uniform vec4 g_LightsColorPremultiplied[4];
+uniform vec4 g_FrameLightColor[4];
+uniform vec4 g_FrameLightDirection[4];
+uniform vec4 g_FrameLightCone[4];
 #if FRAME_SHADOW_MAP
 uniform mat4 g_ShadowMatrices[4];
 uniform vec4 g_ShadowAtlasInfo;
@@ -789,16 +797,25 @@ vec3 PerformLighting_V1(vec3 worldPos, vec3 albedo, vec3 normal, vec3 viewDir, v
     vec3 V = normalize(viewDir);
     float NdotV = max(dot(N, V), 0.001);
     for (int i = 0; i < 4; ++i) {
-        vec3 lightRgb = g_LightsColorPremultiplied[i].rgb;
-        float lightRadius = max(g_LightsColorPremultiplied[i].w, 0.001);
-        vec3 toLight = g_LightsPosition[i] - worldPos;
-        float distSq = max(dot(toLight, toLight), 0.0001);
-        float dist = sqrt(distSq);
-        vec3 L = toLight / dist;
+        vec3 radiance = g_FrameLightColor[i].rgb;
+        vec3 direction = g_FrameLightDirection[i].xyz;
+        vec4 cone = g_FrameLightCone[i];
+        vec3 L = -direction;
+        if (cone.z < 1.5) {
+            vec3 toLight = g_LightsPosition[i] - worldPos;
+            float dist = max(length(toLight), 0.0001);
+            L = toLight / dist;
+            float near = clamp(1.0 - dist / max(g_FrameLightColor[i].w, 0.001), 0.0, 1.0);
+            radiance *= near > 0.0 ? pow(near, g_FrameLightDirection[i].w) : 0.0;
+            if (cone.z > 0.5) {
+                radiance *= smoothstep(cone.x, cone.y, -dot(L, direction));
+            }
+        }
+#if DOUBLESIDEDLIGHTING
+        float NdotL = abs(dot(N, L));
+#else
         float NdotL = max(dot(N, L), 0.0);
-        float atten = 1.0 / (1.0 + distSq * 0.25);
-        float smoothCut = clamp(1.0 - (dist / (lightRadius * 2.0)), 0.0, 1.0);
-        vec3 radiance = (lightRgb / (lightRadius * lightRadius)) * (atten * smoothCut * smoothCut);
+#endif
 #if FRAME_SHADOW_MAP
         radiance *= ComputeShadowFactor(i, worldPos, N, L);
 #endif

@@ -1,5 +1,5 @@
 //! Tiny hand-rolled runtime lookup for embedded UI translation catalogs (`zh-CN`, `tr`, `es`, `ar`,
-//! and `ru`).
+//! `fa`, and `ru`).
 //!
 //! English remains the default and fallback language: [`tr`] only reads an embedded JSON catalog
 //! when the selected language matches one of the bundled translations, and callers always supply
@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::protocol::{AR_JSON, ES_JSON, RU_JSON, TR_JSON, ZH_CN_JSON};
+use crate::protocol::{AR_JSON, ES_JSON, FA_JSON, RU_JSON, TR_JSON, ZH_CN_JSON};
 
 fn zh_cn_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
@@ -41,6 +41,11 @@ fn ar_catalog() -> &'static HashMap<String, String> {
     CATALOG.get_or_init(|| parse_catalog(AR_JSON))
 }
 
+fn fa_catalog() -> &'static HashMap<String, String> {
+    static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
+    CATALOG.get_or_init(|| serde_json::from_str(FA_JSON).unwrap_or_default())
+}
+
 fn ru_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
     CATALOG.get_or_init(|| serde_json::from_str(RU_JSON).unwrap_or_default())
@@ -58,6 +63,7 @@ pub fn tr(language: &str, key: &str) -> Option<&'static str> {
         "tr" => tr_catalog().get(key).map(String::as_str),
         "es" => es_catalog().get(key).map(String::as_str),
         "ar" => ar_catalog().get(key).map(String::as_str),
+        "fa" => fa_catalog().get(key).map(String::as_str),
         "ru" => ru_catalog().get(key).map(String::as_str),
         _ => None,
     }
@@ -69,6 +75,7 @@ fn linux_text(language: &str, key: &str) -> Option<&'static str> {
     let catalog = match language {
         "zh-CN" => zh_cn_catalog(),
         "tr" => tr_catalog(),
+        "fa" => fa_catalog(),
         "ru" => ru_catalog(),
         _ => {
             return match key {
@@ -215,6 +222,7 @@ mod tests {
                 ("zh-CN", zh_cn_catalog()),
                 ("es", es_catalog()),
                 ("ar", ar_catalog()),
+                ("fa", fa_catalog()),
                 ("ru", ru_catalog()),
             ] {
                 assert!(catalog.contains_key(key), "{language} catalog misses {key}");
@@ -247,6 +255,7 @@ mod tests {
             ("zh-CN", zh_cn_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("fa", fa_catalog()),
             ("ru", ru_catalog()),
         ] {
             for key in [
@@ -266,6 +275,7 @@ mod tests {
             ("tr", tr_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("fa", fa_catalog()),
             ("ru", ru_catalog()),
         ] {
             for key in [
@@ -278,12 +288,43 @@ mod tests {
     }
 
     #[test]
+    fn persian_catalog_has_every_key_and_placeholder() {
+        fn placeholders(text: &str) -> std::collections::BTreeSet<&str> {
+            text.split('{')
+                .skip(1)
+                .filter_map(|rest| rest.split_once('}').map(|(name, _)| name))
+                .collect()
+        }
+        assert_eq!(tr("fa", "tray.exit"), Some("خروج"));
+        assert_eq!(tr_or("fa", "missing.key", "Fallback"), "Fallback");
+        assert_eq!(
+            tr_fmt(
+                "fa",
+                "tray.tooltipPaused",
+                "fallback",
+                &[("title", "Aurora")]
+            ),
+            "frame-rust — Aurora (متوقف موقت)"
+        );
+        for (key, text) in ru_catalog() {
+            let persian = fa_catalog().get(key).map(String::as_str);
+            assert!(persian.is_some(), "missing Persian key: {key}");
+            assert_eq!(
+                placeholders(persian.unwrap_or_default()),
+                placeholders(text),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
     fn every_catalog_names_the_wallpaper_engine_property_keys() {
         for (language, catalog) in [
             ("zh-CN", zh_cn_catalog()),
             ("tr", tr_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("fa", fa_catalog()),
             ("ru", ru_catalog()),
         ] {
             assert!(

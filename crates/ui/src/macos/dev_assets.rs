@@ -67,6 +67,7 @@ fn source_path(served: &str) -> Option<&'static str> {
         "i18n/tr.json" => "assets/i18n/tr.json",
         "i18n/es.json" => "assets/i18n/es.json",
         "i18n/ar.json" => "assets/i18n/ar.json",
+        "i18n/fa.json" => "assets/i18n/fa.json",
         "i18n/ru.json" => "assets/i18n/ru.json",
         "macos.css" => "src/macos/platform.css",
         "macos.js" => "src/macos/platform.js",
@@ -133,7 +134,7 @@ fn watch(root: &Path) {
     }
 }
 
-const WATCHED: [&str; 13] = [
+const WATCHED: [&str; 14] = [
     "index.html",
     "styles.css",
     "app.js",
@@ -143,6 +144,7 @@ const WATCHED: [&str; 13] = [
     "i18n/tr.json",
     "i18n/es.json",
     "i18n/ar.json",
+    "i18n/fa.json",
     "i18n/ru.json",
     "macos.css",
     "macos.js",

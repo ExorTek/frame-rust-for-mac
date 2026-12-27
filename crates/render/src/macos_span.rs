@@ -238,8 +238,9 @@ impl SpanCanvas {
         image: &ImageWallpaper,
         fit: ImageFit,
         flip: ImageFlip,
+        zoom: f32,
     ) {
-        draw_image_into(gpu, &self.view, self.size, image, fit, flip);
+        draw_image_into(gpu, &self.view, self.size, image, fit, flip, zoom);
     }
 
     /// Copies display `name`'s slice into `surface` and presents it. Does nothing for a display
@@ -286,9 +287,10 @@ pub fn present_image(
     image: &ImageWallpaper,
     fit: ImageFit,
     flip: ImageFlip,
+    zoom: f32,
 ) -> Result<()> {
     surface.with_frame_view(gpu, |view, w, h| {
-        draw_image_into(gpu, view, (w, h), image, fit, flip);
+        draw_image_into(gpu, view, (w, h), image, fit, flip, zoom);
     })
 }
 
@@ -299,9 +301,10 @@ fn draw_image_into(
     image: &ImageWallpaper,
     fit: ImageFit,
     flip: ImageFlip,
+    zoom: f32,
 ) {
     let device = gpu.device();
-    let [sx, sy] = signed_quad_scale(fit, flip, image.size, size);
+    let [sx, sy] = signed_quad_scale(fit, flip, zoom, image.size, size);
     let bytes: Vec<u8> = [sx, sy, 0.0, 0.0]
         .iter()
         .flat_map(|v: &f32| v.to_ne_bytes())

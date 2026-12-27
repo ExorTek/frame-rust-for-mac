@@ -36,6 +36,7 @@ use crate::assets::SceneAssetSource;
 use crate::context::GpuContext;
 use crate::error::{RenderError, Result, SurfaceAcquireFailure};
 use crate::particles::{ParticleFrameContext, ParticleLayer};
+use crate::pass_pipeline::{Compiler, PassPipeline};
 use crate::puppet::PuppetRig;
 use crate::spritesheet::{ShownSize, SpriteSheet, frame_duration};
 use crate::text::TextQuadRenderer;
@@ -178,6 +179,8 @@ pub struct SceneQualityConfig {
     pub alignment: SceneAlignment,
     /// Which part stays in view when `Cover` cuts the scene, from `0.0` (left or top edge) to `1.0`.
     pub position: [f32; 2],
+    /// How much closer the user wants the scene, on top of its own camera (`1.0` to `3.0`).
+    pub zoom: f32,
     /// Omit `SceneNode::Text` layers during rendering (used for static desktop/lock-screen stills
     /// so clocks, dates, and live readouts do not freeze at capture time).
     pub skip_text: bool,
@@ -200,6 +203,7 @@ impl Default for SceneQualityConfig {
             ssao_enabled: true,
             alignment: SceneAlignment::Cover,
             position: [0.5; 2],
+            zoom: 1.0,
             skip_text: false,
             color: ColorAdjustments::default(),
             scene_target_scale: 1.0,
@@ -225,6 +229,7 @@ impl SceneQualityConfig {
             ssao_enabled: s.ssao_enabled,
             alignment: SceneAlignment::Cover,
             position: [0.5; 2],
+            zoom: 1.0,
             skip_text: false,
             color: ColorAdjustments::default(),
             scene_target_scale: 1.0,
@@ -1130,12 +1135,93 @@ enum SceneCameraMode {
 
 #[derive(Debug, Clone, Copy)]
 struct SceneLight {
+    kind: LightKind,
     position: [f32; 3],
     angles: [f32; 3],
+    /// Unit vector a spot or directional light shines along.
+    direction: [f32; 3],
+    /// Cosines of the outer and inner half angle of a spot light.
+    cone: [f32; 2],
+    exponent: f32,
     color: [f32; 3],
     intensity: f32,
     radius: f32,
     cast_shadow: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LightKind {
+    Point,
+    Spot,
+    Directional,
+}
+
+/// The light `obj` describes, placed by its parents. `None` when it or a parent is hidden.
+///
+/// The rules were measured against Wallpaper Engine: a light shines along its own `+X` axis,
+/// turned by `angles` like a model, and the cone angles are half angles in degrees.
+fn scene_light(
+    obj: &SceneObject,
+    obj_by_id: &HashMap<u64, &SceneObject>,
+    user_props: &BTreeMap<String, Value>,
+) -> Option<SceneLight> {
+    let shown = |obj: &SceneObject| {
+        obj.visible
+            .as_ref()
+            .and_then(|d| dynamic_to_bool(d, user_props))
+            .unwrap_or(true)
+    };
+    if !shown(obj) || !parents_of(obj, obj_by_id).all(shown) {
+        return None;
+    }
+    let vector = |value: &Option<DynamicValue>, default: [f32; 3]| {
+        value
+            .as_ref()
+            .and_then(|d| dynamic_to_vec3(d, user_props))
+            .unwrap_or(default)
+    };
+    let number = |value: &Option<DynamicValue>, default: f32| {
+        value
+            .as_ref()
+            .and_then(|d| dynamic_to_f32(d, user_props))
+            .unwrap_or(default)
+    };
+    let name = obj.light.as_deref().unwrap_or("").to_ascii_lowercase();
+    let kind = if name.ends_with("spot") {
+        LightKind::Spot
+    } else if name.ends_with("directional") {
+        LightKind::Directional
+    } else {
+        LightKind::Point
+    };
+    let parent = compute_parent_transform(obj.parent, obj_by_id, user_props);
+    let angles = vector(&obj.angles, [0.0; 3]);
+    let position = parent.transform(vector(&obj.origin, [0.0, 0.0, 100.0]));
+    let turned = Mat4::mul(
+        parent,
+        Mat4::rotate_euler_xyz(angles[0], angles[1], angles[2]),
+    );
+    let (from, to) = (
+        turned.transform([0.0; 3]),
+        turned.transform([1.0, 0.0, 0.0]),
+    );
+    let along: [f32; 3] = std::array::from_fn(|i| to[i] - from[i]);
+    let length = along.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
+    let cosine = |degrees: f32| degrees.clamp(0.0, 89.9).to_radians().cos();
+    let outer = number(&obj.outercone, 30.0);
+    let inner = number(&obj.innercone, 20.0).min(outer - 0.1);
+    Some(SceneLight {
+        kind,
+        position,
+        angles,
+        direction: along.map(|v| v / length),
+        cone: [cosine(outer), cosine(inner)],
+        exponent: number(&obj.exponent, 2.0).clamp(0.01, 64.0),
+        color: vector(&obj.color, [1.0; 3]),
+        intensity: number(&obj.intensity, 1.0).max(0.0),
+        radius: number(&obj.radius, 500.0).max(1.0),
+        cast_shadow: obj.castshadow == Some(true),
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -1321,6 +1407,13 @@ fn normalize_vec3(v: [f32; 3]) -> [f32; 3] {
     } else {
         [0.0, 1.0, 0.0]
     }
+}
+
+/// How far the view can be moved along one side of a scene `whole` units long, of which the
+/// alignment shows `shown`: what `Cover` cuts off, and what the user's `zoom` leaves out.
+fn room_to_move(whole: f32, shown: f32, cover: bool, zoom: f32) -> f32 {
+    let cut = if cover { (whole - shown).max(0.0) } else { 0.0 };
+    cut + shown * (1.0 - 1.0 / zoom)
 }
 
 /// Projection and eye of an orthographic scene that shows `visible` units around `center`.
@@ -2030,7 +2123,7 @@ struct CoverSlot {
 }
 
 struct CompiledPass {
-    pipeline: wgpu::RenderPipeline,
+    pipeline: PassPipeline,
     vs_uniforms: CompactStageUniforms,
     fs_uniforms: CompactStageUniforms,
     vs_ubo: Option<wgpu::Buffer>,
@@ -2992,6 +3085,8 @@ pub struct SceneRenderer {
     position: [f32; 2],
     /// How far `position` moves the view from the middle, in scene units.
     position_shift: Cell<[f32; 2]>,
+    /// The user's zoom, apart from `zoom`, which the scene's camera and scripts change.
+    user_zoom: f32,
     skip_text: bool,
     camera_mode: SceneCameraMode,
     camera_path: Option<CompiledCameraPath>,
@@ -3158,7 +3253,29 @@ impl SceneRenderer {
         max_viewport: Option<(u32, u32)>,
         quality: SceneQualityConfig,
     ) -> Result<Self> {
-        let _shared_pipelines = SharedPipelines::begin();
+        REFUSED_PIPELINES.with_borrow_mut(HashSet::clear);
+        loop {
+            let shared = SharedPipelines::begin();
+            let renderer = Self::load_once(gpu, assets, target_format, max_viewport, quality)?;
+            let refused = shared.compile();
+            if refused.is_empty() {
+                return Ok(renderer);
+            }
+            // Loading again without them leaves the scene as if each had failed on its own.
+            for (key, error) in refused {
+                tracing::warn!("a pass is left out: {error}");
+                REFUSED_PIPELINES.with_borrow_mut(|known| known.insert(key));
+            }
+        }
+    }
+
+    fn load_once(
+        gpu: &GpuContext,
+        assets: &SceneAssetSource,
+        target_format: wgpu::TextureFormat,
+        max_viewport: Option<(u32, u32)>,
+        quality: SceneQualityConfig,
+    ) -> Result<Self> {
         let scale_f = f32::from(quality.render_scale_percent.clamp(50, 100)) / 100.0;
         let scaled_viewport = max_viewport.map(|(w, h)| {
             (
@@ -3471,6 +3588,9 @@ impl SceneRenderer {
                     .as_ref()
                     .and_then(|d| dynamic_to_bool(d, &user_props))
                     .unwrap_or(true);
+                if visible && obj.kind() == SceneObjectKind::Text {
+                    return text_blend_mode(obj).is_some();
+                }
                 if !visible || obj.kind() != SceneObjectKind::ImageOrModel {
                     return false;
                 }
@@ -4279,7 +4399,15 @@ impl SceneRenderer {
                     .filter(|effect| effect_is_used(effect, &user_props))
                     .collect();
 
-                if !visible_text_effects.is_empty() {
+                let text_blend =
+                    text_blend_mode(obj)
+                        .zip(scene_rt.as_ref())
+                        .and_then(|(mode, scene)| {
+                            layer_blend_shaders(assets, mode, &obj.name)
+                                .map(|shaders| (shaders, Arc::clone(scene)))
+                        });
+                // Effects and blending both work on the text drawn into its own texture.
+                if !visible_text_effects.is_empty() || text_blend.is_some() {
                     // Run an initial `update()` evaluation for scripted effect-bearing Text layers
                     // so dynamic date/clock strings (`| T U E S D A Y |`, `22 DEC 2026`) size the
                     // backing effect texture accurately on frame 0 instead of wrapping inside the
@@ -4371,41 +4499,42 @@ impl SceneRenderer {
                                 )?)
                             };
                             let mut switched_effects = Vec::new();
-                            let (eff_passes, _final_rt, _used_direct) = build_layer_effect_passes(
-                                gpu,
-                                assets,
-                                &obj.name,
-                                &visible_text_effects,
-                                &ping_a,
-                                &ping_b,
-                                opacity_pass.is_none().then_some(&text_tex),
-                                &mut rt_pool,
-                                rt_max_dim,
-                                scene_rt.as_ref(),
-                                (rt_w, rt_h),
-                                PassTarget::SceneOutput,
-                                scene_draw_format,
-                                make_depth_stencil(
-                                    has_depth,
+                            let (mut eff_passes, final_rt, _used_direct) =
+                                build_layer_effect_passes(
+                                    gpu,
+                                    assets,
+                                    &obj.name,
+                                    &visible_text_effects,
+                                    &ping_a,
+                                    &ping_b,
+                                    opacity_pass.is_none().then_some(&text_tex),
+                                    &mut rt_pool,
+                                    rt_max_dim,
+                                    scene_rt.as_ref(),
+                                    (rt_w, rt_h),
+                                    PassTarget::SceneOutput,
+                                    scene_draw_format,
+                                    make_depth_stencil(
+                                        has_depth,
+                                        false,
+                                        wgpu::CompareFunction::LessEqual,
+                                    ),
+                                    Some("translucent"),
                                     false,
-                                    wgpu::CompareFunction::LessEqual,
-                                ),
-                                Some("translucent"),
-                                false,
-                                false,
-                                &user_props,
-                                &doc.objects,
-                                (ortho_w, ortho_h),
-                                &eff_layer_info,
-                                &scripted_timelines,
-                                &mut script_engine,
-                                &mut tex_cache,
-                                &fallback_white,
-                                max_uncompressed_tex_dim,
-                                &mut switched_effects,
-                                &mut stats,
-                            );
-                            if !eff_passes.is_empty() {
+                                    text_blend.is_some(),
+                                    &user_props,
+                                    &doc.objects,
+                                    (ortho_w, ortho_h),
+                                    &eff_layer_info,
+                                    &scripted_timelines,
+                                    &mut script_engine,
+                                    &mut tex_cache,
+                                    &fallback_white,
+                                    max_uncompressed_tex_dim,
+                                    &mut switched_effects,
+                                    &mut stats,
+                                );
+                            if !eff_passes.is_empty() || text_blend.is_some() {
                                 let quad_verts = build_quad_from_bounds(x0, x1, y0, y1, [1.0, 1.0]);
                                 let vertex_buffer =
                                     gpu.device().create_buffer(&wgpu::BufferDescriptor {
@@ -4432,6 +4561,32 @@ impl SceneRenderer {
                                     color,
                                     alpha,
                                 );
+                                if let Some(((vs_meta, fs_meta), scene)) = text_blend {
+                                    let source = if !eff_passes.is_empty() {
+                                        final_rt
+                                    } else if opacity_pass.is_some() {
+                                        Arc::clone(&ping_a)
+                                    } else {
+                                        Arc::clone(&text_tex)
+                                    };
+                                    eff_passes.push(build_layer_blend_pass(
+                                        gpu,
+                                        &mut rt_pool,
+                                        &obj.name,
+                                        vs_meta,
+                                        fs_meta,
+                                        source,
+                                        scene,
+                                        scene_draw_format,
+                                        make_depth_stencil(
+                                            has_depth,
+                                            false,
+                                            wgpu::CompareFunction::Always,
+                                        ),
+                                        PassGeometry::LayerQuadUnpadded,
+                                        &fallback_white,
+                                    )?);
+                                }
                                 stats.texts_loaded += 1;
                                 node_doc_indices.push(doc_layer_idx);
                                 node_obj_indices.push(idx);
@@ -4631,54 +4786,14 @@ impl SceneRenderer {
                 continue;
             }
             if obj.kind() == SceneObjectKind::Light {
-                let position = obj
-                    .origin
-                    .as_ref()
-                    .and_then(|d| dynamic_to_vec3(d, &user_props))
-                    .unwrap_or([0.0, 0.0, 100.0]);
-                let color = obj
-                    .color
-                    .as_ref()
-                    .and_then(|d| dynamic_to_vec3(d, &user_props))
-                    .unwrap_or([1.0, 1.0, 1.0]);
-                let intensity = obj
-                    .intensity
-                    .as_ref()
-                    .and_then(|d| dynamic_to_f32(d, &user_props))
-                    .unwrap_or(1.0)
-                    .max(0.0);
-                let radius = obj
-                    .radius
-                    .as_ref()
-                    .and_then(|d| dynamic_to_f32(d, &user_props))
-                    .unwrap_or(500.0)
-                    .max(1.0);
-                let angles = obj
-                    .angles
-                    .as_ref()
-                    .and_then(|d| dynamic_to_vec3(d, &user_props))
-                    .unwrap_or([0.0, 0.0, 0.0]);
-                let cast_shadow = obj.castshadow == Some(true);
-                if lights.len() < 4 {
-                    lights.push(SceneLight {
-                        position,
-                        angles,
-                        color,
-                        intensity,
-                        radius,
-                        cast_shadow,
-                    });
-                } else if cast_shadow && !lights[0].cast_shadow {
-                    lights[0] = SceneLight {
-                        position,
-                        angles,
-                        color,
-                        intensity,
-                        radius,
-                        cast_shadow,
-                    };
+                if let Some(light) = scene_light(obj, &obj_by_id, &user_props) {
+                    if lights.len() < 4 {
+                        lights.push(light);
+                    } else if light.cast_shadow && !lights[0].cast_shadow {
+                        lights[0] = light;
+                    }
+                    stats.lights_loaded += 1;
                 }
-                stats.lights_loaded += 1;
                 continue;
             }
             if obj.kind() == SceneObjectKind::Camera {
@@ -5024,16 +5139,8 @@ impl SceneRenderer {
                 .filter(|_| !has_puppet && composite_source.is_none())
                 .zip(scene_rt.as_ref())
                 .and_then(|(mode, scene)| {
-                    let combos = BTreeMap::from([("BLENDMODE".to_string(), i64::from(mode))]);
-                    translate_we_shader_pair(
-                        LAYER_BLEND_VERT_WE,
-                        LAYER_BLEND_FRAG_WE,
-                        &combos,
-                        |inc| assets.read_shader_include(inc),
-                    )
-                    .map(|shaders| (shaders, Arc::clone(scene)))
-                    .map_err(|err| tracing::warn!(layer = %obj.name, mode, "blend mode: {err}"))
-                    .ok()
+                    layer_blend_shaders(assets, mode, &obj.name)
+                        .map(|shaders| (shaders, Arc::clone(scene)))
                 });
             // The finished image of a layer that `layer_blend` puts on the scene.
             let mut blend_source: Option<Arc<GpuTexture>> = None;
@@ -5323,33 +5430,21 @@ impl SceneRenderer {
                     )?);
                     ping_a
                 };
-                let (w, h) = scene.texture_size;
-                let below = (0..)
-                    .map(|slot| rt_pool.get_or_alloc(gpu, (w, h), slot))
-                    .find(|rt| !Arc::ptr_eq(rt, &source))
-                    .expect("the pool has a second target");
-                prepared_passes.push(build_compiled_pass(
-                    gpu.device(),
-                    &format!("blend-{}", obj.name),
+                prepared_passes.push(build_layer_blend_pass(
+                    gpu,
+                    &mut rt_pool,
+                    &obj.name,
                     vs_meta,
                     fs_meta,
-                    vec![source, Arc::clone(&below)],
-                    &[],
-                    BTreeMap::new(),
-                    Vec::new(),
-                    Vec::new(),
+                    source,
+                    scene,
                     scene_draw_format,
-                    wgpu::BlendState::REPLACE,
-                    wgpu::ColorWrites::ALL,
                     make_depth_stencil(has_depth, false, wgpu::CompareFunction::Always),
-                    Some("nocull"),
                     if is_fullscreen_compose {
                         PassGeometry::NdcQuad
                     } else {
                         PassGeometry::LayerQuadUnpadded
                     },
-                    PassTarget::SceneOutput,
-                    vec![(scene, below)],
                     &fallback_white,
                 )?);
             }
@@ -6240,6 +6335,7 @@ impl SceneRenderer {
             alignment: quality.alignment,
             position: quality.position,
             position_shift: Cell::new([0.0; 2]),
+            user_zoom: quality.zoom.clamp(1.0, 3.0),
             skip_text: quality.skip_text,
             camera_mode,
             camera_path,
@@ -6601,7 +6697,7 @@ impl SceneRenderer {
     /// each frame.
     pub fn fit_effect_targets(&mut self, gpu: &GpuContext, time_sec: f32) {
         self.step_camera_timelines(time_sec, None);
-        let pixels = self.pixels_per_unit * self.zoom.get();
+        let pixels = self.pixels_per_unit * self.zoom.get() * self.user_zoom;
         // Layers that share their images still share them after changing to the same size.
         let mut changed: Vec<[Arc<GpuTexture>; 2]> = Vec::new();
         for node in &mut self.nodes {
@@ -6719,12 +6815,11 @@ impl SceneRenderer {
         self.follow_cursor(Some((norm_x, norm_y)));
         let world = self.cursor_world_pos(norm_x, norm_y);
         self.cursor.borrow_mut().world = world;
-        let pressed = self.cursor.borrow().pressed.clone();
-        let hits = match pressed {
+        let hits = match self.cursor.borrow().pressed.as_ref() {
             // Until the button is released, only the layers where it was pressed are told.
             Some(pressed) => pressed
-                .into_iter()
-                .map(|target| (target, self.point_in_target(target, world)))
+                .iter()
+                .map(|&target| (target, self.point_in_target(target, world)))
                 .collect(),
             None => self.cursor_targets_at(world),
         };
@@ -6742,7 +6837,11 @@ impl SceneRenderer {
         let (left, entered, world) = {
             let mut cursor = self.cursor.borrow_mut();
             cursor.world = world.unwrap_or(cursor.world);
-            let over = hits.iter().map(|(target, _)| *target).collect();
+            let over = hits.iter().map(|(target, _)| *target);
+            if cursor.over.iter().copied().eq(over.clone()) {
+                return;
+            }
+            let over = over.collect();
             let before = std::mem::replace(&mut cursor.over, over);
             let mut entered = hits;
             entered.retain(|(target, _)| !before.contains(target));
@@ -7177,7 +7276,7 @@ impl SceneRenderer {
             }
             blend_overrides.clear();
             if !puppet_blends.is_empty() {
-                blend_overrides.resize(rig.layer_source_indices().len(), None);
+                blend_overrides.resize(rig.layer_count(), None);
                 for (rig_idx, s) in puppet_blends {
                     if let Some(slot) = blend_overrides.get_mut(*rig_idx) {
                         *slot = Some(s.current.get());
@@ -7422,13 +7521,11 @@ impl SceneRenderer {
                             .set([v[0].to_radians(), v[1].to_radians(), v[2].to_radians()]);
                     }
                     if let Some(s) = &tl.scripts.text {
-                        let cur = tl
-                            .runtime_text
-                            .borrow()
-                            .clone()
-                            .unwrap_or_else(|| s.current.borrow().clone());
-                        let next = se.update_string(s.handle, &cur);
-                        *s.current.borrow_mut() = next.clone();
+                        let next = match tl.runtime_text.borrow().as_deref() {
+                            Some(text) => se.update_string(s.handle, text),
+                            None => se.update_string(s.handle, &s.current.borrow()),
+                        };
+                        s.current.borrow_mut().clone_from(&next);
                         *tl.runtime_text.borrow_mut() = Some(next);
                     }
                 }
@@ -7523,9 +7620,8 @@ impl SceneRenderer {
                     if let Some(s) = &layer.scripts.text
                         && let Some((_, rt)) = &layer.text_source
                     {
-                        let cur = s.current.borrow().clone();
-                        let v = se.update_string(s.handle, &cur);
-                        *s.current.borrow_mut() = v.clone();
+                        let v = se.update_string(s.handle, &s.current.borrow());
+                        s.current.borrow_mut().clone_from(&v);
                         *rt.borrow_mut() = Some(v);
                     }
                 }
@@ -7629,19 +7725,16 @@ impl SceneRenderer {
             SceneAlignment::Stretch => (self.ortho_width, self.ortho_height),
             SceneAlignment::Center => (viewport_width.max(1) as f32, viewport_height.max(1) as f32),
         };
-        // Only what `Cover` cuts off can be brought into view. The scene's Y points up.
+        // Only what `Cover` cuts off, and what the user's zoom leaves out, can be brought into
+        // view. The scene's Y points up.
         let [at_x, at_y] = self.position;
-        self.position_shift
-            .set(if self.alignment == SceneAlignment::Cover {
-                [
-                    (at_x - 0.5) * (self.ortho_width - vis_w).max(0.0),
-                    (0.5 - at_y) * (self.ortho_height - vis_h).max(0.0),
-                ]
-            } else {
-                [0.0; 2]
-            });
-        vis_w /= self.zoom.get();
-        vis_h /= self.zoom.get();
+        let cover = self.alignment == SceneAlignment::Cover;
+        self.position_shift.set([
+            (at_x - 0.5) * room_to_move(self.ortho_width, vis_w, cover, self.user_zoom),
+            (0.5 - at_y) * room_to_move(self.ortho_height, vis_h, cover, self.user_zoom),
+        ]);
+        vis_w /= self.zoom.get() * self.user_zoom;
+        vis_h /= self.zoom.get() * self.user_zoom;
         self.visible_size.set([vis_w, vis_h]);
 
         let [cx, cy] = self.view_center();
@@ -7709,7 +7802,7 @@ impl SceneRenderer {
                     .camera_path
                     .as_ref()
                     .map_or((eye, center, up, None), |path| path.evaluate(time_sec));
-                let eff_fov = (path_fov.unwrap_or(fov_deg) / self.zoom.get())
+                let eff_fov = (path_fov.unwrap_or(fov_deg) / (self.zoom.get() * self.user_zoom))
                     .clamp(5.0, 160.0)
                     .to_radians();
                 let proj = Mat4::perspective_wgpu_rh(eff_fov, view_aspect, near_z, far_z);
@@ -7780,7 +7873,15 @@ impl SceneRenderer {
                     continue;
                 }
                 let light_eye = light.position;
-                let (s_eye, s_center, s_up) = if light.angles.iter().any(|a| a.abs() > 1e-4) {
+                let (s_eye, s_center, s_up) = if light.kind != LightKind::Point {
+                    let ahead = std::array::from_fn(|i| light_eye[i] + light.direction[i]);
+                    let up = if light.direction[1].abs() > 0.99 {
+                        [0.0, 0.0, 1.0]
+                    } else {
+                        [0.0, 1.0, 0.0]
+                    };
+                    (light_eye, ahead, up)
+                } else if light.angles.iter().any(|a| a.abs() > 1e-4) {
                     camera_object_look_at(light_eye, light.angles)
                 } else {
                     let to_focus = [
@@ -8706,7 +8807,7 @@ impl SceneRenderer {
                     if !m3d.scripts.puppet_blends.is_empty()
                         && let Some(rig) = &m3d.puppet_rig
                     {
-                        rig_blends.resize(rig.layer_source_indices().len(), None);
+                        rig_blends.resize(rig.layer_count(), None);
                         for (rig_idx, s) in &m3d.scripts.puppet_blends {
                             if let Some(slot) = rig_blends.get_mut(*rig_idx) {
                                 *slot = Some(s.current.get());
@@ -8872,6 +8973,10 @@ impl SceneRenderer {
             {
                 continue;
             }
+            // Static stills leave all text out, also the text drawn through a texture.
+            if self.skip_text && layer.text_source.is_some() {
+                continue;
+            }
             if let Some((text_renderer, runtime_text)) = &layer.text_source {
                 let c = layer.color.get();
                 let tint = [
@@ -8900,7 +9005,7 @@ impl SceneRenderer {
             if !layer.scripts.puppet_blends.is_empty()
                 && let Some(rig) = &layer.puppet_rig
             {
-                puppet_blend_overrides.resize(rig.layer_source_indices().len(), None);
+                puppet_blend_overrides.resize(rig.layer_count(), None);
                 for (rig_idx, s) in &layer.scripts.puppet_blends {
                     if let Some(slot) = puppet_blend_overrides.get_mut(*rig_idx) {
                         *slot = Some(s.current.get());
@@ -12487,7 +12592,7 @@ type PipelineKey = (String, String, String);
 
 #[derive(Clone)]
 struct BuiltPipeline {
-    pipeline: wgpu::RenderPipeline,
+    pipeline: PassPipeline,
     vs_layout: wgpu::BindGroupLayout,
     fs_layout: wgpu::BindGroupLayout,
 }
@@ -12495,6 +12600,9 @@ struct BuiltPipeline {
 thread_local! {
     static LOAD_PIPELINES: RefCell<Option<HashMap<PipelineKey, BuiltPipeline>>> =
         const { RefCell::new(None) };
+    /// Passes that the device refused in an earlier try at this load.
+    static REFUSED_PIPELINES: RefCell<HashSet<PipelineKey>> = RefCell::default();
+    static COMPILER: RefCell<Option<Compiler>> = const { RefCell::new(None) };
 }
 
 /// While this lives, identical passes built on this thread share one pipeline. Scenes often put
@@ -12505,13 +12613,32 @@ struct SharedPipelines;
 impl SharedPipelines {
     fn begin() -> Self {
         LOAD_PIPELINES.set(Some(HashMap::new()));
+        COMPILER.set(Some(Compiler::start()));
         Self
+    }
+
+    /// Builds the pipelines of the load and returns those the device refused.
+    fn compile(&self) -> Vec<(PipelineKey, String)> {
+        LOAD_PIPELINES.with_borrow(|built| {
+            let Some(built) = built else {
+                return Vec::new();
+            };
+            let waiting: Vec<&PassPipeline> = built.values().map(|b| &b.pipeline).collect();
+            if let Some(mut compiler) = COMPILER.take() {
+                compiler.finish(&waiting);
+            }
+            built
+                .iter()
+                .filter_map(|(key, b)| Some((key.clone(), b.pipeline.refusal()?.to_string())))
+                .collect()
+        })
     }
 }
 
 impl Drop for SharedPipelines {
     fn drop(&mut self) {
         LOAD_PIPELINES.set(None);
+        COMPILER.set(None);
     }
 }
 
@@ -12548,6 +12675,11 @@ fn build_compiled_pass(
             vs_meta.attribute_locations
         ),
     );
+    if REFUSED_PIPELINES.with_borrow(|refused| refused.contains(&key)) {
+        return Err(RenderError::ShaderCompile(format!(
+            "{label}: the device refused this pass"
+        )));
+    }
     let shared = LOAD_PIPELINES.with_borrow(|built| built.as_ref()?.get(&key).cloned());
 
     let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -12584,60 +12716,71 @@ fn build_compiled_pass(
     let pipeline = match &shared {
         Some(built) => built.pipeline.clone(),
         None => {
-            let vs_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(&shader_module_label("vs", label)),
-                source: wgpu::ShaderSource::Wgsl(vs_meta.wgsl.clone().into()),
-            });
-            let fs_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(&shader_module_label("fs", label)),
-                source: wgpu::ShaderSource::Wgsl(fs_meta.wgsl.clone().into()),
-            });
+            let device = device.clone();
+            let label = label.to_string();
+            let (vs_wgsl, fs_wgsl) = (vs_meta.wgsl.clone(), fs_meta.wgsl.clone());
+            let attributes = vs_meta.attribute_locations.clone();
+            let (vs_layout, fs_layout) = (vs_layout.clone(), fs_layout.clone());
+            PassPipeline::new(move || {
+                let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+                let vs_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some(&shader_module_label("vs", &label)),
+                    source: wgpu::ShaderSource::Wgsl(vs_wgsl.into()),
+                });
+                let fs_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some(&shader_module_label("fs", &label)),
+                    source: wgpu::ShaderSource::Wgsl(fs_wgsl.into()),
+                });
 
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(&format!("pl-{label}")),
-                bind_group_layouts: &[Some(&vs_layout), Some(&fs_layout)],
-                immediate_size: 0,
-            });
+                let pipeline_layout =
+                    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: Some(&format!("pl-{label}")),
+                        bind_group_layouts: &[Some(&vs_layout), Some(&fs_layout)],
+                        immediate_size: 0,
+                    });
 
-            let vert_attrs = SceneVertex::build_attributes(&vs_meta.attribute_locations);
-            let vert_layout = wgpu::VertexBufferLayout {
-                array_stride: size_of::<SceneVertex>() as wgpu::BufferAddress,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &vert_attrs,
-            };
+                let vert_attrs = SceneVertex::build_attributes(&attributes);
+                let vert_layout = wgpu::VertexBufferLayout {
+                    array_stride: size_of::<SceneVertex>() as wgpu::BufferAddress,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &vert_attrs,
+                };
 
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(&format!("rp-{label}")),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &vs_module,
-                    entry_point: Some("main"),
-                    buffers: &[Some(vert_layout)],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &fs_module,
-                    entry_point: Some("main"),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: target_format,
-                        blend: Some(blend),
-                        write_mask,
-                    })],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    strip_index_format: None,
-                    front_face: wgpu::FrontFace::Ccw,
-                    cull_mode,
-                    unclipped_depth: false,
-                    polygon_mode: wgpu::PolygonMode::Fill,
-                    conservative: false,
-                },
-                depth_stencil,
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
+                let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(&format!("rp-{label}")),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &vs_module,
+                        entry_point: Some("main"),
+                        buffers: &[Some(vert_layout)],
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &fs_module,
+                        entry_point: Some("main"),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: target_format,
+                            blend: Some(blend),
+                            write_mask,
+                        })],
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    }),
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleList,
+                        strip_index_format: None,
+                        front_face: wgpu::FrontFace::Ccw,
+                        cull_mode,
+                        unclipped_depth: false,
+                        polygon_mode: wgpu::PolygonMode::Fill,
+                        conservative: false,
+                    },
+                    depth_stencil,
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                });
+                let refusal = pollster::block_on(scope.pop()).map(|err| err.to_string());
+                (pipeline, refusal)
             })
         }
     };
@@ -12645,8 +12788,18 @@ fn build_compiled_pass(
     if let Some(err) = pollster::block_on(error_scope.pop()) {
         return Err(RenderError::ShaderCompile(err.to_string()));
     }
+    if LOAD_PIPELINES.with_borrow(Option::is_none)
+        && let Some(refusal) = pipeline.refusal()
+    {
+        return Err(RenderError::ShaderCompile(refusal.to_string()));
+    }
 
     if shared.is_none() {
+        COMPILER.with_borrow(|compiler| {
+            if let Some(compiler) = compiler {
+                compiler.add(&pipeline);
+            }
+        });
         LOAD_PIPELINES.with_borrow_mut(|built| {
             if let Some(built) = built {
                 built.insert(
@@ -14281,6 +14434,33 @@ fn pack_uniform_buffer_into(
                     write_f32s(buf, off + i * 16, &pos);
                 }
             }
+            "g_FrameLightColor" | "g_FrameLightDirection" | "g_FrameLightCone" => {
+                let slots = (u.size as usize / 16).min(4);
+                for i in 0..slots {
+                    let val =
+                        ctx.lights
+                            .get(i)
+                            .map_or([0.0, 0.0, 0.0, 1.0], |l| match u.name.as_str() {
+                                "g_FrameLightColor" => {
+                                    let c = l.color.map(|v| v * l.intensity);
+                                    [c[0], c[1], c[2], l.radius]
+                                }
+                                "g_FrameLightDirection" => {
+                                    let d = l.direction;
+                                    [d[0], d[1], d[2], l.exponent]
+                                }
+                                _ => {
+                                    let kind = match l.kind {
+                                        LightKind::Point => 0.0,
+                                        LightKind::Spot => 1.0,
+                                        LightKind::Directional => 2.0,
+                                    };
+                                    [l.cone[0], l.cone[1], kind, 0.0]
+                                }
+                            });
+                    write_f32s(buf, off + i * 16, &val);
+                }
+            }
             "g_LightsColorRadius" => {
                 let slots = (u.size as usize / 16).min(4);
                 for i in 0..slots {
@@ -15015,6 +15195,71 @@ fn effective_we_blending(
     }
 }
 
+/// The `colorBlendMode` of a text layer, for the modes that need the shader that reads the scene.
+/// Multiply, screen and additive (2, 7, 31) are left out: Wallpaper Engine shows black text with
+/// mode 31 as black, where adding it would leave nothing.
+fn text_blend_mode(obj: &SceneObject) -> Option<i32> {
+    obj.color_blend_mode
+        .filter(|mode| matches!(mode, 1 | 3..=6 | 8..=30 | 32))
+}
+
+/// The shaders that put a layer on the scene with `mode`; `None` without the stock header.
+fn layer_blend_shaders(
+    assets: &SceneAssetSource,
+    mode: i32,
+    layer: &str,
+) -> Option<(TranslatedShader, TranslatedShader)> {
+    let combos = BTreeMap::from([("BLENDMODE".to_string(), i64::from(mode))]);
+    translate_we_shader_pair(LAYER_BLEND_VERT_WE, LAYER_BLEND_FRAG_WE, &combos, |inc| {
+        assets.read_shader_include(inc)
+    })
+    .map_err(|err| tracing::warn!(layer, mode, "blend mode: {err}"))
+    .ok()
+}
+
+/// The pass that blends the finished image `source` of a layer onto `scene`.
+#[allow(clippy::too_many_arguments)]
+fn build_layer_blend_pass(
+    gpu: &GpuContext,
+    rt_pool: &mut RenderTargetPool,
+    name: &str,
+    vs_meta: TranslatedShader,
+    fs_meta: TranslatedShader,
+    source: Arc<GpuTexture>,
+    scene: Arc<GpuTexture>,
+    scene_format: wgpu::TextureFormat,
+    depth_stencil: Option<wgpu::DepthStencilState>,
+    geometry: PassGeometry,
+    fallback_white: &Arc<GpuTexture>,
+) -> Result<CompiledPass> {
+    // A copy of the scene as it is below the layer, in a target that is not the source.
+    let (w, h) = scene.texture_size;
+    let below = (0..)
+        .map(|slot| rt_pool.get_or_alloc(gpu, (w, h), slot))
+        .find(|rt| !Arc::ptr_eq(rt, &source))
+        .expect("the pool has a second target");
+    build_compiled_pass(
+        gpu.device(),
+        &format!("blend-{name}"),
+        vs_meta,
+        fs_meta,
+        vec![source, Arc::clone(&below)],
+        &[],
+        BTreeMap::new(),
+        Vec::new(),
+        Vec::new(),
+        scene_format,
+        wgpu::BlendState::REPLACE,
+        wgpu::ColorWrites::ALL,
+        depth_stencil,
+        Some("nocull"),
+        geometry,
+        PassTarget::SceneOutput,
+        vec![(scene, below)],
+        fallback_white,
+    )
+}
+
 /// The object's `colorBlendMode` when its layer has to be blended by a shader that reads the scene:
 /// GPU blend states cannot express the mode, or the layer covers the whole scene and would
 /// otherwise replace it. Only multiply (2), screen (7) and additive (31) match Wallpaper Engine as
@@ -15295,7 +15540,7 @@ fn node_matrix(node: &SceneNode, parallax: ParallaxShift) -> Mat4 {
 fn script_pose(node: &SceneNode, place: Mat4, time_sec: f32) -> Option<ScriptPose<'_>> {
     let rig = node.puppet_rig()?;
     let layer = node.common();
-    let mut blends = vec![None; rig.layer_source_indices().len()];
+    let mut blends = vec![None; rig.layer_count()];
     for (index, blend) in &layer.scripts.puppet_blends {
         if let Some(slot) = blends.get_mut(*index) {
             *slot = Some(blend.current.get());
@@ -17695,6 +17940,54 @@ void main() {
     }
 
     #[test]
+    fn a_light_shines_along_its_x_axis_and_follows_its_parents() {
+        let object =
+            |value: serde_json::Value| serde_json::from_value::<SceneObject>(value).unwrap();
+        let group = object(serde_json::json!({ "name": "Group", "id": 1, "origin": "10 0 0" }));
+        let lamp = object(serde_json::json!({
+            "name": "Lamp", "id": 2, "parent": 1, "light": "lspot", "origin": "0 0 5",
+            "angles": "0 1.5707963 0", "color": "1 0.5 0", "intensity": 2.0, "radius": 9.0,
+            "innercone": 20.0, "outercone": 30.0
+        }));
+        let by_id = HashMap::from([(1, &group), (2, &lamp)]);
+        let light = scene_light(&lamp, &by_id, &BTreeMap::new()).unwrap();
+        assert_eq!(light.kind, LightKind::Spot);
+        assert_eq!(light.position, [10.0, 0.0, 5.0]);
+        // A quarter turn about Y takes +X to -Z.
+        let off = |a: f32, b: f32| (a - b).abs() < 1e-5;
+        let [x, y, z] = light.direction;
+        assert!(
+            off(x, 0.0) && off(y, 0.0) && off(z, -1.0),
+            "{:?}",
+            light.direction
+        );
+        assert!(off(light.cone[0], 30f32.to_radians().cos()));
+        assert!(off(light.cone[1], 20f32.to_radians().cos()));
+
+        let hidden =
+            object(serde_json::json!({ "name": "Off", "light": "lpoint", "visible": false }));
+        assert!(scene_light(&hidden, &by_id, &BTreeMap::new()).is_none());
+        let dark = object(serde_json::json!({ "name": "Group", "id": 1, "visible": false }));
+        let by_id = HashMap::from([(1, &dark), (2, &lamp)]);
+        assert!(scene_light(&lamp, &by_id, &BTreeMap::new()).is_none());
+    }
+
+    #[test]
+    fn text_is_blended_by_shader_only_where_no_gpu_state_would_do() {
+        let layer = |mode| {
+            serde_json::from_value::<SceneObject>(serde_json::json!({
+                "name": "Clock", "text": "12:34", "colorBlendMode": mode
+            }))
+            .unwrap()
+        };
+        assert_eq!(text_blend_mode(&layer(25)), Some(25));
+        assert_eq!(text_blend_mode(&layer(18)), Some(18));
+        for mode in [0, 2, 7, 31, 99] {
+            assert_eq!(text_blend_mode(&layer(mode)), None, "{mode}");
+        }
+    }
+
+    #[test]
     fn blend_modes_without_a_gpu_state_read_the_scene() {
         let layer = |image: &str, mode: i32| -> SceneObject {
             serde_json::from_value(serde_json::json!({
@@ -17718,6 +18011,16 @@ void main() {
         assert_eq!(alignment_pivot(None), [0.0, 0.0]);
         assert_eq!(alignment_pivot(Some("bottom")), [0.0, 0.5]);
         assert_eq!(alignment_pivot(Some("top right")), [-0.5, -0.5]);
+    }
+
+    #[test]
+    fn zooming_adds_room_to_move_and_leaves_the_rest_as_it_was() {
+        // As it is: only what `Cover` cuts.
+        assert_eq!(room_to_move(100.0, 80.0, true, 1.0), 20.0);
+        assert_eq!(room_to_move(100.0, 80.0, false, 1.0), 0.0);
+        // Twice as close: half of what was shown is out of view too.
+        assert_eq!(room_to_move(100.0, 80.0, true, 2.0), 60.0);
+        assert_eq!(room_to_move(100.0, 100.0, false, 2.0), 50.0);
     }
 
     #[test]

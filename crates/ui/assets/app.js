@@ -2,7 +2,8 @@
   "use strict";
 
   const DEFAULT_LANGUAGE = "en";
-  const SUPPORTED_LANGUAGES = new Set(["en", "zh-CN", "tr", "es", "ar", "ru"]);
+  const SUPPORTED_LANGUAGES = new Set(["en", "zh-CN", "tr", "es", "ar", "fa", "ru"]);
+  const RTL_LANGUAGES = new Set(["ar", "fa"]);
   const i18n = {
     language: DEFAULT_LANGUAGE,
     requested: DEFAULT_LANGUAGE,
@@ -287,7 +288,7 @@
       i18n.language = DEFAULT_LANGUAGE;
       i18n.translations = null;
       document.documentElement.lang = DEFAULT_LANGUAGE;
-      document.documentElement.dir = DEFAULT_LANGUAGE === "ar" ? "rtl" : "ltr";
+      document.documentElement.dir = RTL_LANGUAGES.has(DEFAULT_LANGUAGE) ? "rtl" : "ltr";
       applyTranslations();
       // The filter checkboxes are built from script, so data-i18n does not reach them.
       buildFilterDrawers();
@@ -295,7 +296,7 @@
       return;
     }
     document.documentElement.lang = target;
-    document.documentElement.dir = target === "ar" ? "rtl" : "ltr";
+    document.documentElement.dir = RTL_LANGUAGES.has(target) ? "rtl" : "ltr";
     const catalog = await loadCatalog(target);
     if (i18n.requested !== target) return;
     i18n.language = target;
@@ -553,8 +554,13 @@
     activeFolderId: null,
     /** The folder whose name is being typed: its id, "" for a new one, or null. */
     editingFolderId: null,
-    /** Wallpaper that goes into the folder being created. */
-    newFolderItem: null,
+    /** Wallpapers that go into the folder being created. */
+    newFolderItems: [],
+    /** Card keys picked with Ctrl or Shift, to add to a folder or playlist together. */
+    marked: new Set(),
+    /** The user's own keyboard shortcuts, and the one whose keys are being pressed. */
+    shortcuts: [],
+    capturing: null,
     libFilters: {
       audioOnly: false,
       mediaOnly: false,
@@ -777,6 +783,8 @@
         items: [...(f.items || [])],
       }));
       if (!state.folders.some((f) => f.id === state.activeFolderId)) state.activeFolderId = null;
+      state.shortcuts = (state.settings.shortcuts || []).map((s) => ({ ...s }));
+      renderShortcuts();
       state.hideFoldered = !!state.settings.hideFolderedInAll;
       renderFolderBar();
       if (!state.settings.onboardingCompleted && !state.onboarding.autoPrompted) {
@@ -1399,6 +1407,61 @@
     }
   }
 
+  // The sort, thumbnail size, folder and filters of the library, kept like Discover's (#248).
+  // Unticked types and ratings are stored, so that a type added later is shown.
+  const LIBRARY_KEY = "frame-rust.library";
+  const LIB_SWITCHES = {
+    audioOnly: "lib-f-audio",
+    mediaOnly: "lib-f-media",
+    customizableOnly: "lib-f-custom",
+    hideAnime: "lib-f-hide-anime",
+  };
+
+  function saveLibraryChoices() {
+    const f = state.libFilters;
+    const saved = {
+      sortBy: state.sortBy,
+      density: state.density,
+      folder: state.activeFolderId,
+      typesOff: LIB_TYPES.filter((type) => !f.types.has(type)),
+      ratingsOff: WE_RATINGS.filter((rating) => !f.ratings.has(rating)),
+      tags: [...f.tags],
+    };
+    for (const key of Object.keys(LIB_SWITCHES)) saved[key] = f[key];
+    try {
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(saved));
+    } catch (_) {}
+  }
+
+  function restoreLibraryChoices() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(LIBRARY_KEY));
+    } catch (_) {}
+    if (!saved || typeof saved !== "object") return;
+    const f = state.libFilters;
+    for (const [key, id] of Object.entries(LIB_SWITCHES)) {
+      f[key] = saved[key] === true;
+      document.getElementById(id).checked = f[key];
+    }
+    const without = (all, off) => new Set(all.filter((value) => !(Array.isArray(off) && off.includes(value))));
+    f.types = without(LIB_TYPES, saved.typesOff);
+    f.ratings = without(WE_RATINGS, saved.ratingsOff);
+    f.tags = new Set(Array.isArray(saved.tags) ? saved.tags.filter((tag) => WE_GENRES.includes(tag)) : []);
+    // A folder that has since been deleted is dropped when the folders arrive.
+    if (typeof saved.folder === "string") state.activeFolderId = saved.folder;
+    const sort = document.getElementById("sort-select");
+    if ([...sort.options].some((option) => option.value === saved.sortBy)) {
+      state.sortBy = saved.sortBy;
+      sort.value = saved.sortBy;
+    }
+    const sizes = [...document.querySelectorAll("#density-group .win-seg")];
+    if (sizes.some((button) => button.dataset.density === saved.density)) {
+      state.density = saved.density;
+      for (const button of sizes) button.classList.toggle("is-active", button.dataset.density === saved.density);
+    }
+  }
+
   function fetchWorkshop(fresh) {
     saveDiscoverChoices();
     const f = state.workshop.filters;
@@ -1448,6 +1511,7 @@
     renderOnboarding();
     renderNavCounts();
     renderTopLiveStatus();
+    renderFolderBar();
     renderGrid();
     renderInspector();
     renderDiscover();
@@ -2403,6 +2467,181 @@
     }
   }
 
+  const NAMED_KEYS = {
+    33: "PageUp", 34: "PageDown", 35: "End", 36: "Home",
+    37: "Left", 38: "Up", 39: "Right", 40: "Down", 45: "Insert",
+  };
+
+  /** The name `parse_shortcut` knows a key by, from its Windows virtual-key code. */
+  function keyName(code) {
+    if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90)) return String.fromCharCode(code);
+    if (code >= 96 && code <= 105) return `Num${code - 96}`;
+    if (code >= 112 && code <= 135) return `F${code - 111}`;
+    return NAMED_KEYS[code] || null;
+  }
+
+  /** The same rules as `parse_shortcut`: nothing every program needs, and not the app's own. */
+  function shortcutAllowed(e, key) {
+    const modifiers = Number(e.ctrlKey) + Number(e.altKey) + Number(e.shiftKey);
+    if (!e.ctrlKey && !e.altKey) return false;
+    if (key.length === 1 && modifiers < 2) return false;
+    if (e.altKey && !e.ctrlKey && key === "F4") return false;
+    return !(e.ctrlKey && e.altKey && (key === "R" || (!e.shiftKey && ["P", "M", "N"].includes(key))));
+  }
+
+  function saveShortcuts() {
+    post({ cmd: "saveShortcuts", shortcuts: state.shortcuts.filter((s) => s.keys) });
+  }
+
+  function stopCapture() {
+    if (!state.capturing) return;
+    state.capturing = null;
+    // A new row without keys was never a shortcut.
+    state.shortcuts = state.shortcuts.filter((s) => s.keys);
+    renderShortcuts();
+  }
+
+  function captureShortcut(e) {
+    if (!state.capturing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      stopCapture();
+      return;
+    }
+    const key = keyName(e.keyCode);
+    // A modifier on its own, or a key that cannot be used: wait for the next one.
+    if (!key) return;
+    const keys = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
+    if (!shortcutAllowed(e, key)) {
+      showToast("error", t("toast.shortcutRefused", "{keys} can't be used. Use Ctrl or Alt; letters and numbers need a second one.", { keys }));
+      return;
+    }
+    if (state.shortcuts.some((s) => s !== state.capturing && s.keys === keys)) {
+      showToast("error", t("toast.shortcutDuplicate", "{keys} is already one of your shortcuts", { keys }));
+      return;
+    }
+    state.capturing.keys = keys;
+    state.capturing = null;
+    renderShortcuts();
+    saveShortcuts();
+  }
+
+  function renderShortcuts() {
+    const list = document.getElementById("shortcut-list");
+    if (!list) return;
+    // State arrives while keys are awaited; the row being filled in stays.
+    if (state.capturing && !state.shortcuts.includes(state.capturing)) state.shortcuts.push(state.capturing);
+    list.replaceChildren();
+    const select = (options, value, label, onChange) => {
+      const el = document.createElement("select");
+      el.className = "win-select";
+      el.setAttribute("aria-label", label);
+      for (const [optionValue, text] of options) {
+        const option = document.createElement("option");
+        option.value = optionValue;
+        option.textContent = text;
+        el.appendChild(option);
+      }
+      el.value = value;
+      el.addEventListener("change", () => onChange(el.value || null));
+      return el;
+    };
+    for (const shortcut of state.shortcuts) {
+      const row = document.createElement("div");
+      row.className = "shortcut-row";
+      const keys = document.createElement("button");
+      keys.type = "button";
+      keys.className = "win-btn btn-sm shortcut-keys";
+      keys.textContent = state.capturing === shortcut
+        ? t("settings.shortcutPress", "Press the keys\u2026")
+        : shortcut.keys.split("+").join(" + ");
+      keys.addEventListener("click", () => {
+        state.capturing = shortcut;
+        renderShortcuts();
+      });
+      row.appendChild(keys);
+      row.appendChild(select(
+        [
+          ["", t("tray.nextWallpaper", "Next wallpaper")],
+          ["__all__", t("settings.playlists.allWallpapers", "All Wallpapers")],
+          ...state.playlistsDraft.map((p) => [p.id, p.name]),
+        ],
+        shortcut.playlistId || "",
+        t("settings.shortcutAction", "What it does"),
+        (value) => { shortcut.playlistId = value; saveShortcuts(); },
+      ));
+      if (state.monitors.length > 1) {
+        row.appendChild(select(
+          [
+            ["", t("settings.shortcutAllDisplays", "All displays")],
+            ...state.monitors.map((m) => [m.deviceName, m.label]),
+          ],
+          shortcut.monitor || "",
+          t("nav.displays", "Displays"),
+          (value) => { shortcut.monitor = value; saveShortcuts(); },
+        ));
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "win-btn btn-sm";
+      remove.textContent = "\u00D7";
+      remove.title = t("settings.shortcutRemove", "Remove shortcut");
+      remove.addEventListener("click", () => {
+        state.capturing = null;
+        state.shortcuts = state.shortcuts.filter((s) => s !== shortcut && s.keys);
+        renderShortcuts();
+        saveShortcuts();
+      });
+      row.appendChild(remove);
+      list.appendChild(row);
+    }
+  }
+
+  function unmark(key) {
+    state.marked.delete(key);
+    const card = libraryCardCache.get(key);
+    if (card) card.classList.remove("is-marked");
+  }
+
+  function mark(key) {
+    state.marked.add(key);
+    const card = libraryCardCache.get(key);
+    if (card) card.classList.add("is-marked");
+  }
+
+  function clearMarks() {
+    for (const key of [...state.marked]) unmark(key);
+  }
+
+  /** Ctrl picks one card more or less, Shift everything from the selected card to this one. */
+  function markCard(key, range) {
+    const keys = getFilteredLibrary().map((w) => w.key);
+    const from = keys.indexOf(state.selectedKey);
+    if (range && from >= 0) {
+      const to = keys.indexOf(key);
+      clearMarks();
+      for (const k of keys.slice(Math.min(from, to), Math.max(from, to) + 1)) mark(k);
+      return;
+    }
+    if (state.marked.size === 0 && from >= 0) mark(state.selectedKey);
+    if (state.marked.has(key)) unmark(key);
+    else mark(key);
+  }
+
+  /** The wallpapers a folder or playlist choice is for: the picked ones, or the clicked one. */
+  function chosenWallpapers(wp) {
+    if (state.marked.size < 2 || !state.marked.has(wp.key)) return [wp];
+    return state.library.filter((w) => state.marked.has(w.key));
+  }
+
+  /** Puts all of them in the list, or takes all out when every one is already there. */
+  function toggleInList(items, wallpapers) {
+    const keys = wallpapers.map((w) => w.normKey);
+    if (keys.every((key) => items.includes(key))) return items.filter((key) => !keys.includes(key));
+    return items.concat(keys.filter((key) => !items.includes(key)));
+  }
+
   function createWallpaperCard(wp) {
     const card = document.createElement("div");
     card.className = "wp-card";
@@ -2462,8 +2701,13 @@
       }
     });
 
-    card.addEventListener("click", () => {
+    card.addEventListener("click", (e) => {
       const cur = card._wpData;
+      if (cur && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+        markCard(cur.key, e.shiftKey);
+        return;
+      }
+      clearMarks();
       if (cur && state.selectedKey !== cur.key) {
         const prevKey = state.selectedKey;
         state.selectedKey = cur.key;
@@ -2488,6 +2732,7 @@
       if (!cur) return;
       e.preventDefault();
       e.stopPropagation();
+      if (!state.marked.has(cur.key)) clearMarks();
       const prevKey = state.selectedKey;
       state.selectedKey = cur.key;
       state.ctxTargetKey = cur.key;
@@ -2529,6 +2774,7 @@
     card._wpData = wp;
     const { mediaSlot, favBtn, liveDot, titleEl } = card._refs;
     card.classList.toggle("is-selected", wp.key === state.selectedKey);
+    card.classList.toggle("is-marked", state.marked.has(wp.key));
 
     const staticUrl = wp.previewThumbUrl || wp.previewUrl || null;
     if (staticUrl) {
@@ -2599,18 +2845,16 @@
     renderGrid();
   }
 
-  function toggleWallpaperInFolder(folderId, wp) {
+  function toggleWallpaperInFolder(folderId, wallpapers) {
     const folder = state.folders.find((f) => f.id === folderId);
-    if (!folder || !wp) return;
-    const at = folder.items.indexOf(wp.normKey);
-    if (at >= 0) folder.items.splice(at, 1);
-    else folder.items.push(wp.normKey);
+    if (!folder) return;
+    folder.items = toggleInList(folder.items, wallpapers);
     saveFolders();
   }
 
-  function startFolderName(folderId, item) {
+  function startFolderName(folderId, items) {
     state.editingFolderId = folderId;
-    state.newFolderItem = item || null;
+    state.newFolderItems = items || [];
     renderFolderBar();
   }
 
@@ -2618,9 +2862,9 @@
   function finishFolderName(name) {
     const id = state.editingFolderId;
     if (id === null) return;
-    const item = state.newFolderItem;
+    const items = state.newFolderItems;
     state.editingFolderId = null;
-    state.newFolderItem = null;
+    state.newFolderItems = [];
     const trimmed = (name || "").trim().slice(0, 60);
     if (!trimmed) {
       renderFolderBar();
@@ -2630,10 +2874,10 @@
       const folder = state.folders.find((f) => f.id === id);
       if (folder) folder.name = trimmed;
     } else {
-      const created = { id: `folder-${Date.now().toString(36)}`, name: trimmed, items: item ? [item] : [] };
+      const created = { id: `folder-${Date.now().toString(36)}`, name: trimmed, items };
       state.folders.push(created);
       // An empty folder is opened so that it can be seen; one made for a wallpaper stays out of the way.
-      if (!item) state.activeFolderId = created.id;
+      if (items.length === 0) state.activeFolderId = created.id;
     }
     saveFolders();
   }
@@ -2722,6 +2966,11 @@
     const emptyTitle = document.getElementById("empty-title");
     const emptySub = document.getElementById("empty-sub");
     const items = getFilteredLibrary();
+    saveLibraryChoices();
+    const shown = new Set(items.map((w) => w.key));
+    for (const key of [...state.marked]) {
+      if (!shown.has(key)) unmark(key);
+    }
 
     grid.className = `wallpaper-grid is-${state.density}`;
     empty.hidden = items.length > 0;
@@ -3084,13 +3333,21 @@
     document.getElementById("ctx-fav-label").textContent = wp.isFavorite
       ? t("inspector.removeFavorite", "Remove from Favorites")
       : t("inspector.addFavorite", "Add to Favorites");
-    document.getElementById("ctx-remove-btn").hidden = !wp.isImported;
+    const chosen = chosenWallpapers(wp);
+    const several = chosen.length > 1;
+    // Several wallpapers can only be filed; everything else is for a single one.
+    for (const el of menu.querySelectorAll(":scope > [data-action], :scope > .ctx-sep")) el.hidden = several;
+    const count = document.getElementById("ctx-count");
+    count.hidden = !several;
+    count.textContent = t("ctx.selectedCount", "{count} wallpapers selected", { count: chosen.length });
+    const allIn = (items) => chosen.every((w) => (items || []).includes(w.normKey));
+    document.getElementById("ctx-remove-btn").hidden = several || !wp.isImported;
     // Subscribing and unsubscribing are Steam's: this opens the item where that is done.
-    document.getElementById("ctx-steam-btn").hidden = !(wp.source === "Workshop" && /^\d+$/.test(wp.id || ""));
+    document.getElementById("ctx-steam-btn").hidden = several || !(wp.source === "Workshop" && /^\d+$/.test(wp.id || ""));
     const delBtn = document.getElementById("ctx-delete-btn");
-    if (delBtn) delBtn.hidden = !wp.isDeletable;
+    if (delBtn) delBtn.hidden = several || !wp.isDeletable;
     const hideBtn = document.getElementById("ctx-hide-btn");
-    if (hideBtn) hideBtn.hidden = Boolean(wp.isDeletable || wp.isImported);
+    if (hideBtn) hideBtn.hidden = several || Boolean(wp.isDeletable || wp.isImported);
 
     const plWrap = document.getElementById("ctx-playlists-wrap");
     if (plWrap) {
@@ -3102,7 +3359,7 @@
         hdr.textContent = t("ctx.playlists", "Playlists");
         plWrap.appendChild(hdr);
         for (const pl of state.playlistsDraft) {
-          const inPl = (pl.items || []).includes(wp.normKey);
+          const inPl = allIn(pl.items);
           const itemBtn = document.createElement("button");
           itemBtn.className = "ctx-item";
           itemBtn.dataset.action = "togglePlaylist";
@@ -3131,7 +3388,7 @@
         folderWrap.appendChild(itemBtn);
       };
       for (const folder of state.folders) {
-        entry(`${folder.items.includes(wp.normKey) ? "\u2713 " : "+ "}${folder.name}`, "toggleFolder", folder.id);
+        entry(`${allIn(folder.items) ? "\u2713 " : "+ "}${folder.name}`, "toggleFolder", folder.id);
       }
       entry(`+ ${t("folders.new", "New folder")}\u2026`, "newFolder");
     }
@@ -3171,7 +3428,7 @@
       const opt = document.createElement("option");
       opt.value = m.deviceName;
       const isDef = markDefault && defKey === m.deviceName;
-      opt.textContent = `${m.label}${m.isPrimary ? ` (${t("displays.primary", "Primary")})` : ""}${isDef ? ` (${t("displays.default", "Default")})` : ""} · ${m.width}×${m.height}`;
+      opt.textContent = `${m.label}${m.isPrimary ? ` (${t("displays.primary", "Primary")})` : ""}${isDef ? ` (${t("displays.default", "Default")})` : ""} · \u200e${m.width}×${m.height}\u200e`;
       sel.appendChild(opt);
     }
     const hasDesired = [...sel.options].some((o) => o.value === desiredValue);
@@ -3279,8 +3536,20 @@
         speedVal.textContent = `${Number(speedInp.value).toFixed(2)}×`;
         updateSliderFill(speedInp);
         if (flipRow) flipRow.hidden = wp.wallpaperType === "Live2D";
-        // Only a picture that Cover cuts has a part to choose; web pages lay themselves out.
-        const canPosition = align === "cover" && wp.wallpaperType !== "Web" && wp.wallpaperType !== "Live2D";
+        // Videos, pictures and scenes can be shown closer; web pages lay themselves out.
+        const canZoom = wp.wallpaperType === "Video" || wp.wallpaperType === "Scene";
+        const zoom = canZoom && Number.isFinite(Number(wp.zoom)) ? Number(wp.zoom) : 1;
+        const zoomRow = document.getElementById("wp-zoom-row");
+        const zoomInp = document.getElementById("wp-zoom");
+        if (zoomRow && zoomInp) {
+          zoomRow.hidden = !canZoom;
+          zoomInp.value = String(Math.round(zoom * 100));
+          document.getElementById("wp-zoom-val").textContent = `${zoomInp.value}%`;
+          updateSliderFill(zoomInp);
+        }
+        // Only what Cover cuts, or a zoom leaves out, gives a part to choose.
+        const canPosition = (align === "cover" || zoom > 1)
+          && wp.wallpaperType !== "Web" && wp.wallpaperType !== "Live2D";
         for (const axis of ["x", "y"]) {
           const row = document.getElementById(`wp-position-${axis}-row`);
           const inp = document.getElementById(`wp-position-${axis}`);
@@ -3390,15 +3659,10 @@
     btn.textContent = inPl ? t("common.remove", "Remove") : t("common.add", "Add");
   }
 
-  function toggleWallpaperInPlaylist(playlistId, wp) {
+  function toggleWallpaperInPlaylist(playlistId, wallpapers) {
     const pl = state.playlistsDraft.find((p) => p.id === playlistId);
-    if (!pl || !wp) return;
-    const idx = pl.items.indexOf(wp.normKey);
-    if (idx >= 0) {
-      pl.items.splice(idx, 1);
-    } else {
-      pl.items.push(wp.normKey);
-    }
+    if (!pl) return;
+    pl.items = toggleInList(pl.items, wallpapers);
     post({
       cmd: "savePlaylists",
       playlists: state.playlistsDraft,
@@ -3834,7 +4098,7 @@
       const name = document.createElement("strong");
       name.textContent = `${m.label}${m.isPrimary ? ` · ${t("displays.primary", "Primary")}` : ""}`;
       const dev = document.createElement("span");
-      dev.textContent = `${m.width}×${m.height} · ${m.deviceName}`;
+      dev.textContent = `\u200e${m.width}×${m.height}\u200e · \u200e${m.deviceName}`;
       info.append(name, dev);
       row.append(info, buildPerDisplayPlaylistControls(m, "per-display-playlist-controls"));
       list.appendChild(row);
@@ -3844,7 +4108,7 @@
   // These controls save as soon as they change, so they always show the saved value.
   const INSTANT_SETTINGS = [
     "set-start-windows", "set-active-playlist", "set-playlist-interval", "set-playlist-fav",
-    "set-playlist-shuffle",
+    "set-playlist-shuffle", "set-playlist-on-start",
   ];
 
   function settingsFields() {
@@ -3934,6 +4198,7 @@
     document.getElementById("set-playlist-interval").value = String(state.settings.playlistIntervalMinutes || 0);
     document.getElementById("set-playlist-fav").checked = Boolean(state.settings.playlistFavoritesOnly);
     document.getElementById("set-playlist-shuffle").checked = Boolean(state.settings.playlistShuffle);
+    document.getElementById("set-playlist-on-start").checked = Boolean(state.settings.playlistChangeOnStart);
     const volInp = document.getElementById("set-volume");
     volInp.value = String(state.settings.masterVolume);
     updateSliderFill(volInp);
@@ -3956,6 +4221,7 @@
       langSel.value = normalizeLanguage(state.settings.language);
     }
     document.getElementById("set-we-assets").value = state.settings.weAssetsOverride || "";
+    document.getElementById("set-youtube-proxy").value = state.settings.youtubeProxy || "";
     const updDesc = document.getElementById("update-status-desc");
     if (state.updateInfo && !state.updateInfo.error) {
       if (state.updateInfo.updateAvailable) {
@@ -4122,6 +4388,7 @@
       interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
       favorites_only: document.getElementById("set-playlist-fav").checked,
       shuffle: document.getElementById("set-playlist-shuffle").checked,
+      change_on_start: document.getElementById("set-playlist-on-start").checked,
     });
   }
 
@@ -4680,6 +4947,7 @@
       const action = btn.dataset.action;
       closeContextMenu();
       if (!wp) return;
+      const chosen = chosenWallpapers(wp);
 
       if (action === "apply") {
         state.selectedKey = wp.key;
@@ -4705,12 +4973,12 @@
       } else if (action === "deleteFromDisk") {
         triggerWallpaperDeleteOrRemove(wp);
       } else if (action === "toggleFolder") {
-        toggleWallpaperInFolder(btn.dataset.folderId, wp);
+        toggleWallpaperInFolder(btn.dataset.folderId, chosen);
       } else if (action === "newFolder") {
-        startFolderName("", wp.normKey);
+        startFolderName("", chosen.map((w) => w.normKey));
       } else if (action === "togglePlaylist") {
         const pid = btn.dataset.playlistId;
-        if (pid) toggleWallpaperInPlaylist(pid, wp);
+        if (pid) toggleWallpaperInPlaylist(pid, chosen);
       }
     });
 
@@ -4973,6 +5241,7 @@
         flip_y: Boolean(wpFlipYInp && wpFlipYInp.checked),
         position_x: Number(document.getElementById("wp-position-x").value) / 100,
         position_y: Number(document.getElementById("wp-position-y").value) / 100,
+        zoom: Number(document.getElementById("wp-zoom").value) / 100,
         stop_after: Number(document.getElementById("wp-stop-after").value),
         apply_now: true,
       });
@@ -4990,6 +5259,12 @@
         Number(event.target.value) < 0 || document.documentElement.dataset.platform === "linux";
       pushWallpaperDisplay();
     });
+    const zoomSlider = document.getElementById("wp-zoom");
+    zoomSlider.addEventListener("input", () => {
+      document.getElementById("wp-zoom-val").textContent = `${zoomSlider.value}%`;
+      updateSliderFill(zoomSlider);
+    });
+    zoomSlider.addEventListener("change", pushWallpaperDisplay);
     for (const axis of ["x", "y"]) {
       const inp = document.getElementById(`wp-position-${axis}`);
       inp.addEventListener("input", () => {
@@ -5045,7 +5320,7 @@
     wpPlSel.addEventListener("change", () => syncInspectorPlaylistButton(selectedWallpaper()));
     document.getElementById("btn-wp-playlist-toggle").addEventListener("click", () => {
       const wp = selectedWallpaper();
-      if (wp && wpPlSel.value) toggleWallpaperInPlaylist(wpPlSel.value, wp);
+      if (wp && wpPlSel.value) toggleWallpaperInPlaylist(wpPlSel.value, [wp]);
     });
 
     const ruleExeInp = document.getElementById("app-rule-exe");
@@ -5307,6 +5582,7 @@
       });
     }
     document.getElementById("btn-browse-dir").addEventListener("click", () => post({ cmd: "browseFolder", target: "extraDir" }));
+    document.getElementById("btn-we-import").addEventListener("click", () => post({ cmd: "importWallpaperEngine" }));
     const restoreHiddenBtn = document.getElementById("btn-restore-hidden");
     if (restoreHiddenBtn) {
       restoreHiddenBtn.addEventListener("click", () => post({ cmd: "restoreHiddenWallpapers" }));
@@ -5329,9 +5605,21 @@
     document.getElementById("playlists-modal").addEventListener("click", (e) => {
       if (e.target.id === "playlists-modal") setPlaylistsOpen(false);
     });
-    for (const id of ["set-playlist-interval", "set-playlist-fav", "set-playlist-shuffle"]) {
+    for (const id of ["set-playlist-interval", "set-playlist-fav", "set-playlist-shuffle", "set-playlist-on-start"]) {
       document.getElementById(id).addEventListener("change", saveRotation);
     }
+
+    document.getElementById("btn-add-shortcut").addEventListener("click", (e) => {
+      e.stopPropagation();
+      stopCapture();
+      state.capturing = { keys: "", playlistId: null, monitor: null };
+      renderShortcuts();
+    });
+    // Ahead of the app's own keys, which must not act on what is being assigned.
+    window.addEventListener("keydown", captureShortcut, true);
+    window.addEventListener("click", (e) => {
+      if (!e.target.closest(".shortcut-row")) stopCapture();
+    });
 
     const startWinToggle = document.getElementById("set-start-windows");
     if (startWinToggle) {
@@ -5348,6 +5636,7 @@
       if (e.key === "Escape") {
         setPlaylistsOpen(false);
         closeContextMenu();
+        clearMarks();
         closeImportMenu();
         toggleNetworkMonitor(false);
         if (document.activeElement === searchInp) {
@@ -5690,6 +5979,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     mac("setupSettingsLayout");
     restoreDiscoverChoices();
+    restoreLibraryChoices();
     captureI18nDefaults();
     wireEvents();
     wireNetworkMonitor();

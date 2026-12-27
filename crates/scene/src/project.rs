@@ -380,21 +380,20 @@ fn infer_dir_entry(dir: &Path) -> Option<(&'static str, String)> {
         .filter(|e| e.path().is_file())
         .filter_map(|e| e.file_name().to_str().map(str::to_string))
         .collect();
+    let find_suffix = |suffix: &str| {
+        entries.iter().find(|name| {
+            name.get(name.len().saturating_sub(suffix.len())..)
+                .is_some_and(|tail| tail.eq_ignore_ascii_case(suffix))
+        })
+    };
     if let Some(pkg) = entries
         .iter()
         .find(|n| n.eq_ignore_ascii_case("scene.pkg"))
-        .or_else(|| {
-            entries
-                .iter()
-                .find(|n| n.to_ascii_lowercase().ends_with(".pkg"))
-        })
+        .or_else(|| find_suffix(".pkg"))
     {
         return Some(("scene", pkg.clone()));
     }
-    if let Some(model3) = entries
-        .iter()
-        .find(|n| n.to_ascii_lowercase().ends_with(".model3.json"))
-    {
+    if let Some(model3) = find_suffix(".model3.json") {
         return Some(("live2d", model3.clone()));
     }
     if let Some(scene) = entries
@@ -427,10 +426,7 @@ fn infer_dir_entry(dir: &Path) -> Option<(&'static str, String)> {
     }) {
         return Some(("video", vid.clone()));
     }
-    if let Some(exe) = entries
-        .iter()
-        .find(|n| n.to_ascii_lowercase().ends_with(".exe"))
-    {
+    if let Some(exe) = find_suffix(".exe") {
         return Some(("application", exe.clone()));
     }
     None

@@ -613,8 +613,25 @@ fn detach_console(cmd: &mut Command) {
     cmd.process_group(0);
 }
 
+/// The proxy of the settings, for every `yt-dlp` this process starts.
+static PROXY: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+
+/// Takes the proxy setting in use from now on.
+pub fn set_proxy(value: &str) {
+    let proxy = frame_scene::http_proxy(value).unwrap_or_default();
+    *PROXY
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = proxy.to_string();
+}
+
 fn base_ytdlp_command(ytdlp_path: &Path, work_dir: Option<&Path>) -> Command {
     let mut cmd = Command::new(ytdlp_path);
+    let proxy = PROXY
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !proxy.is_empty() {
+        cmd.args(["--proxy", proxy.as_str()]);
+    }
     detach_console(&mut cmd);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
