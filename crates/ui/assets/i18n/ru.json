@@ -628,6 +628,7 @@
   "mac.settings.startAtLogin": "Запускать при входе в систему",
   "mac.settings.startAtLoginDesc": "Запускать свёрнутым в строку меню при входе в систему",
   "mac.inspector.showInFinder": "Показать в Finder",
+  "mac.inspector.playHint": "Ctrl+Option+R запускает воспроизведение снова (Ctrl+Option+Shift+R, если это сочетание занято другой программой).",
   "mac.music.subtitle": "Нативные энергоэффективные обои с реакцией на Music, Spotify или YouTube Music и локальной обложкой: без сети и WebView.",
   "mac.music.excludeBrowsersHint": "При выборе «Любое приложение» игнорирует вкладки YouTube Music в Safari, Chrome, Brave и Edge.",
   "mac.music.vizToggleHint": "При отключении захват системного аудио и FFT-анализ полностью останавливаются — нагрузка на CPU минимальна.",

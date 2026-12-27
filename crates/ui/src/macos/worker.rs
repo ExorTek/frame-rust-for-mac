@@ -34,6 +34,10 @@ pub(crate) fn fade_finished(since: Instant, now: Instant) -> bool {
     now.saturating_duration_since(since) >= FADE_HOLD
 }
 
+/// Line written to a worker's stdin when the replay shortcut is pressed (#94). The worker side is
+/// `REPLAY_LINE` in `crates/tools/src/macos_play.rs`.
+pub(crate) const REPLAY_LINE: &str = "frame-replay";
+
 /// Line a worker prints when its audio capture only hears silence.
 pub(crate) const SILENT_AUDIO_LINE: &str = "frame-audio-silent";
 

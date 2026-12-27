@@ -72,7 +72,7 @@ impl Drop for LoopPool {
 }
 
 /// Windows wording, its macOS i18n key and English text.
-const WORDING: [(&str, &str, &str, &str); 20] = [
+const WORDING: [(&str, &str, &str, &str); 21] = [
     (
         "settings.startWindows",
         "mac.settings.startAtLogin",
@@ -158,6 +158,12 @@ const WORDING: [(&str, &str, &str, &str); 20] = [
         "Select any wallpaper to see its details and download it from Steam.",
     ),
     ("", "", "(Ctrl+Alt+N)", "(Ctrl+Option+N)"),
+    (
+        "inspector.playHint",
+        "mac.inspector.playHint",
+        "Ctrl+Alt+R plays it again (Ctrl+Alt+Shift+R if another program uses that).",
+        "Ctrl+Option+R plays it again (Ctrl+Option+Shift+R if another app uses that).",
+    ),
     (
         "settings.pauseBatterySaver",
         "mac.settings.pauseLowPower",
@@ -379,15 +385,6 @@ mod tests {
             );
         }
         assert_eq!(HTML.matches(MARKER).count(), FRAGMENTS.len());
-    }
-
-    #[test]
-    fn hidden_upstream_rows_still_exist_in_the_page() {
-        let page = include_str!("../../assets/index.html");
-        for id in ["wp-position-x-row", "wp-position-y-row", "wp-stop-row"] {
-            assert!(CSS.contains(&format!("#{id},")), "`{id}` is hidden");
-            assert_eq!(page.matches(&format!("id=\"{id}\"")).count(), 1, "`{id}`");
-        }
     }
 
     #[test]

@@ -11,6 +11,7 @@ use crate::texture::GpuTexture;
 const IMAGE_WGSL: &str = r#"
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
+// `xy`: the quad's half size in clip space (negative when mirrored); `zw`: its offset.
 @group(0) @binding(2) var<uniform> scale: vec4<f32>;
 
 struct VsOut {
@@ -23,7 +24,8 @@ fn vs_main(@builtin(vertex_index) idx: u32) -> VsOut {
     // Two-triangle strip covering the unit square.
     let uv = vec2<f32>(f32(idx & 1u), f32(idx >> 1u));
     var out: VsOut;
-    out.pos = vec4<f32>((uv.x * 2.0 - 1.0) * scale.x, (1.0 - uv.y * 2.0) * scale.y, 0.0, 1.0);
+    let at = vec2<f32>((uv.x * 2.0 - 1.0) * scale.x, (1.0 - uv.y * 2.0) * scale.y) + scale.zw;
+    out.pos = vec4<f32>(at, 0.0, 1.0);
     out.uv = uv;
     return out;
 }
@@ -71,7 +73,7 @@ fn quad_scale(fit: ImageFit, image: (u32, u32), screen: (u32, u32)) -> [f32; 2] 
 /// [`quad_scale`] enlarged by the user's `zoom` (1 to 3, about the centre), with a negative axis
 /// for each mirrored direction. The quad is drawn without culling, so the reversed winding still
 /// draws.
-pub(crate) fn signed_quad_scale(
+fn signed_quad_scale(
     fit: ImageFit,
     flip: ImageFlip,
     zoom: f32,
@@ -85,6 +87,53 @@ pub(crate) fn signed_quad_scale(
     };
     let [x, y] = quad_scale(fit, image, screen).map(|side| side * zoom);
     [if flip.x { -x } else { x }, if flip.y { -y } else { y }]
+}
+
+/// How far the quad moves so that `position` of what overflows the screen stays in view: per axis
+/// `0` shows the left or top edge, `1` the right or bottom edge, as mpv's `video-align` does.
+/// Clip space points up, so the vertical offset is negated. An axis that fits does not move.
+fn quad_offset(scale: [f32; 2], position: [f32; 2]) -> [f32; 2] {
+    let shift = |side: f32, at: f32| {
+        let at = if at.is_finite() {
+            at.clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
+        (1.0 - 2.0 * at) * (side.abs() - 1.0).max(0.0)
+    };
+    [shift(scale[0], position[0]), -shift(scale[1], position[1])]
+}
+
+/// How an image is drawn on a display.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImagePlacement {
+    pub fit: ImageFit,
+    pub flip: ImageFlip,
+    /// The user's zoom, 1 to 3.
+    pub zoom: f32,
+    /// The part of an image larger than the display that stays in view, per axis from 0 (left
+    /// or top) to 1 (right or bottom); 0.5 is the centre.
+    pub position: [f32; 2],
+}
+
+impl Default for ImagePlacement {
+    fn default() -> Self {
+        Self {
+            fit: ImageFit::default(),
+            flip: ImageFlip::default(),
+            zoom: 1.0,
+            position: [0.5, 0.5],
+        }
+    }
+}
+
+impl ImagePlacement {
+    /// The shader's `scale` uniform for an `image` drawn on a `screen` of that pixel size.
+    pub(crate) fn uniform(&self, image: (u32, u32), screen: (u32, u32)) -> [f32; 4] {
+        let [sx, sy] = signed_quad_scale(self.fit, self.flip, self.zoom, image, screen);
+        let [ox, oy] = quad_offset([sx, sy], self.position);
+        [sx, sy, ox, oy]
+    }
 }
 
 /// Decodes an image file, applies its EXIF orientation and keeps it within `max_side` pixels.
@@ -209,7 +258,7 @@ impl ImageSurface {
         self.surface.configure(gpu.device(), &self.config);
     }
 
-    /// Draws and presents the image once, mirrored as `flip` says and enlarged by `zoom`. Returns `false` when nothing
+    /// Draws and presents the image once, placed as `placement` says. Returns `false` when nothing
     /// was presented (window not visible, or the swapchain must be retried), so the caller should
     /// try again later.
     ///
@@ -220,9 +269,7 @@ impl ImageSurface {
         &self,
         gpu: &GpuContext,
         wallpaper: &ImageWallpaper,
-        fit: ImageFit,
-        flip: ImageFlip,
-        zoom: f32,
+        placement: ImagePlacement,
     ) -> Result<bool> {
         if wallpaper.target_format != self.config.format {
             return Err(RenderError::UnsupportedSurface);
@@ -244,14 +291,8 @@ impl ImageSurface {
             }
         };
 
-        let [sx, sy] = signed_quad_scale(
-            fit,
-            flip,
-            zoom,
-            wallpaper.size,
-            (self.config.width, self.config.height),
-        );
-        let uniform: Vec<u8> = [sx, sy, 0.0, 0.0]
+        let uniform: Vec<u8> = placement
+            .uniform(wallpaper.size, (self.config.width, self.config.height))
             .iter()
             .flat_map(|v: &f32| v.to_ne_bytes())
             .collect();
@@ -378,6 +419,64 @@ mod tests {
                 [1.0, 1.0]
             );
         }
+    }
+
+    #[test]
+    fn position_moves_only_what_overflows_the_screen() {
+        let wide = (3840, 1080);
+        let screen = (1920, 1080);
+        let at = |fit, flip, zoom, position| {
+            ImagePlacement {
+                fit,
+                flip,
+                zoom,
+                position,
+            }
+            .uniform(wide, screen)
+        };
+        let none = ImageFlip::default();
+        // The centre, and an image that fits, do not move.
+        assert_eq!(
+            at(ImageFit::Fill, none, 1.0, [0.5, 0.5]),
+            [2.0, 1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            at(ImageFit::Fit, none, 1.0, [0.0, 1.0]),
+            [1.0, 0.5, 0.0, 0.0]
+        );
+        // Cover: 0 puts the image's left edge on the screen's, 1 its right edge.
+        assert_eq!(
+            at(ImageFit::Fill, none, 1.0, [0.0, 0.0]),
+            [2.0, 1.0, 1.0, 0.0]
+        );
+        assert_eq!(
+            at(ImageFit::Fill, none, 1.0, [1.0, 0.5]),
+            [2.0, 1.0, -1.0, 0.0]
+        );
+        // Zoom: 0 on the vertical axis shows the top edge (clip space points up).
+        assert_eq!(
+            at(ImageFit::Stretch, none, 2.0, [0.5, 0.0]),
+            [2.0, 2.0, 0.0, -1.0]
+        );
+        assert_eq!(
+            at(ImageFit::Stretch, none, 2.0, [0.25, 1.0]),
+            [2.0, 2.0, 0.5, 1.0]
+        );
+        // A mirror does not change where the quad sits.
+        let both = ImageFlip { x: true, y: true };
+        assert_eq!(
+            at(ImageFit::Stretch, both, 2.0, [0.0, 0.0]),
+            [-2.0, -2.0, 1.0, -1.0]
+        );
+        // Out of range or not a number: clamped, or the centre.
+        assert_eq!(
+            at(ImageFit::Fill, none, 1.0, [-3.0, f32::NAN]),
+            [2.0, 1.0, 1.0, 0.0]
+        );
+        assert_eq!(
+            ImagePlacement::default().uniform(wide, screen),
+            [2.0, 1.0, 0.0, 0.0]
+        );
     }
 
     #[test]

@@ -894,6 +894,7 @@
   "mac.settings.startAtLogin": "Oturum açılışında başlat",
   "mac.settings.startAtLoginDesc": "Giriş yapınca menü çubuğunda küçültülmüş olarak başlat",
   "mac.inspector.showInFinder": "Finder'da Göster",
+  "mac.inspector.playHint": "Ctrl+Option+R baştan oynatır (başka bir program kullanıyorsa Ctrl+Option+Shift+R).",
   "mac.music.subtitle": "Music, Spotify veya YouTube Music'e tepki veren, yerel albüm kapağı kullanan düşük güç tüketimli yerel duvar kağıdı: ağ ve WebView yükü yok.",
   "mac.music.excludeBrowsersHint": "Herhangi Bir Uygulama seçiliyken Safari, Chrome, Brave ve Edge'deki YouTube Music sekmelerini yok sayar.",
   "mac.music.vizToggleHint": "Kapalıyken sistem sesi yakalama ve FFT analizi tamamen durur; işlemci kullanımı en düşük olur.",

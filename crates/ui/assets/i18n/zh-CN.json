@@ -894,6 +894,7 @@
   "mac.settings.startAtLogin": "登录时启动",
   "mac.settings.startAtLoginDesc": "登录时在菜单栏中最小化启动",
   "mac.inspector.showInFinder": "在访达中显示",
+  "mac.inspector.playHint": "按 Ctrl+Option+R 重新播放（如果被其他程序占用，请按 Ctrl+Option+Shift+R）。",
   "mac.music.subtitle": "原生低功耗壁纸，跟随 Music、Spotify 或 YouTube Music，使用本地专辑封面：无网络请求，无 WebView 开销。",
   "mac.music.excludeBrowsersHint": "选择“任意应用”时，忽略 Safari、Chrome、Brave 和 Edge 中的 YouTube Music 标签页。",
   "mac.music.vizToggleHint": "关闭后会完全停止系统音频捕获和 FFT 分析，CPU 占用最低。",

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use crate::context::GpuContext;
 use crate::error::Result;
-use crate::image_wallpaper::{ImageFit, ImageFlip, ImageWallpaper, signed_quad_scale};
+use crate::image_wallpaper::{ImagePlacement, ImageWallpaper};
 use crate::live2d::Live2DRenderer;
 use crate::music::MusicRenderer;
 use crate::scene_renderer::{SceneMonitorSurface, SceneRenderer};
@@ -232,15 +232,8 @@ impl SpanCanvas {
 
     /// Draws a still image over the whole canvas, as `ImageSurface::present` draws it on one
     /// display. The image must have been loaded for the canvas format.
-    pub fn draw_image(
-        &self,
-        gpu: &GpuContext,
-        image: &ImageWallpaper,
-        fit: ImageFit,
-        flip: ImageFlip,
-        zoom: f32,
-    ) {
-        draw_image_into(gpu, &self.view, self.size, image, fit, flip, zoom);
+    pub fn draw_image(&self, gpu: &GpuContext, image: &ImageWallpaper, placement: ImagePlacement) {
+        draw_image_into(gpu, &self.view, self.size, image, placement);
     }
 
     /// Copies display `name`'s slice into `surface` and presents it. Does nothing for a display
@@ -285,12 +278,10 @@ pub fn present_image(
     gpu: &GpuContext,
     surface: &SceneMonitorSurface,
     image: &ImageWallpaper,
-    fit: ImageFit,
-    flip: ImageFlip,
-    zoom: f32,
+    placement: ImagePlacement,
 ) -> Result<()> {
     surface.with_frame_view(gpu, |view, w, h| {
-        draw_image_into(gpu, view, (w, h), image, fit, flip, zoom);
+        draw_image_into(gpu, view, (w, h), image, placement);
     })
 }
 
@@ -299,13 +290,11 @@ fn draw_image_into(
     view: &wgpu::TextureView,
     size: (u32, u32),
     image: &ImageWallpaper,
-    fit: ImageFit,
-    flip: ImageFlip,
-    zoom: f32,
+    placement: ImagePlacement,
 ) {
     let device = gpu.device();
-    let [sx, sy] = signed_quad_scale(fit, flip, zoom, image.size, size);
-    let bytes: Vec<u8> = [sx, sy, 0.0, 0.0]
+    let bytes: Vec<u8> = placement
+        .uniform(image.size, size)
         .iter()
         .flat_map(|v: &f32| v.to_ne_bytes())
         .collect();
