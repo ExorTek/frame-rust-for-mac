@@ -298,6 +298,13 @@ fn render_api_version_supported(major: u64, _minor: u64) -> bool {
 }
 
 /// Returns when `lib` can drive the render path this crate implements.
+/// mpv's `video-align-*` value for a position from 0 to 1, or `None` for the centre (mpv's
+/// default) and for a value that is not a number.
+fn mpv_align(at: f32) -> Option<String> {
+    let align = (f64::from(at.clamp(0.0, 1.0)) * 2.0 - 1.0).clamp(-1.0, 1.0);
+    (at.is_finite() && align.abs() > 1e-3).then(|| format!("{align:.3}"))
+}
+
 pub(crate) fn require_render_api(lib: &MpvLibrary) -> Result<()> {
     let (api_major, api_minor) = lib.api_version();
     if !render_api_version_supported(api_major, api_minor) {
@@ -345,6 +352,17 @@ pub(crate) fn create_core(
         && let Err(err) = handle.set_option_string("video-zoom", &zoom)
     {
         tracing::debug!(error = %err, "zoom not applied");
+    }
+    // The part of a cropped or zoomed picture in view (#94); mpv counts from -1 (left, top) to 1.
+    for (option, at) in [
+        ("video-align-x", config.position.0),
+        ("video-align-y", config.position.1),
+    ] {
+        if let Some(align) = mpv_align(at)
+            && let Err(err) = handle.set_option_string(option, &align)
+        {
+            tracing::debug!(option, error = %err, "picture position not applied");
+        }
     }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;
@@ -411,6 +429,16 @@ pub(crate) fn stop_and_join(shared: &RenderShared, worker: JoinHandle<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn position_maps_to_mpv_align() {
+        assert_eq!(mpv_align(0.5), None);
+        assert_eq!(mpv_align(f32::NAN), None);
+        assert_eq!(mpv_align(0.0).as_deref(), Some("-1.000"));
+        assert_eq!(mpv_align(1.0).as_deref(), Some("1.000"));
+        assert_eq!(mpv_align(0.25).as_deref(), Some("-0.500"));
+        assert_eq!(mpv_align(7.0).as_deref(), Some("1.000"));
+    }
 
     #[test]
     fn decoder_threads_follow_the_cores_up_to_the_cap() {

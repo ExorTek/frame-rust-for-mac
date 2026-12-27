@@ -896,6 +896,7 @@
   "mac.settings.startAtLogin": "التشغيل عند تسجيل الدخول",
   "mac.settings.startAtLoginDesc": "التشغيل مصغّرًا في شريط القوائم عند تسجيل الدخول",
   "mac.inspector.showInFinder": "إظهار في Finder",
+  "mac.inspector.playHint": "يعيد Ctrl+Option+R التشغيل من البداية (أو Ctrl+Option+Shift+R إذا كان برنامج آخر يستخدمه).",
   "mac.music.subtitle": "خلفية أصلية منخفضة الاستهلاك تتفاعل مع Music أو Spotify أو YouTube Music باستخدام غلاف الألبوم المحلي: بلا شبكة ولا WebView.",
   "mac.music.excludeBrowsersHint": "عند اختيار أي تطبيق، يتجاهل علامات تبويب YouTube Music في Safari وChrome وBrave وEdge.",
   "mac.music.vizToggleHint": "عند الإيقاف يتوقف التقاط صوت النظام وتحليل FFT تمامًا، ويكون استخدام المعالج في أدنى حد.",

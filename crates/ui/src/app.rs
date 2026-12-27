@@ -1039,6 +1039,8 @@ impl UiApp {
                     // The worker rewinds its own player, so nothing on screen blinks (#94).
                     #[cfg(windows)]
                     HotkeyAction::Replay => self.supervisor.replay(),
+                    #[cfg(target_os = "macos")]
+                    HotkeyAction::Replay => self.supervisor.replay(),
                     #[cfg(any(windows, target_os = "macos"))]
                     HotkeyAction::Custom(at) => self.run_shortcut(at),
                 }
@@ -4084,6 +4086,10 @@ impl UiApp {
             self.hotkeys = None;
         }
         #[cfg(windows)]
+        if let Some(hotkeys) = self.hotkeys.as_mut() {
+            hotkeys.set_replay(self.settings.has_play_limits());
+        }
+        #[cfg(target_os = "macos")]
         if let Some(hotkeys) = self.hotkeys.as_mut() {
             hotkeys.set_replay(self.settings.has_play_limits());
         }

@@ -12,9 +12,9 @@ use frame_desktop_host::{
     PausePolicy, ShortClicks, WallpaperWindow, wake_main_loop,
 };
 use frame_render::{
-    GpuContext, GpuContextConfig, ImageFit, ImageFlip, ImageSurface, ImageWallpaper,
-    Live2DRenderer, RenderError, SceneAlignment, SceneAssetSource, SceneMonitorSurface,
-    SceneQualityConfig, SceneRenderer, wgpu,
+    GpuContext, GpuContextConfig, ImageFit, ImageFlip, ImagePlacement, ImageSurface,
+    ImageWallpaper, Live2DRenderer, RenderError, SceneAlignment, SceneAssetSource,
+    SceneMonitorSurface, SceneQualityConfig, SceneRenderer, wgpu,
 };
 
 use frame_scene::{AppSettings, WallpaperDisplayOverride, WallpaperProject, WallpaperType};
@@ -29,6 +29,7 @@ use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
 use crate::macos_clone;
 use crate::macos_frame_clock::FrameClock;
 use crate::macos_free_memory::{FreeMemoryPause, Step};
+use crate::macos_play::PlayStops;
 use crate::macos_span::{DrawInto, Shared, draw_due};
 use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
@@ -111,24 +112,16 @@ pub(crate) fn cmd_run_image(args: &[String]) -> Result<(), String> {
         Some(other) => return Err(format!("unknown --scale `{other}`\n{USAGE}")),
     };
 
-    run_image(
-        &path,
+    let placement = ImagePlacement {
         fit,
-        ImageFlip::default(),
-        1.0,
-        &RunOptions::from_args(args),
-    )
+        ..ImagePlacement::default()
+    };
+    run_image(&path, placement, &RunOptions::from_args(args))
 }
 
-fn run_image(
-    path: &Path,
-    fit: ImageFit,
-    flip: ImageFlip,
-    zoom: f32,
-    options: &RunOptions,
-) -> Result<(), String> {
+fn run_image(path: &Path, placement: ImagePlacement, options: &RunOptions) -> Result<(), String> {
     if options.span {
-        return run_image_span(path, fit, flip, zoom, options);
+        return run_image_span(path, placement, options);
     }
     let stop = options.stop_flag()?;
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
@@ -183,7 +176,7 @@ fn run_image(
         for (surface, dirty) in surfaces.values_mut() {
             if *dirty {
                 *dirty = !surface
-                    .present(gpu, wallpaper, fit, flip, zoom)
+                    .present(gpu, wallpaper, placement)
                     .map_err(|e: RenderError| e.to_string())?;
             }
         }
@@ -247,9 +240,7 @@ impl ImageBundle {
 /// copied to each display. Displays are redrawn only after a change.
 fn run_image_span(
     path: &Path,
-    fit: ImageFit,
-    flip: ImageFlip,
-    zoom: f32,
+    placement: ImagePlacement,
     options: &RunOptions,
 ) -> Result<(), String> {
     let build = |host: &DesktopHost| -> Result<GpuBundle<ImageWallpaper>, String> {
@@ -295,11 +286,11 @@ fn run_image_span(
             |_, t| !t.drawn,
             |image, gpu, into| match into {
                 DrawInto::Canvas(canvas) => {
-                    canvas.draw_image(gpu, image, fit, flip, zoom);
+                    canvas.draw_image(gpu, image, placement);
                     Ok(())
                 }
                 DrawInto::Display(surface) => {
-                    frame_render::macos_span::present_image(gpu, surface, image, fit, flip, zoom)
+                    frame_render::macos_span::present_image(gpu, surface, image, placement)
                 }
             },
         )?;
@@ -337,6 +328,8 @@ struct RunOptions {
     single_decode: bool,
     /// Span mode: one wallpaper across every display (`--span`, Phase 16).
     span: bool,
+    /// A video's play limit (#94): `None` loops, `0` plays once, else seconds.
+    stop_after: Option<u32>,
 }
 
 impl RunOptions {
@@ -353,6 +346,7 @@ impl RunOptions {
             other_audio: OtherAudioSettings::default(),
             single_decode: false,
             span: args.iter().any(|a| a == "--span"),
+            stop_after: None,
         }
     }
 
@@ -371,8 +365,9 @@ impl RunOptions {
             thread::spawn(move || {
                 // Blocked in `read` until the parent goes; no one waits on it (REPORT PERF-14).
                 frame_audio::qos::set_current_thread_utility();
-                // Returns on EOF or on a read error; both mean the parent is gone.
-                let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+                // Returns on EOF or on a read error; both mean the parent is gone. The parent's
+                // lines in between ask for a replay (#94).
+                crate::macos_play::watch_stdin(wake_main_loop);
                 stop.store(true, Ordering::Release);
                 wake_main_loop();
             });
@@ -600,9 +595,11 @@ fn run_video(
 
     let mut reported = HashSet::new();
     let mut reveal = Reveal::new(options);
+    let mut stops = PlayStops::new(options.stop_after);
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         for name in &events.topology_diff.removed {
             players.remove(name);
+            stops.forget(name);
         }
         for monitor in &events.topology_diff.updated {
             if let Some(player) = players.get(&monitor.device_name) {
@@ -615,7 +612,12 @@ fn run_video(
             if let Some(window) = find(host, &monitor.device_name) {
                 let player = start_player(&lib, window, path, config)?;
                 players.insert(monitor.device_name.clone(), player);
+                stops.forget(&monitor.device_name);
             }
+        }
+        // The manager's replay shortcut rewinds the players; a new worker would blink.
+        if crate::macos_play::take_replay() {
+            stops.replay(players.iter_mut().map(|(name, p)| (name.as_str(), p)));
         }
         other.set_paused(events.all_monitors_paused());
         // Another app's sound or a Mute rule for the front app.
@@ -651,9 +653,8 @@ fn run_video(
         // A player is paused only after its first frame has been revealed.
         if !reveal.pending() {
             for (name, player) in &mut players {
-                player
-                    .set_paused(is_paused(events, name))
-                    .map_err(|e| e.to_string())?;
+                let pause = stops.step(name, player, is_paused(events, name));
+                player.set_paused(pause).map_err(|e| e.to_string())?;
             }
         } else {
             // Two property reads, not the eleven of `query_stats` (REPORT PERF-15).
@@ -703,14 +704,19 @@ fn run_video_clone(
     print_monitors(&host);
 
     let mut reveal = Reveal::new(options);
+    let mut stops = PlayStops::new(options.stop_after);
     run_until_stopped(&mut host, stop, options.max_seconds, |host, events| {
         if !events.topology_diff.is_empty() {
             // Removed windows stay alive until the next poll, after the old player is gone.
             player = None;
             player = Some(start_clone_player(lib, host, path, config, span)?);
             silenced = None;
+            stops.forget(SHARED_PLAYER);
         }
         let player = player.as_mut().ok_or("no video player")?;
+        if crate::macos_play::take_replay() {
+            stops.replay([(SHARED_PLAYER, &mut *player)]);
+        }
         let ((width, height), _) = shared_video_picture(host, span);
         player.fit_to_display(width, height);
         let paused = events.all_monitors_paused();
@@ -735,11 +741,15 @@ fn run_video_clone(
         if reveal.pending() {
             reveal.update(host, player.is_video_ready());
         } else {
-            player.set_paused(paused).map_err(|e| e.to_string())?;
+            let pause = stops.step(SHARED_PLAYER, player, paused);
+            player.set_paused(pause).map_err(|e| e.to_string())?;
         }
         Ok(POLL)
     })
 }
+
+/// The play-limit key of the one player of [`run_video_clone`].
+const SHARED_PLAYER: &str = "shared";
 
 /// The size of the one video picture and, in span mode, the part each window shows. Without
 /// span, the size of the largest display.
@@ -1453,6 +1463,7 @@ fn build_scene(
     quality.alignment = SceneAlignment::parse(&display.alignment);
     quality.color = frame_render::ColorAdjustments::from_display_override(&display);
     quality.zoom = display.zoom;
+    quality.position = [display.position_x, display.position_y];
     let mut assets = SceneAssetSource::open(setup.path, setup.we_assets.as_deref())
         .map_err(|e| e.to_string())?;
     let overrides = setup
@@ -2089,6 +2100,9 @@ fn video_config(display: &WallpaperDisplayOverride, volume: u8) -> VideoPlayerCo
         hue: f64::from(display.hue / 1.8),
         gamma: f64::from((display.gamma - 1.0) * 100.0),
         zoom: display.zoom,
+        position: (display.position_x, display.position_y),
+        // A video that is to play once must be able to reach its end.
+        loop_file: display.stop_after != Some(0),
         ..VideoPlayerConfig::default()
     }
 }
@@ -2169,10 +2183,17 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
                 "stretch" => ImageFit::Stretch,
                 _ => ImageFit::Fill,
             };
-            run_image(&file, fit, image_flip(&display), display.zoom, &options)
+            let placement = ImagePlacement {
+                fit,
+                flip: image_flip(&display),
+                zoom: display.zoom,
+                position: [display.position_x, display.position_y],
+            };
+            run_image(&file, placement, &options)
         }
         Media::Video(file) => {
             let config = video_config(&display, volume);
+            options.stop_after = display.stop_after;
             let other_audio = OtherAudioSettings::from_settings(&settings);
             run_video(&file, &config, unmute, &other_audio, &options)
         }

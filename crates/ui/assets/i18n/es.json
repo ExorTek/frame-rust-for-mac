@@ -896,6 +896,7 @@
   "mac.settings.startAtLogin": "Iniciar al iniciar sesión",
   "mac.settings.startAtLoginDesc": "Iniciar minimizado en la barra de menús al iniciar sesión",
   "mac.inspector.showInFinder": "Mostrar en Finder",
+  "mac.inspector.playHint": "Ctrl+Option+R lo reproduce otra vez (Ctrl+Option+Shift+R si otro programa usa ese atajo).",
   "mac.music.subtitle": "Fondo nativo de bajo consumo que reacciona a Music, Spotify o YouTube Music con la portada local: sin red ni WebView.",
   "mac.music.excludeBrowsersHint": "Con Cualquier aplicación seleccionada, ignora las pestañas de YouTube Music en Safari, Chrome, Brave y Edge.",
   "mac.music.vizToggleHint": "Desactivado, la captura de audio del sistema y el análisis FFT se detienen por completo; el uso de CPU es mínimo.",

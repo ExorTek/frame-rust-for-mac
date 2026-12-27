@@ -996,3 +996,27 @@ whose workspace version is below the latest release (do not commit that change).
   shown and the app keeps running.
 - [ ] **Bare binary**: `cargo run -p frame-ui -- --minimized` logs "not inside an app bundle: no
   notification" instead of crashing when a release is found.
+
+## macOS picture position and replay
+
+Upstream #94 on macOS: picture position for images, videos and scenes, and stop-after with the
+Ctrl+Option+R replay shortcut for videos, on branch `feat/mac-picture-position-replay`. Packaged
+app (`scripts/package-macos.sh`) or `cargo run -p frame-ui`; a wide picture, a video longer than
+a minute and a Workshop scene. Not yet run.
+
+### Checklist
+
+- [ ] **Rows**: the inspector shows **Horizontal/Vertical position** for a picture, video or
+  scene set to Cover (or zoomed past 100%), and **Playback** for a video only (not for a GIF).
+- [ ] **Picture**: Cover on a wide picture, Horizontal 0% shows its left edge and 100% its right
+  edge; zoom 200% with Vertical 0% shows the top. Fit without zoom does not move.
+- [ ] **Video**: the same with a video, also with "Show the same picture on every display" (one
+  decoder) and in Span mode.
+- [ ] **Scene**: zoom 200%, then the position sliders move the scene; the reload has no black frame.
+- [ ] **Mirror**: with Flip horizontal on, the sliders still move the picture the same way.
+- [ ] **Stop after 5 s**: the video stops on a frame after 5 s of playing; time under a fullscreen
+  app does not count. "Play once" ends on the last frame.
+- [ ] **Replay**: Ctrl+Option+R plays the stopped video again in place, without a blink; with
+  Ctrl+Option+R taken by another app, Ctrl+Option+Shift+R works. The hint under Playback says
+  Ctrl+Option+R.
+- [ ] **Shortcut freed**: with every wallpaper back on Loop, Ctrl+Option+R reaches other apps again.

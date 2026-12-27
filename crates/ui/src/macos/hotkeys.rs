@@ -1,7 +1,9 @@
 //! System-wide hotkeys through Carbon `RegisterEventHotKey`, which needs no permission.
 //!
 //! Ctrl+Option+P pauses or resumes, Ctrl+Option+M mutes, Ctrl+Option+N shows the next wallpaper.
-//! The user's own shortcuts (`AppSettings::shortcuts`) are registered next to them.
+//! Control-Option-R (or Control-Option-Shift-R) plays a stopped video again, while a wallpaper
+//! has a play limit (#94). The user's own shortcuts (`AppSettings::shortcuts`) are registered
+//! next to them.
 //! Events are delivered while the main thread dispatches `NSApplication` events.
 
 use std::cell::RefCell;
@@ -18,6 +20,8 @@ pub enum HotkeyAction {
     ToggleMute,
     /// Advance to the next wallpaper.
     NextWallpaper,
+    /// Play a video that stopped on its last picture again (#94).
+    Replay,
     /// The user's own shortcut at this index of the keys given to [`GlobalHotkeys::set_custom`].
     Custom(usize),
 }
@@ -78,6 +82,10 @@ const SIGNATURE: u32 = u32::from_be_bytes(*b"FrRs");
 const SHIFT_KEY: u32 = 0x0200;
 const OPTION_KEY: u32 = 0x0800;
 const CONTROL_KEY: u32 = 0x1000;
+/// Virtual key code of R (`kVK_ANSI_R`).
+const KEY_R: u32 = 15;
+/// Hotkey id of the replay shortcuts, after [`BINDINGS`].
+const REPLAY_ID: u32 = 10;
 /// Hotkey id of the first of the user's own shortcuts.
 const CUSTOM_ID_BASE: u32 = 100;
 /// Virtual key codes of P, M and N.
@@ -92,6 +100,9 @@ type Queue = RefCell<VecDeque<HotkeyAction>>;
 fn action_for_id(id: u32) -> Option<HotkeyAction> {
     if let Some(at) = id.checked_sub(CUSTOM_ID_BASE) {
         return Some(HotkeyAction::Custom(at as usize));
+    }
+    if id == REPLAY_ID {
+        return Some(HotkeyAction::Replay);
     }
     BINDINGS.get(id as usize).map(|(_, action)| *action)
 }
@@ -222,6 +233,10 @@ pub struct GlobalHotkeys {
     hotkeys: Vec<*mut c_void>,
     /// The user's own shortcuts that are registered.
     custom_hotkeys: Vec<*mut c_void>,
+    /// The replay shortcuts while held (see [`Self::set_replay`]); empty otherwise.
+    replay_hotkeys: Vec<*mut c_void>,
+    /// Whether the replay shortcuts were asked for.
+    replay_wanted: bool,
     /// The keys last given to [`Self::set_custom`]; a [`HotkeyAction::Custom`] indexes them.
     custom: Vec<String>,
     queue: Box<Queue>,
@@ -261,6 +276,8 @@ impl GlobalHotkeys {
             handler,
             hotkeys,
             custom_hotkeys: Vec::new(),
+            replay_hotkeys: Vec::new(),
+            replay_wanted: false,
             custom: Vec::new(),
             queue,
         })
@@ -284,6 +301,38 @@ impl GlobalHotkeys {
         taken
     }
 
+    /// Takes or gives back the replay shortcuts, Control-Option-R and Control-Option-Shift-R.
+    /// They are held only while some wallpaper needs them, so other apps keep them otherwise.
+    pub fn set_replay(&mut self, wanted: bool) {
+        if wanted == self.replay_wanted {
+            return;
+        }
+        self.replay_wanted = wanted;
+        if wanted {
+            for (modifiers, label) in [
+                (CONTROL_KEY | OPTION_KEY, "Control-Option-R"),
+                (
+                    CONTROL_KEY | OPTION_KEY | SHIFT_KEY,
+                    "Control-Option-Shift-R",
+                ),
+            ] {
+                match register(KEY_R, modifiers, REPLAY_ID) {
+                    Some(hotkey) => self.replay_hotkeys.push(hotkey),
+                    None => tracing::debug!("global hotkey {label} is taken; skipping"),
+                }
+            }
+        } else {
+            self.release_replay();
+        }
+    }
+
+    fn release_replay(&mut self) {
+        for hotkey in self.replay_hotkeys.drain(..) {
+            // SAFETY: returned by `RegisterEventHotKey` and released only here.
+            unsafe { UnregisterEventHotKey(hotkey) };
+        }
+    }
+
     /// The keys of the user's shortcut at `at`, as given to [`Self::set_custom`].
     pub fn custom_keys(&self, at: usize) -> Option<&str> {
         self.custom.get(at).map(String::as_str)
@@ -305,6 +354,7 @@ impl GlobalHotkeys {
 impl Drop for GlobalHotkeys {
     fn drop(&mut self) {
         self.release_custom();
+        self.release_replay();
         for hotkey in self.hotkeys.drain(..) {
             // SAFETY: returned by `RegisterEventHotKey` and released only here.
             unsafe { UnregisterEventHotKey(hotkey) };
@@ -323,6 +373,9 @@ mod tests {
         assert_eq!(action_for_id(0), Some(HotkeyAction::TogglePause));
         assert_eq!(action_for_id(2), Some(HotkeyAction::NextWallpaper));
         assert_eq!(action_for_id(3), None);
+        assert_eq!(action_for_id(REPLAY_ID), Some(HotkeyAction::Replay));
+        assert!(REPLAY_ID as usize >= BINDINGS.len() && REPLAY_ID < CUSTOM_ID_BASE);
+        assert_eq!(mac_key_code("R"), Some(KEY_R));
         assert_eq!(action_for_id(100), Some(HotkeyAction::Custom(0)));
         assert_eq!(action_for_id(102), Some(HotkeyAction::Custom(2)));
     }

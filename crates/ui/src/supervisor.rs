@@ -1001,6 +1001,19 @@ impl WallpaperSupervisor {
         }
     }
 
+    /// Asks the running workers to play their video from the start (#94), through the stdin
+    /// pipe each holds. Those without a play limit, and other kinds of wallpaper, ignore it.
+    #[cfg(target_os = "macos")]
+    pub fn replay(&self) {
+        use std::io::Write;
+        for child in self.workers.values().filter_map(|slot| slot.child.as_ref()) {
+            if let Some(mut stdin) = child.stdin.as_ref() {
+                // A worker that is gone cannot replay; it is replaced on its own.
+                let _ = writeln!(stdin, "{}", crate::macos_worker::REPLAY_LINE);
+            }
+        }
+    }
+
     /// Restarts only active workers whose wallpaper path matches `predicate`.
     pub fn reload_matching<F>(&mut self, predicate: F, settings: &AppSettings) -> Result<(), String>
     where

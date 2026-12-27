@@ -13,6 +13,8 @@ mod macos_frame_clock;
 #[cfg(target_os = "macos")]
 mod macos_free_memory;
 #[cfg(target_os = "macos")]
+mod macos_play;
+#[cfg(target_os = "macos")]
 mod macos_span;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod own_music;
@@ -20,6 +22,8 @@ mod phase4a;
 mod phase4b;
 mod phase5;
 #[cfg(any(windows, target_os = "linux"))]
+mod play_limit;
+#[cfg(target_os = "macos")]
 mod play_limit;
 #[cfg(any(windows, target_os = "linux"))]
 mod transition;
