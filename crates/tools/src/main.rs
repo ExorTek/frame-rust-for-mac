@@ -11,6 +11,8 @@ mod macos_clone;
 #[cfg(target_os = "macos")]
 mod macos_frame_clock;
 #[cfg(target_os = "macos")]
+mod macos_free_memory;
+#[cfg(target_os = "macos")]
 mod macos_span;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod own_music;

@@ -4,12 +4,14 @@ use std::fmt;
 use std::ptr::NonNull;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::runtime::{AnyClass, AnyObject};
+use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSBackingStoreType, NSColor, NSView,
     NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
+use objc2_foundation::NSArray;
 use raw_window_handle::{
     AppKitWindowHandle, DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle,
     RawWindowHandle, WindowHandle,
@@ -124,6 +126,45 @@ impl WallpaperWindow {
     pub(crate) fn update(&mut self, screen: &Screen) {
         self.window.setFrame_display(screen.frame, true);
         self.monitor = screen.info.clone();
+    }
+
+    /// Removes the Metal layers of surfaces that were dropped, keeping the newest one, and returns
+    /// how many it removed. Each `wgpu` surface made from the window adds a `CAMetalLayer` to the
+    /// view's layer (`raw-window-metal`) and never takes it away again, so a renderer that builds
+    /// its surfaces again would stack layers that keep their last drawables. Until then the old
+    /// layer shows the last frame, so call this once the new surface has presented one.
+    pub fn drop_stale_metal_layers(&self) -> usize {
+        let Some(metal_class) = AnyClass::get(c"CAMetalLayer") else {
+            return 0;
+        };
+        // SAFETY: `-[NSView layer]` takes no arguments and returns an optional `CALayer`.
+        let root: Option<Retained<AnyObject>> = unsafe { msg_send![&*self.view, layer] };
+        let Some(root) = root else {
+            return 0;
+        };
+        // SAFETY: `-[CALayer sublayers]` takes no arguments and returns an optional array of
+        // `CALayer`; the array is a snapshot, so removing layers below does not change it.
+        let sublayers: Option<Retained<NSArray<AnyObject>>> =
+            unsafe { msg_send![&*root, sublayers] };
+        let Some(sublayers) = sublayers else {
+            return 0;
+        };
+        // Sublayers are in back-to-front order, so the newest surface's layer is the last one.
+        let metal: Vec<Retained<AnyObject>> = sublayers
+            .iter()
+            .filter(|layer| {
+                // SAFETY: `-[NSObject isKindOfClass:]` takes a class and returns a `BOOL`.
+                let is_metal: bool = unsafe { msg_send![&**layer, isKindOfClass: metal_class] };
+                is_metal
+            })
+            .collect();
+        let stale = metal.len().saturating_sub(1);
+        for layer in &metal[..stale] {
+            // SAFETY: `-[CALayer removeFromSuperlayer]` takes no arguments and returns nothing;
+            // `layer` is retained here, so it stays valid while it is removed.
+            let () = unsafe { msg_send![&**layer, removeFromSuperlayer] };
+        }
+        stale
     }
 
     /// Returns the monitor metadata associated with this window.
