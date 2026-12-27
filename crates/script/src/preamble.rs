@@ -1651,6 +1651,8 @@ globalThis.__weSendCursorEvent = function(type, json) {
                 localPosition: new Vec3(x, y, 0),
                 rawPosition: new Vec2(world[0], world[1]),
                 hitBox: undefined,
+                // The left button: the only one a wallpaper gets. Scripts check it before acting.
+                button: 0,
             };
             try { rec[type](event); } catch (_) {}
         }

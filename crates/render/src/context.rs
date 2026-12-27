@@ -561,6 +561,36 @@ fn present_mode(offered: &[wgpu::PresentMode]) -> wgpu::PresentMode {
     }
 }
 
+/// A native swapchain, or a Plasma output that only accepts shared memory.
+pub enum WallpaperTarget {
+    Native(wgpu::Surface<'static>),
+    #[cfg(target_os = "linux")]
+    Plasma(frame_video::ShmTarget),
+}
+
+impl WallpaperTarget {
+    pub fn compatible_surface(&self) -> Option<&wgpu::Surface<'static>> {
+        match self {
+            Self::Native(surface) => Some(surface),
+            #[cfg(target_os = "linux")]
+            Self::Plasma(_) => None,
+        }
+    }
+
+    pub fn color_format(
+        &self,
+        gpu: &GpuContext,
+        width: u32,
+        height: u32,
+    ) -> Result<wgpu::TextureFormat> {
+        match self {
+            Self::Native(surface) => Ok(gpu.build_surface_config(surface, width, height)?.format),
+            #[cfg(target_os = "linux")]
+            Self::Plasma(_) => Ok(wgpu::TextureFormat::Bgra8UnormSrgb),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::present_mode;

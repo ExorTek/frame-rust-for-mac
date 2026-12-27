@@ -172,8 +172,13 @@ impl DesktopHost {
     }
 
     /// Shows windows created with `start_hidden`.
+    /// With [`super::set_reveal_fade`] on, the first reveal fades them in.
     pub fn reveal_windows(&self) {
-        self.hidden.set(false);
+        let was_hidden = self.hidden.replace(false);
+        if was_hidden && super::reveal_fade() {
+            super::window::fade_in(&self.windows, super::REVEAL_FADE_SECONDS);
+            return;
+        }
         for window in &self.windows {
             window.show();
         }

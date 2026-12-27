@@ -4,7 +4,7 @@
 use std::mem::size_of;
 
 use crate::context::GpuContext;
-use crate::error::{RenderError, Result, SurfaceAcquireFailure};
+use crate::error::Result;
 
 const ANIMATED_COLOR_WGSL: &str = r#"
 struct Uniforms {
@@ -185,8 +185,7 @@ pub struct MonitorUniformBinding {
 
 /// Manages one monitor's `wgpu::Surface` and swapchain configuration.
 pub struct MonitorSurface {
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
+    surface: crate::SceneMonitorSurface,
     binding: MonitorUniformBinding,
     monitor_index: usize,
 }
@@ -196,43 +195,34 @@ impl MonitorSurface {
     pub fn new(
         gpu: &GpuContext,
         pipeline: &AnimatedColorPipeline,
-        surface: wgpu::Surface<'static>,
+        surface: crate::WallpaperTarget,
         width: u32,
         height: u32,
         monitor_index: usize,
     ) -> Result<Self> {
-        let config = gpu.build_surface_config(&surface, width, height)?;
-        surface.configure(gpu.device(), &config);
+        let surface = crate::SceneMonitorSurface::configure(gpu, surface, width, height, true)?;
         let binding = pipeline.create_monitor_binding(gpu.device());
         Ok(Self {
             surface,
-            config,
             binding,
             monitor_index,
         })
     }
 
     /// Reconfigures the swapchain after a resize or DPI change.
-    pub fn resize(&mut self, gpu: &GpuContext, width: u32, height: u32) {
-        let w = width.max(1);
-        let h = height.max(1);
-        if self.config.width == w && self.config.height == h {
-            return;
-        }
-        self.config.width = w;
-        self.config.height = h;
-        self.surface.configure(gpu.device(), &self.config);
+    pub fn resize(&mut self, gpu: &GpuContext, width: u32, height: u32) -> Result<()> {
+        self.surface.resize(gpu, width, height)
     }
 
     /// Reconfigures the swapchain with its current dimensions (recovery after `Outdated`/`Lost`).
     pub fn reconfigure(&self, gpu: &GpuContext) {
-        self.surface.configure(gpu.device(), &self.config);
+        self.surface.reconfigure(gpu);
     }
 
     /// Returns the active swapchain texture format.
     #[must_use]
-    pub const fn format(&self) -> wgpu::TextureFormat {
-        self.config.format
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.surface.format()
     }
 
     /// Renders one animated frame onto this monitor's swapchain.
@@ -245,101 +235,53 @@ impl MonitorSurface {
         time_sec: f32,
         cursor_norm: Option<(f32, f32)>,
     ) -> Result<()> {
-        let (frame, reconfigure_after_present) = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
-            wgpu::CurrentSurfaceTexture::Suboptimal(tex) => {
-                // Present the valid suboptimal texture first, then reconfigure AFTER presenting
-                // (calling `surface.configure` before using `tex` destroys `tex` in wgpu!).
-                (tex, true)
-            }
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.reconfigure(gpu);
-                match self.surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
-                    wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
-                    wgpu::CurrentSurfaceTexture::Timeout => {
-                        return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Timeout));
-                    }
-                    wgpu::CurrentSurfaceTexture::Occluded => return Ok(()),
-                    wgpu::CurrentSurfaceTexture::Outdated => {
-                        return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Outdated));
-                    }
-                    wgpu::CurrentSurfaceTexture::Lost => {
-                        return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Lost));
-                    }
-                    wgpu::CurrentSurfaceTexture::Validation => {
-                        return Err(RenderError::SurfaceAcquire(
-                            SurfaceAcquireFailure::Validation,
-                        ));
-                    }
+        self.surface
+            .draw_and_present(gpu, true, |view, width, height| {
+                let aspect = width as f32 / height.max(1) as f32;
+                let (cx, cy, active) = match cursor_norm {
+                    Some((x, y)) => (x, y, 1.0),
+                    None => (0.5, 0.5, 0.0),
+                };
+                let phase = self.monitor_index as f32 * 0.9;
+                let uniforms = AnimatedUniforms {
+                    time_and_aspect: [time_sec, aspect, cx, cy],
+                    tint: [phase, phase * 0.7, 0.0, active],
+                };
+                gpu.queue()
+                    .write_buffer(&self.binding.buffer, 0, uniforms.as_bytes());
+
+                let mut encoder =
+                    gpu.device()
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("animated-color-encoder"),
+                        });
+                {
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("animated-color-pass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::DontCare(
+                                    // SAFETY: Fullscreen triangle overwrites every pixel of the render target.
+                                    unsafe { wgpu::LoadOpDontCare::enabled() },
+                                ),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    pass.set_pipeline(&pipeline.pipeline);
+                    pass.set_bind_group(0, &self.binding.bind_group, &[]);
+                    pass.draw(0..3, 0..1);
                 }
-            }
-            wgpu::CurrentSurfaceTexture::Occluded => {
-                // Occluded surface: skip GPU submission completely to save power!
-                return Ok(());
-            }
-            wgpu::CurrentSurfaceTexture::Timeout => {
-                return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Timeout));
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err(RenderError::SurfaceAcquire(
-                    SurfaceAcquireFailure::Validation,
-                ));
-            }
-        };
 
-        let aspect = self.config.width as f32 / self.config.height.max(1) as f32;
-        let (cx, cy, active) = match cursor_norm {
-            Some((x, y)) => (x, y, 1.0),
-            None => (0.5, 0.5, 0.0),
-        };
-        let phase = self.monitor_index as f32 * 0.9;
-        let uniforms = AnimatedUniforms {
-            time_and_aspect: [time_sec, aspect, cx, cy],
-            tint: [phase, phase * 0.7, 0.0, active],
-        };
-        gpu.queue()
-            .write_buffer(&self.binding.buffer, 0, uniforms.as_bytes());
-
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = gpu
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("animated-color-encoder"),
-            });
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("animated-color-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::DontCare(
-                            // SAFETY: Fullscreen triangle overwrites every pixel of the render target.
-                            unsafe { wgpu::LoadOpDontCare::enabled() },
-                        ),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&pipeline.pipeline);
-            pass.set_bind_group(0, &self.binding.bind_group, &[]);
-            pass.draw(0..3, 0..1);
-        }
-
-        gpu.queue().submit(std::iter::once(encoder.finish()));
-        gpu.queue().present(frame);
-        if reconfigure_after_present {
-            self.reconfigure(gpu);
-        }
-        Ok(())
+                gpu.queue().submit(std::iter::once(encoder.finish()));
+            })
     }
 }
 

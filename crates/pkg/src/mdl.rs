@@ -1013,15 +1013,22 @@ fn parse_mdla_section(
     Ok(())
 }
 
-/// Parses an `MDMP####` section: `end: u32`, `target_count: u16`, `hash: u32` and `scale: u32`,
-/// then per target `id: u32`, an unknown `u32`, the name, and two length-prefixed `i16` arrays:
-/// `xyz` offsets as fractions of `scale` model units, and one opacity per vertex.
+/// Parses an `MDMP####` section: `end: u32`, `target_count: u16`, `reach: f32` and
+/// `slot_count: u32`, then per target `id: u32`, an unknown `u32`, the name, and two
+/// length-prefixed `i16` arrays: `xyz` offsets as fractions of `reach` model units, and one opacity
+/// per vertex. Animation clips name the table by the four bytes of `reach`.
 fn parse_mdmp_section(r: &mut BinReader<'_>) -> Result<MdlMorphs> {
     let _tag = r.read_exact(9, "MDMP tag")?;
     let _section_end = r.read_u32("MDMP section_end")?;
     let target_count = r.read_u16("MDMP target_count")?;
     let hash = r.read_u32("MDMP hash")?;
-    let scale = r.read_u32("MDMP scale")? as f32 / f32::from(i16::MAX);
+    let reach = f32::from_bits(hash);
+    let scale = if reach.is_finite() {
+        reach / f32::from(i16::MAX)
+    } else {
+        0.0
+    };
+    let _slot_count = r.read_u32("MDMP slot_count")?;
 
     let mut targets = Vec::new();
     for _ in 0..target_count {
@@ -1860,8 +1867,8 @@ mod tests {
         let mut out = b"MDMP0001\0".to_vec();
         out.extend_from_slice(&[0; 4]);
         out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&0x4323_062au32.to_le_bytes());
-        out.extend_from_slice(&127u32.to_le_bytes());
+        out.extend_from_slice(&0x4323_062au32.to_le_bytes()); // reach, as `f32`
+        out.extend_from_slice(&2u32.to_le_bytes()); // slots
         out.extend_from_slice(&[0; 8]);
         out.extend_from_slice(b"Blink\0");
         out.extend_from_slice(&12u32.to_le_bytes());
@@ -1875,7 +1882,8 @@ mod tests {
         assert_eq!(reader.remaining(), 0);
         assert_eq!(morphs.hash, 0x4323_062a);
         assert_eq!(morphs.targets[0].name, "Blink");
-        assert_eq!(morphs.targets[0].offsets, [[0.0; 3], [127.0, -127.0, 0.0]]);
+        let reach = f32::from_bits(0x4323_062a);
+        assert_eq!(morphs.targets[0].offsets, [[0.0; 3], [reach, -reach, 0.0]]);
 
         // Entries are counted from 1; 0 marks a vertex that no target moves.
         let vertices: Vec<u8> = [[5.0, 6.0, 0.0, 0.0], [7.0, 8.0, 0.0, 2.0f32]]

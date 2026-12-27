@@ -6,8 +6,8 @@ use std::ptr::NonNull;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSView, NSWindow, NSWindowCollectionBehavior,
-    NSWindowOcclusionState, NSWindowStyleMask,
+    NSAnimatablePropertyContainer, NSAnimationContext, NSBackingStoreType, NSColor, NSView,
+    NSWindow, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowStyleMask,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
 use raw_window_handle::{
@@ -105,7 +105,21 @@ impl WallpaperWindow {
         self.window.setAlphaValue(1.0);
         self.window.orderFrontRegardless();
     }
+}
 
+/// Fades `windows` from transparent to opaque over `seconds`, in one animation group. AppKit runs
+/// it on the main run loop, which the host's event wait keeps turning.
+pub(crate) fn fade_in(windows: &[WallpaperWindow], seconds: f64) {
+    NSAnimationContext::beginGrouping();
+    NSAnimationContext::currentContext().setDuration(seconds);
+    for window in windows {
+        window.window.orderFrontRegardless();
+        window.window.animator().setAlphaValue(1.0);
+    }
+    NSAnimationContext::endGrouping();
+}
+
+impl WallpaperWindow {
     /// Moves the window to the display's new frame and stores the new metadata.
     pub(crate) fn update(&mut self, screen: &Screen) {
         self.window.setFrame_display(screen.frame, true);

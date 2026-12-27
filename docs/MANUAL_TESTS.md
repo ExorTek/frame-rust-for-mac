@@ -809,30 +809,77 @@ after the PR is merged.
 
 ### Checklist
 
-- [ ] **Scenes** (upstream #156, #166): a heavy scene keeps its frame rate and its memory stays
+- [x] **Scenes** (upstream #156, #166): a heavy scene keeps its frame rate and its memory stays
   flat for 30 minutes (Activity Monitor); blurred text has no dark edge; particle trails, emitters
   with a negative speed, ropes, the moons of `3597772384` and rain drops on glass look like
   Wallpaper Engine. A scene that reads `engine.timeOfDay` in `init()` starts without errors.
-- [ ] **Mouse wheel** (#111): a web wallpaper with a long scrollable panel scrolls with the wheel
+- [x] **Mouse wheel** (#111): a web wallpaper with a long scrollable panel scrolls with the wheel
   and with two-finger trackpad scrolling while the pointer is over the empty desktop. It does not
   scroll while the pointer is over another window or a desktop icon area covered by a window, or
   while the display is paused. A flipped page scrolls the way the wheel moves on screen.
-- [ ] **Update check while running** (#165): with a newer release published, a running app
+- [x] **Update check while running** (#165): with a newer release published, a running app
   shows an "Update ... is available" toast once (window open). `frame-rust.log` gets a "still
   running" line every 30 minutes (#173).
-- [ ] **Pause log** (#155): maximise a window over a display; `worker-last.log` shows
+- [x] **Pause log** (#155): maximise a window over a display; `worker-last.log` shows
   `paused on <display>: MaximizedWindow, covered by <bundle ID>`, and `resumed on <display>`
   after it is restored.
-- [ ] **Russian**: Settings > Language > Русский translates the whole window, including the
+- [x] **Russian**: Settings > Language > Русский translates the whole window, including the
   macOS settings sections, Steam Workshop, the updater and the per-app rule picker. With macOS's
   first preferred language set to Russian, a fresh settings file starts in Russian.
-- [ ] **Page header** (upstream header fix): in Russian and Spanish, the header buttons of each
+- [x] **Page header** (upstream header fix): in Russian and Spanish, the header buttons of each
   page stay inside the window at the smallest window size.
-- [ ] **Each type plays**: an image, a video (also a 4K video on a smaller display), a scene, a
+- [x] **Each type plays**: an image, a video (also a 4K video on a smaller display), a scene, a
   web wallpaper, a Live2D model and the Music wallpaper each start.
-- [ ] **Hidden on macOS**: Settings shows no "Create wallpaper cache" and no "Free GPU memory
+- [x] **Hidden on macOS**: Settings shows no "Create wallpaper cache" and no "Free GPU memory
   when paused".
-- [ ] **Updater**: with `v3.3.0` installed from its DMG, the owner pushes `v3.4.0`. The installed
+- [x] **Updater**: with `v3.3.0` installed from its DMG, the owner pushes `v3.4.0`. The installed
   app offers `v3.4.0` (at start or within 6 hours), **Download & Open** opens
   `frame-rust-v3.4.0-macos-arm64.dmg` and quits; after copying, Settings > Updates & About shows
   `3.4.0`.
+
+## macOS sync 2026-12-27: upstream 3.4.0 and main up to `c307d76`
+
+Upstream 3.4.0 (`fa1f1e5`) and upstream main up to `c307d76` merged on
+`sync/upstream-2026-12-27`; the fork version stays `3.4.0`. The updater item needs two published
+fork releases newer than the installed one.
+
+### Checklist
+
+- [ ] **Smooth transition** (#181, macOS port): Settings > Display & Performance shows "Smooth
+  transition", on by default. Switching between an image, a video, a scene and a web wallpaper
+  fades the new one in over the old one in under a second, with no flash of the macOS desktop
+  picture. With two displays, applying to one display fades only that one; applying to all, and
+  in Span, fades every display. With the switch off, wallpapers cut as before. Activity Monitor
+  shows the old `frame-tools` gone within about a second.
+- [ ] **Music background** (#219): the Music tab picks a PNG, JPEG or WebP picture through the
+  macOS open panel; blur, brightness and opacity follow each change; choosing a backdrop style
+  removes the picture; another file type shows "Choose a PNG, JPEG or WebP picture.". In Span
+  the picture covers all displays. With two displays, Music applied to one display only and then
+  **Stop** leaves the other wallpaper running.
+- [ ] **Open in Steam** (upstream e877167): the menu of a Workshop wallpaper in the library has
+  "Open in Steam", which opens the item's `steamcommunity.com` page in the browser, with or
+  without the Steam app installed. A local wallpaper has no such item.
+- [ ] **Playlists** (#117): the library's **Playlists** button opens the playlists dialog with
+  the playlists, per-display playlists, interval, favourites only and shuffle; each change applies
+  at once. Settings has no Playlists section any more. **Next Playlist** in the menu bar still
+  works.
+- [ ] **Folders in All** (upstream 9b71d0f): with at least one folder, the library shows "Hide
+  foldered in All"; on, the wallpapers in a folder leave All but stay in their folder, in
+  Favorites and in search results. The choice survives a restart.
+- [ ] **Sort by date** (upstream 027da99): the library sorts by when a wallpaper was added or
+  updated.
+- [ ] **Discover** (#198): after a restart Discover opens with the source, filters and sort used
+  last.
+- [ ] **Updater** (upstream 5507825): with `v3.4.0` installed, a check finds a newer release; the
+  owner then publishes one more. **Download & Open** downloads the newest one, not the one found
+  first. The update window shows the opening summary of the notes, not a lone heading.
+- [ ] **Low Power Mode**: there is no "Pause while Energy Saver is on" setting; "Pause in Low Power
+  Mode" still pauses the wallpaper.
+- [ ] **Scheme color**: a wallpaper with a "Scheme color" property shows the translated label in
+  Turkish, Spanish, Arabic, Russian and Simplified Chinese.
+- [ ] **Scenes** (upstream #210, #211, #218, 68c9fd5, 9c2e8f8, df17c67, 6f0402c): ropes and
+  particle trails, the parallax and blend modes of scene `3414858021`, morph targets, camera
+  shots on curves and scripts that check the mouse button look and behave as in Wallpaper Engine;
+  large text stays on one line.
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
+  Music wallpaper each start.

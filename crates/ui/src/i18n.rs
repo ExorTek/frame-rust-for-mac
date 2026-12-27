@@ -287,8 +287,8 @@ mod tests {
             ("ru", ru_catalog()),
         ] {
             assert!(
-                catalog.contains_key("inspector.propSchemeColor"),
-                "{language} catalog misses inspector.propSchemeColor"
+                catalog.contains_key("prop.schemeColor"),
+                "{language} catalog misses prop.schemeColor"
             );
         }
     }

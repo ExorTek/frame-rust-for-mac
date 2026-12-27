@@ -2949,7 +2949,7 @@ export function update() {
         let mut engine = engine();
         let click = "export function cursorClick(event) {
             const { localPosition: local, worldPosition: world } = event;
-            shared[thisLayer.name] = [local.x, local.y, world.x, thisLayer.size.x]; }";
+            shared[thisLayer.name] = [local.x, local.y, world.x, thisLayer.size.x, event.button]; }";
         let idle = "export function update(value) { return value; }";
         for (name, source) in [("Open", click), ("Close", click), ("Picture", idle)] {
             let layer = ScriptLayerInfo {
@@ -2976,7 +2976,7 @@ export function update() {
         );
         assert!(engine.shared_values().is_empty());
         engine.send_cursor_event(CursorEvent::Click, [10.0, 20.0, 0.0], &[hit]);
-        let expected = serde_json::json!({ "Close": [3, 1, 10, 6] });
+        let expected = serde_json::json!({ "Close": [3, 1, 10, 6, 0] });
         assert_eq!(JsonValue::Object(engine.shared_values()), expected);
     }
 

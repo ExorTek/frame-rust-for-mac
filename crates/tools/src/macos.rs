@@ -41,7 +41,7 @@ const VIDEO_USAGE: &str = "usage: frame-tools run-video <file> [--scale fill|fit
      [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]";
 const WALLPAPER_USAGE: &str = "usage: frame-tools run-wallpaper [<file-or-folder>] \
      [--monitor ID] [--volume 0..100] [--mute|--unmute] [--config FILE] [--ready-event NAME] \
-     [--exit-on-stdin-eof] [--fps N] [--we-assets DIR] [--seconds N]";
+     [--exit-on-stdin-eof] [--fade-in] [--fps N] [--we-assets DIR] [--seconds N]";
 const SCENE_USAGE: &str = "usage: frame-tools run-scene <scene-dir-or-pkg> [--fps N] \
      [--seconds N] [--monitor ID] [--we-assets DIR]";
 const LIVE2D_USAGE: &str = "usage: frame-tools run-live2d <model3-or-dir> [--fps N] \
@@ -1603,7 +1603,9 @@ fn sync_targets(
     for monitor in &events.topology_diff.updated {
         if let Some(target) = targets.get_mut(&monitor.device_name) {
             let bounds = monitor.bounds;
-            target.surface.resize(gpu, bounds.width(), bounds.height());
+            if let Err(err) = target.surface.resize(gpu, bounds.width(), bounds.height()) {
+                tracing::warn!("cannot resize the scene on {}: {err}", monitor.device_name);
+            }
             target.drawn = false;
         }
     }
@@ -1760,8 +1762,13 @@ fn scene_target(
     width: u32,
     height: u32,
 ) -> Result<SceneTarget, String> {
-    let surface =
-        SceneMonitorSurface::new(gpu, surface, width, height).map_err(|e| e.to_string())?;
+    let surface = SceneMonitorSurface::new(
+        gpu,
+        frame_render::WallpaperTarget::Native(surface),
+        width,
+        height,
+    )
+    .map_err(|e| e.to_string())?;
     Ok(SceneTarget {
         surface,
         drawn: false,
@@ -1978,7 +1985,12 @@ fn target_monitor(
 }
 
 /// Shows the given (or saved) wallpaper; this is the worker the manager UI starts.
+/// Manager flag: fade the windows in over the wallpaper they replace (#181). The manager side is
+/// `FADE_IN_ARG` in `crates/ui/src/macos/worker.rs`.
+const FADE_IN_ARG: &str = "--fade-in";
+
 pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
+    frame_desktop_host::set_reveal_fade(args.iter().any(|a| a == FADE_IN_ARG));
     let config_path = parse_str_flag(args, "--config")
         .map(PathBuf::from)
         .unwrap_or_else(AppSettings::default_path);

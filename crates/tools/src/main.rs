@@ -19,6 +19,8 @@ mod phase4b;
 mod phase5;
 #[cfg(any(windows, target_os = "linux"))]
 mod play_limit;
+#[cfg(any(windows, target_os = "linux"))]
+mod transition;
 
 #[cfg(any(windows, target_os = "linux"))]
 use std::collections::HashMap;
@@ -505,8 +507,14 @@ fn cmd_bench_wgpu_24h2() -> Result<(), String> {
             }
         };
         let pipeline = AnimatedColorPipeline::new(gpu.device(), config_preview.format);
-        let mut mon_surface = match MonitorSurface::new(&gpu, &pipeline, raw_surface, 1280, 720, 0)
-        {
+        let mut mon_surface = match MonitorSurface::new(
+            &gpu,
+            &pipeline,
+            frame_render::WallpaperTarget::Native(raw_surface),
+            1280,
+            720,
+            0,
+        ) {
             Ok(s) => s,
             Err(err) => {
                 println!("  FAIL MonitorSurface::new: {err}\n");
@@ -531,7 +539,9 @@ fn cmd_bench_wgpu_24h2() -> Result<(), String> {
         }
         let elapsed = t0.elapsed();
 
-        mon_surface.resize(&gpu, 1920, 1080);
+        mon_surface
+            .resize(&gpu, 1920, 1080)
+            .map_err(|e| e.to_string())?;
         let resize_ok = mon_surface
             .render_animated_frame(&gpu, &pipeline, 1.0, Some((0.25, 0.75)))
             .is_ok();
@@ -553,6 +563,20 @@ fn cmd_bench_wgpu_24h2() -> Result<(), String> {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
+unsafe fn wallpaper_target(
+    instance: &frame_render::Instance,
+    window: &frame_desktop_host::WallpaperWindow,
+) -> frame_render::Result<frame_render::WallpaperTarget> {
+    #[cfg(target_os = "linux")]
+    if let Some(target) = window.plasma_shm_target() {
+        return Ok(frame_render::WallpaperTarget::Plasma(target));
+    }
+    // SAFETY: As required by this function, the host outlives the surface.
+    unsafe { GpuContext::create_surface_for_window(instance, window) }
+        .map(frame_render::WallpaperTarget::Native)
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 struct RenderBundle {
     gpu: GpuContext,
     pipeline: AnimatedColorPipeline,
@@ -570,18 +594,18 @@ impl RenderBundle {
         let instance = GpuContext::create_instance(gpu_cfg);
         // SAFETY: `RenderBundle` is always dropped before `DesktopHost` (and cleared on hotplug
         // before removed windows are dropped).
-        let first_surface = unsafe { GpuContext::create_surface_for_window(&instance, first_win) }
+        let first_surface =
+            unsafe { crate::wallpaper_target(&instance, first_win) }.map_err(|e| e.to_string())?;
+        let gpu = GpuContext::new(instance, first_surface.compatible_surface(), gpu_cfg)
             .map_err(|e| e.to_string())?;
-        let gpu =
-            GpuContext::new(instance, Some(&first_surface), gpu_cfg).map_err(|e| e.to_string())?;
-        let first_cfg = gpu
-            .build_surface_config(
-                &first_surface,
+        let format = first_surface
+            .color_format(
+                &gpu,
                 first_win.monitor().bounds.width(),
                 first_win.monitor().bounds.height(),
             )
             .map_err(|e| e.to_string())?;
-        let pipeline = AnimatedColorPipeline::new(gpu.device(), first_cfg.format);
+        let pipeline = AnimatedColorPipeline::new(gpu.device(), format);
 
         let mut surfaces = HashMap::with_capacity(windows.len());
         let first_ms = MonitorSurface::new(
@@ -597,7 +621,7 @@ impl RenderBundle {
 
         for (idx, win) in windows.iter().enumerate().skip(1) {
             // SAFETY: `surfaces` is strictly dropped before `host` drops its windows.
-            let surf = unsafe { GpuContext::create_surface_for_window(gpu.instance(), win) }
+            let surf = unsafe { crate::wallpaper_target(gpu.instance(), win) }
                 .map_err(|e| e.to_string())?;
             let ms = MonitorSurface::new(
                 &gpu,
@@ -633,12 +657,11 @@ impl RenderBundle {
             let w = win.monitor().bounds.width();
             let h = win.monitor().bounds.height();
             if let Some(ms) = self.surfaces.get_mut(name) {
-                ms.resize(&self.gpu, w, h);
+                ms.resize(&self.gpu, w, h).map_err(|e| e.to_string())?;
             } else {
                 // SAFETY: `self.surfaces` is cleared before `host` drops windows.
-                let surf =
-                    unsafe { GpuContext::create_surface_for_window(self.gpu.instance(), win) }
-                        .map_err(|e| e.to_string())?;
+                let surf = unsafe { crate::wallpaper_target(self.gpu.instance(), win) }
+                    .map_err(|e| e.to_string())?;
                 let ms = MonitorSurface::new(&self.gpu, &self.pipeline, surf, w, h, idx)
                     .map_err(|e| e.to_string())?;
                 self.surfaces.insert(name.to_string(), ms);
@@ -752,8 +775,12 @@ fn cmd_run_color(args: &[String]) -> Result<(), String> {
         }
 
         if !events.topology_diff.is_empty() || events.explorer_reattached {
+            for lost in &events.topology_diff.removed {
+                bundle.surfaces.remove(lost);
+            }
             bundle.sync_with_host(&host)?;
             unpainted = unpainted_monitors(&host);
+            owe_new_windows_a_frame(&mut unpainted, &events.topology_diff);
         }
 
         if bundle.gpu.is_device_lost() {
@@ -860,6 +887,15 @@ pub(crate) fn unpainted_monitors(host: &DesktopHost) -> std::collections::HashSe
         .collect()
 }
 
+/// A window made while the wallpaper runs shows nothing until it is painted, paused or not.
+#[cfg(any(windows, target_os = "linux"))]
+pub(crate) fn owe_new_windows_a_frame(
+    unpainted: &mut std::collections::HashSet<String>,
+    diff: &frame_desktop_host::MonitorTopologyDiff,
+) {
+    unpainted.extend(diff.added.iter().map(|m| m.device_name.clone()));
+}
+
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub(crate) fn build_pause_policy(
     settings: &frame_scene::AppSettings,
@@ -881,6 +917,7 @@ pub(crate) fn build_pause_policy(
         pause_on_fullscreen: settings.pause_on_fullscreen,
         pause_on_maximized: settings.pause_on_maximized,
         pause_on_battery_saver: settings.pause_on_battery_saver,
+        pause_on_energy_saver: settings.pause_on_energy_saver,
         pause_on_battery: settings.pause_on_battery,
         fullscreen_scope,
         app_rules,
@@ -1028,7 +1065,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         return phase3::cmd_run_web(&web_args);
     }
 
-    let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("gpu-next-zero-copy");
+    let backend_str = parse_str_flag(flag_args, "--backend").unwrap_or("auto");
     let backend = MpvRenderBackend::parse(backend_str).ok_or_else(|| {
         format!(
             "invalid --backend `{backend_str}` (use gpu-next-zero-copy|gpu-next-copy|gpu-d3d11|software)"
@@ -1130,9 +1167,6 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             own_music::OwnMusic::start(flag_args, muted || synthetic),
         );
     };
-    // Linux has no WebView2 media path: libmpv plays videos, GIFs and still images.
-    #[cfg(target_os = "linux")]
-    let mpv_lib = MpvLibrary::load(mpv_dll).map_err(|e| e.to_string())?;
     let stop = install_ctrlc_flag()?;
 
     // Keep `libmpv` windows visible from creation (`start_hidden: false`): `vo=gpu-next` +
@@ -1149,6 +1183,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         span_all_monitors: span_all,
     })
     .map_err(|e| host_error(e, parse_str_flag(flag_args, "--monitor")))?;
+    let mut transition = crate::transition::Transition::show(flag_args, &host);
 
     let scaling_quality = if has_flag(flag_args, "--fast-scaling") {
         VideoScalingQuality::Fast
@@ -1187,6 +1222,27 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         "match windows wallpaper={} lock screen={}",
         saved_settings.sync_windows_wallpaper, saved_settings.sync_windows_lockscreen
     );
+
+    // A picture that never changes needs no player in memory.
+    #[cfg(target_os = "linux")]
+    if mpv_dll.is_none()
+        && still_picture::suits(&media_path, &player_cfg)
+        && let Some(pictures) = still_picture::Pictures::draw(&host, &media_path, scale_str)
+    {
+        let music = own_music::OwnMusic::start(flag_args, muted || synthetic);
+        let session = still_picture::Session {
+            stop: &stop,
+            max_seconds,
+            ready_event: ready_event.as_deref(),
+            other_audio: (watch_other_audio && music.is_some()).then(start_other_audio_monitor),
+            music,
+            muted,
+        };
+        return pictures.run(&mut host, session);
+    }
+    // Linux has no WebView2 media path: libmpv plays videos, GIFs and all other pictures.
+    #[cfg(target_os = "linux")]
+    let mpv_lib = MpvLibrary::load(mpv_dll).map_err(|e| e.to_string())?;
 
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     // Single-decoder sharing across compatible displays (#85) — active in both Clone mode and
@@ -1300,6 +1356,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(15));
         }
         frame_desktop_host::signal_named_event(ev);
+        transition.begin();
     }
     // Linux windows map with their first frame, so the ready event waits for it.
     #[cfg(target_os = "linux")]
@@ -1329,6 +1386,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     });
 
     while !stop.load(Ordering::Acquire) {
+        transition.tick();
         if let Some(secs) = max_seconds
             && start.elapsed() >= Duration::from_secs(secs)
         {

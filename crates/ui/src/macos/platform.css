@@ -46,7 +46,7 @@
   color: var(--text-primary);
 }
 
-/* Settings: a sidebar with eight sections, and each change applies at once (Phase 15c).
+/* Settings: a sidebar with seven sections, and each change applies at once (Phase 15c).
    The Windows tabs, panes and Save & Apply stay in the page, hidden. */
 #settings-subnav,
 #view-settings [data-settings-pane],

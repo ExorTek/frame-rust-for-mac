@@ -14,9 +14,10 @@
 
 <p align="center">
   <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&color=2ea043&label=release" alt="Latest release" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/downloads/ExorTek/frame-rust-for-mac/total?color=2ea043&label=downloads" alt="Total downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
-  <img src="https://img.shields.io/badge/platform-macOS%2014.2%2B%20(Apple%20Silicon)-black.svg" alt="Platform: macOS 14.2+ on Apple Silicon" />
-  <img src="https://img.shields.io/badge/rust-edition%202024-orange.svg" alt="Rust edition 2024" />
+  <img src="https://img.shields.io/badge/macOS-14.2%2B%20(Apple%20Silicon)-black.svg" alt="macOS 14.2 or newer on Apple Silicon" />
+  <a href="https://github.com/aliumutidiz/frame-rust"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?color=0078D4&label=upstream" alt="Upstream: aliumutidiz/frame-rust" /></a>
 </p>
 
 <p align="center">
@@ -38,7 +39,7 @@ Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://git
 
 **How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes. Shared code may differ from upstream where macOS needs it ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
-**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release). Version 3.4.0 is based on upstream v3.3.0 (`26da6f6`) plus upstream main up to `85fc3b9` ([ADR 0010](docs/adr/0010-fork-versioning.md)).
+**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release). Version 3.4.0 is based on upstream v3.3.0 (`26da6f6`) plus upstream main up to `85fc3b9`. The main branch has since been synced with upstream v3.4.0 (`fa1f1e5`) and upstream main up to `c307d76` ([ADR 0010](docs/adr/0010-fork-versioning.md)).
 
 > **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), the Linux app (experimental) starts with its [Linux user guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
 
@@ -69,13 +70,14 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 | **Video and pictures** | `MP4`, `MKV`, `WebM`, `MOV`, `AVI`, `GIF`, `PNG`, `JPG`, `WebP` through a bundled LGPL `libmpv` with VideoToolbox decoding; alignment modes and `0.25x`-`2.0x` speed |
 | **Web** | HTML/JS wallpapers with Wallpaper Engine's web API: properties, audio spectrum, media info, cursor input, FPS cap |
 | **Live2D** | Cubism 3, 4 and 5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking |
-| **Music** | A now-playing wallpaper with cover, track info, buttons and a visualizer |
+| **Music** | A now-playing wallpaper with cover, track info, buttons and a visualizer, over the built-in background or your own picture |
 
 ### On your desktop
 
 - **Try on desktop:** see a wallpaper on your real desktop first. Keep it, or it goes back by itself after a minute.
 - **Several displays:** a different wallpaper on each one, or the same on all.
-- **Playlists:** timed rotation, per display if you like, with **Next Wallpaper** and **Next Playlist** in the menu bar.
+- **Smooth transition:** the new wallpaper fades in over the old one (Settings > Display & Performance).
+- **Playlists:** opened from the library; timed rotation, per display if you like, with **Next Wallpaper** and **Next Playlist** in the menu bar.
 - **Pause rules:** a covering window, locked screen, battery, Low Power Mode, other audio playing, or per app (picked from the running apps).
 - **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume, properties and your own music (MP3, Ogg, WAV, FLAC).
 - **Extras:** hide the desktop icons when idle, decode a cloned video once for all displays (experimental), start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).

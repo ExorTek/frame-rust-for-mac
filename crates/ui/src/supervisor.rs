@@ -249,6 +249,12 @@ pub struct WallpaperSupervisor {
     /// Displaced workers by PID.
     #[cfg(target_os = "linux")]
     displaced: BTreeMap<u32, Displaced>,
+    /// The next worker fades its windows in over the ones it replaces (#181).
+    #[cfg(target_os = "macos")]
+    fade_next: bool,
+    /// When each retiring worker (by PID) was painted over, for the fade to finish first.
+    #[cfg(target_os = "macos")]
+    painted_over: BTreeMap<u32, Instant>,
     static_syncer: StaticWallpaperSyncer,
 }
 
@@ -274,6 +280,10 @@ impl WallpaperSupervisor {
             halted: false,
             #[cfg(target_os = "linux")]
             displaced: BTreeMap::new(),
+            #[cfg(target_os = "macos")]
+            fade_next: false,
+            #[cfg(target_os = "macos")]
+            painted_over: BTreeMap::new(),
             static_syncer: StaticWallpaperSyncer::new(),
         }
     }
@@ -433,6 +443,7 @@ impl WallpaperSupervisor {
             resolved_title,
             settings,
             event_name.as_deref(),
+            None,
         ) {
             Ok(slot) => slot,
             Err(err) => {
@@ -483,6 +494,7 @@ impl WallpaperSupervisor {
                     all.title.clone(),
                     settings,
                     event_name.as_deref(),
+                    None,
                 ) {
                     Ok(slot) => {
                         self.workers.insert(monitor.clone(), slot);
@@ -582,6 +594,21 @@ impl WallpaperSupervisor {
             tracing::warn!("could not resume the other displays: {err}");
         }
 
+        // Their picture is taken while they are still there, for the new one to fade from (#181).
+        #[cfg(windows)]
+        let fade_from = settings
+            .smooth_transition
+            .then(|| keep_pictures(displaced.iter().chain(split.iter())))
+            .flatten();
+        // macOS needs no picture: the old windows stay until the new ones have faded in.
+        #[cfg(target_os = "macos")]
+        let fade_from: Option<PathBuf> = None;
+        #[cfg(target_os = "macos")]
+        {
+            self.fade_next =
+                settings.smooth_transition && (!displaced.is_empty() || split.is_some());
+        }
+
         // libmpv can freeze on NVIDIA when two video workers overlap on one monitor (#91), so
         // the old ones stop before the new one starts.
         // The overlap freeze is a D3D11 flip swapchain issue; macOS keeps the overlap hand-off.
@@ -603,13 +630,19 @@ impl WallpaperSupervisor {
 
         let (event_name, ready_event) = self.new_ready_event();
         let sync_path = wallpaper_path.clone();
-        let mut slot = match self.start_slot(
+        let slot = self.start_slot(
             &key,
             wallpaper_path,
             resolved_title,
             settings,
             event_name.as_deref(),
-        ) {
+            fade_from.as_deref(),
+        );
+        #[cfg(target_os = "macos")]
+        {
+            self.fade_next = false;
+        }
+        let mut slot = match slot {
             Ok(slot) => slot,
             Err(err) => {
                 // Keep showing what was there instead of a blank screen (#86).
@@ -657,6 +690,7 @@ impl WallpaperSupervisor {
                     all.title.clone(),
                     settings,
                     event_name.as_deref(),
+                    None,
                 ) {
                     Ok(mut slot) => {
                         slot.expect_first_frame(ready_event, false);
@@ -744,10 +778,17 @@ impl WallpaperSupervisor {
         title: String,
         settings: &AppSettings,
         ready_event_name: Option<&str>,
+        fade_from: Option<&Path>,
     ) -> Result<WorkerSlot, String> {
         let quiet = self.has_sound(&wallpaper_path, key);
-        let (child, telemetry) =
-            self.spawn_worker_process(key, &wallpaper_path, settings, ready_event_name, quiet)?;
+        let (child, telemetry) = self.spawn_worker_process(
+            key,
+            &wallpaper_path,
+            settings,
+            ready_event_name,
+            quiet,
+            fade_from,
+        )?;
         Ok(WorkerSlot {
             monitor_key: key.to_string(),
             wallpaper_path,
@@ -885,7 +926,7 @@ impl WallpaperSupervisor {
             let path = self.workers[&key].wallpaper_path.clone();
             let quiet = self.has_sound(&path, &key);
             let (child, telemetry) =
-                self.spawn_worker_process(&key, &path, settings, None, quiet)?;
+                self.spawn_worker_process(&key, &path, settings, None, quiet, None)?;
             if let Some(slot) = self.workers.get_mut(&key) {
                 slot.child = Some(child);
                 slot.telemetry = telemetry;
@@ -1250,6 +1291,13 @@ impl WallpaperSupervisor {
             } else {
                 r.heirs.iter().all(|key| gone(key) || painted(key))
             };
+            // macOS: the replacement fades in over this worker's windows, which stay meanwhile.
+            #[cfg(target_os = "macos")]
+            let done = done && {
+                let now = Instant::now();
+                let since = *self.painted_over.entry(r.child.id()).or_insert(now);
+                crate::macos_worker::fade_finished(since, now)
+            };
             let timed_out = r.started_at.elapsed() >= RETIRING_WORKER_MAX_WAIT;
             let already_exited = matches!(r.child.try_wait(), Ok(Some(_)) | Err(_));
             if already_exited || done || timed_out {
@@ -1260,6 +1308,12 @@ impl WallpaperSupervisor {
             } else {
                 idx += 1;
             }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let retiring = &self.retiring;
+            self.painted_over
+                .retain(|pid, _| retiring.iter().any(|r| r.child.id() == *pid));
         }
     }
 
@@ -1483,7 +1537,14 @@ impl WallpaperSupervisor {
                 } else {
                     self.new_ready_event()
                 };
-                match self.start_slot(&s.key, s.path, s.title, settings, event_name.as_deref()) {
+                match self.start_slot(
+                    &s.key,
+                    s.path,
+                    s.title,
+                    settings,
+                    event_name.as_deref(),
+                    None,
+                ) {
                     Ok(slot) => {
                         self.workers.insert(s.key.clone(), slot);
                         started.push((s.key, event));
@@ -1539,7 +1600,14 @@ impl WallpaperSupervisor {
             let mut result = Ok(());
             for s in plan.start {
                 let (event_name, event) = self.new_ready_event();
-                match self.start_slot(&s.key, s.path, s.title, settings, event_name.as_deref()) {
+                match self.start_slot(
+                    &s.key,
+                    s.path,
+                    s.title,
+                    settings,
+                    event_name.as_deref(),
+                    None,
+                ) {
                     Ok(mut slot) => {
                         slot.expect_first_frame(event, false);
                         self.workers.insert(s.key.clone(), slot);
@@ -1778,6 +1846,7 @@ impl WallpaperSupervisor {
         settings: &AppSettings,
         ready_event_name: Option<&str>,
         quiet: bool,
+        fade_from: Option<&Path>,
     ) -> Result<(Child, SharedTelemetry), String> {
         if !self.worker_exe.is_file() {
             let msg = format!(
@@ -1808,6 +1877,13 @@ impl WallpaperSupervisor {
         }
         if let Some(ev_name) = ready_event_name {
             cmd.arg("--ready-event").arg(ev_name);
+        }
+        if let Some(dir) = fade_from {
+            cmd.arg("--fade-from").arg(dir);
+        }
+        #[cfg(target_os = "macos")]
+        if self.fade_next {
+            cmd.arg(crate::macos_worker::FADE_IN_ARG);
         }
         if effective_muted || quiet {
             cmd.arg("--mute");
@@ -2044,6 +2120,23 @@ impl WorkerSlot {
         self.ready_event = event;
         self.announce_ready = announce;
     }
+}
+
+/// Saves the pictures of the wallpaper windows of `slots` for the next worker to fade from, and
+/// returns their folder. `None` when there is nothing to show.
+#[cfg(windows)]
+fn keep_pictures<'a>(slots: impl Iterator<Item = &'a WorkerSlot>) -> Option<PathBuf> {
+    let dir = std::env::temp_dir().join(format!("frame-rust-transition-{}", std::process::id()));
+    let mut kept = false;
+    for child in slots.filter_map(|slot| slot.child.as_ref()) {
+        for picture in frame_desktop_host::transition::capture_wallpaper_windows(child.id()) {
+            match picture.save(&dir) {
+                Ok(()) => kept = true,
+                Err(err) => tracing::warn!("no transition for {}: {err}", picture.monitor),
+            }
+        }
+    }
+    kept.then_some(dir)
 }
 
 /// Returns `true` when `path` resolves to a `libmpv` video or stream wallpaper (excluding static

@@ -53,7 +53,7 @@ use crate::supervisor::WallpaperSupervisor;
 use crate::supervisor::connected_monitors;
 use crate::updater::{
     UpdateCheckResult, UpdateDownloadProgress, check_for_updates, is_portable_install,
-    launch_detached_msi_upgrade,
+    launch_detached_msi_upgrade, newest_installer,
 };
 #[cfg(not(windows))]
 use crate::window::{
@@ -924,6 +924,18 @@ impl UiApp {
     /// Runs the main Win32 + tray + IPC event loop until the user chooses Exit from the tray
     /// (or `max_seconds` expires in smoke-test mode).
     pub fn run(mut self) -> Result<(), String> {
+        // The instance guard is attached after start(). If neither relaunch nor
+        // a panel can restore a minimized launch, don't leave the UI unreachable.
+        #[cfg(target_os = "linux")]
+        if self.config.start_minimized
+            && self.config.max_seconds.is_none()
+            && self.single_instance.is_none()
+            && !self.tray.as_ref().is_some_and(SystemTrayIcon::has_host)
+        {
+            tracing::warn!("no tray host or activation socket; opening the window");
+            self.open_or_focus_window()?;
+        }
+
         let started = Instant::now();
         let mut last_telemetry = Instant::now();
         #[cfg(not(target_os = "macos"))]
@@ -949,18 +961,17 @@ impl UiApp {
                 if session.window.take_close_requested() {
                     #[cfg(any(windows, target_os = "macos"))]
                     let tray_reachable = self.tray.is_some();
-                    // A second launch brings the window back when no panel shows the icon.
+                    // Query the panel at most once. A second launch can restore the
+                    // window even if registering the tray icon itself failed.
                     #[cfg(target_os = "linux")]
-                    let tray_reachable = self.tray.as_ref().is_some_and(|tray| {
-                        let has_host = tray.has_host();
-                        if !has_host && self.single_instance.is_some() {
-                            tracing::info!("no tray host; launch frame-rust again to reopen");
-                        }
-                        has_host || self.single_instance.is_some()
-                    });
+                    let has_host = self.settings.close_to_tray
+                        && self.tray.as_ref().is_some_and(SystemTrayIcon::has_host);
+                    #[cfg(target_os = "linux")]
+                    let tray_reachable = has_host || self.single_instance.is_some();
                     if self.settings.close_to_tray && tray_reachable {
                         #[cfg(target_os = "linux")]
-                        if !self.tray.as_ref().is_some_and(SystemTrayIcon::has_host) {
+                        if !has_host {
+                            tracing::info!("no tray host; launch frame-rust again to reopen");
                             crate::linux::notify::show_close_hint_once(
                                 self.tr_ui("notify.stillRunningTitle", "frame-rust is still running"),
                                 self.tr_ui(
@@ -973,7 +984,7 @@ impl UiApp {
                         self.session = None;
                         trim_process_working_set();
                     } else {
-                        tracing::info!("window closed with close-to-tray off; exiting");
+                        tracing::info!("window closed without minimizing to tray; exiting");
                         self.running = false;
                     }
                 }
@@ -2469,9 +2480,21 @@ impl UiApp {
             UiRequest::SavePlaylists {
                 playlists,
                 active_playlist_id,
+                interval_minutes,
+                favorites_only,
+                shuffle,
             } => {
                 self.settings.playlists = playlists;
                 self.settings.active_playlist_id = active_playlist_id;
+                if let Some(mins) = interval_minutes {
+                    self.set_playlist_interval(mins);
+                }
+                if let Some(favorites_only) = favorites_only {
+                    self.settings.playlist_favorites_only = favorites_only;
+                }
+                if let Some(shuffle) = shuffle {
+                    self.settings.playlist_shuffle = shuffle;
+                }
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
                 let toast = match save_res {
@@ -2486,8 +2509,14 @@ impl UiApp {
                 };
                 self.push_state_to_ui(toast);
             }
-            UiRequest::SaveFolders { folders } => {
+            UiRequest::SaveFolders {
+                folders,
+                hide_in_all,
+            } => {
                 self.settings.library_folders = folders;
+                if let Some(hide) = hide_in_all {
+                    self.settings.hide_foldered_in_all = hide;
+                }
                 self.settings.sanitize();
                 let toast = self
                     .settings
@@ -2769,8 +2798,10 @@ impl UiApp {
                 pause_on_maximized,
                 pause_on_battery_saver,
                 pause_on_battery,
+                pause_on_energy_saver,
                 pause_free_memory,
                 wallpaper_cache,
+                smooth_transition,
                 mute_on_other_audio,
                 display_mode,
                 default_monitor,
@@ -2841,8 +2872,14 @@ impl UiApp {
                 if let Some(pb) = pause_on_battery {
                     self.settings.pause_on_battery = pb;
                 }
+                if let Some(energy) = pause_on_energy_saver {
+                    self.settings.pause_on_energy_saver = energy;
+                }
                 if let Some(pfm) = pause_free_memory {
                     self.settings.pause_free_memory = pfm;
+                }
+                if let Some(smooth) = smooth_transition {
+                    self.settings.smooth_transition = smooth;
                 }
                 if let Some(cache) = wallpaper_cache {
                     self.settings.wallpaper_cache = cache;
@@ -2917,15 +2954,7 @@ impl UiApp {
                     self.settings.include_prereleases = pre;
                 }
                 if let Some(mins) = playlist_interval_minutes {
-                    let mins = mins.min(1440);
-                    // Saving the form resends the interval; only a change restarts it.
-                    if mins != self.settings.playlist_interval_minutes {
-                        let own = &self.settings.monitor_playlists;
-                        self.playlist_last_cycles.retain(|key, _| {
-                            own.get(key).is_some_and(|c| c.interval_minutes.is_some())
-                        });
-                    }
-                    self.settings.playlist_interval_minutes = mins;
+                    self.set_playlist_interval(mins);
                 }
                 if let Some(fav_only) = playlist_favorites_only {
                     self.settings.playlist_favorites_only = fav_only;
@@ -3289,6 +3318,43 @@ impl UiApp {
             UiRequest::CancelYouTubeTask => {
                 self.yt_probe_cancel.store(true, Ordering::Release);
                 self.yt_dl_cancel.store(true, Ordering::Release);
+            }
+            UiRequest::StopMusicWallpaper => {
+                if let Ok(dir) = ensure_music_wallpaper_dir() {
+                    let norm = normalize_wallpaper_key(&dir);
+                    self.supervisor.stop_wallpaper(&norm);
+                    self.unassign_wallpaper(&norm);
+                    self.save_settings();
+                    self.sync_tray_tooltip();
+                    self.push_state_to_ui(None);
+                }
+            }
+            UiRequest::PickMusicBackground { mut music } => {
+                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let language = self.settings.language.clone();
+                if let Some(path) = pick_wallpaper_file_dialog(owner, &language) {
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    if !path.is_file()
+                        || !matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "png" | "jpg" | "jpeg" | "webp"
+                        )
+                    {
+                        self.push_state_to_ui(Some(UiToast {
+                            kind: "error".into(),
+                            message: self.tr_ui(
+                                "toast.musicBackgroundType",
+                                "Choose a PNG, JPEG or WebP picture.",
+                            ),
+                        }));
+                        return;
+                    }
+                    music.background_path = Some(path.to_string_lossy().into_owned());
+                    self.handle_ipc(UiRequest::SaveMusicSettings {
+                        music,
+                        apply_if_active: true,
+                    });
+                }
             }
             UiRequest::SaveMusicSettings {
                 music,
@@ -3749,16 +3815,17 @@ impl UiApp {
                     self.update_download_in_flight = true;
                     let tx = self.install_update_tx.clone();
                     let ptx = self.update_progress_tx.clone();
-                    let expected_size = self.latest_update.as_ref().and_then(|u| u.msi_size_bytes);
-                    let expected_sha256 = self
-                        .latest_update
-                        .as_ref()
-                        .and_then(|u| u.msi_sha256.clone());
-                    let sha256sums_url = self
-                        .latest_update
-                        .as_ref()
-                        .and_then(|u| u.sha256sums_url.clone());
+                    let found = self.latest_update.clone();
+                    let include_prereleases = self.settings.include_prereleases;
                     std::thread::spawn(move || {
+                        // A newer release may have come out since the one on screen was found.
+                        let target =
+                            newest_installer(found, check_for_updates(include_prereleases));
+                        let target = target.as_ref();
+                        let (url, msi_name) = match target.and_then(|u| u.msi_url.clone()) {
+                            Some(newest) => (newest, target.and_then(|u| u.msi_name.clone())),
+                            None => (url, msi_name),
+                        };
                         #[cfg(target_os = "macos")]
                         let download = crate::updater::download_dmg_with_progress;
                         #[cfg(not(target_os = "macos"))]
@@ -3766,9 +3833,9 @@ impl UiApp {
                         let res = download(
                             &url,
                             msi_name.as_deref(),
-                            expected_size,
-                            expected_sha256.as_deref(),
-                            sha256sums_url.as_deref(),
+                            target.and_then(|u| u.msi_size_bytes),
+                            target.and_then(|u| u.msi_sha256.as_deref()),
+                            target.and_then(|u| u.sha256sums_url.as_deref()),
                             |prog| {
                                 let _ = ptx.send(prog);
                             },
@@ -3975,6 +4042,17 @@ impl UiApp {
             pl.items.retain(|k| k != norm);
         }
         self.unassign_wallpaper(norm);
+    }
+
+    fn set_playlist_interval(&mut self, mins: u32) {
+        let mins = mins.min(1440);
+        // Saving the form resends the interval; only a change restarts it.
+        if mins != self.settings.playlist_interval_minutes {
+            let own = &self.settings.monitor_playlists;
+            self.playlist_last_cycles
+                .retain(|key, _| own.get(key).is_some_and(|c| c.interval_minutes.is_some()));
+        }
+        self.settings.playlist_interval_minutes = mins;
     }
 
     /// Moves every rotating display on to its next wallpaper (see [`rotation_targets`]).

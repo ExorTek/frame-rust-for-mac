@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak};
 
 use fontdue::layout::{
     CoordinateSystem, HorizontalAlign, Layout, LayoutSettings, TextStyle, VerticalAlign, WrapStyle,
@@ -128,6 +128,17 @@ pub enum TextAlignV {
 /// empirically verified against WE editor-authored `size` bounds on `8bitOperatorPlus8-Regular.ttf`
 /// (`25 pt` -> `120 px`) and `RobotoMono-Regular.ttf` (`6 pt` -> `33 px`, `15 px/char`).
 const WE_TEXT_PX_PER_PT: f32 = 300.0 / 72.0;
+
+/// Glyph coverage after the gamma boost of [`rasterize_text_rgba_tinted`], one entry for each of
+/// the 256 coverage values: a clock draws tens of thousands of glyph pixels every second.
+static COVERAGE_GAMMA: LazyLock<[u8; 256]> =
+    LazyLock::new(|| std::array::from_fn(|coverage| boosted_coverage(coverage as u8)));
+
+fn boosted_coverage(coverage: u8) -> u8 {
+    ((f32::from(coverage) / 255.0).powf(0.72) * 255.0)
+        .round()
+        .clamp(0.0, 255.0) as u8
+}
 
 /// Configuration extracted from a `scene.json` `Text` object.
 #[derive(Debug, Clone)]
@@ -1041,7 +1052,11 @@ fn measure_unwrapped_text(font: &Font, cfg: &TextLayerConfig, text: &str) -> (f3
     let mut max_x = 0.0f32;
     let mut max_y = layout.height();
     for g in layout.glyphs() {
-        max_x = max_x.max(g.x + g.width as f32);
+        // Wrapping counts a glyph's whole advance, which ends right of what it draws. In large text
+        // that space is wider than any fixed margin, and the last word moved to a second line.
+        let metrics = fonts_storage[g.font_index].metrics_indexed(g.key.glyph_index, g.key.px);
+        let advance_end = g.x - metrics.xmin as f32 + metrics.advance_width;
+        max_x = max_x.max(g.x + g.width as f32).max(advance_end);
         max_y = max_y.max(g.y + g.height as f32);
     }
     (max_x, max_y)
@@ -1159,6 +1174,7 @@ fn rasterize_text_rgba_tinted(
         append_text_with_fallback(&mut layout, &fonts, &trimmed, px_size);
     }
 
+    let coverage_gamma = &*COVERAGE_GAMMA;
     for glyph in layout.glyphs() {
         if glyph.width == 0 || glyph.height == 0 {
             continue;
@@ -1184,9 +1200,7 @@ fn rasterize_text_rgba_tinted(
                 }
                 // Apply DirectWrite-style gamma boost so thin light-on-dark glyphs (`RobotoMono`)
                 // retain full stroke weight through post-processing / ACES tonemapping.
-                let cov_gamma = ((f32::from(cov) / 255.0).powf(0.72) * 255.0)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
+                let cov_gamma = coverage_gamma[usize::from(cov)];
                 let dst_idx = (py as usize * w + px as usize) * 4;
                 if cfg.opaque_background {
                     let a = f32::from(cov_gamma) / 255.0;
@@ -1455,4 +1469,43 @@ fn clear_pixels_around_text_carry_the_text_colour() {
     let pixels = rgba.as_chunks::<4>().0;
     assert!(pixels.iter().any(|px| px[3] > 200), "the letter is drawn");
     assert!(pixels.iter().all(|px| px[..3] == [255, 255, 255]));
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn large_text_as_wide_as_it_measures_stays_on_one_line() {
+    let Some(bytes) = load_system_font_candidates(&[r"C:\Windows\Fonts\arial.ttf"]) else {
+        return;
+    };
+    let font = Font::from_bytes(bytes, FontSettings::default()).expect("latin font");
+    let cfg = TextLayerConfig {
+        initial_text: String::new(),
+        box_size: [64.0, 64.0],
+        padding: 0.0,
+        point_size: 136.0,
+        align_h: TextAlignH::Center,
+        align_v: TextAlignV::Center,
+        max_width: None,
+        max_rows: None,
+        use_ellipsis: false,
+        opaque_background: false,
+        bg_color: [0.0; 3],
+    };
+    let (width, height) = measure_unwrapped_text(&font, &cfg, "26 DEC 2026");
+    // As wide as the measure says: a second line would not fit and would leave the middle empty.
+    let (width, height) = (width.ceil() as u32 + 1, height.ceil() as u32 + 1);
+    let mut rgba = vec![0u8; (width * height * 4) as usize];
+    rasterize_text_rgba(&font, &cfg, "26 DEC 2026", width, height, &mut rgba);
+    let drawn_in_columns = |from: u32, to: u32| {
+        (0..height).any(|y| (from..to).any(|x| rgba[((y * width + x) * 4 + 3) as usize] > 200))
+    };
+    // On one line the text reaches both sides; wrapped, its lines are centred and shorter.
+    assert!(
+        drawn_in_columns(0, width / 16),
+        "the first digit is at the left"
+    );
+    assert!(
+        drawn_in_columns(width - width / 16, width),
+        "the last digit is at the right"
+    );
 }

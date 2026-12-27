@@ -58,9 +58,9 @@ pub use window::{Synthetic24h2Host, WallpaperWindow};
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    DesktopHost, FrameLink, ShortClicks, SystemTrayIcon, TrayLabels, WallpaperWindow,
-    enable_per_monitor_dpi_awareness, enumerate_monitors, trim_process_working_set,
-    trim_webview_children_working_sets, wake_main_loop,
+    DesktopHost, FrameLink, REVEAL_FADE_SECONDS, ShortClicks, SystemTrayIcon, TrayLabels,
+    WallpaperWindow, enable_per_monitor_dpi_awareness, enumerate_monitors, set_reveal_fade,
+    trim_process_working_set, trim_webview_children_working_sets, wake_main_loop,
 };
 
 #[cfg(target_os = "linux")]

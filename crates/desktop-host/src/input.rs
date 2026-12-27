@@ -234,56 +234,17 @@ pub fn decode_raw_mouse(lparam: LPARAM) -> RawMouse {
     }
 }
 
-#[cfg(windows)]
-#[inline]
-fn utf16_eq_ascii(units: &[u16], ascii: &str) -> bool {
-    let bytes = ascii.as_bytes();
-    units.len() == bytes.len()
-        && units
-            .iter()
-            .zip(bytes.iter())
-            .all(|(&u, &b)| u == u16::from(b))
+/// Top-level windows that make up the desktop. The wallpaper's own, and its stand-in in tests, are
+/// part of it.
+#[cfg(any(windows, test))]
+fn is_desktop_root(cls: &str) -> bool {
+    matches!(cls, "Progman" | "WorkerW")
+        || cls.starts_with("FrameRustWallpaperWindow")
+        || cls.starts_with("FrameRustSynthetic24h2")
 }
 
-#[cfg(windows)]
-#[inline]
-fn utf16_starts_with_ascii(units: &[u16], ascii: &str) -> bool {
-    let bytes = ascii.as_bytes();
-    units.len() >= bytes.len()
-        && units
-            .iter()
-            .zip(bytes.iter())
-            .all(|(&u, &b)| u == u16::from(b))
-}
-
-#[cfg(windows)]
-fn hwnd_is_desktop_class(hwnd: HWND) -> bool {
-    let mut buf = [0u16; 128];
-    // SAFETY: `buf` is valid writable UTF-16 memory for `GetClassNameW`.
-    let len = unsafe { GetClassNameW(hwnd, &mut buf) } as usize;
-    let cls = &buf[..len];
-    utf16_eq_ascii(cls, "SysListView32")
-        || utf16_eq_ascii(cls, "SHELLDLL_DefView")
-        || utf16_eq_ascii(cls, "WorkerW")
-        || utf16_eq_ascii(cls, "Progman")
-        || utf16_eq_ascii(cls, "DirectUIHWND")
-        || utf16_eq_ascii(cls, "FolderView")
-        || utf16_starts_with_ascii(cls, "FrameRustWallpaperWindow")
-}
-
-#[cfg(test)]
-fn is_desktop_class(cls: &str) -> bool {
-    matches!(
-        cls,
-        "SysListView32"
-            | "SHELLDLL_DefView"
-            | "WorkerW"
-            | "Progman"
-            | "DirectUIHWND"
-            | "FolderView"
-    ) || cls.starts_with("FrameRustWallpaperWindow")
-}
-
+/// `true` when the pointer is over the desktop. Decided by the top-level window: the list of files
+/// in File Explorer has the same window classes as the desktop icons.
 #[cfg(windows)]
 fn is_point_over_desktop(pt: POINT) -> bool {
     // SAFETY: `WindowFromPoint` returns the window under `pt` (or null).
@@ -291,17 +252,15 @@ fn is_point_over_desktop(pt: POINT) -> bool {
     if hwnd.0.is_null() {
         return false;
     }
-    if hwnd_is_desktop_class(hwnd) {
-        return true;
-    }
-    // On Windows 11 24H2, desktop shell surfaces can introduce child windows nested inside
-    // `Progman` or `WorkerW`; verify the top-level ancestor as well.
     // SAFETY: `hwnd` is a non-null window handle returned by `WindowFromPoint`.
     let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
-    if !root.0.is_null() && root != hwnd {
-        return hwnd_is_desktop_class(root);
+    if root.0.is_null() {
+        return false;
     }
-    false
+    let mut buf = [0u16; 128];
+    // SAFETY: `buf` is valid writable UTF-16 memory for `GetClassNameW`.
+    let len = unsafe { GetClassNameW(root, &mut buf) }.max(0) as usize;
+    is_desktop_root(&String::from_utf16_lossy(&buf[..len]))
 }
 
 #[cfg(test)]
@@ -346,14 +305,13 @@ mod tests {
     }
 
     #[test]
-    fn recognizes_win10_win11_24h2_and_embedded_wallpaper_desktop_classes() {
-        assert!(is_desktop_class("SysListView32"));
-        assert!(is_desktop_class("SHELLDLL_DefView"));
-        assert!(is_desktop_class("Progman"));
-        assert!(is_desktop_class("WorkerW"));
-        assert!(is_desktop_class("FolderView"));
-        assert!(is_desktop_class("FrameRustWallpaperWindow_1"));
-        assert!(!is_desktop_class("Chrome_WidgetWin_1"));
-        assert!(!is_desktop_class("Notepad"));
+    fn only_the_desktop_itself_counts_as_desktop() {
+        assert!(is_desktop_root("Progman"));
+        assert!(is_desktop_root("WorkerW"));
+        assert!(is_desktop_root("FrameRustWallpaperWindow_1"));
+        // File Explorer, whose list of files has the classes of the desktop icons.
+        assert!(!is_desktop_root("CabinetWClass"));
+        assert!(!is_desktop_root("Chrome_WidgetWin_1"));
+        assert!(!is_desktop_root("Shell_TrayWnd"));
     }
 }

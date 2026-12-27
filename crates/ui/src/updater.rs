@@ -155,6 +155,20 @@ pub fn parse_semver(raw: &str) -> Option<SemVer> {
     })
 }
 
+/// The installer to download: that of `latest`, asked for just before installing, if it has one.
+/// Otherwise that of `found`, which may be from hours ago and behind by a release (#254).
+#[must_use]
+pub fn newest_installer(
+    found: Option<UpdateCheckResult>,
+    latest: UpdateCheckResult,
+) -> Option<UpdateCheckResult> {
+    if latest.update_available && latest.msi_url.is_some() {
+        Some(latest)
+    } else {
+        found
+    }
+}
+
 /// GitHub API path of the release check for `owner/name`: `/releases/latest` (the newest stable
 /// release), or the release list when pre-releases are included.
 #[must_use]
@@ -248,6 +262,22 @@ fn without_installer(mut result: UpdateCheckResult) -> UpdateCheckResult {
     result
 }
 
+/// What the update window shows of a release's notes: the summary they open with, or, if they
+/// open with a heading, their first lines without headings.
+fn summarize_notes(body: &str) -> String {
+    const LINES: usize = 12;
+    let lines = || body.lines().map(str::trim).filter(|line| !line.is_empty());
+    let heading = |line: &str| line.starts_with('#');
+    let mut summary: Vec<&str> = lines()
+        .take_while(|line| !heading(line))
+        .take(LINES)
+        .collect();
+    if summary.is_empty() {
+        summary = lines().filter(|line| !heading(line)).take(LINES).collect();
+    }
+    summary.join("\n")
+}
+
 /// Parses a GitHub Releases API JSON payload and compares it against `current_version`.
 #[must_use]
 pub fn parse_github_release_json(json: &str, current_version: &str) -> UpdateCheckResult {
@@ -301,14 +331,7 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
         .and_then(|a| a.digest.as_deref())
         .and_then(parse_github_sha256_digest);
 
-    let summary_notes: String = parsed
-        .body
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .take(8)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let summary_notes = summarize_notes(&parsed.body);
 
     UpdateCheckResult {
         current_version: current_version.to_string(),
@@ -339,11 +362,14 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
 #[cfg(any(windows, target_os = "macos"))]
 #[must_use]
 pub fn is_portable_install() -> bool {
-    let Ok(exe) = std::env::current_exe() else {
-        return false;
-    };
+    std::env::current_exe().is_ok_and(|exe| is_portable_exe(&exe))
+}
+
+/// Whether the program at `exe` is outside the directories the installer uses.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn is_portable_exe(exe: &Path) -> bool {
     is_portable_exe_path(
-        &exe,
+        exe,
         std::env::var_os("LOCALAPPDATA").as_deref(),
         std::env::var_os("ProgramFiles").as_deref(),
     )
@@ -1293,5 +1319,33 @@ mod tests {
         assert!(stages.iter().any(|s| s == "verifying"));
         assert!(stages.iter().any(|s| s == "launching"));
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_installer_is_the_newest_one_at_the_moment_of_installing() {
+        let release = |version: &str| {
+            let json = format!(
+                r#"{{"tag_name":"v{version}","html_url":"https://github.com/aliumutidiz/frame-rust/releases/tag/v{version}","assets":[{{"name":"a.msi","browser_download_url":"https://github.com/aliumutidiz/frame-rust/releases/download/v{version}/a.msi","size":1}}]}}"#
+            );
+            parse_github_release_json(&json, "1.0.0")
+        };
+        let version = |result: Option<UpdateCheckResult>| result.and_then(|r| r.latest_version);
+        let found = release("2.0.0");
+        let newer = newest_installer(Some(found.clone()), release("3.0.0"));
+        assert_eq!(version(newer), release("3.0.0").latest_version);
+        // Offline at that moment: what was found earlier still installs.
+        let offline = parse_github_release_json("not json", "1.0.0");
+        let kept = newest_installer(Some(found.clone()), offline);
+        assert_eq!(version(kept), found.latest_version);
+    }
+
+    #[test]
+    fn the_notes_shown_end_before_the_first_section() {
+        let notes = "Thanks all.\n\n- fades\n- playlists\n\n## New\n\n- details";
+        assert_eq!(summarize_notes(notes), "Thanks all.\n- fades\n- playlists");
+        assert_eq!(
+            summarize_notes("## Fixed\n- a\n## Changed\n- b"),
+            "- a\n- b"
+        );
     }
 }

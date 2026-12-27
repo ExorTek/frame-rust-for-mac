@@ -7,9 +7,23 @@ use std::collections::HashMap;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// Line a worker prints once its first frame is up.
 pub(crate) const READY_LINE: &str = "frame-ready";
+
+/// Worker flag: fade the windows in over the wallpaper they replace (#181). The worker side is
+/// `FADE_IN_ARG` in `crates/tools/src/macos.rs`.
+pub(crate) const FADE_IN_ARG: &str = "--fade-in";
+
+/// How long a replaced worker stays after its successor painted: the 700 ms fade of
+/// `frame_desktop_host::reveal_fade` plus a margin for the window server.
+const FADE_HOLD: Duration = Duration::from_millis(800);
+
+/// Whether a worker painted over at `since` may stop at `now`.
+pub(crate) fn fade_finished(since: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(since) >= FADE_HOLD
+}
 
 /// Line a worker prints when its audio capture only hears silence.
 pub(crate) const SILENT_AUDIO_LINE: &str = "frame-audio-silent";
@@ -140,5 +154,15 @@ mod tests {
         drop(second);
         // A late line from a worker whose event is gone is ignored.
         signal("test-ready-2");
+    }
+
+    #[test]
+    fn a_painted_over_worker_stays_for_the_fade() {
+        let since = Instant::now();
+        assert!(!fade_finished(since, since));
+        assert!(!fade_finished(since, since + Duration::from_millis(700)));
+        assert!(fade_finished(since, since + FADE_HOLD));
+        // A clock read before `since` is no reason to stop.
+        assert!(!fade_finished(since + FADE_HOLD, since));
     }
 }
