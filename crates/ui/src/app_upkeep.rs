@@ -110,6 +110,12 @@ impl UiApp {
             {
                 tray.notify("frame-rust", &message);
             }
+            #[cfg(target_os = "macos")]
+            if self.session.is_none()
+                && let Some(tray) = &self.tray
+            {
+                tray.notify(crate::platform::DISPLAY_NAME, &message);
+            }
             toast = Some(UiToast {
                 kind: "info".into(),
                 message,

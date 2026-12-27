@@ -8,6 +8,7 @@ mod host;
 mod idle;
 mod input;
 mod monitor;
+mod notify;
 mod pause;
 mod tray;
 mod window;

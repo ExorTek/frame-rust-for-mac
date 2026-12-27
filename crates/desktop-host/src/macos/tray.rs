@@ -177,9 +177,19 @@ impl SystemTrayIcon {
         }
     }
 
-    /// Drains the commands chosen from the menu since the last call.
+    /// Drains the commands chosen from the menu, or by a click on a banner, since the last call.
     pub fn poll_commands(&mut self) -> Vec<TrayCommand> {
-        std::mem::take(&mut *self.target.ivars().borrow_mut())
+        let mut commands = std::mem::take(&mut *self.target.ivars().borrow_mut());
+        if super::notify::take_open_ui_click() {
+            commands.push(TrayCommand::OpenUi);
+        }
+        commands
+    }
+
+    /// Shows a Notification Center banner; a click on it opens the manager like
+    /// [`TrayCommand::OpenUi`].
+    pub fn notify(&self, title: &str, message: &str) {
+        super::notify::post(self.mtm, title, message);
     }
 
     fn rebuild_menu(&self) {
