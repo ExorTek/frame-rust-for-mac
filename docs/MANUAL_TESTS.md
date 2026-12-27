@@ -218,6 +218,19 @@ wallpaper click, the windows also move aside.
 - [ ] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
 - [ ] **Displays**: two displays both draw; plugging and unplugging one works.
 
+### MediaRemote (2026-12-27, ADR 0003)
+Packaged app; `pgrep -fl frame_mediaremote_run` shows the perl helper under the worker.
+- [x] **YouTube Music web app**: cover, title, artist and progress appear, the source reads
+  "YouTube Music", and play/pause and next work. 2026-12-27, one display, Chrome web app.
+- [ ] **YouTube Music tab**: the same with a `music.youtube.com` tab in Chrome or Safari.
+- [ ] **Plain video**: a YouTube video in a Chrome tab, with no YouTube Music tab, reads "Chrome".
+- [ ] **Spotify**: the cover appears; the buttons work.
+- [ ] **Music**: the cover appears; the buttons work.
+- [ ] **Exclude browsers**: with browsers excluded, a browser source shows nothing.
+- [x] **Fallback**: without `Contents/Frameworks/libframe_mediaremote.dylib` no perl helper starts
+  and the AppleScript path runs. 2026-12-27.
+- [x] **Exit**: stopping the worker ends the helper. 2026-12-27.
+
 ---
 
 ## macOS Phase 8: packaging and release
@@ -898,3 +911,12 @@ fork releases newer than the installed one.
   large text stays on one line.
 - [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
   Music wallpaper each start.
+- [ ] **Focus after Apply** (packaged app): after **Apply**, **Reapply** or **Stop** the manager
+  window stays key (coloured traffic lights), and the next click acts at once. The worker is
+  `Contents/Helpers/frame-tools` (ADR 0007). It does not show in Activity Monitor as a second
+  "Frame Rust".
+  2026-12-27, one display: with the worker in `Contents/MacOS` the worker became the front app
+  after each Apply (`lsappinfo front`). With the worker in `Contents/Helpers` and the prohibited
+  activation policy, the manager stayed the front app after applying a scene, a video and a web
+  wallpaper. The first click after each Apply acted, and every new window faded to alpha 1. The
+  wallpaper restored at launch shows. **Stop** was not tried.
