@@ -1039,7 +1039,7 @@ impl UiApp {
                     // The worker rewinds its own player, so nothing on screen blinks (#94).
                     #[cfg(windows)]
                     HotkeyAction::Replay => self.supervisor.replay(),
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     HotkeyAction::Custom(at) => self.run_shortcut(at),
                 }
             }
@@ -1844,6 +1844,11 @@ impl UiApp {
         let config =
             frame_scene::resolve_we_assets_dir(self.settings.we_assets_override.as_deref())
                 .and_then(|assets| Some(assets.parent()?.join("config.json")));
+        // macOS: the scene files are often copied without the settings next to them.
+        #[cfg(target_os = "macos")]
+        let config = config
+            .filter(|path| path.is_file())
+            .or_else(|| crate::window::pick_we_config_dialog(&self.settings.language));
         let Some(config) = config.filter(|path| path.is_file()) else {
             return toast(
                 "error",
@@ -2604,7 +2609,7 @@ impl UiApp {
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
                 // A deleted playlist takes its shortcuts with it.
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 self.sync_shortcuts();
                 let toast = match save_res {
                     Ok(()) => Some(UiToast {
@@ -2622,9 +2627,9 @@ impl UiApp {
                 self.settings.shortcuts = shortcuts;
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 let taken = self.sync_shortcuts();
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, target_os = "macos")))]
                 let taken: Vec<String> = Vec::new();
                 let toast = match save_res {
                     Err(message) => Some(UiToast {
@@ -4081,14 +4086,14 @@ impl UiApp {
         if let Some(hotkeys) = self.hotkeys.as_mut() {
             hotkeys.set_replay(self.settings.has_play_limits());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         for keys in self.sync_shortcuts() {
             tracing::debug!("global hotkey {keys} already in use by another app; skipping");
         }
     }
 
     /// Takes the user's own shortcuts anew and returns those another program has.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn sync_shortcuts(&mut self) -> Vec<String> {
         let keys: Vec<String> = self
             .settings
@@ -4102,7 +4107,7 @@ impl UiApp {
     }
 
     /// Does what the user's shortcut at `at` is for.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn run_shortcut(&mut self, at: usize) {
         let Some(keys) = self.hotkeys.as_ref().and_then(|h| h.custom_keys(at)) else {
             return;

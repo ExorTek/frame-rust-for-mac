@@ -649,6 +649,7 @@
   "mac.appRules.pick": "Выберите запущенное приложение",
   "mac.appRules.refresh": "Обновить",
   "mac.appRules.placeholder": "Bundle ID, напр. com.apple.Safari",
+  "mac.weImport.pick": "Выберите config.json Wallpaper Engine",
   "steam.bar.installing": "Подготовка загрузчика Steam (только при первом запуске)…",
   "steam.title": "Steam Workshop",
   "steam.signIn": "Войти через Steam",

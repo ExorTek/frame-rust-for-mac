@@ -225,10 +225,10 @@
       [null, "", ["#app-rules-list"]],
     ]],
     ["shortcuts", "mac.settings.section.shortcuts", "Shortcuts", [
-      [null, "", ["#set-global-hotkeys", ".hotkey-legend-card"]],
+      [null, "", ["#set-global-hotkeys", ".hotkey-legend-card", "#shortcut-list"]],
     ]],
     ["library", "mac.settings.section.library", "Library", [
-      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#hidden-wallpapers-card"]],
+      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#btn-we-import", "#hidden-wallpapers-card"]],
     ]],
     ["updates", "mac.settings.section.updates", "Updates & About", [
       ["settings.group.updates", "Updates & Diagnostics", ["#set-check-updates", "#set-include-prereleases", "#btn-open-logs", "@config"]],
@@ -274,9 +274,31 @@
     return el && (el.closest(".win-setting-card") || el);
   }
 
+  /** `Ctrl+Alt+Shift+K` as a Mac shows it: ⌃⌥⇧K. The saved keys keep their shared names. */
+  function macKeysLabel(keys) {
+    return keys.replace("Ctrl+", "\u2303").replace("Alt+", "\u2325").replace("Shift+", "\u21E7");
+  }
+
+  /** The user's own shortcuts are drawn by `app.js`; their key buttons get Mac symbols. */
+  function relabelShortcutKeys() {
+    const list = document.getElementById("shortcut-list");
+    if (!list) return;
+    const relabel = () => {
+      for (const button of list.querySelectorAll(".shortcut-keys")) {
+        const text = button.textContent;
+        if (!text.includes(" + ")) continue;
+        const label = macKeysLabel(text.split(" + ").join("+"));
+        if (label !== text) button.textContent = label;
+      }
+    };
+    new MutationObserver(relabel).observe(list, { childList: true, subtree: true, characterData: true });
+    relabel();
+  }
+
   function setupMacSettingsLayout() {
     const subnav = document.getElementById("settings-subnav");
     if (!subnav) return;
+    relabelShortcutKeys();
     const layout = document.createElement("div");
     layout.className = "mac-settings";
     const nav = document.createElement("nav");

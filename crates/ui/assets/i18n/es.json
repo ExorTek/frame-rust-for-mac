@@ -917,6 +917,7 @@
   "mac.appRules.pick": "Elige una app en ejecución",
   "mac.appRules.refresh": "Actualizar",
   "mac.appRules.placeholder": "ID de paquete, p. ej., com.apple.Safari",
+  "mac.weImport.pick": "Elige el config.json de Wallpaper Engine",
   "steam.bar.installing": "Preparando el descargador de Steam (solo la primera vez)…",
   "steam.title": "Steam Workshop",
   "steam.signIn": "Iniciar sesión con Steam",

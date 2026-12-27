@@ -375,6 +375,20 @@ pub fn pick_music_file_dialog(_owner: Option<DialogOwner>, language: &str) -> Op
     )
 }
 
+/// Asks for Wallpaper Engine's `config.json`, which holds its folders and playlists.
+#[must_use]
+pub fn pick_we_config_dialog(language: &str) -> Option<PathBuf> {
+    open_panel(
+        false,
+        crate::i18n::tr_or(
+            language,
+            "mac.weImport.pick",
+            "Choose Wallpaper Engine's config.json",
+        ),
+        &["json"],
+    )
+}
+
 /// Asks for a folder.
 #[must_use]
 pub fn pick_folder_dialog(_owner: Option<DialogOwner>, title: &str) -> Option<PathBuf> {

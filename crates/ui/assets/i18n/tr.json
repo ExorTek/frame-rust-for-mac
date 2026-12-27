@@ -915,6 +915,7 @@
   "mac.appRules.pick": "Çalışan bir uygulama seçin",
   "mac.appRules.refresh": "Yenile",
   "mac.appRules.placeholder": "Paket kimliği, ör. com.apple.Safari",
+  "mac.weImport.pick": "Wallpaper Engine'in config.json dosyasını seçin",
   "steam.bar.installing": "Steam indiricisi hazırlanıyor (yalnızca ilk kullanımda)…",
   "steam.title": "Steam Atölyesi",
   "steam.signIn": "Steam ile Giriş Yap",
