@@ -372,6 +372,41 @@ mod tests {
         assert_eq!(ORIGIN, format!("{}/", crate::protocol::UI_ORIGIN));
     }
 
+    /// The section list of `platform.js`: everything between `MAC_SETTINGS_SECTIONS` and `];`.
+    fn settings_sections() -> &'static str {
+        let start = JS.find("MAC_SETTINGS_SECTIONS = [").expect("section list");
+        let end = JS[start..].find("\n  ];").expect("end of the section list");
+        &JS[start..start + end]
+    }
+
+    #[test]
+    fn the_settings_sidebar_places_every_macos_setting() {
+        let page = include_str!("../../assets/index.html");
+        let sections = settings_sections();
+        for id in sections
+            .split('"')
+            .filter_map(|part| part.strip_prefix('#'))
+        {
+            // The page, or a macOS fragment added to it.
+            let found = format!("id=\"{id}\"");
+            assert_eq!(
+                page.matches(&found).count() + HTML.matches(&found).count(),
+                1,
+                "`#{id}`"
+            );
+        }
+        // Settings left in the hidden Windows panes cannot be reached on macOS.
+        assert!(
+            sections.contains("\"#set-pause-free-mem\""),
+            "the free-memory card has no section"
+        );
+    }
+
+    #[test]
+    fn span_is_offered_on_macos() {
+        assert!(!CSS.contains(r#"[data-display-mode="span"]"#));
+    }
+
     #[test]
     fn every_fragment_has_one_anchor_in_the_page() {
         let page = include_str!("../../assets/index.html");
