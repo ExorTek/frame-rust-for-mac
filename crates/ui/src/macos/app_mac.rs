@@ -36,6 +36,7 @@ fn language_for(preferred: &str) -> &'static str {
     match preferred.split('-').next() {
         Some("zh") => "zh-CN",
         Some("tr") => "tr",
+        Some("fa") => "fa",
         Some("ru") => "ru",
         _ => "en",
     }
@@ -123,6 +124,7 @@ mod tests {
         assert_eq!(language_for("ru"), "ru");
         assert_eq!(language_for("zh-Hans-CN"), "zh-CN");
         assert_eq!(language_for("tr-TR"), "tr");
+        assert_eq!(language_for("fa-IR"), "fa");
         assert_eq!(language_for("de-DE"), "en");
         assert_eq!(language_for(""), "en");
     }

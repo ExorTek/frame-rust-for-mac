@@ -222,6 +222,7 @@ mod tests {
                 ("zh-CN", zh_cn_catalog()),
                 ("es", es_catalog()),
                 ("ar", ar_catalog()),
+                ("fa", fa_catalog()),
                 ("ru", ru_catalog()),
             ] {
                 assert!(catalog.contains_key(key), "{language} catalog misses {key}");
@@ -254,6 +255,7 @@ mod tests {
             ("zh-CN", zh_cn_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("fa", fa_catalog()),
             ("ru", ru_catalog()),
         ] {
             for key in [
@@ -273,6 +275,7 @@ mod tests {
             ("tr", tr_catalog()),
             ("es", es_catalog()),
             ("ar", ar_catalog()),
+            ("fa", fa_catalog()),
             ("ru", ru_catalog()),
         ] {
             for key in [
