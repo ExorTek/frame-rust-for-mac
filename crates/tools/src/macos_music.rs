@@ -122,23 +122,26 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
+    let mut stale_layers = StaleLayers::default();
     let mut clock = FrameClock::new(&host, fps.clamp(1, 120));
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if !events.topology_diff.is_empty() {
             clock.relink(host);
         }
-        if recover(
+        let rebuilt = recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
             || build(host),
             &mut budget,
             started,
-        )? {
+        )?;
+        let b = current(&mut bundle)?;
+        if rebuilt {
             // The new renderer has no track yet.
             media_revision = 0;
+            stale_layers.mark(b.targets.keys().cloned());
         }
-        let b = current(&mut bundle)?;
         b.sync(host, events)?;
         let GpuBundle {
             shared,
@@ -227,6 +230,7 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
         })?;
         let (gpu, targets) = (&b.gpu, &b.targets);
         reveal.update(host, targets.values().all(|t| t.drawn));
+        stale_layers.sweep(host, |name| targets.get(name).map(|t| t.drawn));
         if !continuous || all_paused || gpu.is_device_lost() {
             clock.idle();
         }

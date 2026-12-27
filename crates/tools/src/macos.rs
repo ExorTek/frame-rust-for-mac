@@ -131,71 +131,65 @@ fn run_image(
         return run_image_span(path, fit, flip, zoom, options);
     }
     let stop = options.stop_flag()?;
-    // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
+    // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
     let mut music = AddedMusic::start(options);
     // A still image never pauses; only added music follows the pause rules.
     host.set_pause_sampling(music.is_some());
-
-    let config = GpuContextConfig::default();
-    let instance = GpuContext::create_instance(config);
-    let mut raw = Vec::new();
-    for window in host.windows() {
-        raw.push((
-            window.monitor().device_name.clone(),
-            create_surface(&instance, window)?,
-        ));
-    }
-    let first = raw.first().map(|(_, s)| s);
-    let gpu = GpuContext::new(instance, first, config).map_err(|e| e.to_string())?;
-
-    // One entry per monitor: the surface and whether it still needs a frame.
-    let mut surfaces: HashMap<String, (ImageSurface, bool)> = HashMap::new();
-    for (name, surface) in raw {
-        let window = find(&host, &name).ok_or("window disappeared during setup")?;
-        surfaces.insert(name, (configure(&gpu, surface, window)?, true));
-    }
-    let format = surfaces
-        .values()
-        .next()
-        .map(|(s, _)| s.format())
-        .ok_or("no monitor surface")?;
-    let wallpaper = ImageWallpaper::load(&gpu, path, format).map_err(|e| e.to_string())?;
+    let mut bundle = Some(ImageBundle::build(&host, path)?);
 
     println!(
         "Image wallpaper `{}` on {} monitor(s). Press Ctrl-C to stop.",
         path.display(),
-        surfaces.len()
+        current(&mut bundle)?.surfaces.len()
     );
     print_monitors(&host);
 
     let mut reveal = Reveal::new(options);
+    let mut budget = RebuildBudget::default();
+    let mut stale_layers = StaleLayers::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+        let rebuilt = recover(
+            &mut bundle,
+            |b| b.gpu.is_device_lost(),
+            || ImageBundle::build(host, path),
+            &mut budget,
+            Instant::now(),
+        )?;
+        let ImageBundle {
+            surfaces,
+            wallpaper,
+            gpu,
+        } = current(&mut bundle)?;
+        if rebuilt {
+            stale_layers.mark(surfaces.keys().cloned());
+        }
         for name in &events.topology_diff.removed {
             surfaces.remove(name);
         }
         for monitor in &events.topology_diff.updated {
             if let Some((surface, dirty)) = surfaces.get_mut(&monitor.device_name) {
-                surface.resize(&gpu, monitor.bounds.width(), monitor.bounds.height());
+                surface.resize(gpu, monitor.bounds.width(), monitor.bounds.height());
                 *dirty = true;
             }
         }
         for monitor in &events.topology_diff.added {
             if let Some(window) = find(host, &monitor.device_name) {
                 let surface = create_surface(gpu.instance(), window)?;
-                let surface = configure(&gpu, surface, window)?;
+                let surface = configure(gpu, surface, window)?;
                 surfaces.insert(monitor.device_name.clone(), (surface, true));
             }
         }
         for (surface, dirty) in surfaces.values_mut() {
             if *dirty {
                 *dirty = !surface
-                    .present(&gpu, &wallpaper, fit, flip, zoom)
+                    .present(gpu, wallpaper, fit, flip, zoom)
                     .map_err(|e: RenderError| e.to_string())?;
             }
         }
         let drawn = surfaces.values().all(|(_, dirty)| !*dirty);
         reveal.update(host, drawn);
+        stale_layers.sweep(host, |name| surfaces.get(name).map(|(_, dirty)| !*dirty));
         let idle_wait = if let Some(music) = music.as_mut() {
             music.update(events);
             IMAGE_MUSIC_WAIT
@@ -204,6 +198,49 @@ fn run_image(
         };
         Ok(if drawn { idle_wait } else { POLL })
     })
+}
+
+/// The GPU state of [`run_image`], built again after a device loss.
+struct ImageBundle {
+    // Fields drop in order: the surfaces and the image go before the device.
+    /// One entry per monitor: the surface and whether it still needs a frame.
+    surfaces: HashMap<String, (ImageSurface, bool)>,
+    wallpaper: ImageWallpaper,
+    gpu: GpuContext,
+}
+
+impl ImageBundle {
+    /// One GPU context, a surface per display of `host` and the image at `path`.
+    fn build(host: &DesktopHost, path: &Path) -> Result<Self, String> {
+        let config = GpuContextConfig::default();
+        let instance = GpuContext::create_instance(config);
+        let mut raw = Vec::new();
+        for window in host.windows() {
+            raw.push((
+                window.monitor().device_name.clone(),
+                create_surface(&instance, window)?,
+            ));
+        }
+        let first = raw.first().map(|(_, s)| s);
+        let gpu = GpuContext::new(instance, first, config).map_err(|e| e.to_string())?;
+
+        let mut surfaces = HashMap::new();
+        for (name, surface) in raw {
+            let window = find(host, &name).ok_or("window disappeared during setup")?;
+            surfaces.insert(name, (configure(&gpu, surface, window)?, true));
+        }
+        let format = surfaces
+            .values()
+            .next()
+            .map(|(s, _)| s.format())
+            .ok_or("no monitor surface")?;
+        let wallpaper = ImageWallpaper::load(&gpu, path, format).map_err(|e| e.to_string())?;
+        Ok(Self {
+            surfaces,
+            wallpaper,
+            gpu,
+        })
+    }
 }
 
 /// A still image across every display (span mode): drawn once into the shared picture, then
@@ -215,28 +252,44 @@ fn run_image_span(
     zoom: f32,
     options: &RunOptions,
 ) -> Result<(), String> {
+    let build = |host: &DesktopHost| -> Result<GpuBundle<ImageWallpaper>, String> {
+        let (gpu, targets) = scene_targets(host)?;
+        let wallpaper = ImageWallpaper::load(&gpu, path, target_format(&targets)?)
+            .map_err(|e| e.to_string())?;
+        let share = ShareMode {
+            span: true,
+            unscaled: false,
+        };
+        GpuBundle::new(gpu, targets, wallpaper, host, share)
+    };
     let stop = options.stop_flag()?;
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
     let mut host = open_host(options, false)?;
     let mut music = AddedMusic::start(options);
     host.set_pause_sampling(music.is_some());
-    let (gpu, targets) = scene_targets(&host)?;
-    let wallpaper =
-        ImageWallpaper::load(&gpu, path, target_format(&targets)?).map_err(|e| e.to_string())?;
-    let share = ShareMode {
-        span: true,
-        unscaled: false,
-    };
-    let mut bundle = GpuBundle::new(gpu, targets, wallpaper, &host, share)?;
+    let mut bundle = Some(build(&host)?);
     println!(
         "Image wallpaper `{}` spanning {} monitor(s). Press Ctrl-C to stop.",
         path.display(),
-        bundle.targets.len()
+        current(&mut bundle)?.targets.len()
     );
     print_monitors(&host);
 
     let mut reveal = Reveal::new(options);
+    let mut budget = RebuildBudget::default();
+    let mut stale_layers = StaleLayers::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+        let rebuilt = recover(
+            &mut bundle,
+            |b| b.gpu.is_device_lost(),
+            || build(host),
+            &mut budget,
+            Instant::now(),
+        )?;
+        let bundle = current(&mut bundle)?;
+        if rebuilt {
+            stale_layers.mark(bundle.targets.keys().cloned());
+        }
         bundle.sync(host, events)?;
         bundle.draw(
             |_, t| !t.drawn,
@@ -252,6 +305,7 @@ fn run_image_span(
         )?;
         let drawn = bundle.targets.values().all(|t| t.drawn);
         reveal.update(host, drawn);
+        stale_layers.sweep(host, |name| bundle.targets.get(name).map(|t| t.drawn));
         let idle_wait = if let Some(music) = music.as_mut() {
             music.update(events);
             IMAGE_MUSIC_WAIT
@@ -1320,8 +1374,48 @@ fn recover<B>(
 }
 
 /// The bundle of a GPU runner after [`recover`].
-fn current<R>(slot: &mut Option<GpuBundle<R>>) -> Result<&mut GpuBundle<R>, String> {
+fn current<B>(slot: &mut Option<B>) -> Result<&mut B, String> {
     slot.as_mut().ok_or_else(|| DEVICE_LOST.to_string())
+}
+
+/// Displays whose old Metal layer still shows the last frame of a dropped bundle. Each `wgpu`
+/// surface adds a layer that is never taken away, so after a rebuild the old one is removed once
+/// the new surface has drawn (see `WallpaperWindow::drop_stale_metal_layers`).
+#[derive(Default)]
+struct StaleLayers(HashSet<String>);
+
+impl StaleLayers {
+    /// Records the displays of a freshly built bundle.
+    fn mark(&mut self, names: impl IntoIterator<Item = String>) {
+        self.0.extend(names);
+    }
+
+    /// Returns and forgets the displays whose new surface has drawn (`Some(true)`); forgets the
+    /// displays that are gone (`None`) and keeps those not drawn yet (`Some(false)`).
+    fn take_ready(&mut self, drawn: impl Fn(&str) -> Option<bool>) -> Vec<String> {
+        let mut ready = Vec::new();
+        self.0.retain(|name| match drawn(name) {
+            Some(true) => {
+                ready.push(name.clone());
+                false
+            }
+            Some(false) => true,
+            None => false,
+        });
+        ready
+    }
+
+    /// Removes the old Metal layers of the displays whose new surface has drawn.
+    fn sweep(&mut self, host: &DesktopHost, drawn: impl Fn(&str) -> Option<bool>) {
+        if self.0.is_empty() {
+            return;
+        }
+        for name in self.take_ready(drawn) {
+            if let Some(window) = find(host, &name) {
+                window.drop_stale_metal_layers();
+            }
+        }
+    }
 }
 
 /// Loads the scene for the displays of `host`; `span` draws one scene across all of them.
@@ -1449,8 +1543,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
     let mut free_memory = FreeMemoryPause::new(setup.settings.pause_free_memory);
-    // Displays whose old Metal layer still shows the last frame of a dropped bundle.
-    let mut stale_layers: HashSet<String> = HashSet::new();
+    let mut stale_layers = StaleLayers::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if !events.topology_diff.is_empty() {
@@ -1497,7 +1590,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             b.sync(host, events)?;
         }
         if rebuilt {
-            stale_layers.extend(b.targets.keys().cloned());
+            stale_layers.mark(b.targets.keys().cloned());
             last_frame = None;
             is_static = b.renderer.is_strictly_static();
             host.set_track_cursor(b.renderer.needs_cursor_tracking());
@@ -1590,13 +1683,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         // Nothing plays them, and the renderer queues them until they are taken.
         drop(b.renderer.take_sound_ops());
         reveal.update(host, b.targets.values().all(|t| t.drawn));
-        stale_layers.retain(|name| {
-            let shown = b.targets.get(name).is_some_and(|t| t.drawn);
-            if shown && let Some(window) = find(host, name) {
-                window.drop_stale_metal_layers();
-            }
-            !shown && b.targets.contains_key(name)
-        });
+        stale_layers.sweep(host, |name| b.targets.get(name).map(|t| t.drawn));
         Ok(if !any_due && !b.gpu.is_device_lost() {
             clock.idle();
             POLL
@@ -1725,21 +1812,24 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
+    let mut stale_layers = StaleLayers::default();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if !events.topology_diff.is_empty() {
             clock.relink(host);
         }
-        if recover(
+        let rebuilt = recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
             || build(host),
             &mut budget,
             started,
-        )? {
-            last_frame = None;
-        }
+        )?;
         let b = current(&mut bundle)?;
+        if rebuilt {
+            last_frame = None;
+            stale_layers.mark(b.targets.keys().cloned());
+        }
         b.sync(host, events)?;
 
         for event in pointer.update(
@@ -1794,6 +1884,7 @@ fn run_live2d(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String
             DrawInto::Display(surface) => surface.render_live2d_frame(gpu, renderer),
         })?;
         reveal.update(host, b.targets.values().all(|t| t.drawn));
+        stale_layers.sweep(host, |name| b.targets.get(name).map(|t| t.drawn));
         Ok(if !any_due && !b.gpu.is_device_lost() {
             clock.idle();
             POLL
@@ -2664,6 +2755,25 @@ mod tests {
         );
         assert_eq!(result, Err("no adapter".to_string()));
         assert!(slot.is_none());
+    }
+
+    #[test]
+    fn stale_layers_wait_for_the_new_surface_to_draw() {
+        let mut stale = StaleLayers::default();
+        stale.mark(["a".to_string()]);
+        assert!(stale.take_ready(|_| Some(false)).is_empty());
+        assert_eq!(stale.take_ready(|_| Some(true)), vec!["a".to_string()]);
+        // Swept once only.
+        assert!(stale.take_ready(|_| Some(true)).is_empty());
+    }
+
+    #[test]
+    fn stale_layers_forget_removed_displays() {
+        let mut stale = StaleLayers::default();
+        stale.mark(["gone".to_string(), "kept".to_string()]);
+        let ready = stale.take_ready(|name| (name == "kept").then_some(false));
+        assert!(ready.is_empty());
+        assert_eq!(stale.take_ready(|_| Some(true)), vec!["kept".to_string()]);
     }
 
     #[test]
