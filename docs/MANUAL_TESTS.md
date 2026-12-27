@@ -851,11 +851,17 @@ fork releases newer than the installed one.
   picture. With two displays, applying to one display fades only that one; applying to all, and
   in Span, fades every display. With the switch off, wallpapers cut as before. Activity Monitor
   shows the old `frame-tools` gone within about a second.
+  2026-12-27, one display: passes for one display, Span (`FRAME_SPAN_SPLIT=2`) and the off
+  switch. Measured with `CGWindowListCopyWindowInfo`: the new window goes from alpha 0 to 1 in
+  about 0.7 s above the old one, and the old worker is gone about 0.2 s later. Applying to one or
+  all of two displays still needs a second display.
 - [ ] **Music background** (#219): the Music tab picks a PNG, JPEG or WebP picture through the
   macOS open panel; blur, brightness and opacity follow each change; choosing a backdrop style
   removes the picture; another file type shows "Choose a PNG, JPEG or WebP picture.". In Span
   the picture covers all displays. With two displays, Music applied to one display only and then
   **Stop** leaves the other wallpaper running.
+  2026-12-27, one display: everything passes except the two-display **Stop** case, which still
+  needs a second display. PNG, JPEG and WebP all work. Span was tried with `FRAME_SPAN_SPLIT=2`.
 - [ ] **Open in Steam** (upstream e877167): the menu of a Workshop wallpaper in the library has
   "Open in Steam", which opens the item's `steamcommunity.com` page in the browser, with or
   without the Steam app installed. A local wallpaper has no such item.
