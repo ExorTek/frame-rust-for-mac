@@ -1338,6 +1338,30 @@ fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result
     ))
 }
 
+/// The macOS font file for `name`. Scenes name an installed Windows font as
+/// `systemfont_consolas`, after its family; macOS has most of them, and close ones for the rest.
+/// Other names are file names.
+#[cfg(target_os = "macos")]
+fn mac_font_file(name: &str) -> String {
+    let Some(family) = name.strip_prefix("systemfont_") else {
+        return name.to_string();
+    };
+    let file = match family {
+        "comicsansms" => "Comic Sans MS.ttf",
+        "consolas" => "Menlo.ttc",
+        "couriernew" => "Courier New.ttf",
+        "cambria" => "Georgia.ttf",
+        "timesnewroman" => "Times New Roman.ttf",
+        "trebuchetms" => "Trebuchet MS.ttf",
+        "georgia" => "Georgia.ttf",
+        "verdana" => "Verdana.ttf",
+        "tahoma" => "Tahoma.ttf",
+        "impact" => "Impact.ttf",
+        _ => "Arial.ttf",
+    };
+    file.to_string()
+}
+
 #[cfg(target_os = "macos")]
 fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
     if let Some(rel) = font_path
@@ -1351,9 +1375,12 @@ fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result
         Path::new("/System/Library/Fonts"),
         Path::new("/Library/Fonts"),
     ];
-    let requested = font_path.and_then(|p| Path::new(p).file_name());
-    let fallbacks = ["Arial.ttf", "Geneva.ttf"].map(std::ffi::OsStr::new);
-    for name in requested.into_iter().chain(fallbacks) {
+    let requested = font_path
+        .and_then(|p| Path::new(p).file_name())
+        .and_then(std::ffi::OsStr::to_str)
+        .map(mac_font_file);
+    let fallbacks = ["Arial.ttf", "Geneva.ttf"];
+    for name in requested.as_deref().into_iter().chain(fallbacks) {
         for dir in font_dirs {
             if let Ok(bytes) = std::fs::read(dir.join(name)) {
                 return Ok(bytes);
@@ -1585,4 +1612,32 @@ fn large_text_as_wide_as_it_measures_stays_on_one_line() {
         drawn_in_columns(width - width / 16, width),
         "the last digit is at the right"
     );
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn mac_system_font_names_map_to_installed_files() {
+    assert_eq!(mac_font_file("myfont.ttf"), "myfont.ttf");
+    assert_eq!(mac_font_file("systemfont_consolas"), "Menlo.ttc");
+    assert_eq!(mac_font_file("systemfont_unknownfamily"), "Arial.ttf");
+    let dirs = [
+        Path::new("/System/Library/Fonts/Supplemental"),
+        Path::new("/System/Library/Fonts"),
+    ];
+    for family in [
+        "comicsansms",
+        "consolas",
+        "couriernew",
+        "cambria",
+        "timesnewroman",
+        "trebuchetms",
+        "sansserif",
+    ] {
+        let file = mac_font_file(&format!("systemfont_{family}"));
+        let bytes = dirs
+            .iter()
+            .find_map(|dir| std::fs::read(dir.join(&file)).ok());
+        let bytes = bytes.unwrap_or_else(|| panic!("{family}: {file} is not installed"));
+        assert!(shared_font(bytes).is_ok(), "{family}: {file} does not load");
+    }
 }
