@@ -1,0 +1,19 @@
+[package]
+name = "frame-mediaremote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Now playing from MediaRemote, loaded into /usr/bin/perl by the wallpaper worker (ADR 0003)"
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSRunningApplication"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSData", "NSDate", "NSDictionary", "NSNotification", "NSObject", "NSOperation", "NSString", "NSValue"] }

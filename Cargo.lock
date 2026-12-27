@@ -1018,6 +1018,7 @@ dependencies = [
 name = "frame-audio"
 version = "3.4.0"
 dependencies = [
+ "frame-mediaremote",
  "image",
  "libloading 0.9.1",
  "objc2",
@@ -1056,6 +1057,16 @@ dependencies = [
  "wayland-protocols-wlr",
  "windows 0.101.0",
  "zbus",
+]
+
+[[package]]
+name = "frame-mediaremote"
+version = "3.4.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
 ]
 
 [[package]]
@@ -2289,6 +2300,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-foundation",

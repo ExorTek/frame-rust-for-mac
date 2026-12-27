@@ -1,4 +1,5 @@
-//! Now playing from Music, Spotify and `YouTube Music` browser tabs, through fixed `AppleScript`s.
+//! Now playing from `MediaRemote` through a helper, else from Music, Spotify and `YouTube Music`
+//! browser tabs, through fixed `AppleScript`s.
 //!
 //! No external data ever becomes part of a script. An app is only asked while its process runs, so
 //! nothing gets launched, and macOS asks for the Automation permission per app.
@@ -13,6 +14,7 @@ use crate::cover::MediaCover;
 pub use crate::media_types::{
     MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand,
 };
+use crate::mediaremote::{self, Helper, RemoteCommand, RemoteState, Source};
 use crate::notify::{PlayerNotifications, Wake};
 use crate::{process, subprocess};
 
@@ -25,6 +27,11 @@ const BROWSER_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// Empty answers in a row that keep the last track: players report nothing while changing tracks.
 const MAX_HELD_POLLS: u8 = 2;
+/// The first wait before a `MediaRemote` helper that failed is started again; it doubles per
+/// failure up to [`MAX_BACKOFF`].
+const REMOTE_RETRY: Duration = Duration::from_secs(5);
+/// The name an installed `YouTube Music` web app has.
+const YOUTUBE_MUSIC: &str = "YouTube Music";
 /// Long enough for the user to answer the permission prompt.
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TEXT_BYTES: u64 = 16 * 1024;
@@ -100,10 +107,23 @@ fn transport_script(source: &str, command: Command) -> Option<(&'static str, &'s
     }
 }
 
-/// Whether [`SmtcMediaMonitor::send_transport`] can control the source of a snapshot.
+/// Whether [`SmtcMediaMonitor::send_transport`] can control the source of a snapshot: Music and
+/// Spotify always, any app while the `MediaRemote` helper answers.
 #[must_use]
 pub fn can_control(source_app_id: &str) -> bool {
     transport_script(source_app_id, Command::Toggle).is_some()
+        || (!source_app_id.is_empty() && mediaremote::answering())
+}
+
+/// The helper's word for `command`.
+fn remote_command(command: Command) -> RemoteCommand {
+    match command {
+        Command::Previous => RemoteCommand::Previous,
+        Command::Next => RemoteCommand::Next,
+        Command::Play => RemoteCommand::Play,
+        Command::Pause => RemoteCommand::Pause,
+        Command::Toggle => RemoteCommand::Toggle,
+    }
 }
 
 const MUSIC_ARTWORK_SCRIPT: &str =
@@ -135,6 +155,7 @@ const PLAYERS: [(&str, &str, &str); 2] = [
 ];
 
 /// Process name, source id and script of each supported browser. Firefox has no tab scripting.
+/// `mediaremote::BROWSER_BUNDLES` holds their bundle ids in the same order.
 const BROWSERS: [(&str, &str, &str); 4] = [
     ("Safari", "safari", tab_script!("Safari", "name")),
     (
@@ -321,6 +342,7 @@ impl SmtcMediaMonitor {
             revision: Arc::clone(&self.revision),
             timeline_revision: Arc::clone(&self.timeline_revision),
             shared: Arc::clone(&self.shared),
+            remote: Arc::new(Mutex::new(None)),
             source_filter,
             fetch_artwork,
             exclude_browsers,
@@ -431,6 +453,8 @@ struct Worker {
     revision: Arc<AtomicU64>,
     timeline_revision: Arc<AtomicU64>,
     shared: Arc<Mutex<SharedState>>,
+    /// The `MediaRemote` helper while it answers; started and replaced by the query thread.
+    remote: Arc<Mutex<Option<Helper>>>,
     source_filter: MediaSourceFilter,
     fetch_artwork: bool,
     exclude_browsers: bool,
@@ -464,12 +488,16 @@ impl Worker {
                 self.sleep();
                 continue;
             }
-            if previous.has_same_track_key(&next) {
+            // `MediaRemote` sends the cover with the report, sometimes a moment after the track.
+            let fresh = next.thumbnail_bytes.take();
+            if previous.has_same_track_key(&next)
+                && (fresh.is_none() || previous.thumbnail_bytes.is_some())
+            {
                 next.thumbnail_bytes.clone_from(&previous.thumbnail_bytes);
                 next.thumbnail_rev = previous.thumbnail_rev;
                 next.cover.clone_from(&previous.cover);
             } else {
-                next.thumbnail_bytes = self.artwork(&next);
+                next.thumbnail_bytes = fresh.or_else(|| self.artwork(&next));
                 next.thumbnail_rev = previous.thumbnail_rev.wrapping_add(u64::from(
                     previous.thumbnail_bytes.is_some() || next.thumbnail_bytes.is_some(),
                 ));
@@ -490,7 +518,14 @@ impl Worker {
                 .lock()
                 .map(|shared| shared.snapshot.source_app_id.clone())
                 .unwrap_or_default();
-            for command in commands {
+            let sent_to_helper = self.remote.lock().is_ok_and(|remote| {
+                remote.as_ref().is_some_and(|helper| {
+                    commands
+                        .iter()
+                        .all(|command| helper.send(remote_command(*command)))
+                })
+            });
+            for command in commands.into_iter().filter(|_| !sent_to_helper) {
                 if let Some((process, script)) = transport_script(&source, command)
                     && process::running_names().contains(process)
                 {
@@ -605,6 +640,9 @@ impl Worker {
     /// The first playing source, else the first paused one, else nothing; with the time the
     /// answer was sampled. Only running apps that are due in `schedule` are asked.
     fn query(&self, schedule: &mut Schedule, now: Instant) -> (MediaMetadataSnapshot, Instant) {
+        if let Some(answer) = self.remote_query(schedule, now) {
+            return answer;
+        }
         let running = process::running_names();
         let mut paused = None;
         for ((process, source, script), backoff) in PLAYERS.into_iter().zip(&mut schedule.players) {
@@ -638,17 +676,7 @@ impl Worker {
                     tab.last = None;
                     continue;
                 }
-                if tab.backoff.due(now) {
-                    let output = self.script(script, MAX_TEXT_BYTES);
-                    tab.backoff.record(
-                        output.is_some(),
-                        BROWSER_INTERVAL,
-                        BROWSER_INTERVAL,
-                        Instant::now(),
-                    );
-                    tab.last = output.and_then(|out| parse_tab_title(&out, source));
-                }
-                if let Some(snapshot) = &tab.last {
+                if let Some(snapshot) = self.scan_tab(script, source, tab, now) {
                     return (snapshot.clone(), Instant::now());
                 }
             }
@@ -656,7 +684,112 @@ impl Worker {
         paused.unwrap_or_else(|| (MediaMetadataSnapshot::default(), Instant::now()))
     }
 
-    /// Only Music hands out image bytes; Spotify gives a URL, and nothing is fetched from the net.
+    /// The browser's `YouTube Music` tab, asked every [`BROWSER_INTERVAL`] and kept in between.
+    fn scan_tab<'a>(
+        &self,
+        script: &str,
+        source: &str,
+        tab: &'a mut TabScan,
+        now: Instant,
+    ) -> Option<&'a MediaMetadataSnapshot> {
+        if tab.backoff.due(now) {
+            let output = self.script(script, MAX_TEXT_BYTES);
+            tab.backoff.record(
+                output.is_some(),
+                BROWSER_INTERVAL,
+                BROWSER_INTERVAL,
+                Instant::now(),
+            );
+            tab.last = output.and_then(|out| parse_tab_title(&out, source));
+        }
+        tab.last.as_ref()
+    }
+
+    /// The `MediaRemote` helper's report, starting the helper when it is due; `None` while no
+    /// helper answers, so the scripts are asked instead.
+    fn remote_query(
+        &self,
+        schedule: &mut Schedule,
+        now: Instant,
+    ) -> Option<(MediaMetadataSnapshot, Instant)> {
+        let mut remote = self.remote.lock().ok()?;
+        if remote.as_ref().is_some_and(|helper| !helper.alive(now)) {
+            *remote = None;
+            schedule
+                .remote
+                .record(false, Duration::ZERO, REMOTE_RETRY, now);
+        }
+        if remote.is_none() {
+            if !schedule.remote.due(now) {
+                return None;
+            }
+            *remote = Helper::start(self.waker());
+            schedule.remote.record(
+                remote.is_some(),
+                Duration::ZERO,
+                REMOTE_RETRY,
+                Instant::now(),
+            );
+        }
+        let answer = remote.as_ref()?.answer()?;
+        drop(remote);
+        let report = answer.now_playing;
+        let stopped = (MediaMetadataSnapshot::default(), answer.sampled_at);
+        if report.state == RemoteState::None {
+            return Some(stopped);
+        }
+        let source_app_id = match mediaremote::source(&report.bundle_id, &report.parent_bundle_id) {
+            Source::Player(id) => id.to_string(),
+            Source::Browser(_) if self.exclude_browsers => return Some(stopped),
+            Source::Browser(index) => {
+                let (process, source, script) = BROWSERS[index];
+                let youtube_music = report.app_name == YOUTUBE_MUSIC
+                    || (process::running_names().contains(process)
+                        && self
+                            .scan_tab(script, source, &mut schedule.tabs[index], now)
+                            .is_some());
+                if youtube_music {
+                    format!("youtube-music@{source}")
+                } else {
+                    source.to_string()
+                }
+            }
+            Source::Other(id) => id,
+        };
+        if !self.source_filter.matches(&source_app_id) {
+            return Some(stopped);
+        }
+        let snapshot = MediaMetadataSnapshot {
+            title: clip(&report.title),
+            artist: clip(&report.artist),
+            album_title: clip(&report.album),
+            source_app_id,
+            state: if report.state == RemoteState::Playing {
+                MediaPlaybackState::Playing
+            } else {
+                MediaPlaybackState::Paused
+            },
+            position_sec: report.position,
+            duration_sec: report.duration,
+            thumbnail_bytes: answer.cover.filter(|_| self.fetch_artwork),
+            ..Default::default()
+        };
+        Some((snapshot, answer.sampled_at))
+    }
+
+    /// Asks the query thread for an answer now; the helper calls it after each line.
+    fn waker(&self) -> impl Fn() + Send + 'static {
+        let query_wake = Arc::clone(&self.query_wake);
+        move || {
+            if let Ok(mut now) = query_wake.0.lock() {
+                *now = true;
+                query_wake.1.notify_all();
+            }
+        }
+    }
+
+    /// Only Music hands out image bytes through `AppleScript`; Spotify gives a URL, and nothing is
+    /// fetched from the net. `MediaRemote` brings the cover of any app.
     fn artwork(&self, snapshot: &MediaMetadataSnapshot) -> Option<Arc<[u8]>> {
         if !self.fetch_artwork
             || snapshot.source_app_id != "AppleMusic"
@@ -717,6 +850,7 @@ struct TabScan {
 struct Schedule {
     players: [Backoff; PLAYERS.len()],
     tabs: [TabScan; BROWSERS.len()],
+    remote: Backoff,
 }
 
 /// Whether an empty answer should be ignored for now; `held` counts the ignored ones.
