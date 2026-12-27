@@ -114,6 +114,7 @@ pub(crate) fn cmd_run_image(args: &[String]) -> Result<(), String> {
         &path,
         fit,
         ImageFlip::default(),
+        1.0,
         &RunOptions::from_args(args),
     )
 }
@@ -122,10 +123,11 @@ fn run_image(
     path: &Path,
     fit: ImageFit,
     flip: ImageFlip,
+    zoom: f32,
     options: &RunOptions,
 ) -> Result<(), String> {
     if options.span {
-        return run_image_span(path, fit, flip, options);
+        return run_image_span(path, fit, flip, zoom, options);
     }
     let stop = options.stop_flag()?;
     // `surfaces` is declared after `host`, so it is dropped before the windows it draws into.
@@ -187,7 +189,7 @@ fn run_image(
         for (surface, dirty) in surfaces.values_mut() {
             if *dirty {
                 *dirty = !surface
-                    .present(&gpu, &wallpaper, fit, flip)
+                    .present(&gpu, &wallpaper, fit, flip, zoom)
                     .map_err(|e: RenderError| e.to_string())?;
             }
         }
@@ -209,6 +211,7 @@ fn run_image_span(
     path: &Path,
     fit: ImageFit,
     flip: ImageFlip,
+    zoom: f32,
     options: &RunOptions,
 ) -> Result<(), String> {
     let stop = options.stop_flag()?;
@@ -238,11 +241,11 @@ fn run_image_span(
             |_, t| !t.drawn,
             |image, gpu, into| match into {
                 DrawInto::Canvas(canvas) => {
-                    canvas.draw_image(gpu, image, fit, flip);
+                    canvas.draw_image(gpu, image, fit, flip, zoom);
                     Ok(())
                 }
                 DrawInto::Display(surface) => {
-                    frame_render::macos_span::present_image(gpu, surface, image, fit, flip)
+                    frame_render::macos_span::present_image(gpu, surface, image, fit, flip, zoom)
                 }
             },
         )?;
@@ -1354,6 +1357,7 @@ fn build_scene(
     let mut quality = SceneQualityConfig::from_settings(setup.settings);
     quality.alignment = SceneAlignment::parse(&display.alignment);
     quality.color = frame_render::ColorAdjustments::from_display_override(&display);
+    quality.zoom = display.zoom;
     let mut assets = SceneAssetSource::open(setup.path, setup.we_assets.as_deref())
         .map_err(|e| e.to_string())?;
     let overrides = setup
@@ -1950,6 +1954,7 @@ fn video_config(display: &WallpaperDisplayOverride, volume: u8) -> VideoPlayerCo
         saturation: f64::from((display.saturation - 1.0) * 100.0),
         hue: f64::from(display.hue / 1.8),
         gamma: f64::from((display.gamma - 1.0) * 100.0),
+        zoom: display.zoom,
         ..VideoPlayerConfig::default()
     }
 }
@@ -2030,7 +2035,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
                 "stretch" => ImageFit::Stretch,
                 _ => ImageFit::Fill,
             };
-            run_image(&file, fit, image_flip(&display), &options)
+            run_image(&file, fit, image_flip(&display), display.zoom, &options)
         }
         Media::Video(file) => {
             let config = video_config(&display, volume);

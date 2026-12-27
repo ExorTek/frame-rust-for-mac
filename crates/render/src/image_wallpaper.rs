@@ -68,15 +68,22 @@ fn quad_scale(fit: ImageFit, image: (u32, u32), screen: (u32, u32)) -> [f32; 2] 
     }
 }
 
-/// [`quad_scale`] with a negative axis for each mirrored direction. The quad is drawn without
-/// culling, so the reversed winding still draws.
+/// [`quad_scale`] enlarged by the user's `zoom` (1 to 3, about the centre), with a negative axis
+/// for each mirrored direction. The quad is drawn without culling, so the reversed winding still
+/// draws.
 pub(crate) fn signed_quad_scale(
     fit: ImageFit,
     flip: ImageFlip,
+    zoom: f32,
     image: (u32, u32),
     screen: (u32, u32),
 ) -> [f32; 2] {
-    let [x, y] = quad_scale(fit, image, screen);
+    let zoom = if zoom.is_finite() {
+        zoom.clamp(1.0, 3.0)
+    } else {
+        1.0
+    };
+    let [x, y] = quad_scale(fit, image, screen).map(|side| side * zoom);
     [if flip.x { -x } else { x }, if flip.y { -y } else { y }]
 }
 
@@ -202,7 +209,7 @@ impl ImageSurface {
         self.surface.configure(gpu.device(), &self.config);
     }
 
-    /// Draws and presents the image once, mirrored as `flip` says. Returns `false` when nothing
+    /// Draws and presents the image once, mirrored as `flip` says and enlarged by `zoom`. Returns `false` when nothing
     /// was presented (window not visible, or the swapchain must be retried), so the caller should
     /// try again later.
     ///
@@ -215,6 +222,7 @@ impl ImageSurface {
         wallpaper: &ImageWallpaper,
         fit: ImageFit,
         flip: ImageFlip,
+        zoom: f32,
     ) -> Result<bool> {
         if wallpaper.target_format != self.config.format {
             return Err(RenderError::UnsupportedSurface);
@@ -239,6 +247,7 @@ impl ImageSurface {
         let [sx, sy] = signed_quad_scale(
             fit,
             flip,
+            zoom,
             wallpaper.size,
             (self.config.width, self.config.height),
         );
@@ -325,24 +334,50 @@ mod tests {
         let screen = (1920, 1080);
         let none = ImageFlip::default();
         assert_eq!(
-            signed_quad_scale(ImageFit::Fill, none, wide, screen),
+            signed_quad_scale(ImageFit::Fill, none, 1.0, wide, screen),
             quad_scale(ImageFit::Fill, wide, screen)
         );
         let x = ImageFlip { x: true, y: false };
         let y = ImageFlip { x: false, y: true };
         let both = ImageFlip { x: true, y: true };
         assert_eq!(
-            signed_quad_scale(ImageFit::Fill, x, wide, screen),
+            signed_quad_scale(ImageFit::Fill, x, 1.0, wide, screen),
             [-2.0, 1.0]
         );
         assert_eq!(
-            signed_quad_scale(ImageFit::Fit, y, wide, screen),
+            signed_quad_scale(ImageFit::Fit, y, 1.0, wide, screen),
             [1.0, -0.5]
         );
         assert_eq!(
-            signed_quad_scale(ImageFit::Stretch, both, wide, screen),
+            signed_quad_scale(ImageFit::Stretch, both, 1.0, wide, screen),
             [-1.0, -1.0]
         );
+    }
+
+    #[test]
+    fn zoom_enlarges_the_quad_within_one_to_three() {
+        let wide = (3840, 1080);
+        let screen = (1920, 1080);
+        let none = ImageFlip::default();
+        let mirrored = ImageFlip { x: true, y: false };
+        assert_eq!(
+            signed_quad_scale(ImageFit::Fill, none, 1.5, wide, screen),
+            [3.0, 1.5]
+        );
+        assert_eq!(
+            signed_quad_scale(ImageFit::Stretch, mirrored, 2.0, wide, screen),
+            [-2.0, 2.0]
+        );
+        assert_eq!(
+            signed_quad_scale(ImageFit::Stretch, none, 5.0, wide, screen),
+            [3.0, 3.0]
+        );
+        for low in [0.5, f32::NAN] {
+            assert_eq!(
+                signed_quad_scale(ImageFit::Stretch, none, low, wide, screen),
+                [1.0, 1.0]
+            );
+        }
     }
 
     #[test]
