@@ -695,7 +695,8 @@ see its log: `frame-tools run-video <file> --seconds 30`.
 
 ## macOS Phase 16: span layout
 
-One wallpaper across every display (Displays → "Stretch / Span across all displays"). The worker
+One wallpaper across every display (Displays → "Span All"; the button was hidden on macOS until
+branch `fix/mac-settings-free-mem-span`). The worker
 draws one picture as large as the displays together, laid out as in System Settings → Displays
 (in points), and each display shows its part. Bezels are not compensated; the part of the picture
 in the gap of offset displays is not shown. Needs two real displays. Without them, the worker can
@@ -704,6 +705,8 @@ split one display into fake ones: `FRAME_SPAN_SPLIT=2 frame-tools run-wallpaper 
 
 ### Checklist
 
+- [ ] **Button**: Displays shows "Span All" next to "Per Display" and "Clone"; choosing it puts
+  one wallpaper across every display, and "Per Display" brings the separate wallpapers back.
 - [ ] **Image**: a wide picture in Span mode continues from one display to the other without a
   jump or a stretch; Fill, Fit and Stretch apply to the whole picture.
 - [ ] **Video and GIF**: a video and a GIF in Span mode play in step on both displays (one
@@ -961,8 +964,8 @@ Packaged app (`scripts/package-macos.sh`) unless noted. Not yet run.
 
 ### Checklist
 
-- [ ] **Setting**: Settings > Playback & Rules shows "Free GPU memory when paused"; "Create wallpaper
-  cache" is still not shown.
+- [ ] **Setting**: Settings > Pause & Audio shows "Free GPU memory when paused" under Pause &
+  Power; "Create wallpaper cache" is still not shown.
 - [ ] **Unload**: with the setting on and a scene on every display, maximize a window (or start a
   full-screen app): about 2 s later `worker-last.log` says "Free-memory pause: scene GPU resources
   unloaded." and the worker's memory in Activity Monitor drops by a few hundred MB.
