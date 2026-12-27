@@ -679,6 +679,11 @@ impl WallpaperSupervisor {
         if let Some(mut all) = split {
             // The other monitors keep the all-displays wallpaper, each in a worker of its own.
             let mut heirs = vec![key.clone()];
+            // macOS: the restarted wallpaper fades in over the old one instead of cutting.
+            #[cfg(target_os = "macos")]
+            {
+                self.fade_next = settings.smooth_transition;
+            }
             for monitor in connected {
                 if self.workers.contains_key(monitor) {
                     continue;
@@ -699,6 +704,10 @@ impl WallpaperSupervisor {
                     }
                     Err(err) => tracing::warn!("could not keep the wallpaper on {monitor}: {err}"),
                 }
+            }
+            #[cfg(target_os = "macos")]
+            {
+                self.fade_next = false;
             }
             if let Some(child) = all.child.take() {
                 self.retiring.push(RetiringWorker {
