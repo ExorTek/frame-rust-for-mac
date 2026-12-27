@@ -1,10 +1,18 @@
 name: CI
 
+# The pull request job already tests the merge result, so a push to main runs nothing again.
+# GitHub's macOS runners can stay queued for a long time; a newer push cancels the older run.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -13,6 +21,7 @@ jobs:
   macos-check-and-test:
     name: macOS fmt + clippy + test (Metal)
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
