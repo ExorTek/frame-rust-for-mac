@@ -855,6 +855,12 @@ fork releases newer than the installed one.
   switch. Measured with `CGWindowListCopyWindowInfo`: the new window goes from alpha 0 to 1 in
   about 0.7 s above the old one, and the old worker is gone about 0.2 s later. Applying to one or
   all of two displays still needs a second display.
+  2026-12-27, two fake displays (`FRAME_SPAN_SPLIT=2`, with the UI's display list split by a local
+  patch that was not committed): applying a scene or a video to display 1 fades only display 1,
+  and applying to all fades both. Scene, video and web were switched about ten times; in every
+  sample the fading window was listed above the old one. When display 1 leaves an all-displays
+  wallpaper, display 2 restarts it in a worker of its own. That worker used to cut in at once; it
+  now fades in too. A real second display is still needed.
 - [ ] **Music background** (#219): the Music tab picks a PNG, JPEG or WebP picture through the
   macOS open panel; blur, brightness and opacity follow each change; choosing a backdrop style
   removes the picture; another file type shows "Choose a PNG, JPEG or WebP picture.". In Span
@@ -862,6 +868,9 @@ fork releases newer than the installed one.
   **Stop** leaves the other wallpaper running.
   2026-12-27, one display: everything passes except the two-display **Stop** case, which still
   needs a second display. PNG, JPEG and WebP all work. Span was tried with `FRAME_SPAN_SPLIT=2`.
+  2026-12-27, two fake displays (as above): Music applied to display 1 only, then **Stop**, leaves
+  the video on display 2 running; display 1 shows the desktop picture. A real second display is
+  still needed.
 - [ ] **Open in Steam** (upstream e877167): the menu of a Workshop wallpaper in the library has
   "Open in Steam", which opens the item's `steamcommunity.com` page in the browser, with or
   without the Steam app installed. A local wallpaper has no such item.
