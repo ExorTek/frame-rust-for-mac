@@ -1858,7 +1858,8 @@ impl UiApp {
                 ),
             );
         };
-        let user = std::env::var("USERNAME").ok();
+        // Wallpaper Engine keys its settings by the Windows user; macOS reads every user's lists.
+        let user: Option<String> = None;
         let lists = std::fs::read_to_string(&config)
             .map_err(|err| err.to_string())
             .and_then(|text| read_lists(&text, user.as_deref()));

@@ -958,7 +958,9 @@ fn korean_fallback_font() -> Option<&'static LazyFont> {
     static FALLBACK: OnceLock<Option<LazyFont>> = OnceLock::new();
     FALLBACK
         .get_or_init(|| {
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(target_os = "macos")]
+            let path = system_font_path(&["/System/Library/Fonts/AppleSDGothicNeo.ttc"])?;
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
             let path = system_font_path(&[r"C:\Windows\Fonts\malgun.ttf"])?;
             #[cfg(target_os = "linux")]
             let path = system_font_path(&["NotoSansCJK-Regular.ttc", "NotoSansKR-Regular.otf"])?;
@@ -1291,34 +1293,13 @@ pub(crate) fn load_system_font_candidates(candidates: &[&str]) -> Option<Vec<u8>
     None
 }
 
-/// The file in the Windows font folder for `name`. Scenes name an installed font as
-/// `systemfont_consolas`, after the family and not after its file; other names are file names.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn windows_font_file(name: &str) -> String {
-    let Some(family) = name.strip_prefix("systemfont_") else {
-        return name.to_string();
-    };
-    let file = match family {
-        "comicsansms" => "comic.ttf",
-        "consolas" => "consola.ttf",
-        "couriernew" => "cour.ttf",
-        "cambria" => "cambria.ttc",
-        "sansserif" => "micross.ttf",
-        "timesnewroman" => "times.ttf",
-        "trebuchetms" => "trebuc.ttf",
-        other => return format!("{other}.ttf"),
-    };
-    file.to_string()
-}
-
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
     if let Some(rel) = font_path {
         if let Some(bytes) = assets.read_bytes(rel) {
             return Ok(bytes);
         }
-        if let Some(file_name) = Path::new(rel).file_name().and_then(|name| name.to_str()) {
-            let file_name = windows_font_file(file_name);
+        if let Some(file_name) = Path::new(rel).file_name() {
             let win_candidate = Path::new(r"C:\Windows\Fonts").join(file_name);
             if let Ok(bytes) = std::fs::read(&win_candidate) {
                 return Ok(bytes);

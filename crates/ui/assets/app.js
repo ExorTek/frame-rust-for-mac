@@ -4781,7 +4781,6 @@
       playlist_shuffle: document.getElementById("set-playlist-shuffle").checked,
       language: (document.getElementById("set-language") && document.getElementById("set-language").value) || (state.settings && state.settings.language) || "en",
       we_assets_override: weAssets.length > 0 ? weAssets : null,
-      youtube_proxy: document.getElementById("set-youtube-proxy").value.trim(),
       extra_library_dirs: state.extraDirsDraft,
     };
   }

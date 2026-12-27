@@ -142,8 +142,6 @@ pub struct VideoPlayerConfig {
     pub position: (f32, f32),
     /// How much closer than the scale mode puts it the picture is shown (`1.0` = as it is).
     pub zoom: f32,
-    /// `http://host:port` of the proxy a stream is fetched through.
-    pub http_proxy: Option<String>,
     /// Loop file seamlessly forever (`true` by default for wallpapers).
     pub loop_file: bool,
     /// Optional explicit D3D11 adapter name (e.g. `"AMD Radeon 780M Graphics"`) to keep
@@ -202,17 +200,6 @@ pub(crate) fn mpv_zoom(zoom: f32) -> Option<String> {
     (zoom > 1.001).then(|| format!("{:.4}", zoom.min(3.0).log2()))
 }
 
-/// Sends a stream through the HTTP proxy at `address`, and lets FFmpeg tunnel through it, which
-/// its list of allowed protocols has to name. mpv splits list options at commas, so the protocols
-/// are bracketed.
-pub(crate) fn use_proxy(handle: &MpvHandle, address: &str) -> Result<()> {
-    handle.set_option_string("http-proxy", address)?;
-    handle.set_option_string(
-        "demuxer-lavf-o",
-        "protocol_whitelist=[https,tls,tcp,hls,crypto,httpproxy]",
-    )
-}
-
 /// Options applied when loading a remote HTTPS stream URL into [`VideoPlayer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamLoadOptions {
@@ -240,7 +227,6 @@ impl Default for VideoPlayerConfig {
             flip_y: false,
             position: (0.5, 0.5),
             zoom: 1.0,
-            http_proxy: None,
             loop_file: true,
             d3d11_adapter: None,
             stream_mode: false,
@@ -619,9 +605,6 @@ impl VideoPlayer {
             if !config.stream_include_audio {
                 let _ = handle.set_option_string("aid", "no");
             }
-            if let Some(ref proxy) = config.http_proxy {
-                use_proxy(&handle, proxy)?;
-            }
         }
 
         // Apply selected D3D11 / hardware decoding backend options.
@@ -677,11 +660,6 @@ impl VideoPlayer {
             }
         }
         handle.set_option_string("video-unscaled", scale_opts.video_unscaled)?;
-        if let Some(zoom) = mpv_zoom(config.zoom)
-            && let Err(err) = handle.set_option_string("video-zoom", &zoom)
-        {
-            tracing::debug!(error = %err, "zoom not applied");
-        }
 
         handle.initialize()?;
 

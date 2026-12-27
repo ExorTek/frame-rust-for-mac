@@ -346,9 +346,6 @@ pub(crate) fn create_core(
     {
         tracing::debug!(error = %err, "zoom not applied");
     }
-    if let Some(proxy) = config.http_proxy.as_deref() {
-        crate::player::use_proxy(&handle, proxy)?;
-    }
     handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
     handle.set_option_string("mute", if config.muted { "yes" } else { "no" })?;
     // A muted player selects no audio track, so nothing is decoded and no audio output is opened

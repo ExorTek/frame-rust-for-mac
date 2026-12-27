@@ -887,37 +887,6 @@ pub(crate) fn unpainted_monitors(host: &DesktopHost) -> std::collections::HashSe
         .collect()
 }
 
-/// How long a changed display is given to be drawn again before its memory is given back.
-#[cfg(any(windows, target_os = "linux"))]
-const DISPLAY_SETTLES: Duration = Duration::from_secs(4);
-
-/// Called on every turn of a wallpaper's loop with whether the displays just changed, as they do
-/// when a game takes the screen over. Drawing the wallpaper again pages back in what a pause had
-/// given back, so a little later it is given back once more (#199).
-#[cfg(any(windows, target_os = "linux"))]
-pub(crate) fn trim_after_display_change(changed: bool) {
-    thread_local!(static CHANGED_AT: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) });
-    let mut changed_at = CHANGED_AT.get();
-    if trim_is_due(changed, Instant::now(), &mut changed_at) {
-        frame_desktop_host::trim_process_working_set();
-    }
-    CHANGED_AT.set(changed_at);
-}
-
-/// Whether it is time for that, keeping in `changed_at` when the last change still to be
-/// answered was. A further change starts the wait again.
-#[cfg(any(windows, target_os = "linux"))]
-fn trim_is_due(changed: bool, now: Instant, changed_at: &mut Option<Instant>) -> bool {
-    if changed {
-        *changed_at = Some(now);
-    }
-    let due = changed_at.is_some_and(|at| now.duration_since(at) >= DISPLAY_SETTLES);
-    if due {
-        *changed_at = None;
-    }
-    due
-}
-
 /// A window made while the wallpaper runs shows nothing until it is painted, paused or not.
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn owe_new_windows_a_frame(
@@ -1242,7 +1211,6 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         flip_x: display_ov.flip_x,
         flip_y: display_ov.flip_y,
         position: (display_ov.position_x, display_ov.position_y),
-        zoom: display_ov.zoom,
         // A video that is to play once must be able to reach its end.
         loop_file: display_ov.stop_after != Some(0),
         d3d11_adapter,
@@ -1431,7 +1399,6 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
         }
 
         let events = host.poll_events(check_pause).map_err(|e| e.to_string())?;
-        crate::trim_after_display_change(!events.topology_diff.is_empty());
         if events.quit_requested {
             break;
         }
@@ -1816,7 +1783,6 @@ fn run_media_with_builtin_webview(
             last_pause_check = Instant::now();
         }
         let events = host.poll_events(check_pause).map_err(|e| e.to_string())?;
-        crate::trim_after_display_change(!events.topology_diff.is_empty());
         if events.quit_requested {
             break;
         }
@@ -2309,32 +2275,6 @@ fn print_help() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    #[cfg(any(windows, target_os = "linux"))]
-    fn memory_is_given_back_once_a_changed_display_has_settled() {
-        let start = Instant::now();
-        let mut changed_at = None;
-        assert!(!trim_is_due(false, start, &mut changed_at));
-        assert!(!trim_is_due(true, start, &mut changed_at));
-        assert!(!trim_is_due(
-            false,
-            start + DISPLAY_SETTLES / 2,
-            &mut changed_at
-        ));
-        // Another change starts the wait again.
-        assert!(!trim_is_due(true, start + DISPLAY_SETTLES, &mut changed_at));
-        assert!(trim_is_due(
-            false,
-            start + DISPLAY_SETTLES * 2,
-            &mut changed_at
-        ));
-        assert!(!trim_is_due(
-            false,
-            start + DISPLAY_SETTLES * 4,
-            &mut changed_at
-        ));
-    }
 
     #[cfg(target_os = "linux")]
     #[test]
