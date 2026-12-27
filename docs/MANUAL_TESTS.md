@@ -926,30 +926,30 @@ fork releases newer than the installed one.
 ## macOS sync 2026-12-27: upstream 3.5.0
 
 Upstream v3.5.0 (`f06192b`) merged on `sync/upstream-3.5.0`; the fork version stays `3.4.0`.
-Packaged app (`scripts/package-macos.sh`) unless noted.
+Packaged app (`scripts/package-macos.sh`) unless noted. Passed (owner, 2026-12-27): every item below.
 
 ### Checklist
 
-- [ ] **Zoom**: the inspector's Zoom slider (100–300%) on a video, a scene and a picture shows the
+- [x] **Zoom**: the inspector's Zoom slider (100–300%) on a video, a scene and a picture shows the
   wallpaper closer, centred, after **Apply**; 100% looks as before. Mirroring still works with a
   zoom. In Span the whole picture zooms.
-- [ ] **Own shortcuts**: Settings > Shortcuts shows "Your shortcuts". Add one, press
+- [x] **Own shortcuts**: Settings > Shortcuts shows "Your shortcuts". Add one, press
   Control+Option+Down: the button reads ⌃⌥Down. With the manager in the background, the keys show
   the next wallpaper, or the chosen playlist; with two displays and per-display mode, only the
   chosen display changes. Control+K is refused (a letter needs two modifiers);
   Control+Option+P is refused (the app's own). A combination another app holds shows "already
   used by another program". Turning global hotkeys off releases them.
-- [ ] **Wallpaper Engine import**: Settings > Library > Import. With `config.json` next to the
+- [x] **Wallpaper Engine import**: Settings > Library > Import. With `config.json` next to the
   Wallpaper Engine assets folder it imports at once; without it, an open panel asks for a
   `config.json`, and its folders and playlists appear. Cancel shows "settings were not found".
   Importing twice adds nothing twice.
-- [ ] **Change on start**: Playlists > "Change when Frame Rust starts" on: quitting and starting the
+- [x] **Change on start**: Playlists > "Change when Frame Rust starts" on: quitting and starting the
   app shows the next wallpaper of the list.
-- [ ] **Persian**: Settings > Language > فارسی: the window turns right-to-left, the macOS settings
+- [x] **Persian**: Settings > Language > فارسی: the window turns right-to-left, the macOS settings
   sidebar and every macOS string read Persian; a macOS system language of Persian picks it at the
   first start.
-- [ ] **Scene text**: a scene with a `systemfont_consolas` or `systemfont_timesnewroman` text layer
+- [x] **Scene text**: a scene with a `systemfont_consolas` or `systemfont_timesnewroman` text layer
   draws it in Menlo or Times New Roman, not Arial; text layers sit where Wallpaper Engine puts them.
-- [ ] **Lit scenes**: a 3D scene with lights looks as before or closer to Wallpaper Engine; no
+- [x] **Lit scenes**: a 3D scene with lights looks as before or closer to Wallpaper Engine; no
   black or white models.
-- [ ] **YouTube proxy**: not on macOS (no stream wallpapers); the card does not appear.
+- [x] **YouTube proxy**: not on macOS (no stream wallpapers); the card does not appear.
