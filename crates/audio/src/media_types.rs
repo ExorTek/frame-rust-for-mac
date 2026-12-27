@@ -217,6 +217,9 @@ impl MediaMetadataSnapshot {
             "Apple Music"
         } else if low.contains("itunes") {
             "iTunes"
+        } else if low.contains("youtube-music") {
+            // macOS: `YouTube Music` in a browser, as `youtube-music@<browser>`.
+            "YouTube Music"
         } else if low.contains("chrome") {
             "Chrome"
         } else if low.contains("msedge") || low.contains("edge") {
@@ -326,6 +329,10 @@ mod tests {
 
         snap.source_app_id = "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App".into();
         assert_eq!(snap.friendly_source_name(), "Apple Music");
+
+        snap.source_app_id = "youtube-music@chrome".into();
+        assert_eq!(snap.friendly_source_name(), "YouTube Music");
+        assert!(is_browser_source_id(&snap.source_app_id));
 
         snap.source_app_id = "chrome.exe".into();
         assert_eq!(snap.friendly_source_name(), "Chrome");

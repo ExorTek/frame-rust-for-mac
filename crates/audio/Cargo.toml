@@ -23,6 +23,7 @@ ureq = { version = "3.6", default-features = false, features = ["rustls", "platf
 zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+frame-mediaremote = { path = "../mediaremote" }
 objc2 = "0.6.5"
 objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware", "objc2", "objc2-core-audio-types"] }
 objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std", "CoreAudioBaseTypes"] }

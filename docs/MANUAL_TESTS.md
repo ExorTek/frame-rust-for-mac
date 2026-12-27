@@ -218,6 +218,19 @@ wallpaper click, the windows also move aside.
 - [ ] **Pause**: fullscreen, lock and battery stop the wallpaper; CPU and GPU are about 0%.
 - [ ] **Displays**: two displays both draw; plugging and unplugging one works.
 
+### MediaRemote (2026-12-27, ADR 0003)
+Packaged app; `pgrep -fl frame_mediaremote_run` shows the perl helper under the worker.
+- [x] **YouTube Music web app**: cover, title, artist and progress appear, the source reads
+  "YouTube Music", and play/pause and next work. 2026-12-27, one display, Chrome web app.
+- [ ] **YouTube Music tab**: the same with a `music.youtube.com` tab in Chrome or Safari.
+- [ ] **Plain video**: a YouTube video in a Chrome tab, with no YouTube Music tab, reads "Chrome".
+- [ ] **Spotify**: the cover appears; the buttons work.
+- [ ] **Music**: the cover appears; the buttons work.
+- [ ] **Exclude browsers**: with browsers excluded, a browser source shows nothing.
+- [x] **Fallback**: without `Contents/Frameworks/libframe_mediaremote.dylib` no perl helper starts
+  and the AppleScript path runs. 2026-12-27.
+- [x] **Exit**: stopping the worker ends the helper. 2026-12-27.
+
 ---
 
 ## macOS Phase 8: packaging and release
@@ -855,6 +868,12 @@ fork releases newer than the installed one.
   switch. Measured with `CGWindowListCopyWindowInfo`: the new window goes from alpha 0 to 1 in
   about 0.7 s above the old one, and the old worker is gone about 0.2 s later. Applying to one or
   all of two displays still needs a second display.
+  2026-12-27, two fake displays (`FRAME_SPAN_SPLIT=2`, with the UI's display list split by a local
+  patch that was not committed): applying a scene or a video to display 1 fades only display 1,
+  and applying to all fades both. Scene, video and web were switched about ten times; in every
+  sample the fading window was listed above the old one. When display 1 leaves an all-displays
+  wallpaper, display 2 restarts it in a worker of its own. That worker used to cut in at once; it
+  now fades in too. A real second display is still needed.
 - [ ] **Music background** (#219): the Music tab picks a PNG, JPEG or WebP picture through the
   macOS open panel; blur, brightness and opacity follow each change; choosing a backdrop style
   removes the picture; another file type shows "Choose a PNG, JPEG or WebP picture.". In Span
@@ -862,6 +881,9 @@ fork releases newer than the installed one.
   **Stop** leaves the other wallpaper running.
   2026-12-27, one display: everything passes except the two-display **Stop** case, which still
   needs a second display. PNG, JPEG and WebP all work. Span was tried with `FRAME_SPAN_SPLIT=2`.
+  2026-12-27, two fake displays (as above): Music applied to display 1 only, then **Stop**, leaves
+  the video on display 2 running; display 1 shows the desktop picture. A real second display is
+  still needed.
 - [ ] **Open in Steam** (upstream e877167): the menu of a Workshop wallpaper in the library has
   "Open in Steam", which opens the item's `steamcommunity.com` page in the browser, with or
   without the Steam app installed. A local wallpaper has no such item.
@@ -889,3 +911,12 @@ fork releases newer than the installed one.
   large text stays on one line.
 - [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
   Music wallpaper each start.
+- [ ] **Focus after Apply** (packaged app): after **Apply**, **Reapply** or **Stop** the manager
+  window stays key (coloured traffic lights), and the next click acts at once. The worker is
+  `Contents/Helpers/frame-tools` (ADR 0007). It does not show in Activity Monitor as a second
+  "Frame Rust".
+  2026-12-27, one display: with the worker in `Contents/MacOS` the worker became the front app
+  after each Apply (`lsappinfo front`). With the worker in `Contents/Helpers` and the prohibited
+  activation policy, the manager stayed the front app after applying a scene, a video and a web
+  wallpaper. The first click after each Apply acted, and every new window faded to alpha 1. The
+  wallpaper restored at launch shows. **Stop** was not tried.

@@ -8,6 +8,9 @@ pub mod fft;
 pub mod media;
 mod media_types;
 #[cfg(target_os = "macos")]
+#[path = "macos/mediaremote.rs"]
+mod mediaremote;
+#[cfg(target_os = "macos")]
 #[path = "macos/notify.rs"]
 mod notify;
 #[cfg(target_os = "macos")]

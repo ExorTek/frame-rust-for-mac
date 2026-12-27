@@ -112,8 +112,12 @@ impl DesktopHost {
     pub fn new(config: DesktopHostConfig) -> Result<Self> {
         let mtm = MainThreadMarker::new().ok_or(DesktopHostError::NotMainThread)?;
         let app = NSApplication::sharedApplication(mtm);
-        // No Dock icon and no menu bar.
-        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        // No Dock icon, no menu bar, and never the active app. An accessory worker started by the
+        // active manager became the active app itself, so the manager window lost key status
+        // after each Apply and the next click only brought it back. The packaged app keeps the
+        // worker out of `Contents/MacOS` (ADR 0007): with the manager's bundle identity a
+        // prohibited worker's windows stayed off screen.
+        app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
         app.finishLaunching();
 
         let screens = target_screens(mtm, config.target_monitor.as_deref());

@@ -35,3 +35,22 @@ The user grants Automation permission per app. YouTube Music gives less detail, 
   failure, up to 60 s. A player notification or a transport command resets it.
 - `osascript` still starts once per answer. A long-lived script per player was considered and left
   out (owner decision, 2026-12-23).
+
+## MediaRemote through perl (2026-12-27)
+Owner decision after YouTube Music showed "Chrome" and neither it nor Spotify had a cover.
+- Since macOS 15.4 the private `MediaRemote` framework answers only Apple-signed processes; the
+  worker itself gets nothing. Loaded into `/usr/bin/perl` (DynaLoader), our library
+  `libframe_mediaremote.dylib` (`crates/mediaremote`, in `Contents/Frameworks`) gets what Control
+  Center shows: title, artist, album, duration, position, play state, the cover bytes and the
+  playing app, for any app (Music, Spotify, browsers and their installed web apps).
+- The worker starts `/usr/bin/perl -e <fixed script> <library>` with an empty environment, the
+  library path taken only from next to its own executable, and talks over pipes: one line per
+  change, at least every 30 s; transport words on stdin (`MRMediaRemoteSendCommand`), so the
+  buttons work for every app. The helper exits when stdin closes.
+- A browser source is `youtube-music@<browser>` when the app is the installed `YouTube Music` web
+  app or the browser has a `music.youtube.com` tab (the tab scan above), else the browser name.
+- Nothing is fetched from the network: the cover comes from `MediaRemote`.
+- Fallback: when the library is missing, perl fails, or no line comes for 90 s, the AppleScript
+  path above runs unchanged, and the helper is tried again after 5 s, doubling up to 60 s.
+- Risk: this relies on a private framework and on Apple not limiting perl or `dlopen` into it.
+  When that closes, the fallback keeps the old behavior.
