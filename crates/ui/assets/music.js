@@ -4,6 +4,7 @@
   const musicState = {
     active: false,
     saveTimer: null,
+    lastSnapshot: null,
     config: {
       sourceFilter: "all",
       visualizerEnabled: true,
@@ -129,7 +130,7 @@
     }
     add("default", t("displays.allDisplays", "All Displays"));
     if (perDisplay) {
-      for (const m of monitors) add(m.deviceName, m.label + " · " + m.width + "×" + m.height);
+      for (const m of monitors) add(m.deviceName, `${m.label} · \u200e${m.width}×${m.height}\u200e`);
     }
     sync();
   }
@@ -326,9 +327,16 @@
     renderMusicUi();
   }
 
-  window.__frameMusicLanguageChanged = renderMusicUi;
+  window.__frameMusicLanguageChanged = function () {
+    if (musicState.lastSnapshot && musicState.lastSnapshot.settings) {
+      renderDisplays(musicState.lastSnapshot);
+      renderLibrary(musicState.lastSnapshot.library);
+    }
+    renderMusicUi();
+  };
 
   window.__frameMusicReceiveState = function (snapshot) {
+    musicState.lastSnapshot = snapshot || null;
     // Avoid overwriting pending unsaved local toggles during the debounce window.
     if (!musicState.saveTimer && snapshot && snapshot.settings && snapshot.settings.music) {
       musicState.config = { ...musicState.config, ...snapshot.settings.music };

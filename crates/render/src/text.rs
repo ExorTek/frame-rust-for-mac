@@ -399,6 +399,13 @@ impl TextQuadRenderer {
             };
             (tw, th)
         };
+        let drop = center_drop(&font.for_text(""), &config);
+        let target_h = if drop > 0.0 {
+            // Only a box tight around its lines grows, evenly, which leaves the text in place.
+            target_h.max(line_h * config.max_rows.unwrap_or(1) as f32 + 2.0 * drop + 8.0)
+        } else {
+            target_h
+        };
         let tex_width = (target_w.ceil() as u32).clamp(16, 4096);
         let tex_height = (target_h.ceil() as u32).clamp(16, 2048);
 
@@ -578,7 +585,9 @@ impl TextQuadRenderer {
     #[must_use]
     pub fn text_bounds(&self) -> (f32, f32, f32, f32) {
         let [width, height] = self.text_size.get();
-        self.aligned_bounds(width, height)
+        let (x0, x1, y0, y1) = self.aligned_bounds(width, height);
+        let drop = center_drop(&self.font.for_text(""), &self.config);
+        (x0, x1, y0 - drop, y1 - drop)
     }
 
     fn aligned_bounds(&self, qw: f32, qh: f32) -> (f32, f32, f32, f32) {
@@ -644,7 +653,9 @@ impl TextQuadRenderer {
                 let font = self.font.for_text(text);
                 let (req_w, req_h) = measure_unwrapped_text(&font, &self.config, text);
                 let needed_w = (req_w.ceil() as u32 + 16).clamp(16, 4096);
-                let needed_h = (req_h.ceil() as u32 + 12).clamp(16, 2048);
+                let needed_h = ((req_h + 2.0 * center_drop(&font, &self.config)).ceil() as u32
+                    + 12)
+                    .clamp(16, 2048);
                 if needed_w > res.tex_width || needed_h > res.tex_height {
                     let new_w = res.tex_width.max(needed_w);
                     let new_h = res.tex_height.max(needed_h);
@@ -914,14 +925,20 @@ fn drawable(text: &str) -> Cow<'_, str> {
 }
 
 /// The system fallback fonts `text` needs, only for printable characters `primary` lacks: CJK
-/// first, then symbols such as the moon signs, which the CJK fonts do not have.
-fn fallbacks_for(primary: &Font, text: &str) -> Vec<Arc<Font>> {
+/// first, then Korean, which the Chinese and Japanese fonts do not have, then symbols such as the
+/// moon signs.
+pub(crate) fn fallbacks_for(primary: &Font, text: &str) -> Vec<Arc<Font>> {
+    // The wide space of Japanese titles is one of the characters a Latin font lacks.
     let mut missing: Vec<char> = text
         .chars()
-        .filter(|&c| !c.is_whitespace() && !c.is_control() && primary.lookup_glyph_index(c) == 0)
+        .filter(|&c| !c.is_control() && primary.lookup_glyph_index(c) == 0)
         .collect();
     let mut fonts = Vec::new();
-    for fallback in [cjk_fallback_font, symbol_fallback_font] {
+    for fallback in [
+        cjk_fallback_font,
+        korean_fallback_font,
+        symbol_fallback_font,
+    ] {
         if missing.is_empty() {
             break;
         }
@@ -935,6 +952,24 @@ fn fallbacks_for(primary: &Font, text: &str) -> Vec<Arc<Font>> {
         }
     }
     fonts
+}
+
+fn korean_fallback_font() -> Option<&'static LazyFont> {
+    static FALLBACK: OnceLock<Option<LazyFont>> = OnceLock::new();
+    FALLBACK
+        .get_or_init(|| {
+            #[cfg(not(target_os = "linux"))]
+            let path = system_font_path(&[r"C:\Windows\Fonts\malgun.ttf"])?;
+            #[cfg(target_os = "linux")]
+            let path = system_font_path(&["NotoSansCJK-Regular.ttc", "NotoSansKR-Regular.otf"])?;
+            let settings = FontSettings {
+                collection_index: 0,
+                scale: 96.0,
+                ..FontSettings::default()
+            };
+            LazyFont::new(FontSource::File(path), settings).ok()
+        })
+        .as_ref()
 }
 
 fn symbol_fallback_font() -> Option<&'static LazyFont> {
@@ -995,7 +1030,12 @@ fn cjk_fallback_font() -> Option<&'static LazyFont> {
 
 /// Appends `text` to `layout`, taking each printable character from the first font that has it:
 /// the primary font `fonts[0]`, then the system fallbacks (#93).
-fn append_text_with_fallback(layout: &mut Layout, fonts: &[&Font], text: &str, px_size: f32) {
+pub(crate) fn append_text_with_fallback(
+    layout: &mut Layout,
+    fonts: &[&Font],
+    text: &str,
+    px_size: f32,
+) {
     if fonts.len() < 2 {
         layout.append(fonts, &TextStyle::new(text, px_size, 0));
         return;
@@ -1003,7 +1043,8 @@ fn append_text_with_fallback(layout: &mut Layout, fonts: &[&Font], text: &str, p
     let mut run_start = 0usize;
     let mut run_font_idx = 0usize;
     for (byte_idx, ch) in text.char_indices() {
-        let want_idx = if ch.is_whitespace() {
+        let plain = ch.is_control() || (ch.is_whitespace() && fonts[0].lookup_glyph_index(ch) != 0);
+        let want_idx = if plain {
             0
         } else {
             fonts
@@ -1026,6 +1067,20 @@ fn append_text_with_fallback(layout: &mut Layout, fonts: &[&Font], text: &str, p
             &TextStyle::new(&text[run_start..], px_size, run_font_idx),
         );
     }
+}
+
+/// How far below the middle of its line box vertically centered text stands. Wallpaper Engine
+/// centres what is above the baseline, putting the baseline half an ascender under the middle,
+/// where a line box would also count the descender and the line gap. Top and bottom aligned text
+/// is placed by the line box in both.
+fn center_drop(font: &Font, cfg: &TextLayerConfig) -> f32 {
+    if !matches!(cfg.align_v, TextAlignV::Center) {
+        return 0.0;
+    }
+    let px_size = (cfg.point_size * WE_TEXT_PX_PER_PT).clamp(6.0, 1024.0);
+    font.horizontal_line_metrics(px_size).map_or(0.0, |line| {
+        ((line.new_line_size - line.ascent) * 0.5).max(0.0)
+    })
 }
 
 fn measure_unwrapped_text(font: &Font, cfg: &TextLayerConfig, text: &str) -> (f32, f32) {
@@ -1174,6 +1229,7 @@ fn rasterize_text_rgba_tinted(
         append_text_with_fallback(&mut layout, &fonts, &trimmed, px_size);
     }
 
+    let drop = center_drop(font, cfg);
     let coverage_gamma = &*COVERAGE_GAMMA;
     for glyph in layout.glyphs() {
         if glyph.width == 0 || glyph.height == 0 {
@@ -1182,7 +1238,7 @@ fn rasterize_text_rgba_tinted(
         let raster_font = fonts.get(glyph.font_index).copied().unwrap_or(font);
         let (metrics, bitmap) = raster_font.rasterize_indexed(glyph.key.glyph_index, glyph.key.px);
         let gx = glyph.x.round() as i32;
-        let gy = glyph.y.round() as i32;
+        let gy = (glyph.y + drop).round() as i32;
 
         for row in 0..metrics.height {
             let py = gy + row as i32;
@@ -1235,13 +1291,34 @@ pub(crate) fn load_system_font_candidates(candidates: &[&str]) -> Option<Vec<u8>
     None
 }
 
+/// The file in the Windows font folder for `name`. Scenes name an installed font as
+/// `systemfont_consolas`, after the family and not after its file; other names are file names.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn windows_font_file(name: &str) -> String {
+    let Some(family) = name.strip_prefix("systemfont_") else {
+        return name.to_string();
+    };
+    let file = match family {
+        "comicsansms" => "comic.ttf",
+        "consolas" => "consola.ttf",
+        "couriernew" => "cour.ttf",
+        "cambria" => "cambria.ttc",
+        "sansserif" => "micross.ttf",
+        "timesnewroman" => "times.ttf",
+        "trebuchetms" => "trebuc.ttf",
+        other => return format!("{other}.ttf"),
+    };
+    file.to_string()
+}
+
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
     if let Some(rel) = font_path {
         if let Some(bytes) = assets.read_bytes(rel) {
             return Ok(bytes);
         }
-        if let Some(file_name) = Path::new(rel).file_name() {
+        if let Some(file_name) = Path::new(rel).file_name().and_then(|name| name.to_str()) {
+            let file_name = windows_font_file(file_name);
             let win_candidate = Path::new(r"C:\Windows\Fonts").join(file_name);
             if let Ok(bytes) = std::fs::read(&win_candidate) {
                 return Ok(bytes);

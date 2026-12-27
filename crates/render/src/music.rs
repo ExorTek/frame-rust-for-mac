@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(not(target_os = "linux"))]
 use fontdue::layout::{
-    CoordinateSystem, HorizontalAlign, Layout, LayoutSettings, TextStyle, VerticalAlign, WrapStyle,
+    CoordinateSystem, HorizontalAlign, Layout, LayoutSettings, VerticalAlign, WrapStyle,
 };
 use fontdue::{Font, FontSettings};
 use frame_audio::{
@@ -1377,7 +1377,8 @@ fn rasterize_info_block(
     let badge_y = (h * 0.05).round();
     let dot_r = (badge_px * 0.28).max(3.2);
     let dot_gap = dot_r * 3.1;
-    let badge_w = measure_tracked_text(reg, badge, badge_px, badge_px * 0.12)
+    let badge_faces = Faces::new(reg, badge);
+    let badge_w = measure_tracked_text(&badge_faces, badge, badge_px, badge_px * 0.12)
         .min((width as f32 - dot_gap - 8.0).max(8.0));
     let eyebrow_x = if centered {
         ((width as f32 - (dot_gap + badge_w)) * 0.5).max(0.0)
@@ -1394,7 +1395,7 @@ fn rasterize_info_block(
         out_rgba,
     );
     draw_tracked_line(
-        reg,
+        &badge_faces,
         badge,
         badge_px,
         badge_px * 0.12,
@@ -1469,12 +1470,45 @@ fn draw_status_dot(
     }
 }
 
+/// The font of a line of text with the system fonts for what it lacks, such as Japanese or Korean
+/// titles (#271).
 #[cfg(not(target_os = "linux"))]
-fn measure_tracked_text(font: &Font, text: &str, px: f32, tracking: f32) -> f32 {
+struct Faces<'a> {
+    primary: &'a Font,
+    fallbacks: Vec<std::sync::Arc<Font>>,
+}
+
+#[cfg(not(target_os = "linux"))]
+impl<'a> Faces<'a> {
+    fn new(primary: &'a Font, text: &str) -> Self {
+        Self {
+            primary,
+            fallbacks: crate::text::fallbacks_for(primary, text),
+        }
+    }
+
+    /// All of them, the line's own first.
+    fn all(&self) -> Vec<&Font> {
+        std::iter::once(self.primary)
+            .chain(self.fallbacks.iter().map(|font| &**font))
+            .collect()
+    }
+
+    /// The first that has `ch`, or the line's own if none does.
+    fn of(&self, ch: char) -> &Font {
+        std::iter::once(self.primary)
+            .chain(self.fallbacks.iter().map(|font| &**font))
+            .find(|font| font.lookup_glyph_index(ch) != 0)
+            .unwrap_or(self.primary)
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn measure_tracked_text(faces: &Faces<'_>, text: &str, px: f32, tracking: f32) -> f32 {
     let mut w = 0.0f32;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
-        w += font.metrics(ch, px).advance_width;
+        w += faces.of(ch).metrics(ch, px).advance_width;
         if chars.peek().is_some() {
             w += tracking;
         }
@@ -1485,7 +1519,7 @@ fn measure_tracked_text(font: &Font, text: &str, px: f32, tracking: f32) -> f32 
 #[cfg(not(target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 fn draw_tracked_line(
-    font: &Font,
+    faces: &Faces<'_>,
     text: &str,
     px: f32,
     tracking: f32,
@@ -1498,12 +1532,12 @@ fn draw_tracked_line(
     tex_h: u32,
     out_rgba: &mut [u8],
 ) {
-    let lm = font.horizontal_line_metrics(px);
+    let lm = faces.primary.horizontal_line_metrics(px);
     let baseline_y = y + lm.map_or(px * 0.85, |m| m.ascent);
     let mut pen_x = start_x;
     let limit_x = start_x + max_width;
     for ch in text.chars() {
-        let (metrics, bitmap) = font.rasterize(ch, px);
+        let (metrics, bitmap) = faces.of(ch).rasterize(ch, px);
         if pen_x + metrics.advance_width > limit_x && pen_x > start_x {
             break;
         }
@@ -1538,7 +1572,8 @@ fn draw_tracked_title(
     tex_h: u32,
     out_rgba: &mut [u8],
 ) {
-    let full_w = measure_tracked_text(font, text, px, tracking);
+    let faces = &Faces::new(font, text);
+    let full_w = measure_tracked_text(faces, text, px, tracking);
     let rendered = if full_w <= max_width {
         text.to_string()
     } else {
@@ -1546,7 +1581,7 @@ fn draw_tracked_title(
         let mut s = String::new();
         let mut acc = 0.0f32;
         for ch in text.chars() {
-            let cw = font.metrics(ch, px).advance_width + tracking;
+            let cw = faces.of(ch).metrics(ch, px).advance_width + tracking;
             if acc + cw + ell_w > max_width {
                 break;
             }
@@ -1557,14 +1592,14 @@ fn draw_tracked_title(
         s.push('…');
         s
     };
-    let w = measure_tracked_text(font, &rendered, px, tracking);
+    let w = measure_tracked_text(faces, &rendered, px, tracking);
     let start_x = match align {
         HorizontalAlign::Center => ((max_width - w) * 0.5).max(0.0),
         HorizontalAlign::Right => (max_width - w).max(0.0),
         HorizontalAlign::Left => 0.0,
     };
     draw_tracked_line(
-        font, &rendered, px, tracking, rgb, opacity, start_x, y, max_width, tex_w, tex_h, out_rgba,
+        faces, &rendered, px, tracking, rgb, opacity, start_x, y, max_width, tex_w, tex_h, out_rgba,
     );
 }
 
@@ -1637,7 +1672,8 @@ fn draw_wrapped_line(
     if text.is_empty() || max_width < 8.0 {
         return;
     }
-    let fonts = [font];
+    let faces = Faces::new(font, text);
+    let fonts = faces.all();
     let settings = LayoutSettings {
         x: 0.0,
         y,
@@ -1651,7 +1687,7 @@ fn draw_wrapped_line(
     };
     let mut layout = Layout::new(CoordinateSystem::PositiveYDown);
     layout.reset(&settings);
-    layout.append(&fonts, &TextStyle::new(text, px_size, 0));
+    crate::text::append_text_with_fallback(&mut layout, &fonts, text, px_size);
     if let Some(lines) = layout.lines()
         && lines.len() > 1
     {
@@ -1666,13 +1702,14 @@ fn draw_wrapped_line(
         s = trimmed.chars().take(keep).collect();
         s.push('…');
         layout.reset(&settings);
-        layout.append(&fonts, &TextStyle::new(&s, px_size, 0));
+        crate::text::append_text_with_fallback(&mut layout, &fonts, &s, px_size);
     }
     for glyph in layout.glyphs() {
         if glyph.width == 0 || glyph.height == 0 {
             continue;
         }
-        let (metrics, bitmap) = font.rasterize_indexed(glyph.key.glyph_index, glyph.key.px);
+        let (metrics, bitmap) =
+            fonts[glyph.font_index].rasterize_indexed(glyph.key.glyph_index, glyph.key.px);
         blit_glyph(
             &metrics,
             &bitmap,
@@ -1992,6 +2029,26 @@ const fn sampler_bgl_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn a_title_takes_each_character_from_a_font_that_has_it() {
+        let (Some(regular), _) = super::load_music_fonts() else {
+            return;
+        };
+        let title = "Ado　新時代 사랑";
+        let faces = super::Faces::new(&regular, title);
+        assert!(std::ptr::eq(faces.of('A'), &regular));
+        // Whatever fonts this machine has: none of them is passed over.
+        for ch in title.chars() {
+            let someone_has_it = faces.all().iter().any(|f| f.lookup_glyph_index(ch) != 0);
+            assert_eq!(
+                faces.of(ch).lookup_glyph_index(ch) != 0,
+                someone_has_it,
+                "{ch}"
+            );
+        }
+    }
 
     #[test]
     fn a_background_picture_is_cut_to_the_screen_and_blurred() {

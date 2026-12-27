@@ -887,12 +887,10 @@ impl ParticleCustomShader {
                             u.name
                                 .strip_prefix("g_")
                                 .or_else(|| u.name.strip_prefix("u_"))
-                                .and_then(|s| {
-                                    let lc = s.to_ascii_lowercase();
-                                    constants
-                                        .iter()
-                                        .find(|(k, _)| k.to_ascii_lowercase() == lc)
-                                        .map(|(_, v)| v)
+                                .and_then(|name| {
+                                    constants.iter().find_map(|(key, value)| {
+                                        key.eq_ignore_ascii_case(name).then_some(value)
+                                    })
                                 })
                         })
                         .or(u.default_value.as_ref());
@@ -1946,9 +1944,11 @@ impl ParticleLayer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let inst_name = name.clone();
+        let custom_shader = self
+            .custom_shader
+            .as_ref()
+            .map(|cs| cs.clone_for_spawn(gpu, &name, self.max_count));
         let inst = Self {
-            name,
             origin: [0.0; 3],
             scale: [1.0; 3],
             angles: [0.0; 3],
@@ -2012,10 +2012,7 @@ impl ParticleLayer {
             texture: Arc::clone(&self.texture),
             normal_texture: self.normal_texture.clone(),
             refract_bg_texture: self.refract_bg_texture.clone(),
-            custom_shader: self
-                .custom_shader
-                .as_ref()
-                .map(|cs| cs.clone_for_spawn(gpu, &inst_name, self.max_count)),
+            custom_shader,
             last_self_count: Cell::new(0),
             children: self
                 .children
@@ -2024,7 +2021,7 @@ impl ParticleLayer {
                 .map(|(ci, c)| ChildParticleLayer {
                     layer: c.layer.spawn_instance(
                         gpu,
-                        format!("{inst_name}::child{ci}"),
+                        format!("{name}::child{ci}"),
                         spawn_time,
                         seed.wrapping_add(ci as u64 + 1),
                     ),
@@ -2034,6 +2031,7 @@ impl ParticleLayer {
                     last_count: Cell::new(0),
                 })
                 .collect(),
+            name,
         };
         inst.step_once(0.0, None);
         inst

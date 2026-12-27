@@ -37,6 +37,8 @@ pub mod supervisor;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod trial;
 pub mod updater;
+/// Folders and playlists out of Wallpaper Engine.
+pub mod we_import;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[cfg_attr(target_os = "linux", path = "linux/window.rs")]
 #[cfg_attr(target_os = "macos", path = "macos/window.rs")]

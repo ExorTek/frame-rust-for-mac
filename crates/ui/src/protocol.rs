@@ -112,6 +112,9 @@ pub const ES_JSON: &str = include_str!("../assets/i18n/es.json");
 /// Embedded Arabic translation catalog (served only when `ar` is selected).
 pub const AR_JSON: &str = include_str!("../assets/i18n/ar.json");
 
+/// Embedded Persian translation catalog (served only when `fa` is selected).
+pub const FA_JSON: &str = include_str!("../assets/i18n/fa.json");
+
 /// Embedded Russian translation catalog (served only when `ru` is selected).
 pub const RU_JSON: &str = include_str!("../assets/i18n/ru.json");
 
@@ -202,6 +205,9 @@ pub fn serve_ui_request(
         }
         "i18n/ar.json" if language == "ar" => {
             text_response(StatusCode::OK, "application/json; charset=utf-8", AR_JSON)
+        }
+        "i18n/fa.json" if language == "fa" => {
+            text_response(StatusCode::OK, "application/json; charset=utf-8", FA_JSON)
         }
         "i18n/ru.json" if language == "ru" => {
             text_response(StatusCode::OK, "application/json; charset=utf-8", RU_JSON)
@@ -1449,6 +1455,30 @@ mod tests {
                 .get("tray.exit")
                 .and_then(serde_json::Value::as_str),
             Some("Salir")
+        );
+
+        let fa_req = Request::builder()
+            .uri("https://frameui.localhost/i18n/fa.json")
+            .body(Vec::new())
+            .unwrap();
+        for language in ["en", "ar", "tr", "zh-CN"] {
+            assert_eq!(
+                serve_ui_request(&registry, language, &fa_req).status(),
+                StatusCode::NOT_FOUND
+            );
+        }
+        let fa_resp = serve_ui_request(&registry, "fa", &fa_req);
+        assert_eq!(fa_resp.status(), StatusCode::OK);
+        assert_eq!(
+            fa_resp.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/json; charset=utf-8"
+        );
+        let fa_value: serde_json::Value = serde_json::from_slice(fa_resp.body()).unwrap();
+        assert_eq!(
+            fa_value
+                .get("tray.exit")
+                .and_then(serde_json::Value::as_str),
+            Some("خروج")
         );
 
         let prev_req = Request::builder()

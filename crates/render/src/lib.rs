@@ -19,6 +19,7 @@ pub mod macos_span;
 pub mod music;
 pub mod music_palette;
 pub mod particles;
+mod pass_pipeline;
 pub mod puppet;
 pub mod scene_renderer;
 mod spritesheet;

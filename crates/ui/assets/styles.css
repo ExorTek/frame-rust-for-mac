@@ -251,7 +251,7 @@ html, body {
 .import-menu {
   position: absolute;
   top: calc(100% + 5px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 9999;
   min-width: 216px;
   padding: 4px;
@@ -265,6 +265,7 @@ html, body {
   transform-origin: top right;
   animation: flyout-in 95ms ease-out;
 }
+html[dir="rtl"] .import-menu { transform-origin: top left; }
 @keyframes flyout-in {
   from { opacity: 0; transform: translateY(-3px); }
   to { opacity: 1; transform: translateY(0); }
@@ -409,7 +410,7 @@ html, body {
   user-select: text;
 }
 
-.we-search input { padding: 0 34px 0 11px; }
+.we-search input { padding-block: 0; padding-inline: 11px 34px; }
 .we-search input:focus, .win-input:focus {
   background: var(--input-focus);
   border-bottom: 2px solid var(--accent);
@@ -417,7 +418,7 @@ html, body {
 
 .search-icon {
   position: absolute;
-  right: 10px;
+  inset-inline-end: 10px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-secondary);
@@ -426,7 +427,7 @@ html, body {
 
 .search-clear {
   position: absolute;
-  right: 28px;
+  inset-inline-end: 28px;
   top: 50%;
   transform: translateY(-50%);
   width: 20px;
@@ -668,7 +669,8 @@ html, body {
 .filter-links {
   display: flex;
   gap: 12px;
-  padding: 3px 2px 6px 14px;
+  padding-block: 3px 6px;
+  padding-inline: 14px 2px;
 }
 
 .link-btn {
@@ -687,7 +689,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 4px 2px 2px 14px;
+  padding-block: 4px 2px;
+  padding-inline: 14px 2px;
 }
 
 .we-check {
@@ -754,7 +757,7 @@ html, body {
 .card-fav-btn {
   position: absolute;
   top: 7px;
-  right: 7px;
+  inset-inline-end: 7px;
   width: 26px;
   height: 26px;
   display: inline-flex;
@@ -842,7 +845,7 @@ html, body {
 .insp-fav-btn {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-end: 8px;
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -948,7 +951,7 @@ html, body {
 .display-info-card { background: var(--card-fill); border: 1px solid var(--stroke-card); border-radius: 6px; padding: 13px 15px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .display-info-head { display: flex; align-items: center; justify-content: space-between; }
 .display-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--text-secondary); }
-.display-kv code { font-family: var(--font-mono); color: var(--text-primary); min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.display-kv code { font-family: var(--font-mono); color: var(--text-primary); min-width: 0; overflow-wrap: anywhere; text-align: end; }
 .display-playlist-bar { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--stroke-subtle); display: flex; flex-direction: column; gap: 6px; }
 .display-playlist-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
 .display-playlist-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1030,7 +1033,7 @@ html, body {
 
 .net-popover {
   position: fixed;
-  right: 12px;
+  inset-inline-end: 12px;
   bottom: 34px;
   width: 312px;
   padding: 12px;
@@ -2270,7 +2273,7 @@ html, body {
 }
 .yt-duration-badge {
   position: absolute;
-  right: 6px;
+  inset-inline-end: 6px;
   bottom: 6px;
   padding: 2px 6px;
   border-radius: 4px;
@@ -2453,10 +2456,35 @@ html, body {
 /* Waits for another setting: gray, but still under the mouse so its tooltip can say which one. */
 .win-setting-card.needs-other > * { opacity: 0.42; pointer-events: none; }
 
-/* Arabic: keep letters joined */
+/* RTL languages (Arabic, Persian): keep letters joined and directional controls aligned */
 html[dir="rtl"] * { letter-spacing: normal !important; }
+html[dir="rtl"] .win-slider {
+  background: linear-gradient(to left, var(--accent) 0%, var(--accent) var(--pct, 50%), rgba(255, 255, 255, 0.28) var(--pct, 50%), rgba(255, 255, 255, 0.28) 100%);
+}
+html[dir="rtl"] .filter-sec:not([open]) summary::before { transform: scaleX(-1); }
+html[dir="rtl"] .upd-version-row { direction: ltr; justify-content: flex-end; }
+html[dir="rtl"] .mono-val,
+html[dir="rtl"] .net-stat-value,
+html[dir="rtl"] .net-stat-sub,
+html[dir="rtl"] .net-chart-max,
+html[dir="rtl"] .ob-preset-fps,
+html[dir="rtl"] .kbd-badge,
+html[dir="rtl"] code,
+html[dir="rtl"] kbd,
+html[dir="rtl"] .meta-mono,
+html[dir="rtl"] .monitor-rect-res,
+html[dir="rtl"] .net-badges .meta-chip,
+html[dir="rtl"] #net-bitrate-label,
+html[dir="rtl"] .net-pill,
+html[dir="rtl"] .net-dl-note,
+html[dir="rtl"] .yt-duration-badge,
+html[dir="rtl"] .picker-meta,
+html[dir="rtl"] #yt-url-input,
+html[dir="rtl"] #set-we-assets { direction: ltr; unicode-bidi: isolate; }
+html[dir="rtl"] #yt-url-input,
+html[dir="rtl"] #set-we-assets { text-align: right; }
 
-/* Arabic: wrap the source tabs and keep numbers in reading order */
+/* RTL: wrap the source tabs and keep numbers in reading order */
 html[dir="rtl"] #discover-source-pivot { flex-shrink: 1; min-width: 0; max-width: 100%; }
 html[dir="rtl"] .discover-command-bar { flex-wrap: wrap; height: auto; }
 
@@ -2471,10 +2499,14 @@ html[data-platform="linux"] select,
 html[data-platform="linux"] select:hover {
   -webkit-appearance: none;
   appearance: none;
-  padding-right: 28px;
+  padding-inline-end: 28px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c9ced6' stroke-width='1.4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
+}
+html[data-platform="linux"][dir="rtl"] select,
+html[data-platform="linux"][dir="rtl"] select:hover {
+  background-position: left 10px center;
 }
 
 /* The header row clips its overflow, which also cuts off the Import menu that opens below it. */
@@ -2615,11 +2647,12 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .wp-card-img { transition: transform 420ms var(--ease-out); }
 .wp-card:hover .wp-card-img { transform: scale(1.035); }
 .wp-card.is-selected { box-shadow: 0 0 0 2px var(--accent); }
+.wp-card.is-marked { box-shadow: 0 0 0 3px var(--accent); }
 .wp-card-footer { padding: 26px 11px 9px; background: linear-gradient(to top, rgba(8, 10, 13, 0.82), rgba(8, 10, 13, 0.35) 60%, transparent); }
 .wp-card-placeholder { background: linear-gradient(150deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02)); color: var(--text-secondary); flex-direction: column; gap: 8px; padding-bottom: 18px; }
 .card-fav-btn, .insp-fav-btn { border-radius: 99px; background: rgba(12, 14, 18, 0.6); }
 /* The playing wallpaper: an accent line along the bottom, like a running app on the taskbar. */
-.wp-card-live { position: absolute; z-index: 1; left: 11px; bottom: 9px; font-size: 11px; color: rgba(255, 255, 255, 0.78); pointer-events: none; }
+.wp-card-live { position: absolute; z-index: 1; inset-inline-start: 11px; bottom: 9px; font-size: 11px; color: rgba(255, 255, 255, 0.78); pointer-events: none; }
 .wp-card-live[hidden] { display: none; }
 .wp-card.is-playing .wp-card-footer { padding-bottom: 26px; }
 .wp-card.is-playing::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent); pointer-events: none; }
@@ -2645,7 +2678,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .monitor-rect:hover img { filter: brightness(1.2); }
 .monitor-rect:focus-visible { outline: 2px solid var(--accent); outline-offset: -5px; }
 .display-kv { gap: 16px; }
-.display-kv code { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.display-kv code { text-align: end; min-width: 0; overflow-wrap: anywhere; }
 
 /* Floating surfaces: the only real backdrop blur */
 .import-menu, .ctx-menu, .net-popover, .upd-dialog, .ob-dialog, .confirm-dialog, .drop-overlay-card {
@@ -2686,7 +2719,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .btn-try { width: 100%; justify-content: center; }
 .btn-try[hidden], .try-bar[hidden] { display: none; }
 .try-bar {
-  display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin: 8px 10px 0; padding: 8px 8px 8px 16px;
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin: 8px 10px 0; padding-block: 8px; padding-inline: 16px 8px;
   border-radius: var(--r-pane); background: var(--glass-float); border: 1px solid var(--glass-edge); box-shadow: var(--glass-light);
 }
 .try-bar-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
@@ -2705,3 +2738,10 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .music-custom { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .music-custom[hidden] { display: none; }
 .music-slider { display: flex; flex-direction: column; gap: 4px; }
+
+.shortcut-list { display: flex; flex-direction: column; gap: 6px; }
+.shortcut-list:empty { display: none; }
+.shortcut-row { display: flex; gap: 6px; align-items: center; }
+.shortcut-row .win-select { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.shortcut-keys { min-width: 150px; }
+.shortcut-add { align-self: flex-start; }
