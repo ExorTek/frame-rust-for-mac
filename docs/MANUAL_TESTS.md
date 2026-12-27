@@ -975,3 +975,24 @@ Packaged app (`scripts/package-macos.sh`) unless noted. Not yet run.
   resumes at once.
 - [ ] **Two displays** (`FRAME_SPAN_SPLIT=2` or two real displays): with one display paused and
   the other showing the scene, nothing is unloaded.
+
+## macOS tray update notification
+
+A Notification Center banner for a new release while the manager window is closed, on branch
+`feat/mac-tray-update-notify`. Packaged app (`scripts/package-macos.sh`) built from a local copy
+whose workspace version is below the latest release (do not commit that change). Not yet run.
+
+### Checklist
+
+- [ ] **Permission**: start the app with `--minimized` and "Check for updates automatically" on:
+  the first check asks once whether Frame Rust may send notifications.
+- [ ] **Banner**: after allowing, a banner "Update x.y.z is available" from Frame Rust appears and
+  `frame-rust.log` says "a new release is available".
+- [ ] **Click**: a click on the banner opens the manager window, which shows the update.
+- [ ] **Window open**: with the manager window open, a new release shows the toast only, no banner.
+- [ ] **Once**: the next 6-hourly check does not show the same release again; "Check Now" in
+  Settings shows the toast again but no banner while the window is open.
+- [ ] **Declined**: with notifications turned off for Frame Rust in System Settings, nothing is
+  shown and the app keeps running.
+- [ ] **Bare binary**: `cargo run -p frame-ui -- --minimized` logs "not inside an app bundle: no
+  notification" instead of crashing when a release is found.
