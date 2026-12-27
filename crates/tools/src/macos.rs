@@ -28,6 +28,7 @@ use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
 use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
 use crate::macos_clone;
 use crate::macos_frame_clock::FrameClock;
+use crate::macos_free_memory::{FreeMemoryPause, Step};
 use crate::macos_span::{DrawInto, Shared, draw_due};
 use crate::own_music::OwnMusic;
 use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
@@ -1447,21 +1448,56 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
+    let mut free_memory = FreeMemoryPause::new(setup.settings.pause_free_memory);
+    // Displays whose old Metal layer still shows the last frame of a dropped bundle.
+    let mut stale_layers: HashSet<String> = HashSet::new();
     run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if !events.topology_diff.is_empty() {
             clock.relink(host);
         }
+        let reloaded = match free_memory.update(events.all_monitors_paused(), started) {
+            Step::Run => false,
+            Step::Unload => {
+                if let Some(b) = bundle.as_ref() {
+                    b.renderer.run_script_gc();
+                    b.gpu.wait_idle();
+                }
+                bundle = None;
+                feeds.set_paused(true);
+                println!("Free-memory pause: scene GPU resources unloaded.");
+                return Ok(POLL);
+            }
+            Step::StayUnloaded => {
+                if let Some(music) = music.as_mut() {
+                    music.update(events);
+                }
+                return Ok(POLL);
+            }
+            Step::Reload => {
+                println!("Resuming from free-memory pause: rebuilding the scene.");
+                let fresh = build_scene(setup, host, options.span)?;
+                time = fresh.renderer.resume_time(time);
+                bundle = Some(fresh);
+                // Clicks made while the scene was unloaded or being built.
+                let _ = host.take_short_clicks();
+                true
+            }
+        };
         let rebuilt = recover(
             &mut bundle,
             |b| b.gpu.is_device_lost(),
             || build_scene(setup, host, options.span),
             &mut budget,
             started,
-        )?;
+        )? || reloaded;
         let b = current(&mut bundle)?;
-        b.sync(host, events)?;
+        // A fresh bundle already has a surface for every display the host shows.
+        if !reloaded {
+            b.sync(host, events)?;
+        }
         if rebuilt {
+            stale_layers.extend(b.targets.keys().cloned());
             last_frame = None;
             is_static = b.renderer.is_strictly_static();
             host.set_track_cursor(b.renderer.needs_cursor_tracking());
@@ -1554,6 +1590,13 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
         // Nothing plays them, and the renderer queues them until they are taken.
         drop(b.renderer.take_sound_ops());
         reveal.update(host, b.targets.values().all(|t| t.drawn));
+        stale_layers.retain(|name| {
+            let shown = b.targets.get(name).is_some_and(|t| t.drawn);
+            if shown && let Some(window) = find(host, name) {
+                window.drop_stale_metal_layers();
+            }
+            !shown && b.targets.contains_key(name)
+        });
         Ok(if !any_due && !b.gpu.is_device_lost() {
             clock.idle();
             POLL

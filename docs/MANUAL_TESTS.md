@@ -953,3 +953,25 @@ Packaged app (`scripts/package-macos.sh`) unless noted. Passed (owner, 2026-12-2
 - [x] **Lit scenes**: a 3D scene with lights looks as before or closer to Wallpaper Engine; no
   black or white models.
 - [x] **YouTube proxy**: not on macOS (no stream wallpapers); the card does not appear.
+
+## macOS free-memory pause
+
+"Free GPU memory when paused" for scene wallpapers on branch `feat/mac-free-memory-pause`.
+Packaged app (`scripts/package-macos.sh`) unless noted. Not yet run.
+
+### Checklist
+
+- [ ] **Setting**: Settings > Playback & Rules shows "Free GPU memory when paused"; "Create wallpaper
+  cache" is still not shown.
+- [ ] **Unload**: with the setting on and a scene on every display, maximize a window (or start a
+  full-screen app): about 2 s later `worker-last.log` says "Free-memory pause: scene GPU resources
+  unloaded." and the worker's memory in Activity Monitor drops by a few hundred MB.
+- [ ] **Still frame**: while it is unloaded, show the desktop (for example a paused display that
+  is still visible, or a pause rule that leaves the desktop in view): it shows the scene's last
+  frame, not black and not the system wallpaper.
+- [ ] **Reload**: un-pause: the scene comes back where it was, with no black flash; clicks and
+  cursor effects work; pausing and resuming ten times does not raise the worker's memory.
+- [ ] **Off**: with the setting off, a pause longer than 2 s writes no unload line and the scene
+  resumes at once.
+- [ ] **Two displays** (`FRAME_SPAN_SPLIT=2` or two real displays): with one display paused and
+  the other showing the scene, nothing is unloaded.
