@@ -291,6 +291,14 @@ pub struct MusicWallpaperConfig {
     /// Backdrop rendering style: `"blur"`, `"gradient"`, or `"minimal"`.
     #[serde(default = "default_music_backdrop_style")]
     pub backdrop_style: String,
+    /// Local picture shown behind the Music overlay.
+    pub background_path: Option<String>,
+    /// Blur radius in pixels of a picture 1920 wide.
+    pub background_blur: u8,
+    /// Background brightness percentage.
+    pub background_brightness: u8,
+    /// Opacity over the built-in background, in percent.
+    pub background_opacity: u8,
     /// Render the framed SMTC album cover card (or procedural disc emblem when absent).
     #[serde(default = "default_true")]
     pub show_album_art: bool,
@@ -315,6 +323,10 @@ impl Default for MusicWallpaperConfig {
             visualizer_enabled: true,
             visualizer_style: default_music_visualizer_style(),
             backdrop_style: default_music_backdrop_style(),
+            background_path: None,
+            background_blur: 0,
+            background_brightness: 75,
+            background_opacity: 100,
             show_album_art: true,
             show_track_info: true,
             show_progress: true,
@@ -339,12 +351,19 @@ impl MusicWallpaperConfig {
             "wave" | "waveform" => "wave".to_string(),
             _ => "bars".to_string(),
         };
+        self.background_blur = self.background_blur.min(24);
+        self.background_brightness = self.background_brightness.min(150);
+        self.background_opacity = self.background_opacity.min(100);
         self.backdrop_style = match self.backdrop_style.trim().to_ascii_lowercase().as_str() {
             "gradient" | "mesh" => "gradient".to_string(),
             "minimal" | "dark" => "minimal".to_string(),
             _ => "blur".to_string(),
         };
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Top-level persistent `frame-rust` configuration.
@@ -381,6 +400,9 @@ pub struct AppSettings {
     pub pause_on_maximized: bool,
     /// Pause when Windows Battery Saver is active.
     pub pause_on_battery_saver: bool,
+    /// Pause while Windows 11's Energy Saver is on (Windows only, off by default).
+    #[serde(default)]
+    pub pause_on_energy_saver: bool,
     /// Pause whenever running on laptop battery power (`ACLineStatus == 0`), even without Battery Saver.
     pub pause_on_battery: bool,
     /// Unload scene GPU resources (`wgpu` textures, render targets, swapchain) after 2s of pause
@@ -391,6 +413,9 @@ pub struct AppSettings {
     /// pause that freed their memory. Does nothing without `pause_free_memory`.
     #[serde(default)]
     pub wallpaper_cache: bool,
+    /// Fade from the previous wallpaper to the new one instead of cutting (Windows only).
+    #[serde(default = "yes")]
+    pub smooth_transition: bool,
     /// Automatically mute wallpaper audio whenever another application is actively playing sound.
     pub mute_on_other_audio: bool,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, or `"span"`).
@@ -491,6 +516,9 @@ pub struct AppSettings {
     /// the files stay where they are and nothing rotates through them.
     #[serde(default)]
     pub library_folders: Vec<NamedPlaylist>,
+    /// Leave wallpapers that are in a folder out of the "All" view, as Wallpaper Engine does.
+    #[serde(default)]
+    pub hide_foldered_in_all: bool,
     /// Currently selected named playlist ID used for rotation and Next Wallpaper (if any).
     #[serde(default)]
     pub active_playlist_id: Option<String>,
@@ -520,9 +548,11 @@ impl Default for AppSettings {
             pause_on_fullscreen: true,
             pause_on_maximized: true,
             pause_on_battery_saver: true,
+            pause_on_energy_saver: false,
             pause_on_battery: false,
             pause_free_memory: false,
             wallpaper_cache: false,
+            smooth_transition: true,
             mute_on_other_audio: false,
             display_mode: "per_monitor".to_string(),
             default_monitor: "default".to_string(),
@@ -558,6 +588,7 @@ impl Default for AppSettings {
             wallpaper_display: BTreeMap::new(),
             playlists: Vec::new(),
             library_folders: Vec::new(),
+            hide_foldered_in_all: false,
             active_playlist_id: None,
             monitor_playlists: BTreeMap::new(),
             music: MusicWallpaperConfig::default(),
@@ -1699,6 +1730,10 @@ mod tests {
                 visualizer_enabled: false,
                 visualizer_style: "WAVEFORM".to_string(),
                 backdrop_style: "unknown".to_string(),
+                background_path: Some("test.png".into()),
+                background_blur: 255,
+                background_brightness: 200,
+                background_opacity: 120,
                 show_album_art: true,
                 show_track_info: false,
                 show_progress: true,
@@ -1712,6 +1747,9 @@ mod tests {
         assert!(!cfg.music.visualizer_enabled);
         assert_eq!(cfg.music.visualizer_style, "wave");
         assert_eq!(cfg.music.backdrop_style, "blur");
+        assert_eq!(cfg.music.background_blur, 24);
+        assert_eq!(cfg.music.background_brightness, 150);
+        assert_eq!(cfg.music.background_opacity, 100);
     }
 
     #[test]

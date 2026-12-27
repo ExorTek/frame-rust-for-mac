@@ -1188,6 +1188,9 @@ pub fn detect_workshop_dir(we_assets_override: Option<&Path>) -> Option<PathBuf>
 
 #[cfg(target_os = "macos")]
 fn open_with_system(uri: &str) -> Result<(), String> {
+    // Wallpaper Engine is not on Steam for Mac: a Workshop item opens as a web page instead.
+    let web = crate::steam::workshop_page_url(uri);
+    let uri = web.as_deref().unwrap_or(uri);
     // `uri` was checked to start with `steam://` or `https://`, so it is never read as an option.
     std::process::Command::new("/usr/bin/open")
         .arg(uri)

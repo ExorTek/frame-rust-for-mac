@@ -17,7 +17,7 @@ pub mod scaling;
 
 pub use error::{Result, VideoError};
 #[cfg(target_os = "linux")]
-pub use linux::SoftwareVideo;
+pub use linux::{ShmBuffers, ShmTarget, SoftwareVideo, StillPicture, render_still_picture};
 pub use mpv_ffi::MpvLibrary;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use mpv_ffi::{

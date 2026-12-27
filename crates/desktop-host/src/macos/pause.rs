@@ -125,6 +125,8 @@ fn rule_signals(front: Option<&FrontApp>, system: SystemState) -> PauseSignals {
     PauseSignals {
         session_locked: system.session_locked,
         battery_saver_active: system.low_power,
+        // Windows 11's Energy Saver; Low Power Mode is `battery_saver_active` on macOS.
+        energy_saver_active: false,
         on_battery_power: system.on_battery,
         exclusive_fullscreen: false,
         foreground_window: None,

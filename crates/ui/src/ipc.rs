@@ -162,11 +162,23 @@ pub enum UiRequest {
         /// Currently selected active playlist ID (`None` = All / Favorites).
         #[serde(default)]
         active_playlist_id: Option<String>,
+        /// Minutes between wallpapers, when changed (`0` = off).
+        #[serde(default)]
+        interval_minutes: Option<u32>,
+        /// Rotate through favorites only while no playlist is active, when changed.
+        #[serde(default)]
+        favorites_only: Option<bool>,
+        /// Rotate in random order, when changed.
+        #[serde(default)]
+        shuffle: Option<bool>,
     },
     /// Persist the folders the library is sorted into.
     SaveFolders {
         /// All user-defined folders.
         folders: Vec<NamedPlaylist>,
+        /// Whether "All" leaves out the wallpapers that are in a folder.
+        #[serde(default)]
+        hide_in_all: Option<bool>,
     },
     /// Advance to the next wallpaper in the active playlist or library immediately.
     NextWallpaper,
@@ -243,12 +255,18 @@ pub enum UiRequest {
         /// Pause whenever running on laptop battery power.
         #[serde(default)]
         pause_on_battery: Option<bool>,
+        /// Pause while Windows 11's Energy Saver is on.
+        #[serde(default)]
+        pause_on_energy_saver: Option<bool>,
         /// Unload scene GPU textures and swapchains while paused to free VRAM (#27).
         #[serde(default)]
         pause_free_memory: Option<bool>,
         /// Show the last picture of the wallpaper while it loads again.
         #[serde(default)]
         wallpaper_cache: Option<bool>,
+        /// Fade from one wallpaper to the next.
+        #[serde(default)]
+        smooth_transition: Option<bool>,
         /// Automatically mute wallpaper audio when another application plays audio.
         #[serde(default)]
         mute_on_other_audio: Option<bool>,
@@ -532,6 +550,13 @@ pub enum UiRequest {
     },
     /// Cancel any in-flight YouTube probe or download task.
     CancelYouTubeTask,
+    /// Choose a local Music backdrop in the native file picker.
+    PickMusicBackground {
+        /// Include edits still pending in the UI.
+        music: UiMusicSettingsDto,
+    },
+    /// Stop Music without stopping unrelated wallpaper workers.
+    StopMusicWallpaper,
     /// Save preferences for the built-in Now Playing / Music wallpaper (and hot-reload if active).
     SaveMusicSettings {
         /// Updated music wallpaper toggle configuration.
@@ -685,8 +710,15 @@ pub struct UiWallpaperItem {
     pub source: String,
     /// On-disk wallpaper directory path.
     pub path: String,
+    /// Picture or other media file inside an installed project, for the Music background list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music_background_file: Option<String>,
     /// Normalized lowercase path key for matching assignments.
     pub norm_key: String,
+    /// When the wallpaper appeared here and when it last changed, in seconds since 1970; 0 if the
+    /// file system does not say.
+    pub added_at: u64,
+    pub updated_at: u64,
     /// Custom-protocol URL for full-res / animated `preview.gif` / `preview.jpg`, if available.
     pub preview_url: Option<String>,
     /// Custom-protocol URL for cached static JPEG grid thumbnail (`?mode=thumb`).
@@ -799,6 +831,14 @@ pub struct UiMusicSettingsDto {
     pub visualizer_style: String,
     /// Backdrop style: `"blur"`, `"gradient"`, or `"minimal"`.
     pub backdrop_style: String,
+    /// Local picture shown behind the Music overlay.
+    pub background_path: Option<String>,
+    /// Sampling radius in pixels.
+    pub background_blur: u8,
+    /// Background brightness percentage.
+    pub background_brightness: u8,
+    /// Opacity over the built-in background, in percent.
+    pub background_opacity: u8,
     /// Render the SMTC album cover card.
     pub show_album_art: bool,
     /// Render track title, artist, and source badge.
@@ -824,6 +864,10 @@ impl From<&MusicWallpaperConfig> for UiMusicSettingsDto {
             visualizer_enabled: m.visualizer_enabled,
             visualizer_style: m.visualizer_style.clone(),
             backdrop_style: m.backdrop_style.clone(),
+            background_path: m.background_path.clone(),
+            background_blur: m.background_blur,
+            background_brightness: m.background_brightness,
+            background_opacity: m.background_opacity,
             show_album_art: m.show_album_art,
             show_track_info: m.show_track_info,
             show_progress: m.show_progress,
@@ -842,6 +886,10 @@ impl UiMusicSettingsDto {
             visualizer_enabled: self.visualizer_enabled,
             visualizer_style: self.visualizer_style.clone(),
             backdrop_style: self.backdrop_style.clone(),
+            background_path: self.background_path.clone(),
+            background_blur: self.background_blur,
+            background_brightness: self.background_brightness,
+            background_opacity: self.background_opacity,
             show_album_art: self.show_album_art,
             show_track_info: self.show_track_info,
             show_progress: self.show_progress,
@@ -889,10 +937,14 @@ pub struct UiSettingsDto {
     pub pause_on_battery_saver: bool,
     /// Pause whenever running on laptop battery power.
     pub pause_on_battery: bool,
+    /// Pause while Windows 11's Energy Saver is on.
+    pub pause_on_energy_saver: bool,
     /// Unload scene GPU memory while paused ("Stop (free memory)").
     pub pause_free_memory: bool,
     /// Show the last picture of the wallpaper while it loads again.
     pub wallpaper_cache: bool,
+    /// Fade from one wallpaper to the next.
+    pub smooth_transition: bool,
     /// Automatically mute wallpaper audio when another app is playing sound.
     pub mute_on_other_audio: bool,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, `"span"`).
@@ -907,6 +959,8 @@ pub struct UiSettingsDto {
     pub playlists: Vec<NamedPlaylist>,
     /// Folders the library is sorted into.
     pub library_folders: Vec<NamedPlaylist>,
+    /// Whether "All" leaves out the wallpapers that are in a folder.
+    pub hide_foldered_in_all: bool,
     /// Active named playlist ID (if selected).
     pub active_playlist_id: Option<String>,
     /// Optional per-display playlist and interval overrides (#78).
@@ -970,8 +1024,10 @@ impl From<&AppSettings> for UiSettingsDto {
             pause_on_maximized: s.pause_on_maximized,
             pause_on_battery_saver: s.pause_on_battery_saver,
             pause_on_battery: s.pause_on_battery,
+            pause_on_energy_saver: s.pause_on_energy_saver,
             pause_free_memory: s.pause_free_memory,
             wallpaper_cache: s.wallpaper_cache,
+            smooth_transition: s.smooth_transition,
             mute_on_other_audio: s.mute_on_other_audio,
             display_mode: s.display_mode.clone(),
             default_monitor: s.resolved_default_monitor().to_string(),
@@ -979,6 +1035,7 @@ impl From<&AppSettings> for UiSettingsDto {
             app_rules: s.app_rules.clone(),
             playlists: s.playlists.clone(),
             library_folders: s.library_folders.clone(),
+            hide_foldered_in_all: s.hide_foldered_in_all,
             active_playlist_id: s.active_playlist_id.clone(),
             monitor_playlists: s.monitor_playlists.clone(),
             hidden_count: s.hidden_wallpapers.len(),
@@ -1023,9 +1080,10 @@ pub fn build_library_items(
     let mut previews = HashMap::new();
     let mut seen_norm: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    for entry in &scan.entries {
+    // Each item asks the file system a few things; a large library does that on a few threads.
+    let built = frame_scene::parallel_map(&scan.entries, |entry| {
         if settings.is_hidden(&entry.dir) {
-            continue;
+            return None;
         }
         let norm_key = normalize_wallpaper_key(&entry.dir);
         let key = stable_wallpaper_key(&norm_key);
@@ -1037,14 +1095,13 @@ pub fn build_library_items(
             && entry.entry_file.is_file()
             && crate::protocol::is_video_preview_path(&entry.entry_file))
         .then_some(entry.entry_file.as_path());
-        let (preview_url, preview_thumb_url, preview_is_animated) =
-            if let Some(p) = entry.preview_path.as_deref().or(fallback_video) {
-                previews.insert(key.clone(), p.to_path_buf());
-                let (full, thumb, anim) = format_preview_urls(&key, p);
-                (Some(full), Some(thumb), anim)
-            } else {
-                (None, None, false)
-            };
+        let preview = entry.preview_path.as_deref().or(fallback_video);
+        let (preview_url, preview_thumb_url, preview_is_animated) = if let Some(p) = preview {
+            let (full, thumb, anim) = format_preview_urls(&key, p);
+            (Some(full), Some(thumb), anim)
+        } else {
+            (None, None, false)
+        };
         let item = wallpaper_entry_to_ui(
             &key,
             entry,
@@ -1053,6 +1110,12 @@ pub fn build_library_items(
             preview_is_animated,
             settings,
         );
+        Some((item, preview.map(Path::to_path_buf)))
+    });
+    for (item, preview) in built.into_iter().flatten() {
+        if let Some(preview) = preview {
+            previews.insert(item.key.clone(), preview);
+        }
         seen_norm.insert(item.norm_key.clone());
         items.push(item);
     }
@@ -1228,7 +1291,14 @@ fn imported_path_to_ui(
             wallpaper_type,
             source: "Imported".to_string(),
             path: path.to_string_lossy().into_owned(),
+            music_background_file: project
+                .as_ref()
+                .filter(|p| is_inside_relative(p.file.trim()))
+                .and_then(|p| p.resolve_entry_path(path).ok())
+                .map(|p| p.to_string_lossy().into_owned()),
             norm_key: norm_key.to_string(),
+            added_at: file_times(path).0,
+            updated_at: file_times(path).1,
             preview_url,
             preview_thumb_url,
             preview_is_animated,
@@ -1322,7 +1392,10 @@ fn imported_path_to_ui(
         wallpaper_type: wallpaper_type.to_string(),
         source: "Imported".to_string(),
         path: path.to_string_lossy().into_owned(),
+        music_background_file: None,
         norm_key: norm_key.to_string(),
+        added_at: file_times(path).0,
+        updated_at: file_times(path).1,
         preview_url,
         preview_thumb_url,
         preview_is_animated,
@@ -1353,6 +1426,24 @@ fn imported_path_to_ui(
         position_y: disp.position_y,
         stop_after: stop_after_to_ui(disp.stop_after),
     })
+}
+
+/// When the wallpaper at `path` appeared and when it last changed, in seconds since 1970. For a
+/// Workshop item those are when Steam downloaded it and when it last updated it.
+fn file_times(path: &Path) -> (u64, u64) {
+    let seconds = |time: std::io::Result<std::time::SystemTime>| {
+        time.ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |since| since.as_secs())
+    };
+    let Ok(meta) = std::fs::metadata(path) else {
+        return (0, 0);
+    };
+    let project = std::fs::metadata(path.join("project.json")).ok();
+    let changed = seconds(project.as_ref().unwrap_or(&meta).modified());
+    // Not every file system records a creation time.
+    let added = seconds(meta.created());
+    (if added == 0 { changed } else { added }, changed)
 }
 
 fn wallpaper_entry_to_ui(
@@ -1390,6 +1481,8 @@ fn wallpaper_entry_to_ui(
         .map(strip_html_tags)
         .filter(|s| !s.is_empty());
 
+    let (added_at, updated_at) = file_times(&entry.dir);
+
     UiWallpaperItem {
         key: key.to_string(),
         id: entry.id.clone(),
@@ -1397,7 +1490,11 @@ fn wallpaper_entry_to_ui(
         wallpaper_type: entry.type_label().to_string(),
         source: entry.source.label().to_string(),
         path: entry.dir.to_string_lossy().into_owned(),
+        music_background_file: is_inside_relative(entry.project.file.trim())
+            .then(|| entry.entry_file.to_string_lossy().into_owned()),
         norm_key: normalize_wallpaper_key(&entry.dir),
+        added_at,
+        updated_at,
         preview_url,
         preview_thumb_url,
         preview_is_animated,
@@ -1910,6 +2007,18 @@ mod tests {
                 apply_if_active: false,
                 ref music,
             } if music.source_filter == "spotify" && !music.visualizer_enabled
+        ));
+
+        let custom: UiRequest = serde_json::from_str(
+            r#"{"cmd":"pickMusicBackground","music":{"backgroundPath":"sky.png","backgroundOpacity":64}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            custom,
+            UiRequest::PickMusicBackground { music }
+                if music.background_path.as_deref() == Some("sky.png")
+                    && music.to_config().background_opacity == 64
+                    && music.background_brightness == 75
         ));
 
         let req_apply_music: UiRequest =

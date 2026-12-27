@@ -21,9 +21,9 @@ use frame_audio::{
 };
 use frame_pkg::{MdlFile, TEX_FLAG_CLAMP_UVS, TexFile};
 use frame_scene::{
-    CameraPathsFile, DynamicValue, EffectDefinition, MaterialDefinition, MaterialPass,
-    ModelDefinition, SceneDocument, SceneEffect, SceneObject, SceneObjectKind, parse_vec2_str,
-    parse_vec3_str,
+    CameraPathTrack, CameraPathsFile, DynamicValue, EffectDefinition, MaterialDefinition,
+    MaterialPass, ModelDefinition, SceneDocument, SceneEffect, SceneObject, SceneObjectKind,
+    parse_vec2_str, parse_vec3_str,
 };
 use frame_script::{
     CursorEvent, CursorHit, LAYER_KEY_SEPARATOR, SceneScriptEngine, ScriptCamera, ScriptHandle,
@@ -1150,6 +1150,60 @@ struct CompiledCameraKeyframe {
 struct CompiledCameraTrack {
     duration: f32,
     keyframes: Vec<CompiledCameraKeyframe>,
+    curves: Option<CameraCurves>,
+}
+
+/// A shot of the camera as the newer editor writes it: a curve for every value.
+#[derive(Debug, Clone)]
+struct CameraCurves {
+    eye: TimelineTrack,
+    center: TimelineTrack,
+    up: Option<TimelineTrack>,
+    fov: Option<TimelineTrack>,
+}
+
+impl CameraCurves {
+    fn evaluate(&self, time_sec: f32) -> ([f32; 3], [f32; 3], [f32; 3], Option<f32>) {
+        let at = |curve: &TimelineTrack, base: [f32; 3]| {
+            curve.eval_frame(curve.frame_at(time_sec), base)
+        };
+        let up = self
+            .up
+            .as_ref()
+            .map_or([0.0, 1.0, 0.0], |curve| at(curve, [0.0, 1.0, 0.0]));
+        (
+            at(&self.eye, [0.0; 3]),
+            at(&self.center, [0.0; 3]),
+            normalize_vec3(up),
+            self.fov
+                .as_ref()
+                .map(|curve| curve.eval_f32(time_sec, 50.0)),
+        )
+    }
+}
+
+impl CompiledCameraTrack {
+    /// `None` for a shot that is not written as curves.
+    fn from_curves(track: &CameraPathTrack) -> Option<Self> {
+        let timeline = |channels: serde_json::Value| {
+            let mut animation = channels.as_object()?.clone();
+            animation.insert("options".to_string(), track.options.clone());
+            TimelineTrack::from_animation_json(&serde_json::Value::Object(animation))
+        };
+        let eye = timeline(track.eye.clone())?;
+        let center = timeline(track.center.clone())?;
+        let duration = eye.length() / eye.fps();
+        Some(Self {
+            duration: duration.max(1.0 / eye.fps()),
+            keyframes: Vec::new(),
+            curves: Some(CameraCurves {
+                up: timeline(track.up.clone()),
+                fov: timeline(serde_json::json!({ "c0": track.fov })),
+                eye,
+                center,
+            }),
+        })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1169,6 +1223,10 @@ impl CompiledCameraPath {
                 continue;
             };
             for tr in parsed.paths {
+                if let Some(track) = CompiledCameraTrack::from_curves(&tr) {
+                    tracks.push(track);
+                    continue;
+                }
                 let mut keyframes: Vec<CompiledCameraKeyframe> = tr
                     .transforms
                     .iter()
@@ -1194,6 +1252,7 @@ impl CompiledCameraPath {
                 tracks.push(CompiledCameraTrack {
                     duration: dur,
                     keyframes,
+                    curves: None,
                 });
             }
         }
@@ -1207,7 +1266,8 @@ impl CompiledCameraPath {
         })
     }
 
-    fn evaluate(&self, time_sec: f32) -> ([f32; 3], [f32; 3], [f32; 3]) {
+    /// Eye, target, up vector and, for curve tracks that have one, field of view.
+    fn evaluate(&self, time_sec: f32) -> ([f32; 3], [f32; 3], [f32; 3], Option<f32>) {
         let mut t = time_sec.rem_euclid(self.total_duration);
         let mut chosen = &self.tracks[0];
         for tr in &self.tracks {
@@ -1217,13 +1277,16 @@ impl CompiledCameraPath {
             }
             t -= tr.duration;
         }
+        if let Some(curves) = &chosen.curves {
+            return curves.evaluate(t);
+        }
         let kfs = &chosen.keyframes;
         if kfs.len() == 1 || t <= kfs[0].timestamp {
-            return (kfs[0].eye, kfs[0].center, normalize_vec3(kfs[0].up));
+            return (kfs[0].eye, kfs[0].center, normalize_vec3(kfs[0].up), None);
         }
         let last = &kfs[kfs.len() - 1];
         if t >= last.timestamp {
-            return (last.eye, last.center, normalize_vec3(last.up));
+            return (last.eye, last.center, normalize_vec3(last.up), None);
         }
         for pair in kfs.windows(2) {
             let (a, b) = (&pair[0], &pair[1]);
@@ -1243,10 +1306,11 @@ impl CompiledCameraPath {
                     lerp3(a.eye, b.eye),
                     lerp3(a.center, b.center),
                     normalize_vec3(lerp3(a.up, b.up)),
+                    None,
                 );
             }
         }
-        (last.eye, last.center, normalize_vec3(last.up))
+        (last.eye, last.center, normalize_vec3(last.up), None)
     }
 }
 
@@ -1289,6 +1353,213 @@ fn camera_object_look_at(origin: [f32; 3], angles: [f32; 3]) -> ([f32; 3], [f32;
         origin[2] + forward[2],
     ];
     (origin, center, up)
+}
+
+/// Part of a layer's quad, as triangles.
+#[derive(Clone)]
+struct QuadRegion {
+    vertices: wgpu::Buffer,
+    count: u32,
+}
+
+/// Which cells of a grid over the image of a layer its mesh takes something from.
+#[derive(Clone, PartialEq)]
+struct UsedCells(Vec<bool>);
+
+impl UsedCells {
+    const SIDE: usize = 64;
+
+    fn of_mesh(vertices: &[SceneVertex], indices: &[u16]) -> Self {
+        let side = Self::SIDE as f32;
+        let mut cells = vec![false; Self::SIDE * Self::SIDE];
+        for triangle in indices.as_chunks::<3>().0 {
+            let corner = |index: u16| vertices.get(usize::from(index));
+            let [Some(a), Some(b), Some(c)] = triangle.map(corner) else {
+                continue;
+            };
+            // Past the edge, the image repeats its last pixels.
+            let [a, b, c] = [a, b, c].map(|v| v.uv.map(|axis| axis.clamp(0.0, 1.0) * side));
+            let turn = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+            let range = |axis: usize| {
+                let low = a[axis].min(b[axis]).min(c[axis]) as usize;
+                let high = a[axis].max(b[axis]).max(c[axis]) as usize;
+                low.min(Self::SIDE - 1)..=high.min(Self::SIDE - 1)
+            };
+            for y in range(1) {
+                for x in range(0) {
+                    // Out if one side of the triangle leaves the whole cell on its other side.
+                    let outside = [(a, b), (b, c), (c, a)].into_iter().any(|(from, to)| {
+                        let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+                        (0..4).all(|corner| {
+                            let px = (x + (corner & 1)) as f32 - from[0];
+                            let py = (y + (corner >> 1)) as f32 - from[1];
+                            (dx * py - dy * px) * turn < 0.0
+                        })
+                    });
+                    cells[y * Self::SIDE + x] |= !outside;
+                }
+            }
+        }
+        Self(cells)
+    }
+
+    /// With the cells at `margin` or less, as a fraction of the size of the image, and one more.
+    fn grown(&self, margin: f32) -> Self {
+        let by = (margin * Self::SIDE as f32).ceil() as usize + 1;
+        let along = |cells: &[bool], step: usize, line: usize| {
+            let mut out = vec![false; cells.len()];
+            for first in (0..Self::SIDE).map(|n| n * line) {
+                for at in (0..Self::SIDE).filter(|at| cells[first + at * step]) {
+                    for near in at.saturating_sub(by)..=(at + by).min(Self::SIDE - 1) {
+                        out[first + near * step] = true;
+                    }
+                }
+            }
+            out
+        };
+        Self(along(&along(&self.0, 1, Self::SIDE), Self::SIDE, 1))
+    }
+
+    fn share(&self) -> f32 {
+        self.0.iter().filter(|used| **used).count() as f32 / self.0.len() as f32
+    }
+
+    /// The used part of `quad`, whose image goes from 0 to 1 in `whole`.
+    fn cut(&self, quad: &[SceneVertex], whole: &[SceneVertex]) -> Option<Vec<SceneVertex>> {
+        let corner = |uv: [f32; 2]| {
+            let near = |v: &SceneVertex| (0..2).all(|axis| (v.uv[axis] - uv[axis]).abs() < 1e-4);
+            whole.iter().position(near).map(|at| quad[at])
+        };
+        let origin = corner([0.0, 0.0])?;
+        let (right, down) = (corner([1.0, 0.0])?, corner([0.0, 1.0])?);
+        let at = |x: usize, y: usize| {
+            let [u, v] = [x, y].map(|cell| cell as f32 / Self::SIDE as f32);
+            let mut vertex = origin;
+            for axis in 0..3 {
+                vertex.pos[axis] += u * (right.pos[axis] - origin.pos[axis])
+                    + v * (down.pos[axis] - origin.pos[axis]);
+            }
+            for axis in 0..2 {
+                vertex.uv[axis] +=
+                    u * (right.uv[axis] - origin.uv[axis]) + v * (down.uv[axis] - origin.uv[axis]);
+            }
+            for axis in 0..4 {
+                vertex.uv4[axis] += u * (right.uv4[axis] - origin.uv4[axis])
+                    + v * (down.uv4[axis] - origin.uv4[axis]);
+            }
+            vertex
+        };
+        let mut triangles = Vec::new();
+        for (y, row) in self.0.as_chunks::<{ Self::SIDE }>().0.iter().enumerate() {
+            let mut x = 0;
+            while x < Self::SIDE {
+                let run = row[x..].iter().take_while(|used| **used).count();
+                if run > 0 {
+                    let [a, b] = [at(x, y), at(x + run, y)];
+                    let [c, d] = [at(x, y + 1), at(x + run, y + 1)];
+                    triangles.extend([a, b, c, c, b, d]);
+                }
+                x += run.max(1);
+            }
+        }
+        Some(triangles)
+    }
+}
+
+/// How far from each pixel an effect that writes the image of a layer reads the one before it, as a
+/// fraction of its size. `None` for the effects that are not known here.
+fn effect_reach(
+    shader: &str,
+    combos: &BTreeMap<String, i64>,
+    pass: &CompiledPass,
+    (width, height): (u32, u32),
+) -> Option<f32> {
+    if !pass.scripted_constants.is_empty() || !pass.animated_constants.is_empty() {
+        return None;
+    }
+    let combo = |name: &str| combos.get(name).copied().unwrap_or(0);
+    let number = |name: &str, default: f32| {
+        let Some(value) = pass.constants.get(name) else {
+            return Some(default);
+        };
+        value
+            .as_f64()
+            .map(|number| number as f32)
+            .or_else(|| value.as_str()?.trim().parse().ok())
+            .map(f32::abs)
+    };
+    let reach = match shader.strip_prefix("effects/")? {
+        "opacity" | "pulse" | "tint" | "xray" => 0.0,
+        "shake" => {
+            let most = match combo("AUDIOPROCESSING") {
+                0 => 1.0,
+                _ => 1.0 + number("audioamount", 1.0)?,
+            };
+            number("strength", 0.1)?.powi(2) * most * 1.01
+        }
+        "waterwaves" => number("strength", 0.1)?.powi(2),
+        "cursorripple_combine" => 0.1 * number("ripplestrength", 1.0)?,
+        "foliagesway" if combo("MODE") == 0 => {
+            let aspect = width as f32 / height.max(1) as f32 * number("ratio", 1.0)?;
+            4.0 * 0.005 * number("strength", 0.4)?.powi(2) * aspect.hypot(1.0 / aspect)
+        }
+        _ => return None,
+    };
+    reach.is_finite().then_some(reach)
+}
+
+/// Leaves out of `passes`, which draw the image that a mesh takes its pieces from, the parts of it
+/// that no piece shows and no later pass reads. Meshes tend to use less than half of their image.
+fn draw_only_what_the_mesh_shows(
+    gpu: &GpuContext,
+    passes: &mut [CompiledPass],
+    image_size: (u32, u32),
+    used: &UsedCells,
+    [quad, unpadded]: &[[SceneVertex; 6]; 2],
+) {
+    let mut margin = 0.0;
+    let mut last: Option<(UsedCells, PassGeometry, Option<QuadRegion>)> = None;
+    for pass in passes.iter_mut().rev() {
+        let draws_image = matches!(&pass.target, PassTarget::Offscreen(target) if target.texture_size == image_size);
+        let vertices = match pass.geometry {
+            PassGeometry::LayerQuad if draws_image => Some(quad),
+            PassGeometry::LayerQuadUnpadded if draws_image => Some(unpadded),
+            _ => None,
+        };
+        if let Some(vertices) = vertices {
+            let cells = used.grown(margin);
+            if cells.share() > 0.9 {
+                return;
+            }
+            pass.region = match &last {
+                Some((same, geometry, region)) if *same == cells && *geometry == pass.geometry => {
+                    region.clone()
+                }
+                _ => cells
+                    .cut(vertices, unpadded)
+                    .map(|vertices| quad_region(gpu, &vertices)),
+            };
+            last = Some((cells, pass.geometry, pass.region.clone()));
+        }
+        // From here back, everything may be read.
+        let Some(reach) = pass.reach else { return };
+        margin += reach;
+    }
+}
+
+fn quad_region(gpu: &GpuContext, vertices: &[SceneVertex]) -> QuadRegion {
+    let bytes = SceneVertex::slice_as_bytes(vertices);
+    let buffer = gpu.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("quad-region"),
+        size: bytes.len() as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    gpu.queue().write_buffer(&buffer, 0, bytes);
+    QuadRegion {
+        vertices: buffer,
+        count: vertices.len() as u32,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1796,6 +2067,14 @@ struct CompiledPass {
     only_tinted: bool,
     /// Set when only effects that scripts can hide come before the pass.
     untouched: Option<UntouchedInput>,
+    /// A pass of an effect, whose `g_UserAlpha` is its own setting. In a material it is the
+    /// opacity of the layer.
+    is_effect: bool,
+    /// How far from each pixel it may read the image of the layer, as a fraction of its size.
+    /// `None` if it is not known.
+    reach: Option<f32>,
+    /// The part of the layer's quad to draw, if the rest never shows.
+    region: Option<QuadRegion>,
 }
 
 /// How a pass does without the effects before its own while all of them are hidden.
@@ -2723,8 +3002,8 @@ pub struct SceneRenderer {
     /// Layers that listen to the cursor or stop clicks, from bottom to top.
     cursor_targets: Vec<CursorTarget>,
     cursor: RefCell<CursorState>,
-    /// How far the parallax moved the layers of depth 1 in the last frame.
-    parallax_shift: Cell<[f32; 2]>,
+    /// The parallax of the last frame.
+    parallax_shift: Cell<ParallaxShift>,
     /// Layers with timelines, and the values of them that scripts already know.
     animated_values: RefCell<Vec<(usize, ScriptLayerChanges)>>,
     /// Layers with a puppet whose bones scripts read.
@@ -2926,12 +3205,14 @@ impl SceneRenderer {
                 .unwrap_or((1920, 1080)),
             None => (1920, 1080),
         };
-        let active_cam_obj = doc
-            .objects
-            .iter()
+        let visible_cameras = || {
+            doc.objects
+                .iter()
+                .filter(|o| o.camera.is_some() && obj_is_visible(o, &user_props))
+        };
+        let active_cam_obj = visible_cameras()
             .find(|o| o.camera.as_deref() == Some("default"))
-            .or_else(|| doc.objects.iter().find(|o| o.camera.is_some()))
-            .filter(|o| obj_is_visible(o, &user_props));
+            .or_else(|| visible_cameras().next());
 
         let mut camera_path_files: Vec<String> = Vec::new();
         if let Some(cam_obj) = active_cam_obj
@@ -4585,6 +4866,10 @@ impl SceneRenderer {
                 primary_tex.uv_scale
             };
             let quad_verts = build_quad_from_bounds(x0, x1, y0, y1, quad_uv_scale);
+            let layer_quads = [
+                quad_verts,
+                build_quad_from_bounds(x0, x1, y0, y1, [1.0, 1.0]),
+            ];
             let vertex_buffer = gpu.device().create_buffer(&wgpu::BufferDescriptor {
                 label: Some(&format!("layer-vb-{}", obj.name)),
                 size: (quad_verts.len() * size_of::<SceneVertex>()) as u64,
@@ -4721,11 +5006,12 @@ impl SceneRenderer {
             let rt_size = fitted
                 .as_ref()
                 .map_or_else(|| (rt_w, rt_h).into(), FittedTargets::size);
-            let brightness = obj
-                .brightness
-                .as_ref()
-                .and_then(|d| dynamic_to_f32(d, &user_props))
-                .unwrap_or(1.0);
+            let brightness = layer_brightness(
+                mat_pass.shader.as_deref(),
+                obj.brightness
+                    .as_ref()
+                    .and_then(|d| dynamic_to_f32(d, &user_props)),
+            );
             let alpha = obj
                 .alpha
                 .as_ref()
@@ -5163,6 +5449,17 @@ impl SceneRenderer {
                         ],
                     })
                     .collect();
+                if let Some(image) = &puppet_effect_output_rt
+                    && composite_into.is_none()
+                {
+                    draw_only_what_the_mesh_shows(
+                        gpu,
+                        &mut prepared_passes,
+                        image.texture_size,
+                        &UsedCells::of_mesh(&pverts, &submesh.indices),
+                        &layer_quads,
+                    );
+                }
 
                 let pvb = gpu.device().create_buffer(&wgpu::BufferDescriptor {
                     label: Some(&format!("puppet-vb-{}", obj.name)),
@@ -5519,12 +5816,19 @@ impl SceneRenderer {
                 se.set_layer_texture_animation(&obj.name, sheet.frames.len(), sheet.total_duration);
             }
 
+            let pivot = alignment_pivot(obj.alignment.as_deref());
             node_doc_indices.push(doc_layer_idx);
             node_obj_indices.push(idx);
             nodes.push(SceneNode::Image(Box::new(PreparedLayer {
                 group_hidden: is_group_hidden_for_good(obj, &obj_by_id, &user_props, &doc.objects),
-                quad: (quad_size, alignment_pivot(obj.alignment.as_deref())),
-                alignment_shift: Cell::default(),
+                // A flat layer's quad holds the alignment in its corners. A puppet brings its own
+                // mesh, centred on the image, so the whole layer moves instead.
+                quad: (quad_size, if has_puppet { [0.0; 2] } else { pivot }),
+                alignment_shift: Cell::new(if has_puppet {
+                    std::array::from_fn(|i| pivot[i] * quad_size[i])
+                } else {
+                    [0.0; 2]
+                }),
                 name: obj.name.clone(),
                 visible: Visibility::new(init_vis),
                 origin: Cell::new(origin),
@@ -5757,7 +6061,8 @@ impl SceneRenderer {
             se.set_puppets(&puppets);
             // From then on, only the ones that they do read.
             if any_script(&doc.objects, |source| script_mentions(source, "Bone")) {
-                let pose = |node| script_pose(node, node_matrix(node, [0.0; 2]), 0.0);
+                let pose =
+                    |node| script_pose(node, node_matrix(node, ParallaxShift::default()), 0.0);
                 let poses: Vec<_> = nodes.iter().filter_map(pose).collect();
                 se.set_poses(&poses);
             }
@@ -6838,7 +7143,7 @@ impl SceneRenderer {
         }
     }
 
-    fn update_parent_transforms(&self, time_sec: f32, parallax_dx: f32, parallax_dy: f32) {
+    fn update_parent_transforms(&self, time_sec: f32, parallax: ParallaxShift) {
         if !self.has_parented_nodes {
             return;
         }
@@ -6886,13 +7191,16 @@ impl SceneRenderer {
         fn eval_local(
             nodes: &[SceneNode],
             entry: &SceneTransformEntry,
-            parallax_dx: f32,
-            parallax_dy: f32,
+            parallax: ParallaxShift,
         ) -> Mat4 {
-            let [depth_x, depth_y] = entry.parallax_depth;
-            let shift = Mat4::translate(parallax_dx * depth_x, parallax_dy * depth_y, 0.0);
+            // The whole group moves as far as the layer at its root does.
+            let shift = |origin: [f32; 3]| {
+                let [x, y] = parallax.moved(origin, entry.parallax_depth);
+                Mat4::translate(x - origin[0], y - origin[1], 0.0)
+            };
             let Some(ni) = entry.node_index else {
-                return Mat4::mul(shift, entry.static_local);
+                let m = &entry.static_local.0;
+                return Mat4::mul(shift([m[12], m[13], m[14]]), entry.static_local);
             };
             let layer = nodes[ni].common();
             let (o, s, a) = (layer.origin.get(), layer.scale.get(), layer.angles.get());
@@ -6903,7 +7211,7 @@ impl SceneRenderer {
                     Mat4::scale(s[0], s[1], s[2]),
                 ),
             );
-            Mat4::mul(shift, local)
+            Mat4::mul(shift(o), local)
         }
 
         #[allow(clippy::too_many_arguments)]
@@ -6914,13 +7222,12 @@ impl SceneRenderer {
             nodes: &[SceneNode],
             sc: &mut TransformEvalScratch,
             time_sec: f32,
-            parallax_dx: f32,
-            parallax_dy: f32,
+            parallax: ParallaxShift,
         ) -> Mat4 {
             if sc.visit_state[idx] == 2 {
                 return sc.world_mats[idx];
             }
-            let local = eval_local(nodes, &entries[idx], parallax_dx, parallax_dy);
+            let local = eval_local(nodes, &entries[idx], parallax);
             if sc.visit_state[idx] == 1 {
                 return local;
             }
@@ -6929,16 +7236,7 @@ impl SceneRenderer {
                 && let Some(&pidx) = by_id.get(&pid)
                 && pidx != idx
             {
-                let pw = resolve_world(
-                    pidx,
-                    entries,
-                    by_id,
-                    nodes,
-                    sc,
-                    time_sec,
-                    parallax_dx,
-                    parallax_dy,
-                );
+                let pw = resolve_world(pidx, entries, by_id, nodes, sc, time_sec, parallax);
                 let att = eval_attachment(
                     nodes,
                     &entries[pidx],
@@ -6972,8 +7270,7 @@ impl SceneRenderer {
                 &self.nodes,
                 &mut sc,
                 time_sec,
-                parallax_dx,
-                parallax_dy,
+                parallax,
             );
             let att = eval_attachment(
                 &self.nodes,
@@ -7386,7 +7683,16 @@ impl SceneRenderer {
         // The layers go the opposite way: what is on the side of the cursor comes into view.
         let parallax_dx = -parallax_x * parallax.amount * self.ortho_width;
         let parallax_dy = -parallax_y * parallax.amount * self.ortho_height;
-        self.parallax_shift.set([parallax_dx, parallax_dy]);
+        let parallax_shift = ParallaxShift {
+            mouse: [parallax_dx, parallax_dy],
+            amount: if parallax.enabled && is_flat {
+                parallax.amount
+            } else {
+                0.0
+            },
+            centre: [self.ortho_width * 0.5, self.ortho_height * 0.5],
+        };
+        self.parallax_shift.set(parallax_shift);
 
         let mut persp_cam_frame = None;
         let (vp, eye_position) = match self.camera_mode {
@@ -7399,11 +7705,13 @@ impl SceneRenderer {
                 let ScriptCamera {
                     eye, center, up, ..
                 } = self.static_camera.get();
-                let (act_eye, act_center, act_up) = self
+                let (act_eye, act_center, act_up, path_fov) = self
                     .camera_path
                     .as_ref()
-                    .map_or((eye, center, up), |path| path.evaluate(time_sec));
-                let eff_fov = (fov_deg / self.zoom.get()).clamp(5.0, 160.0).to_radians();
+                    .map_or((eye, center, up, None), |path| path.evaluate(time_sec));
+                let eff_fov = (path_fov.unwrap_or(fov_deg) / self.zoom.get())
+                    .clamp(5.0, 160.0)
+                    .to_radians();
                 let proj = Mat4::perspective_wgpu_rh(eff_fov, view_aspect, near_z, far_z);
                 let view = Mat4::look_at_rh(act_eye, act_center, act_up);
                 persp_cam_frame = Some((proj, act_eye, act_center, act_up));
@@ -7448,7 +7756,7 @@ impl SceneRenderer {
 
         if self.shadow_map.is_some() || self.ssao_pass.is_some() || self.reflection_target.is_some()
         {
-            self.update_parent_transforms(time_sec, parallax_dx, parallax_dy);
+            self.update_parent_transforms(time_sec, parallax_shift);
         }
 
         // On-demand multi-light 3D shadow atlas pass (up to 4 `castshadow: true` lights;
@@ -7606,8 +7914,7 @@ impl SceneRenderer {
                 let o = m3d.origin.get();
                 let a = m3d.angles.get();
                 let s = m3d.scale.get();
-                let px = o[0] + parallax_dx * m3d.parallax_depth[0];
-                let py = o[1] + parallax_dy * m3d.parallax_depth[1];
+                let [px, py] = parallax_shift.moved(o, m3d.parallax_depth);
                 let local = Mat4::mul(
                     Mat4::translate(px, py, o[2]),
                     Mat4::mul(
@@ -7756,6 +8063,7 @@ impl SceneRenderer {
                         color: m3d.color.get(),
                         brightness: m3d.brightness,
                         alpha: m3d_alpha,
+                        effect_alpha: None,
                         time_sec,
                         frametime,
                         viewport: [ref_rt.texture_size.0 as f32, ref_rt.texture_size.1 as f32],
@@ -7898,7 +8206,7 @@ impl SceneRenderer {
             self.share_text_sizes(&mut se);
             self.step_layer_scripts(gpu, &mut se, time_sec);
         }
-        self.update_parent_transforms(time_sec, parallax_dx, parallax_dy);
+        self.update_parent_transforms(time_sec, parallax_shift);
         // A script of this frame may have moved the camera of an orthographic scene.
         let (vp, eye_position) = if matches!(self.camera_mode, SceneCameraMode::Ortho) {
             ortho_view(self.view_center(), [vis_w, vis_h])
@@ -8182,6 +8490,7 @@ impl SceneRenderer {
                         color: di.color,
                         brightness: 1.0,
                         alpha: di.alpha,
+                        effect_alpha: None,
                         time_sec,
                         frametime,
                         viewport: [vw, vh],
@@ -8314,8 +8623,7 @@ impl SceneRenderer {
                     let origin = pn.origin.get();
                     let scale = pn.scale.get();
                     let angles = pn.angles.get();
-                    let px = origin[0] + parallax_dx * pl.parallax_depth[0];
-                    let py = origin[1] + parallax_dy * pl.parallax_depth[1];
+                    let [px, py] = parallax_shift.moved(origin, pl.parallax_depth);
                     let local = Mat4::mul(
                         Mat4::translate(px, py, origin[2]),
                         Mat4::mul(
@@ -8369,8 +8677,7 @@ impl SceneRenderer {
                         continue;
                     }
 
-                    let px = origin[0] + parallax_dx * tl.parallax_depth[0];
-                    let py = origin[1] + parallax_dy * tl.parallax_depth[1];
+                    let [px, py] = parallax_shift.moved(origin, tl.parallax_depth);
                     let local = Mat4::mul(
                         Mat4::translate(px, py, origin[2]),
                         Mat4::mul(
@@ -8407,8 +8714,7 @@ impl SceneRenderer {
                         }
                     }
 
-                    let px = origin[0] + parallax_dx * m3d.parallax_depth[0];
-                    let py = origin[1] + parallax_dy * m3d.parallax_depth[1];
+                    let [px, py] = parallax_shift.moved(origin, m3d.parallax_depth);
                     let local = Mat4::mul(
                         Mat4::translate(px, py, origin[2]),
                         Mat4::mul(
@@ -8454,6 +8760,7 @@ impl SceneRenderer {
                                 color,
                                 brightness: m3d.brightness,
                                 alpha,
+                                effect_alpha: None,
                                 time_sec,
                                 frametime,
                                 viewport: [vw, vh],
@@ -8645,8 +8952,7 @@ impl SceneRenderer {
                 ]);
                 Mat4::mul(layer.parent_transform.get(), billboard)
             } else {
-                let px = layer_origin[0] + parallax_dx * layer.parallax_depth[0];
-                let py = layer_origin[1] + parallax_dy * layer.parallax_depth[1];
+                let [px, py] = parallax_shift.moved(layer_origin, layer.parallax_depth);
                 let local = Mat4::mul(
                     Mat4::translate(px, py, layer_origin[2]),
                     Mat4::mul(
@@ -8877,6 +9183,12 @@ impl SceneRenderer {
                         color: layer_color,
                         brightness: layer.brightness,
                         alpha: layer_alpha,
+                        // A composition layer's opacity reaches the scene through its effects only.
+                        effect_alpha: cpass.is_effect.then_some(if layer.is_compose {
+                            layer_alpha
+                        } else {
+                            1.0
+                        }),
                         time_sec,
                         frametime,
                         viewport: pass_viewport,
@@ -9058,6 +9370,12 @@ impl SceneRenderer {
                                         rpass.draw_indexed(0..layer.puppet_index_count, 0, 0..1);
                                     }
                                 }
+                                PassGeometry::LayerQuad | PassGeometry::LayerQuadUnpadded
+                                    if let Some(region) = &cpass.region =>
+                                {
+                                    rpass.set_vertex_buffer(0, region.vertices.slice(..));
+                                    rpass.draw(0..region.count, 0..1);
+                                }
                                 PassGeometry::LayerQuad | PassGeometry::LocalComposeCapture => {
                                     rpass.set_vertex_buffer(0, layer.vertex_buffer.slice(..));
                                     rpass.draw(0..6, 0..1);
@@ -9107,6 +9425,7 @@ impl SceneRenderer {
                                             color: [1.0, 1.0, 1.0],
                                             brightness: 1.0,
                                             alpha: 1.0,
+                                            effect_alpha: None,
                                             time_sec,
                                             frametime,
                                             viewport: cm_vp,
@@ -9496,6 +9815,8 @@ impl SceneRenderer {
 }
 
 enum SceneSurfaceInner {
+    #[cfg(target_os = "linux")]
+    Plasma(Box<crate::plasma::PlasmaSurface>),
     Wgpu {
         surface: wgpu::Surface<'static>,
         config: wgpu::SurfaceConfiguration,
@@ -9515,14 +9836,48 @@ impl SceneMonitorSurface {
     /// Configures `surface` on `gpu` with a non-sRGB `Unorm` swapchain format.
     pub fn new(
         gpu: &GpuContext,
-        surface: wgpu::Surface<'static>,
+        target: crate::WallpaperTarget,
         width: u32,
         height: u32,
     ) -> Result<Self> {
-        let config = gpu.build_unorm_surface_config(&surface, width, height)?;
-        surface.configure(gpu.device(), &config);
+        Self::configure(gpu, target, width, height, false)
+    }
+
+    pub(crate) fn configure(
+        gpu: &GpuContext,
+        target: crate::WallpaperTarget,
+        width: u32,
+        height: u32,
+        srgb: bool,
+    ) -> Result<Self> {
+        let inner = match target {
+            crate::WallpaperTarget::Native(surface) => {
+                let config = if srgb {
+                    gpu.build_surface_config(&surface, width, height)?
+                } else {
+                    gpu.build_unorm_surface_config(&surface, width, height)?
+                };
+                surface.configure(gpu.device(), &config);
+                SceneSurfaceInner::Wgpu { surface, config }
+            }
+            #[cfg(target_os = "linux")]
+            crate::WallpaperTarget::Plasma(target) => {
+                let format = if srgb {
+                    wgpu::TextureFormat::Bgra8UnormSrgb
+                } else {
+                    wgpu::TextureFormat::Bgra8Unorm
+                };
+                SceneSurfaceInner::Plasma(Box::new(crate::plasma::PlasmaSurface::new(
+                    gpu,
+                    target,
+                    width.max(1),
+                    height.max(1),
+                    format,
+                )?))
+            }
+        };
         Ok(Self {
-            inner: SceneSurfaceInner::Wgpu { surface, config },
+            inner,
             in_flight: Default::default(),
         })
     }
@@ -9545,8 +9900,10 @@ impl SceneMonitorSurface {
 
     /// Returns the active swapchain texture format.
     #[must_use]
-    pub const fn format(&self) -> wgpu::TextureFormat {
+    pub fn format(&self) -> wgpu::TextureFormat {
         match &self.inner {
+            #[cfg(target_os = "linux")]
+            SceneSurfaceInner::Plasma(p) => p.format(),
             SceneSurfaceInner::Wgpu { config, .. } => config.format,
             #[cfg(windows)]
             SceneSurfaceInner::D3d11Blt(blt) => blt.format(),
@@ -9554,13 +9911,15 @@ impl SceneMonitorSurface {
     }
 
     /// Reconfigures the swapchain after a resize or DPI change.
-    pub fn resize(&mut self, gpu: &GpuContext, width: u32, height: u32) {
+    pub fn resize(&mut self, gpu: &GpuContext, width: u32, height: u32) -> Result<()> {
         match &mut self.inner {
+            #[cfg(target_os = "linux")]
+            SceneSurfaceInner::Plasma(p) => p.resize(gpu, width.max(1), height.max(1))?,
             SceneSurfaceInner::Wgpu { surface, config } => {
                 let w = width.max(1);
                 let h = height.max(1);
                 if config.width == w && config.height == h {
-                    return;
+                    return Ok(());
                 }
                 config.width = w;
                 config.height = h;
@@ -9569,6 +9928,7 @@ impl SceneMonitorSurface {
             #[cfg(windows)]
             SceneSurfaceInner::D3d11Blt(blt) => blt.resize(gpu, width, height),
         }
+        Ok(())
     }
 
     /// Reconfigures the swapchain with its current dimensions.
@@ -9579,6 +9939,8 @@ impl SceneMonitorSurface {
             }
             #[cfg(windows)]
             SceneSurfaceInner::D3d11Blt(_) => {}
+            #[cfg(target_os = "linux")]
+            SceneSurfaceInner::Plasma(_) => {}
         }
     }
 
@@ -9586,6 +9948,11 @@ impl SceneMonitorSurface {
     where
         F: FnOnce(&wgpu::TextureView, u32, u32),
     {
+        // Shared memory presentation already waits for readback.
+        #[cfg(target_os = "linux")]
+        if matches!(self.inner, SceneSurfaceInner::Plasma(_)) {
+            return self.draw_and_present(gpu, false, draw);
+        }
         // Two frames in flight at most: the CPU prepares one while the graphics card draws the
         // other. A card that falls behind would otherwise let frames pile up, and the memory each
         // queued frame takes is not given back: a few hundred MB after one slow moment (#156).
@@ -9597,7 +9964,7 @@ impl SceneMonitorSurface {
                 timeout: Some(std::time::Duration::from_secs(1)),
             });
         }
-        let drawn = self.draw_and_present(gpu, draw);
+        let drawn = self.draw_and_present(gpu, false, draw);
         older.set(newer.take());
         newer.set(
             gpu.queue()
@@ -9606,13 +9973,20 @@ impl SceneMonitorSurface {
         drawn
     }
 
-    fn draw_and_present<F>(&self, gpu: &GpuContext, draw: F) -> Result<()>
+    pub(crate) fn draw_and_present<F>(
+        &self,
+        gpu: &GpuContext,
+        skip_occluded: bool,
+        draw: F,
+    ) -> Result<()>
     where
         F: FnOnce(&wgpu::TextureView, u32, u32),
     {
         match &self.inner {
             #[cfg(windows)]
             SceneSurfaceInner::D3d11Blt(blt) => blt.render_and_present(gpu, draw),
+            #[cfg(target_os = "linux")]
+            SceneSurfaceInner::Plasma(p) => p.draw(gpu, draw),
             SceneSurfaceInner::Wgpu { surface, config } => {
                 let (frame, reconfigure_after_present) = match surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
@@ -9622,6 +9996,7 @@ impl SceneMonitorSurface {
                         match surface.get_current_texture() {
                             wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
                             wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
+                            wgpu::CurrentSurfaceTexture::Occluded if skip_occluded => return Ok(()),
                             wgpu::CurrentSurfaceTexture::Timeout
                             | wgpu::CurrentSurfaceTexture::Occluded => {
                                 return Err(RenderError::SurfaceAcquire(
@@ -9645,6 +10020,7 @@ impl SceneMonitorSurface {
                             }
                         }
                     }
+                    wgpu::CurrentSurfaceTexture::Occluded if skip_occluded => return Ok(()),
                     wgpu::CurrentSurfaceTexture::Timeout
                     | wgpu::CurrentSurfaceTexture::Occluded => {
                         return Err(RenderError::SurfaceAcquire(SurfaceAcquireFailure::Timeout));
@@ -10838,6 +11214,15 @@ fn mark_switched_effects(objects: &mut [SceneObject]) {
     }
 }
 
+/// The brightness a layer is drawn with. A solid colour layer is drawn by the `flat` shader, which
+/// has no brightness: Wallpaper Engine shows its colour in full even where the object says 0.
+fn layer_brightness(shader: Option<&str>, brightness: Option<f32>) -> f32 {
+    if shader.is_some_and(|s| s.eq_ignore_ascii_case("flat")) {
+        return 1.0;
+    }
+    brightness.unwrap_or(1.0)
+}
+
 /// Whether an effect is drawn, now or when a script shows it.
 fn effect_is_used(effect: &SceneEffect, user_props: &BTreeMap<String, Value>) -> bool {
     let is_scripted = effect
@@ -11441,6 +11826,7 @@ fn build_layer_effect_passes(
                 }
             }
 
+            let combos_used = combos.clone();
             // Translate the effect shader pair via `naga`.
             let (vs_meta, fs_meta) =
                 match translate_we_shader_pair(&vert_src, &frag_src, &combos, |inc| {
@@ -11478,11 +11864,7 @@ fn build_layer_effect_passes(
                     wgpu::BlendState::REPLACE,
                 )
             } else if is_last_effect && is_last_pass_of_effect && !final_to_offscreen {
-                let blend = if is_compose {
-                    wgpu::BlendState::REPLACE
-                } else {
-                    blend_state_from_we(layer_blending)
-                };
+                let blend = scene_write_blend(is_compose, layer_blending);
                 (final_output_target.clone(), final_output_format, blend)
             } else {
                 effect_wrote_ping_pong = true;
@@ -11570,7 +11952,21 @@ fn build_layer_effect_passes(
                     break;
                 }
             };
-            effect_compiled_passes.push(compiled);
+            // A pass that writes somewhere else matters only if it reads the image of the layer.
+            let reach = if pass_spec.target.is_none() {
+                effect_reach(shader_name, &combos_used, &compiled, layer_rt_size)
+            } else {
+                let reads_layer = compiled
+                    .textures
+                    .iter()
+                    .any(|tex| Arc::ptr_eq(tex, &prev_rt) || Arc::ptr_eq(tex, &next_rt));
+                (!reads_layer).then_some(0.0)
+            };
+            effect_compiled_passes.push(CompiledPass {
+                reach,
+                is_effect: true,
+                ..compiled
+            });
         }
 
         if let Some(reason) = effect_failed_reason {
@@ -11644,6 +12040,7 @@ fn build_layer_effect_passes(
                         effect,
                         when_shown: false,
                     });
+                    pass.reach = Some(0.0);
                     effect_compiled_passes.push(pass);
                 }
             }
@@ -11693,11 +12090,7 @@ fn build_layer_effect_passes(
             &passthrough_combos,
             |_| None,
         ) {
-            let blend = if is_compose {
-                wgpu::BlendState::REPLACE
-            } else {
-                blend_state_from_we(layer_blending)
-            };
+            let blend = scene_write_blend(is_compose, layer_blending);
             let final_depth = if matches!(final_output_target, PassTarget::SceneOutput) {
                 scene_depth_stencil.clone()
             } else {
@@ -12300,6 +12693,9 @@ fn build_compiled_pass(
         tinted: None,
         only_tinted: false,
         untouched: None,
+        is_effect: false,
+        reach: None,
+        region: None,
     })
 }
 
@@ -13113,7 +13509,8 @@ fn foreign_composite_id(texture: &str, own_id: Option<u64>) -> Option<u64> {
 
 /// Effects can sample the finished image of another layer (`_rt_imageLayerComposite_<id>_a`), often
 /// a hidden one: X-ray reveals, outfit and version switches. This inserts a hidden copy of every
-/// such layer right before its first user and points the texture slots at it. The copies have no
+/// such layer right before its first user (a composition layer: at its own place, if that comes
+/// first) and points the texture slots at it. The copies have no
 /// name, which keeps them out of the layer list scripts see. Returns them by object index.
 /// Numbers the layers that repeat a name, so that a script changes its own layer and not another.
 /// The first one keeps the plain name, which is the one `thisScene.getLayer` finds.
@@ -13214,10 +13611,34 @@ fn insert_composite_sources(
         ready: HashMap::new(),
         next_id: originals.iter().filter_map(|o| o.id).max().unwrap_or(0) + 1,
     };
-    for original in &originals {
-        let mut obj = original.clone();
-        if any_can_show || obj_can_become_visible(&obj) || inserter.is_active(obj.visible.as_ref())
+    let drawn: Vec<bool> = originals
+        .iter()
+        .map(|o| {
+            any_can_show || obj_can_become_visible(o) || inserter.is_active(o.visible.as_ref())
+        })
+        .collect();
+    let sampled: HashSet<u64> = originals
+        .iter()
+        .zip(&drawn)
+        .filter(|(_, drawn)| **drawn)
+        .flat_map(|(o, _)| o.effects.iter().map(move |e| (o.id, e)))
+        .filter(|(_, e)| effect_is_used(e, user_props))
+        .flat_map(|(own_id, e)| {
+            let textures = e.passes.iter().flat_map(|p| p.textures.iter().flatten());
+            textures.filter_map(move |t| foreign_composite_id(t, own_id))
+        })
+        .collect();
+    for (original, drawn) in originals.iter().zip(drawn) {
+        // A composition layer shows the scene below it, so its image has to be taken here: right
+        // before its user it would show everything drawn in between as well.
+        if let Some(id) = original.id
+            && is_compose_object(original)
+            && sampled.contains(&id)
         {
+            inserter.insert(id);
+        }
+        let mut obj = original.clone();
+        if drawn {
             let own_id = obj.id;
             inserter.link(&mut obj, own_id);
         }
@@ -13750,6 +14171,8 @@ struct UniformEvalContext<'a> {
     color: [f32; 3],
     brightness: f32,
     alpha: f32,
+    /// Set for a pass of an effect: what its own `g_UserAlpha` is multiplied by.
+    effect_alpha: Option<f32>,
     time_sec: f32,
     frametime: f32,
     viewport: [f32; 2],
@@ -13957,7 +14380,9 @@ fn pack_uniform_buffer_into(
                 ],
             ),
             "g_Brightness" => write_f32s(buf, off, &[ctx.brightness]),
-            "g_UserAlpha" | "g_Alpha" => write_f32s(buf, off, &[ctx.alpha]),
+            "g_UserAlpha" | "g_Alpha" if ctx.effect_alpha.is_none() => {
+                write_f32s(buf, off, &[ctx.alpha])
+            }
             "g_Time" => write_f32s(buf, off, &[ctx.time_sec]),
             "g_Daytime" => write_f32s(buf, off, &[0.5]),
             "g_Frametime" => write_f32s(buf, off, &[ctx.frametime]),
@@ -14084,6 +14509,12 @@ fn pack_uniform_buffer_into(
                     .or(u.default_value.as_ref());
                 if let Some(v) = val {
                     write_json_uniform(buf, off, &u.glsl_type, v);
+                }
+                if matches!(other, "g_UserAlpha" | "g_Alpha")
+                    && let Some(factor) = ctx.effect_alpha
+                {
+                    let own = val.and_then(Value::as_f64).unwrap_or(1.0) as f32;
+                    write_f32s(buf, off, &[own * factor]);
                 }
             }
         }
@@ -14586,10 +15017,11 @@ fn effective_we_blending(
 
 /// The object's `colorBlendMode` when its layer has to be blended by a shader that reads the scene:
 /// GPU blend states cannot express the mode, or the layer covers the whole scene and would
-/// otherwise replace it.
+/// otherwise replace it. Only multiply (2), screen (7) and additive (31) match Wallpaper Engine as
+/// GPU states: it mixes darken, lighten, add and dodge by opacity, and lets 5 and 10 ignore it.
 fn shader_blend_mode(obj: &SceneObject, ortho_w: u32, ortho_h: u32) -> Option<i32> {
     obj.color_blend_mode.filter(|&mode| {
-        matches!(mode, 3 | 4 | 11..=30 | 32)
+        matches!(mode, 1 | 3..=6 | 8..=30 | 32)
             || (matches!(mode, 1..=32) && is_fullscreen_compose_object(obj, ortho_w, ortho_h))
     })
 }
@@ -14609,6 +15041,17 @@ fn alpha_output_mode_for_blending(blending: Option<&str>) -> i64 {
         "darken" => 2,
         _ => 0,
     }
+}
+
+/// How the finished image of a layer with effects is written onto the scene. A full screen
+/// composition holds a copy of the scene, so it mixes over it by its alpha: an effect that makes it
+/// half transparent leaves half of the scene, instead of replacing it with a half transparent one.
+fn scene_write_blend(is_full_screen_composition: bool, blending: Option<&str>) -> wgpu::BlendState {
+    blend_state_from_we(if is_full_screen_composition {
+        Some("translucent")
+    } else {
+        blending
+    })
 }
 
 fn blend_state_from_we(blending: Option<&str>) -> wgpu::BlendState {
@@ -14799,9 +15242,29 @@ fn obj_can_be_shown(
         .all(|obj| obj_is_visible(obj, user_props) || obj_can_become_visible(obj))
 }
 
-/// Where a layer is drawn in the scene, unless it covers the screen. `parallax` is how far it moves
-/// layers of depth 1.
-fn node_matrix(node: &SceneNode, [parallax_x, parallax_y]: [f32; 2]) -> Mat4 {
+/// The camera parallax of a frame, as Wallpaper Engine moves a layer of depth 1: by the mouse, and
+/// away from the centre of the scene by a part of its distance to it.
+#[derive(Debug, Clone, Copy, Default)]
+struct ParallaxShift {
+    /// From the mouse, the same for every layer.
+    mouse: [f32; 2],
+    /// The part of a layer's distance from `centre` that it moves by.
+    amount: f32,
+    centre: [f32; 2],
+}
+
+impl ParallaxShift {
+    /// Where a layer of `depth` at `origin` is drawn.
+    fn moved(&self, origin: [f32; 3], depth: [f32; 2]) -> [f32; 2] {
+        std::array::from_fn(|axis| {
+            let from_centre = (origin[axis] - self.centre[axis]) * self.amount;
+            origin[axis] + depth[axis] * (self.mouse[axis] + from_centre)
+        })
+    }
+}
+
+/// Where a layer is drawn in the scene, unless it covers the screen.
+fn node_matrix(node: &SceneNode, parallax: ParallaxShift) -> Mat4 {
     let layer = node.common();
     let (parent, depth, shift) = match node {
         SceneNode::Image(l) => (
@@ -14818,8 +15281,9 @@ fn node_matrix(node: &SceneNode, [parallax_x, parallax_y]: [f32; 2]) -> Mat4 {
     // Flat layers can have no depth, which would leave nothing to invert.
     let [sx, sy, sz] = layer.scale.get();
     let sz = if sz == 0.0 { 1.0 } else { sz };
+    let [px, py] = parallax.moved([x, y, z], depth);
     let steps = [
-        Mat4::translate(x + parallax_x * depth[0], y + parallax_y * depth[1], z),
+        Mat4::translate(px, py, z),
         Mat4::rotate_euler_xyz(ax, ay, az),
         Mat4::scale(sx, sy, sz),
         Mat4::translate(shift[0], shift[1], 0.0),
@@ -14852,17 +15316,26 @@ fn find_layers(nodes: &[SceneNode], names: &[String]) -> Vec<usize> {
 
 /// How much the parallax moves a layer. One that is attached to another only moves with it.
 fn parallax_depth_of(obj: &SceneObject, user_props: &BTreeMap<String, Value>) -> [f32; 2] {
+    // A child moves with its parent, by the parent's depth.
+    if obj.parent.is_some() {
+        return [0.0; 2];
+    }
     let depth = obj.parallax_depth_camel.as_ref();
     depth
         .or(obj.parallax_depth.as_ref())
-        .filter(|_| obj.parent.is_none())
         .and_then(|depth| match depth.resolve_value(user_props)? {
             Value::String(text) => parse_vec2_str(&text),
             // A slider moves both directions together.
             Value::Number(n) => n.as_f64().map(|n| [n as f32; 2]),
             _ => None,
         })
-        .unwrap_or_default()
+        // Wallpaper Engine moves a layer that names no depth as one of depth 1. 3D models were not
+        // compared and stay as they were.
+        .unwrap_or(if obj.kind() == SceneObjectKind::Model3D {
+            [0.0; 2]
+        } else {
+            [1.0; 2]
+        })
 }
 
 /// Default `origin` when `"origin"` is omitted in `scene.json`.
@@ -15005,6 +15478,13 @@ fn dynamic_to_vec3(dv: &DynamicValue, user_props: &BTreeMap<String, Value>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_solid_colour_layer_has_no_brightness() {
+        assert_eq!(layer_brightness(Some("flat"), Some(0.0)), 1.0);
+        assert_eq!(layer_brightness(Some("genericimage2"), Some(0.5)), 0.5);
+        assert_eq!(layer_brightness(None, None), 1.0);
+    }
 
     #[test]
     fn a_layer_bound_to_sliders_keeps_its_place() {
@@ -17224,6 +17704,8 @@ void main() {
         };
         let mode = |image, mode| shader_blend_mode(&layer(image, mode), 100, 100);
         assert_eq!(mode("models/spiral.json", 11), Some(11));
+        assert_eq!(mode("models/spiral.json", 1), Some(1));
+        assert_eq!(mode("models/spiral.json", 31), None);
         assert_eq!(mode("models/spiral.json", 2), None);
         assert_eq!(mode("models/spiral.json", 0), None);
         // Drawing a full screen composition replaces the scene, whatever the mode.
@@ -17236,6 +17718,27 @@ void main() {
         assert_eq!(alignment_pivot(None), [0.0, 0.0]);
         assert_eq!(alignment_pivot(Some("bottom")), [0.0, 0.5]);
         assert_eq!(alignment_pivot(Some("top right")), [-0.5, -0.5]);
+    }
+
+    #[test]
+    fn composition_layers_are_sampled_at_their_own_place() {
+        let scene = r#"{"objects":[
+            {"id":1,"name":"glow","image":"models/util/fullscreenlayer.json"},
+            {"id":2,"name":"unused","image":"models/util/composelayer.json"},
+            {"id":3,"name":"cover","image":"a.json"},
+            {"id":4,"name":"user","image":"b.json","effects":[{"file":"e","passes":[{"textures":[
+                "_rt_imageLayerComposite_1_a","_rt_imageLayerComposite_3_a","_rt_imageLayerComposite_5_a"]}]}]},
+            {"id":5,"name":"later","image":"models/util/fullscreenlayer.json"}]}"#;
+        let mut doc = SceneDocument::parse_str(scene).expect("scene");
+        let sources = insert_composite_sources(&mut doc, &BTreeMap::new());
+        let names: Vec<&str> = doc.objects.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["", "glow", "unused", "cover", "", "", "user", "later"]
+        );
+        assert_eq!(sources[&0].layer_name, "glow");
+        assert_eq!(sources[&4].layer_name, "cover");
+        assert_eq!(sources[&5].layer_name, "later");
     }
 
     #[test]
@@ -18252,6 +18755,53 @@ void main() {
                 .expect("frame");
             let color = color_at(&rgba, 32, 32);
             assert!(is_near(color, expected), "{color:?} at {time_sec} s");
+        }
+    }
+
+    #[test]
+    fn only_the_cells_that_a_mesh_uses_are_drawn() {
+        let quad = build_quad_from_bounds(-100.0, 100.0, 50.0, -50.0, [0.5, 0.25]);
+        let whole = build_quad_from_bounds(-100.0, 100.0, 50.0, -50.0, [1.0, 1.0]);
+        let mut corners = [whole[0]; 3];
+        for (corner, uv) in corners.iter_mut().zip([[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]]) {
+            corner.uv = uv;
+        }
+        let used = UsedCells::of_mesh(&corners, &[0, 1, 2, 0, 2, 1]);
+        // Half of a quarter of the image, and the cells that its long side crosses.
+        assert!(
+            used.share() > 0.125 && used.share() < 0.14,
+            "{}",
+            used.share()
+        );
+        assert!(used.0[0] && !used.0[UsedCells::SIDE * UsedCells::SIDE - 1]);
+
+        let grown = used.grown(0.25);
+        for (index, near) in grown.0.iter().enumerate() {
+            let [x, y] = [index % UsedCells::SIDE, index / UsedCells::SIDE];
+            // 16 cells of margin and one more, in both directions.
+            assert_eq!(
+                *near,
+                x.saturating_sub(17) + y.saturating_sub(17) <= 32,
+                "{x} {y}"
+            );
+        }
+
+        // The triangles take as much of the quad as cells there are, with the UVs of each place.
+        let cut = used.cut(&quad, &whole).expect("a plain quad");
+        let area: f32 = cut
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|[a, b, c]| {
+                let side = |v: &SceneVertex| [v.pos[0] - a.pos[0], v.pos[1] - a.pos[1]];
+                let (b, c) = (side(b), side(c));
+                (b[0] * c[1] - b[1] * c[0]).abs() / 2.0
+            })
+            .sum();
+        assert!((area / 20_000.0 - used.share()).abs() < 1e-4);
+        for vertex in &cut {
+            let across = (vertex.pos[0] + 100.0) / 200.0;
+            assert!((vertex.uv[0] - across * 0.5).abs() < 1e-5);
         }
     }
 

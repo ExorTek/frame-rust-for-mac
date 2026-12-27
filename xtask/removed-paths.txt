@@ -29,6 +29,7 @@ crates/video/src/stream_options.rs
 # audio: Windows default paths (macOS uses `macos/`)
 crates/audio/src/media.rs
 crates/audio/src/wasapi.rs
+crates/audio/src/media/**
 
 # desktop-host: Windows only
 crates/desktop-host/src/app_embed.rs
@@ -37,6 +38,7 @@ crates/desktop-host/src/host.rs
 crates/desktop-host/src/icons.rs
 crates/desktop-host/src/raii.rs
 crates/desktop-host/src/system.rs
+crates/desktop-host/src/transition.rs
 crates/desktop-host/src/tray.rs
 crates/desktop-host/src/window.rs
 
@@ -56,6 +58,7 @@ crates/tools/src/music.rs
 crates/tools/src/phase3.rs
 crates/tools/src/present_stall.rs
 crates/tools/src/stall_watch.rs
+crates/tools/src/still_picture.rs
 crates/tools/src/stream.rs
 
 # ui: Windows only and Windows default paths (macOS uses `macos/`)

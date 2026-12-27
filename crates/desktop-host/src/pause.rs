@@ -5,6 +5,8 @@
 use std::collections::HashSet;
 #[cfg(windows)]
 use std::mem::size_of;
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT};
@@ -28,13 +30,14 @@ use windows::Win32::UI::Shell::{
 };
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetForegroundWindow,
-    GetLayeredWindowAttributes, GetWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, LAYERED_WINDOW_ATTRIBUTES_FLAGS,
-    LWA_ALPHA, WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
+    GetForegroundWindow, GetLayeredWindowAttributes, GetShellWindow, GetWindow, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed,
+    LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 #[cfg(windows)]
-use windows::core::{BOOL, PWSTR};
+use windows::core::{BOOL, PWSTR, w};
 
 use crate::monitor::{MonitorInfo, PixelRect};
 
@@ -77,8 +80,11 @@ pub struct PausePolicy {
     pub pause_on_maximized: bool,
     /// Fullscreen / maximized pause scope.
     pub fullscreen_scope: FullscreenPauseScope,
-    /// Pause rendering when Windows Battery Saver / Energy Saver is active.
+    /// Pause rendering when Windows Battery Saver is active.
     pub pause_on_battery_saver: bool,
+    /// Pause rendering while Windows 11's Energy Saver is on. Off unless asked for: Windows turns
+    /// it on by itself on a low battery, and many people leave it on (#244).
+    pub pause_on_energy_saver: bool,
     /// Pause rendering whenever running on laptop battery (`ACLineStatus == 0`).
     pub pause_on_battery: bool,
     /// Pause rendering when the user session is locked (`Win+L`).
@@ -96,6 +102,7 @@ impl Default for PausePolicy {
             pause_on_maximized: true,
             fullscreen_scope: FullscreenPauseScope::PerMonitor,
             pause_on_battery_saver: true,
+            pause_on_energy_saver: false,
             pause_on_battery: false,
             pause_on_session_lock: true,
             fullscreen_tolerance_px: 2,
@@ -113,6 +120,7 @@ impl PausePolicy {
             pause_on_maximized: false,
             fullscreen_scope: FullscreenPauseScope::PerMonitor,
             pause_on_battery_saver: false,
+            pause_on_energy_saver: false,
             pause_on_battery: false,
             pause_on_session_lock: false,
             fullscreen_tolerance_px: 2,
@@ -157,6 +165,8 @@ pub struct PauseSignals {
     pub session_locked: bool,
     /// Whether Windows Battery Saver is active.
     pub battery_saver_active: bool,
+    /// Windows 11's Energy Saver is on (Windows only).
+    pub energy_saver_active: bool,
     /// Whether the system is running on laptop battery power (`ACLineStatus == 0`).
     pub on_battery_power: bool,
     /// Whether Windows reports global exclusive fullscreen (`QUNS_RUNNING_D3D_FULL_SCREEN` etc.).
@@ -212,7 +222,9 @@ pub(crate) fn evaluate_pause_states_with_fullscreen(
             .collect();
     }
 
-    if policy.pause_on_battery_saver && signals.battery_saver_active {
+    if policy.pause_on_battery_saver && signals.battery_saver_active
+        || policy.pause_on_energy_saver && signals.energy_saver_active
+    {
         return monitors
             .iter()
             .map(|m| (m.device_name.clone(), PauseReason::BatterySaver))
@@ -314,6 +326,18 @@ pub(crate) fn evaluate_pause_states_with_fullscreen(
             (m.device_name.clone(), reason)
         })
         .collect()
+}
+
+/// Set while Windows 11's Energy Saver is on. Since 24H2 it has its own notification, and
+/// `GetSystemPowerStatus` only speaks of the older battery saver (#223).
+#[cfg(windows)]
+static ENERGY_SAVER: AtomicBool = AtomicBool::new(false);
+
+/// Records what Windows last said about Energy Saver: an `ENERGY_SAVER_STATUS`, where 0 is off.
+/// Its "standard" value is what the Quick Settings switch gives, so it counts as on.
+#[cfg(windows)]
+pub(crate) fn set_energy_saver_status(status: u32) {
+    ENERGY_SAVER.store(status != 0, Ordering::Release);
 }
 
 #[cfg(windows)]
@@ -435,6 +459,7 @@ pub fn sample_live_pause_signals(
     PauseSignals {
         session_locked,
         battery_saver_active,
+        energy_saver_active: ENERGY_SAVER.load(Ordering::Acquire),
         on_battery_power,
         exclusive_fullscreen,
         foreground_window,
@@ -518,11 +543,30 @@ const fn is_overlay_tool_style(ex_style: u32) -> bool {
     (ex_style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0)) != 0
 }
 
+/// The top-level windows that are the desktop: the shell window, and on Windows 10 the `WorkerW`
+/// that carries the icons.
+#[cfg(windows)]
+fn desktop_windows() -> Vec<isize> {
+    // SAFETY: `GetShellWindow` returns the shell's desktop window or null.
+    let mut found = vec![unsafe { GetShellWindow() }.0 as isize];
+    let mut after = None;
+    // SAFETY: Static NUL-terminated class names; a stale handle only ends the walk.
+    while let Ok(worker) = unsafe { FindWindowExW(None, after, w!("WorkerW"), None) } {
+        // SAFETY: Read-only lookup of a child of the window just found.
+        if unsafe { FindWindowExW(Some(worker), None, w!("SHELLDLL_DefView"), None) }.is_ok() {
+            found.push(worker.0 as isize);
+        }
+        after = Some(worker);
+    }
+    found
+}
+
 /// The maximised windows as `(monitor, window)` pairs, topmost first.
 #[cfg(windows)]
 fn sample_maximized_windows(ignored_hwnds: &HashSet<isize>) -> Vec<(isize, isize)> {
     struct EnumCtx<'a> {
         ignored: &'a HashSet<isize>,
+        desktop: Vec<isize>,
         windows: Vec<(isize, isize)>,
     }
 
@@ -531,6 +575,13 @@ fn sample_maximized_windows(ignored_hwnds: &HashSet<isize>) -> Vec<(isize, isize
         let ctx = unsafe { &mut *(lparam.0 as *mut EnumCtx<'_>) };
         if hwnd.0.is_null() || ctx.ignored.contains(&(hwnd.0 as isize)) {
             return BOOL(1);
+        }
+
+        // Windows are listed from the front. "Show desktop" brings the desktop forward and
+        // leaves a fullscreen window as it was, so what follows the desktop is not seen (#117).
+        // SAFETY: Read-only visibility query on the enumerated window.
+        if ctx.desktop.contains(&(hwnd.0 as isize)) && unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            return BOOL(0);
         }
 
         // SAFETY: Read-only window visibility and minimized state checks.
@@ -623,6 +674,7 @@ fn sample_maximized_windows(ignored_hwnds: &HashSet<isize>) -> Vec<(isize, isize
 
     let mut ctx = EnumCtx {
         ignored: ignored_hwnds,
+        desktop: desktop_windows(),
         windows: Vec::new(),
     };
     // SAFETY: `ctx` lives on the stack for the duration of synchronous `EnumWindows`.
@@ -771,6 +823,7 @@ mod tests {
         let signals = PauseSignals {
             session_locked: false,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: Some((1, PixelRect::new(0, 0, 1920, 1080))),
@@ -791,6 +844,7 @@ mod tests {
         let signals = PauseSignals {
             session_locked: false,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: None,
@@ -825,6 +879,29 @@ mod tests {
     }
 
     #[test]
+    fn energy_saver_pauses_only_when_asked_for() {
+        let monitors = [mon("DISPLAY1", 1, PixelRect::new(0, 0, 1920, 1080))];
+        let signals = PauseSignals {
+            session_locked: false,
+            battery_saver_active: false,
+            energy_saver_active: true,
+            on_battery_power: false,
+            exclusive_fullscreen: false,
+            foreground_window: None,
+            foreground_exe: None,
+            maximized_monitors: vec![],
+        };
+        let states = evaluate_pause_states(&monitors, &signals, &PausePolicy::default());
+        assert!(states.iter().all(|(_, r)| *r == PauseReason::Active));
+        let asked = PausePolicy {
+            pause_on_energy_saver: true,
+            ..PausePolicy::default()
+        };
+        let states = evaluate_pause_states(&monitors, &signals, &asked);
+        assert!(states.iter().all(|(_, r)| *r == PauseReason::BatterySaver));
+    }
+
+    #[test]
     fn battery_saver_on_battery_and_session_lock_pause_all_monitors() {
         let monitors = vec![
             mon("DISPLAY1", 1, PixelRect::new(0, 0, 1920, 1080)),
@@ -833,6 +910,7 @@ mod tests {
         let battery = PauseSignals {
             session_locked: false,
             battery_saver_active: true,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: None,
@@ -845,6 +923,7 @@ mod tests {
         let on_batt_signals = PauseSignals {
             session_locked: false,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: true,
             exclusive_fullscreen: false,
             foreground_window: None,
@@ -865,6 +944,7 @@ mod tests {
         let locked = PauseSignals {
             session_locked: true,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: None,
@@ -899,6 +979,7 @@ mod tests {
         let obs = PauseSignals {
             session_locked: false,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: Some((1, PixelRect::new(100, 100, 800, 600))),
@@ -914,6 +995,7 @@ mod tests {
         let chrome_max = PauseSignals {
             session_locked: false,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: Some((1, PixelRect::new(0, 0, 1920, 1080))),
@@ -928,6 +1010,7 @@ mod tests {
         let vlc = PauseSignals {
             session_locked: false,
             battery_saver_active: false,
+            energy_saver_active: false,
             on_battery_power: false,
             exclusive_fullscreen: false,
             foreground_window: Some((1, PixelRect::new(100, 100, 900, 600))),

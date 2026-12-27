@@ -145,7 +145,7 @@
     "Background Color": "prop.backgroundColor",
     "Background Image": "prop.backgroundImage",
     // Wallpaper Engine built-in key, turned into words by `readable_label` in ipc.rs.
-    "Scheme color": "inspector.propSchemeColor",
+    "Scheme color": "prop.schemeColor",
   };
 
   function propLabel(value) {
@@ -777,6 +777,7 @@
         items: [...(f.items || [])],
       }));
       if (!state.folders.some((f) => f.id === state.activeFolderId)) state.activeFolderId = null;
+      state.hideFoldered = !!state.settings.hideFolderedInAll;
       renderFolderBar();
       if (!state.settings.onboardingCompleted && !state.onboarding.autoPrompted) {
         state.onboarding.autoPrompted = true;
@@ -1348,7 +1349,58 @@
     });
   }
 
+  // The source, filters and sort picked in Discover. The window is destroyed when it goes to the
+  // tray, so they are kept in the web view's storage (#198). The search text is not.
+  const DISCOVER_KEY = "frame-rust.discover";
+  const DISCOVER_SELECTS = ["ws-sort", "ext-sort", "ext-res"];
+
+  function saveDiscoverChoices() {
+    const f = state.workshop.filters;
+    const selects = {};
+    for (const id of DISCOVER_SELECTS) selects[id] = document.getElementById(id).value;
+    try {
+      localStorage.setItem(DISCOVER_KEY, JSON.stringify({
+        source: state.discoverSource,
+        filters: { ...f, types: [...f.types], genres: [...f.genres] },
+        selects,
+        extHideAnime: document.getElementById("ext-hide-anime").checked,
+      }));
+    } catch (_) {
+      // Storage can be unavailable; the choices then last as long as the window.
+    }
+  }
+
+  function restoreDiscoverChoices() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(DISCOVER_KEY));
+    } catch (_) {}
+    if (!saved || typeof saved !== "object") return;
+    const sources = ["workshop", ...EXTERNAL_SOURCE_KEYS, "free"];
+    if (sources.includes(saved.source)) state.discoverSource = saved.source;
+    const f = state.workshop.filters;
+    const old = saved.filters || {};
+    for (const key of ["approved", "audio", "customizable", "hideAnime"]) f[key] = old[key] === true;
+    for (const key of ["rating", "resolution"]) {
+      if (typeof old[key] === "string") f[key] = old[key];
+    }
+    for (const key of ["types", "genres"]) {
+      if (Array.isArray(old[key])) f[key] = new Set(old[key]);
+    }
+    document.getElementById("ws-f-approved").checked = f.approved;
+    document.getElementById("ws-f-audio").checked = f.audio;
+    document.getElementById("ws-f-custom").checked = f.customizable;
+    document.getElementById("ws-f-hide-anime").checked = f.hideAnime;
+    document.getElementById("ext-hide-anime").checked = saved.extHideAnime === true;
+    for (const id of DISCOVER_SELECTS) {
+      const select = document.getElementById(id);
+      const value = (saved.selects || {})[id];
+      if ([...select.options].some((o) => o.value === value)) select.value = value;
+    }
+  }
+
   function fetchWorkshop(fresh) {
+    saveDiscoverChoices();
     const f = state.workshop.filters;
     const extraTags = [];
     if (f.approved) extraTags.push("Approved");
@@ -1553,6 +1605,7 @@
   }
 
   function fetchExternalSource(src, fresh) {
+    saveDiscoverChoices();
     const ext = state.external[src];
     if (!ext) return;
     ext.search = src === "wallsflow" ? "" : document.getElementById("ws-search-input").value.trim();
@@ -1608,6 +1661,7 @@
     }
 
     state.discoverSource = next;
+    saveDiscoverChoices();
     document.querySelectorAll("#discover-source-pivot .win-seg").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.discoverSrc === next);
     });
@@ -2165,8 +2219,13 @@
     const favoritesOnly = state.view === "favorites";
     const folder = state.folders.find((entry) => entry.id === state.activeFolderId);
     const inFolder = folder ? new Set(folder.items) : null;
+    // A search looks everywhere, and favorites are their own view.
+    const hidden = state.hideFoldered && !folder && !q && state.view !== "favorites"
+      ? new Set(state.folders.flatMap((entry) => entry.items))
+      : null;
     const list = state.library.filter((w) => {
       if (inFolder && !inFolder.has(w.normKey)) return false;
+      if (hidden && hidden.has(w.normKey)) return false;
       if (favoritesOnly && !w.isFavorite) return false;
       // Direct Workshop ID / Steam URL search matches by ID or folder path regardless of tag/type filters.
       if (idQ) {
@@ -2197,6 +2256,8 @@
     list.sort((a, b) => {
       if (state.sortBy === "type") return a.wallpaperType.localeCompare(b.wallpaperType) || a.title.localeCompare(b.title);
       if (state.sortBy === "source") return a.source.localeCompare(b.source) || a.title.localeCompare(b.title);
+      if (state.sortBy === "added") return b.addedAt - a.addedAt || a.title.localeCompare(b.title);
+      if (state.sortBy === "updated") return b.updatedAt - a.updatedAt || a.title.localeCompare(b.title);
       return a.title.localeCompare(b.title);
     });
     return list;
@@ -2533,7 +2594,7 @@
   }
 
   function saveFolders() {
-    post({ cmd: "saveFolders", folders: state.folders });
+    post({ cmd: "saveFolders", folders: state.folders, hide_in_all: state.hideFoldered });
     renderFolderBar();
     renderGrid();
   }
@@ -2646,6 +2707,13 @@
     }
     if (state.editingFolderId === "") input("");
     else chip(`+ ${t("folders.new", "New folder")}`, false, () => startFolderName(""));
+    if (state.folders.length > 0) {
+      const toggle = chip(t("folders.hideInAll", "Hide foldered in All"), !!state.hideFoldered, () => {
+        state.hideFoldered = !state.hideFoldered;
+        saveFolders();
+      });
+      toggle.setAttribute("aria-pressed", String(!!state.hideFoldered));
+    }
   }
 
   function renderGrid() {
@@ -3017,6 +3085,8 @@
       ? t("inspector.removeFavorite", "Remove from Favorites")
       : t("inspector.addFavorite", "Add to Favorites");
     document.getElementById("ctx-remove-btn").hidden = !wp.isImported;
+    // Subscribing and unsubscribing are Steam's: this opens the item where that is done.
+    document.getElementById("ctx-steam-btn").hidden = !(wp.source === "Workshop" && /^\d+$/.test(wp.id || ""));
     const delBtn = document.getElementById("ctx-delete-btn");
     if (delBtn) delBtn.hidden = !wp.isDeletable;
     const hideBtn = document.getElementById("ctx-hide-btn");
@@ -3772,7 +3842,10 @@
   }
 
   // These controls save as soon as they change, so they always show the saved value.
-  const INSTANT_SETTINGS = ["set-start-windows", "set-active-playlist"];
+  const INSTANT_SETTINGS = [
+    "set-start-windows", "set-active-playlist", "set-playlist-interval", "set-playlist-fav",
+    "set-playlist-shuffle",
+  ];
 
   function settingsFields() {
     return [...document.querySelectorAll('input[id^="set-"], select[id^="set-"]')]
@@ -3849,9 +3922,11 @@
     document.getElementById("set-pause-bat").checked = Boolean(state.settings.pauseOnBatterySaver);
     const pauseBatteryEl = document.getElementById("set-pause-battery");
     if (pauseBatteryEl) pauseBatteryEl.checked = Boolean(state.settings.pauseOnBattery);
+    document.getElementById("set-pause-energy").checked = Boolean(state.settings.pauseOnEnergySaver);
     const pauseFreeMemEl = document.getElementById("set-pause-free-mem");
     if (pauseFreeMemEl) pauseFreeMemEl.checked = Boolean(state.settings.pauseFreeMemory);
     document.getElementById("set-wallpaper-cache").checked = Boolean(state.settings.wallpaperCache);
+    document.getElementById("set-smooth-transition").checked = state.settings.smoothTransition !== false;
     const muteOtherEl = document.getElementById("set-mute-other-audio");
     if (muteOtherEl) muteOtherEl.checked = Boolean(state.settings.muteOnOtherAudio);
     const hotkeysEl = document.getElementById("set-global-hotkeys");
@@ -4024,6 +4099,30 @@
       state.appRulesDraft.push({ exe_name: exe, action });
     }
     post({ cmd: "saveAppRules", rules: state.appRulesDraft });
+  }
+
+  // Playlists are opened from the library (#117). Their rotation options apply at once, as the
+  // rest of the panel does.
+  function setPlaylistsOpen(open) {
+    const modal = document.getElementById("playlists-modal");
+    if (modal.hidden === !open) return;
+    if (open) {
+      closeContextMenu();
+      renderPlaylistsManager();
+    }
+    modal.hidden = !open;
+    document.getElementById(open ? "btn-playlists-close" : "btn-playlists").focus();
+  }
+
+  function saveRotation() {
+    post({
+      cmd: "savePlaylists",
+      playlists: state.playlistsDraft,
+      active_playlist_id: state.activePlaylistIdDraft,
+      interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
+      favorites_only: document.getElementById("set-playlist-fav").checked,
+      shuffle: document.getElementById("set-playlist-shuffle").checked,
+    });
   }
 
   function renderPlaylistsManager() {
@@ -4387,8 +4486,10 @@
       pause_on_maximized: document.getElementById("set-pause-max").checked,
       pause_on_battery_saver: document.getElementById("set-pause-bat").checked,
       pause_on_battery: document.getElementById("set-pause-battery").checked,
+      pause_on_energy_saver: document.getElementById("set-pause-energy").checked,
       pause_free_memory: Boolean(document.getElementById("set-pause-free-mem") && document.getElementById("set-pause-free-mem").checked),
       wallpaper_cache: Boolean(document.getElementById("set-wallpaper-cache") && document.getElementById("set-wallpaper-cache").checked),
+      smooth_transition: document.getElementById("set-smooth-transition").checked,
       mute_on_other_audio: document.getElementById("set-mute-other-audio").checked,
       default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
       global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
@@ -4587,6 +4688,8 @@
         post({ cmd: "toggleFavorite", path: wp.path });
       } else if (action === "openFolder") {
         post({ cmd: "openFolder", path: wp.path });
+      } else if (action === "openInSteam") {
+        post({ cmd: "openExternalUrl", url: `steam://url/CommunityFilePage/${wp.id}` });
       } else if (action === "copyId") {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(wp.id).then(() => showToast("info", t("toast.copiedId", "Copied ID: {id}", { id: wp.id })));
@@ -5221,6 +5324,15 @@
 
     mac("wireAutoSave");
 
+    document.getElementById("btn-playlists").addEventListener("click", () => setPlaylistsOpen(true));
+    document.getElementById("btn-playlists-close").addEventListener("click", () => setPlaylistsOpen(false));
+    document.getElementById("playlists-modal").addEventListener("click", (e) => {
+      if (e.target.id === "playlists-modal") setPlaylistsOpen(false);
+    });
+    for (const id of ["set-playlist-interval", "set-playlist-fav", "set-playlist-shuffle"]) {
+      document.getElementById(id).addEventListener("change", saveRotation);
+    }
+
     const startWinToggle = document.getElementById("set-start-windows");
     if (startWinToggle) {
       startWinToggle.addEventListener("change", () => {
@@ -5234,6 +5346,7 @@
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       const typing = tag === "input" || tag === "textarea" || tag === "select";
       if (e.key === "Escape") {
+        setPlaylistsOpen(false);
         closeContextMenu();
         closeImportMenu();
         toggleNetworkMonitor(false);
@@ -5576,6 +5689,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     mac("setupSettingsLayout");
+    restoreDiscoverChoices();
     captureI18nDefaults();
     wireEvents();
     wireNetworkMonitor();

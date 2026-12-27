@@ -57,12 +57,35 @@ fn button_at(
     renderer.hit_test_control(w, h, x * w as f32, y * h as f32)
 }
 
+/// The longer side of the largest picture drawn: one display, or all of them when spanned.
+fn screen_side(host: &DesktopHost, options: &RunOptions) -> u32 {
+    let bounds = host.windows().iter().map(|w| w.monitor().bounds);
+    let side = if options.span {
+        let (mut left, mut top, mut right, mut bottom) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for b in bounds {
+            left = left.min(b.left);
+            top = top.min(b.top);
+            right = right.max(b.right);
+            bottom = bottom.max(b.bottom);
+        }
+        u32::try_from((right - left).max(bottom - top)).unwrap_or(0)
+    } else {
+        bounds.map(|b| b.width().max(b.height())).max().unwrap_or(0)
+    };
+    if side == 0 { 1920 } else { side }
+}
+
 pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Result<(), String> {
     let config = render_config(&settings.music);
     let stop = options.stop_flag()?;
     let build = |host: &DesktopHost| -> Result<GpuBundle<MusicRenderer>, String> {
         let (gpu, targets) = scene_targets(host)?;
-        let renderer = MusicRenderer::new(&gpu, target_format(&targets)?, config);
+        let mut renderer = MusicRenderer::new(&gpu, target_format(&targets)?, config);
+        if let Err(err) =
+            renderer.load_background(&gpu, &settings.music, screen_side(host, options))
+        {
+            tracing::warn!("Falling back to the built-in Music background: {err}");
+        }
         let share = ShareMode {
             span: options.span,
             unscaled: false,

@@ -23,6 +23,15 @@ const BIN_NAME: &str = "DepotDownloader";
 const WE_APP_ID: &str = "431960";
 /// Wallpaper Engine's Steam store page.
 pub const STORE_URL: &str = "https://store.steampowered.com/app/431960/";
+
+/// The `steamcommunity.com` page of a Workshop item given as
+/// `steam://url/CommunityFilePage/<id>`, the link the Workshop menu's "Open in Steam" uses. The
+/// Steam client for Mac can show the item but not download it, and may not be installed.
+pub(crate) fn workshop_page_url(uri: &str) -> Option<String> {
+    let id = uri.strip_prefix("steam://url/CommunityFilePage/")?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}"))
+}
 /// File that records where DepotDownloader stored the sign-in token, for sign-out.
 const TOKEN_STORE_NOTE: &str = "token-store.txt";
 
@@ -1079,6 +1088,18 @@ impl Controller {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_workshop_item_opens_as_a_web_page() {
+        assert_eq!(
+            workshop_page_url("steam://url/CommunityFilePage/3493548690").as_deref(),
+            Some("https://steamcommunity.com/sharedfiles/filedetails/?id=3493548690")
+        );
+        assert_eq!(workshop_page_url("steam://url/CommunityFilePage/"), None);
+        assert_eq!(workshop_page_url("steam://url/CommunityFilePage/12a"), None);
+        assert_eq!(workshop_page_url("steam://run/431960"), None);
+        assert_eq!(workshop_page_url("https://example.com/"), None);
+    }
 
     #[test]
     fn workshop_ids_and_links_are_parsed() {

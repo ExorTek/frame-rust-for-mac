@@ -205,7 +205,7 @@
     }
   }
 
-  // macOS: a sidebar with eight sections. The cards keep their IDs and are moved, so
+  // macOS: a sidebar with seven sections. The cards keep their IDs and are moved, so
   // `renderSettings` and every listener work as on Windows.
   const MAC_SETTINGS_SECTIONS = [
     ["general", "mac.settings.section.general", "General", [
@@ -213,7 +213,7 @@
       ["settings.group.windowStartup", "Window & Startup Behavior", ["#set-start-windows", "#set-close-tray", "@wizard"]],
     ]],
     ["display", "mac.settings.section.display", "Display & Performance", [
-      ["settings.group.display", "Display", ["#set-default-monitor", "#set-single-decode", "#set-hide-icons"]],
+      ["settings.group.display", "Display", ["#set-default-monitor", "#set-single-decode", "#set-smooth-transition", "#set-hide-icons"]],
       ["settings.group.graphics", "Graphics", ["#quality-presets", "#set-fps", "#set-render-scale", "#set-particle-density"]],
       ["@advanced", "", ["#set-bloom", "#set-shadow-quality", "#set-reflections", "#set-ssao"]],
     ]],
@@ -223,10 +223,6 @@
     ]],
     ["rules", "mac.settings.section.appRules", "App Rules", [
       [null, "", ["#app-rules-list"]],
-    ]],
-    ["playlists", "mac.settings.section.playlists", "Playlists", [
-      ["settings.group.playlists", "Custom Playlists", ["#playlists-list", "#per-display-playlists-card"]],
-      ["settings.group.autoCycle", "Playlist Auto-Cycle", ["#set-playlist-interval", "#set-playlist-fav", "#set-playlist-shuffle"]],
     ]],
     ["shortcuts", "mac.settings.section.shortcuts", "Shortcuts", [
       [null, "", ["#set-global-hotkeys", ".hotkey-legend-card"]],
@@ -418,7 +414,7 @@
 
   // macOS applies each change at once. These have their own commands and are left out.
   const MAC_OWN_COMMAND_FIELDS = ["start_with_windows", "close_to_tray", "global_hotkeys_enabled", "language"];
-  const MAC_OWN_COMMAND_IDS = ["set-start-windows", "set-close-tray", "set-global-hotkeys", "set-language", "set-active-playlist"];
+  const MAC_OWN_COMMAND_IDS = ["set-start-windows", "set-close-tray", "set-global-hotkeys", "set-language"];
   let macAutoSaveTimer = 0;
 
   function scheduleMacAutoSave(delayMs = 150) {
