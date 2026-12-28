@@ -979,5 +979,14 @@
   "ctx.folders": "Carpetas",
   "ctx.selectedCount": "{count} fondos seleccionados",
   "library.emptyFolderTitle": "No hay nada que mostrar en esta carpeta",
-  "library.emptyFolderSub": "Haz clic derecho en un fondo para añadirlo aquí."
+  "library.emptyFolderSub": "Haz clic derecho en un fondo para añadirlo aquí.",
+  "tray.previous": "Fondo anterior",
+  "tray.shuffle": "Aleatorio",
+  "tray.speed": "Velocidad de reproducción",
+  "tray.recents": "Fondos recientes",
+  "tray.noRecents": "No hay fondos recientes",
+  "tray.playlists": "Listas de reproducción",
+  "tray.allWallpapers": "Todos los fondos",
+  "tray.settings": "Ajustes…",
+  "tray.quit": "Salir de Frame Rust"
 }

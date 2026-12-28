@@ -1781,6 +1781,16 @@ impl WallpaperSupervisor {
         any.then_some((total_bytes as f32) / (1024.0 * 1024.0))
     }
 
+    /// Process ids of the running workers.
+    #[cfg(target_os = "macos")]
+    #[must_use]
+    pub fn worker_pids(&self) -> Vec<u32> {
+        self.workers
+            .values()
+            .filter_map(|slot| slot.child.as_ref().map(std::process::Child::id))
+            .collect()
+    }
+
     /// Builds a serializable snapshot of the supervisor state for the UI.
     #[must_use]
     pub fn status(&self, settings: &AppSettings) -> SupervisorStatus {

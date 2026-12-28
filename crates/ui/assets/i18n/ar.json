@@ -979,5 +979,14 @@
   "ctx.folders": "المجلدات",
   "ctx.selectedCount": "الخلفيات المحددة: {count}",
   "library.emptyFolderTitle": "لا يوجد ما يُعرض في هذا المجلد",
-  "library.emptyFolderSub": "انقر بزر الفأرة الأيمن على خلفية لإضافتها هنا."
+  "library.emptyFolderSub": "انقر بزر الفأرة الأيمن على خلفية لإضافتها هنا.",
+  "tray.previous": "الخلفية السابقة",
+  "tray.shuffle": "عشوائي",
+  "tray.speed": "سرعة التشغيل",
+  "tray.recents": "الخلفيات الأخيرة",
+  "tray.noRecents": "لا توجد خلفيات حديثة",
+  "tray.playlists": "قوائم التشغيل",
+  "tray.allWallpapers": "كل الخلفيات",
+  "tray.settings": "الإعدادات…",
+  "tray.quit": "إنهاء Frame Rust"
 }
