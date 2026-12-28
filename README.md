@@ -89,7 +89,7 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 
 The interface is available in English, Turkish, Spanish, Arabic, Persian, Russian and Simplified Chinese.
 
-**Not on macOS yet:** application (`.exe`) wallpapers, scene sound (music you add to a scene plays), video layers inside scenes, scene memory release, other online sources, YouTube import.
+**Not on macOS yet:** application (`.exe`) wallpapers, video layers inside scenes, scene memory release, other online sources, YouTube import.
 
 ## Now Playing
 

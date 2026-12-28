@@ -25,7 +25,9 @@ use frame_video::{
 use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use crate::live2d::{resolve_bg_image, resolve_clear_color, resolve_model3_path};
-use crate::macos_audio::{Feeds, OtherAudioMute, OtherAudioSettings};
+use crate::macos_audio::{
+    Feeds, OtherAudioMute, OtherAudioSettings, SceneSound, plays_scene_sound,
+};
 use crate::macos_clone;
 use crate::macos_frame_clock::FrameClock;
 use crate::macos_free_memory::{FreeMemoryPause, Step};
@@ -322,6 +324,8 @@ struct RunOptions {
     music_flags: Vec<String>,
     /// Whether the wallpaper may make sound; muted for good, added music does not start.
     audible: bool,
+    /// The wallpaper's volume, `0..=100`; read by the scene runner for its sound layers.
+    volume: u8,
     /// Mute while another app plays sound; read by runners without a sound of their own.
     other_audio: OtherAudioSettings,
     /// Clone mode on every display with one decode for a video (#85, experimental).
@@ -343,6 +347,7 @@ impl RunOptions {
             icon_cover_after: None,
             music_flags: Vec::new(),
             audible: false,
+            volume: 100,
             other_audio: OtherAudioSettings::default(),
             single_decode: false,
             span: args.iter().any(|a| a == "--span"),
@@ -1474,7 +1479,7 @@ fn build_scene(
     }
     quality.scene_target_scale =
         authored_scale((max_w, max_h), backing_scale, authored_size(&assets));
-    let mut renderer = SceneRenderer::load_for_viewport_with_quality(
+    let renderer = SceneRenderer::load_for_viewport_with_quality(
         &gpu,
         &assets,
         format,
@@ -1483,8 +1488,6 @@ fn build_scene(
     )
     .map_err(|e| e.to_string())?;
     drop(assets);
-    // No scene sound on macOS yet, so the encoded tracks are not kept.
-    drop(renderer.take_sound_specs());
     renderer.run_script_gc();
     GpuBundle::new(gpu, targets, renderer, host, share)
 }
@@ -1514,8 +1517,8 @@ fn authored_scale(physical: (u32, u32), backing_scale: f32, authored: Option<(u3
     (aw as f32 / pw).max(ah as f32 / ph).clamp(floor, 1.0)
 }
 
-/// Renders a scene behind the desktop icons on every display. Scene sound is not played on macOS
-/// yet.
+/// Renders a scene behind the desktop icons on every display, with its sound layers unless added
+/// music plays in their place.
 fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String> {
     let stop = options.stop_flag()?;
     // `bundle` is declared after `host`, so it is dropped before the windows it draws into.
@@ -1523,6 +1526,13 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let mut bundle = Some(build_scene(setup, &host, options.span)?);
     let mut music = AddedMusic::start(options);
     let b = current(&mut bundle)?;
+    let mut sound = if plays_scene_sound(options.audible, music.is_some()) {
+        SceneSound::start(&mut b.renderer, options.volume, &options.other_audio)
+    } else {
+        None
+    };
+    // Without a player the encoded tracks are not kept.
+    drop(b.renderer.take_sound_specs());
 
     let report = b.renderer.report();
     println!(
@@ -1569,6 +1579,9 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
                 }
                 bundle = None;
                 feeds.set_paused(true);
+                if let Some(sound) = sound.as_mut() {
+                    sound.pause();
+                }
                 println!("Free-memory pause: scene GPU resources unloaded.");
                 return Ok(POLL);
             }
@@ -1601,6 +1614,10 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             b.sync(host, events)?;
         }
         if rebuilt {
+            match sound.as_ref() {
+                Some(sound) => sound.adopt(&mut b.renderer),
+                None => drop(b.renderer.take_sound_specs()),
+            }
             stale_layers.mark(b.targets.keys().cloned());
             last_frame = None;
             is_static = b.renderer.is_strictly_static();
@@ -1691,8 +1708,17 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
             }
         })?;
         b.renderer.set_draw_only(false);
-        // Nothing plays them, and the renderer queues them until they are taken.
-        drop(b.renderer.take_sound_ops());
+        match sound.as_mut() {
+            Some(sound) => {
+                sound.update(
+                    &b.renderer,
+                    events.all_monitors_paused(),
+                    events.app_rule_mute,
+                );
+            }
+            // Nothing plays them, and the renderer queues them until they are taken.
+            None => drop(b.renderer.take_sound_ops()),
+        }
         reveal.update(host, b.targets.values().all(|t| t.drawn));
         stale_layers.sweep(host, |name| b.targets.get(name).map(|t| t.drawn));
         Ok(if !any_due && !b.gpu.is_device_lost() {
@@ -2171,6 +2197,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
         options.music_flags = args.to_vec();
     }
     options.audible = unmute;
+    options.volume = volume;
     options.single_decode = settings.single_decode_clone
         && settings.display_mode.eq_ignore_ascii_case("clone")
         && options.monitor.is_none();
