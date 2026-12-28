@@ -39,7 +39,7 @@ Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://git
 
 **How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes. Shared code may differ from upstream where macOS needs it ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
-**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release). Version 3.5.0 is based on upstream v3.5.0 (`f06192b`) ([ADR 0010](docs/adr/0010-fork-versioning.md)).
+**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release). Version 3.6.0 is based on upstream v3.5.0 (`f06192b`) and is the first universal (Apple Silicon and Intel) build ([ADR 0010](docs/adr/0010-fork-versioning.md)).
 
 > **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), the Linux app (experimental) starts with its [Linux user guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
 
@@ -108,13 +108,13 @@ The Music wallpaper follows Music, Spotify and YouTube Music in your browser, wi
 
 ## Install
 
-1. Download `frame-rust-<version>-macos-arm64.dmg` (Apple Silicon) or `frame-rust-<version>-macos-x86_64.dmg` (Intel) from [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases), open it and drag **Frame Rust** into **Applications**.
+1. Download [`frame-rust-macos-universal.dmg`](https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg) from [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases), open it and drag **Frame Rust** into **Applications**. The same app runs natively on Apple Silicon and Intel.
 2. Open Frame Rust. The app is not notarized by Apple, so macOS shows **"Frame Rust.app" Not Opened**. Click **Done** (not Move to Trash).
 3. Open **System Settings > Privacy & Security**, scroll down to the Frame Rust message, click **Open Anyway** and confirm with your password or Touch ID. Click **Open Anyway** once more in the next dialog.
 
    Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`
 
-This is needed once per new version. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-<version>-macos-<arm64|x86_64>.dmg --repo ExorTek/frame-rust-for-mac`.
+This is needed once per new version. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac`. Each release also carries the same file as `frame-rust-<version>-macos-arm64.dmg`, the name that versions up to 3.5.0 update from.
 
 ## Updating
 
@@ -158,8 +158,8 @@ Needs Xcode, Rust stable (edition 2024), and `meson`, `ninja` and `pkgconf` (for
 
 ```sh
 scripts/build-libmpv-macos.sh       # LGPL libmpv from pinned sources -> third_party/mpv/macos/
-scripts/package-macos.sh            # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-<arch>.dmg
-cargo xtask ci                      # fmt, clippy -D warnings, tests
+scripts/package-macos.sh            # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-<arch>.dmg (this Mac's architecture)
+cargo xtask ci                      # fmt, clippy -D warnings (also for x86_64), tests
 ```
 
 <details>
@@ -211,6 +211,14 @@ This fork is macOS only: the Windows and Linux code from upstream is removed, an
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## Contributors
+
+Thanks to everyone who helped build the macOS port, and to [aliumutidiz](https://github.com/aliumutidiz) and the contributors of [frame-rust](https://github.com/aliumutidiz/frame-rust), which this fork is based on.
+
+<a href="https://github.com/ExorTek/frame-rust-for-mac/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=ExorTek/frame-rust-for-mac" alt="Contributors to frame-rust-for-mac" />
+</a>
 
 ## Wallpapers shown
 

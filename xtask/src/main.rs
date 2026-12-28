@@ -12,6 +12,7 @@ fn main() -> ExitCode {
         "fmt" => run_cargo(&["fmt", "--all"]),
         "fmt-check" => run_cargo(&["fmt", "--all", "--", "--check"]),
         "clippy" => run_clippy(),
+        "clippy-x86" => run_clippy_x86(),
         "test" => run_tests(),
         "ci" | "check" => run_ci(),
         "check-removed" => sync::check_removed(),
@@ -38,7 +39,26 @@ fn run_ci() -> Result<(), ()> {
     sync::check_removed()?;
     run_cargo(&["fmt", "--all", "--", "--check"])?;
     run_clippy()?;
+    if cfg!(target_os = "macos") {
+        run_clippy_x86()?;
+    }
     run_tests()
+}
+
+/// The release DMG is universal, so the Intel half must build too (ADR 0007). Needs
+/// `rustup target add x86_64-apple-darwin`.
+fn run_clippy_x86() -> Result<(), ()> {
+    run_cargo(&[
+        "clippy",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--target",
+        "x86_64-apple-darwin",
+        "--",
+        "-D",
+        "warnings",
+    ])
 }
 
 fn run_clippy() -> Result<(), ()> {
@@ -113,7 +133,8 @@ fn print_help() {
            fmt-check  Verify formatting without modifying files\n  \
            clippy     {clippy_help}\n  \
            test       {test_help}\n  \
-           ci         Run check-removed, fmt-check, clippy, and test (default)\n  \
+           clippy-x86 macOS: strict Clippy for x86_64-apple-darwin (the Intel half of the DMG)\n  \
+           ci         Run check-removed, fmt-check, clippy (plus clippy-x86 on macOS), and test (default)\n  \
            check-removed  Fail while a path from xtask/removed-paths.txt is tracked\n  \
            sync-upstream [<ref>]  Merge <ref> (default upstream/main) for a sync PR (ADR 0009)\n  \
            check      Alias for ci\n  \

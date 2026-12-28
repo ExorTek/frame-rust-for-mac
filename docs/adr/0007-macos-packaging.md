@@ -22,7 +22,10 @@ Status: accepted.
 - Release tags are `v<upstream version>-mac.<N>[-suffix]`. The version must equal the workspace
   version. `CFBundleShortVersionString` is the upstream version, `CFBundleVersion` is
   `<version>.<N>`.
-- `.github/workflows/release-macos.yml` builds on these tags on `macos-latest` (arm64) and `macos-26-intel` (x86_64), attests each DMG and
+- `.github/workflows/release-macos.yml` builds one app per architecture on these tags, natively on
+  `macos-latest` (arm64) and `macos-26-intel` (x86_64), with `scripts/package-macos.sh --app-only`.
+  `scripts/merge-universal-macos.sh` joins every Mach-O (app, worker, libmpv, MediaRemote dylib)
+  with `lipo -create`, signs the result again, attests it and
   publishes a prerelease. libmpv is built by `scripts/build-libmpv-macos.sh` in CI and cached by the
   script's hash. `release.yml` skips its Windows job for `-mac.` tags.
 
@@ -38,5 +41,12 @@ Status: accepted.
   Automation permissions again after an update.
 - Replacing `libmpv.2.dylib` inside the app (LGPL) breaks the signature; the user re-signs ad hoc.
 - A hosted runner may stay queued; the release then waits for capacity.
-- Intel (x86_64) has its own DMG, built natively on `macos-26-intel`; there is no universal binary.
-  A release is published only when both DMGs build, with one `SHA256SUMS-macos.txt` for both.
+- Since v3.6.0 there is one universal DMG (about twice the arm64 size), published as
+  `frame-rust-macos-universal.dmg` (a stable name for `releases/latest/download/`) and, the same
+  file, as `frame-rust-<tag>-macos-arm64.dmg`, the name installs up to v3.5.0 update from.
+  `SHA256SUMS-macos.txt` lists both. A release is published only when both architectures build.
+- Separate per-architecture DMGs (PR #53) were rejected for one download for everyone; its
+  per-architecture build steps are kept. Rust code picks per-architecture values with
+  `cfg(target_arch)` (DepotDownloader, ADR 0008); each slice carries its own.
+- `cargo xtask ci` runs Clippy for `x86_64-apple-darwin` too, so the Intel half is checked before a
+  release.
