@@ -108,6 +108,12 @@ pub enum UiRequest {
         instance: Box<frame_widgets::config::Instance>,
         place: Option<frame_widgets::config::Place>,
     },
+    /// Undo a removal (macOS).
+    #[cfg(target_os = "macos")]
+    WidgetRestore {
+        instance: Box<frame_widgets::config::Instance>,
+        place: Option<frame_widgets::config::Place>,
+    },
     /// Line the widgets up again.
     WidgetsArrange,
     WidgetsOpenFolder,

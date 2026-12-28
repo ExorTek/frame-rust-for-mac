@@ -84,6 +84,10 @@ mod picker;
 mod trying;
 #[path = "app_upkeep.rs"]
 mod upkeep;
+/// The Widgets tab and the process that draws the widgets (macOS port of `app_widgets.rs`).
+#[cfg(target_os = "macos")]
+#[path = "macos/widgets_tab.rs"]
+mod widgets_tab;
 
 /// Longest time between two looks at the rotation timers; listing the monitors has a cost.
 const ROTATION_CHECK_INTERVAL: Duration = Duration::from_secs(10);
@@ -288,6 +292,13 @@ impl UiSession {
                     .read()
                     .ok()
                     .map_or_else(|| "en".to_string(), |guard| guard.clone());
+                // The Widgets tab's pictures are drawn on a thread of their own (macOS).
+                #[cfg(target_os = "macos")]
+                let Some((req, responder)) =
+                    crate::protocol::widget_previews::serve_async(&previews, &code, req, responder)
+                else {
+                    return;
+                };
                 // A folder preview can read hundreds of megabytes or build a video thumbnail;
                 // the window must not wait for that.
                 if req.uri().path().starts_with("/browse/") || req.uri().path() == "/widget-desk" {
@@ -618,6 +629,8 @@ pub struct UiApp {
     upkeep: upkeep::Upkeep,
     #[cfg(windows)]
     widgets: widgets_tab::WidgetHost,
+    #[cfg(target_os = "macos")]
+    widgets: widgets_tab::WidgetHost,
     we_installed: bool,
     watcher: WorkshopFolderWatcher,
     accent: WindowsAccentPalette,
@@ -752,6 +765,14 @@ impl UiApp {
             }
             data
         };
+        #[cfg(target_os = "macos")]
+        let widgets_data = {
+            let data = config_path.parent().map(PathBuf::from).unwrap_or_default();
+            if let Ok(mut guard) = previews.widgets_data.write() {
+                *guard = Some(data.clone());
+            }
+            data
+        };
         let language = Arc::new(RwLock::new(settings.language.clone()));
         let supervisor = WallpaperSupervisor::new();
         #[cfg(not(target_os = "macos"))]
@@ -857,6 +878,8 @@ impl UiApp {
             latest_update: None,
             upkeep: upkeep::Upkeep::new(check_updates_online),
             #[cfg(windows)]
+            widgets: widgets_tab::WidgetHost::new(widgets_data),
+            #[cfg(target_os = "macos")]
             widgets: widgets_tab::WidgetHost::new(widgets_data),
             we_installed,
             watcher,
@@ -1307,6 +1330,8 @@ impl UiApp {
             }
             self.tick_upkeep();
             #[cfg(windows)]
+            self.keep_widgets_running();
+            #[cfg(target_os = "macos")]
             self.keep_widgets_running();
             let mut latest_prog: Option<UpdateDownloadProgress> = None;
             while let Ok(p) = self.update_progress_rx.try_recv() {
@@ -2215,6 +2240,8 @@ impl UiApp {
                 }
                 self.sync_tray_language();
                 #[cfg(windows)]
+                self.restart_widgets();
+                #[cfg(target_os = "macos")]
                 self.restart_widgets();
                 self.save_settings();
                 self.push_state_to_ui(None);
@@ -3249,6 +3276,8 @@ impl UiApp {
                 self.sync_tray_language();
                 #[cfg(windows)]
                 self.restart_widgets();
+                #[cfg(target_os = "macos")]
+                self.restart_widgets();
 
                 let save_res = self.settings.save(&self.config_path);
                 if old_extra != self.settings.extra_library_dirs
@@ -4185,8 +4214,23 @@ impl UiApp {
             UiRequest::WidgetsArrange => self.arrange_widgets(),
             #[cfg(windows)]
             UiRequest::WidgetsOpenFolder => self.open_widgets_folder(),
+            #[cfg(target_os = "macos")]
+            request @ (UiRequest::WidgetsState
+            | UiRequest::WidgetsAdd { .. }
+            | UiRequest::WidgetsChange { .. }
+            | UiRequest::WidgetSwap { .. }
+            | UiRequest::WidgetDuplicate { .. }
+            | UiRequest::WidgetRestore { .. }
+            | UiRequest::WidgetMove { .. }
+            | UiRequest::WidgetLayoutSave { .. }
+            | UiRequest::WidgetLayoutLoad { .. }
+            | UiRequest::WidgetLayoutRemove { .. }
+            | UiRequest::WidgetChange { .. }
+            | UiRequest::WidgetRemove { .. }
+            | UiRequest::WidgetsArrange
+            | UiRequest::WidgetsOpenFolder) => self.widget_request(request),
             // The widgets are drawn with Windows' own 2D drawing.
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             UiRequest::WidgetsState
             | UiRequest::WidgetsAdd { .. }
             | UiRequest::WidgetsChange { .. }

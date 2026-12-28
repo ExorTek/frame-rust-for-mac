@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases/latest"><img src="docs/assets/hero.webp" alt="Applying a wallpaper in Frame Rust, followed by four animated scenes" width="100%" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases/latest"><img src="docs/assets/hero.webp" alt="Six desktops, one after another: an enchanted forest with glass widgets, a cafe at night with a nixie clock, a field of red flowers with paper scenes, a cable car over city lights, a blue night with thin white lines, and a cat at a window" width="100%" /></a>
 </p>
 
 <h1 align="center">Frame Rust for macOS</h1>
 
 <p align="center">
-  Live wallpapers for macOS on Apple Silicon and Intel, written in Rust.<br />
+  Live wallpapers and desktop widgets for macOS on Apple Silicon and Intel, written in Rust.<br />
   It plays the Wallpaper Engine scenes you already have. Free and open source.
 </p>
 
@@ -36,7 +36,7 @@ If you own Wallpaper Engine, sign in with Steam once and your Workshop items com
 
 You can try a wallpaper on the real desktop before keeping it; after a minute it goes back by itself. Each display can have its own, or one can play on all of them. Playlists change them on a timer, and the new one fades in over the old. While music plays in Music, Spotify or YouTube Music, the Music wallpaper shows the cover, the track and a visualizer that follows the sound. With **Match desktop picture** on, the desktop picture and the lock screen show a still of the live wallpaper, and your own picture comes back when you quit.
 
-The menu bar item has a preview, a row of playback buttons, the speed, your recent wallpapers and playlists. The window takes its colour from whatever is playing. (The pictures above come from upstream and were taken on Windows; the Mac app looks the same.)
+The menu bar item has a preview, a row of playback buttons, the speed, your recent wallpapers and playlists. The window takes its colour from whatever is playing. (The pictures on this page come from upstream and were taken on Windows; the Mac app looks the same.)
 
 <details>
 <summary>What it can play, in detail</summary>
@@ -56,6 +56,16 @@ The menu bar item has a preview, a row of playback buttons, the speed, your rece
 <p align="center">
   <img src="docs/assets/now-playing.webp" alt="The Now Playing wallpaper with cover, track, progress and visualizer" width="820" />
 </p>
+
+## Your desktop
+
+There are 119 widgets: clocks, weather, music players, calendars and system meters. They are drawn after real things, so a pilot's watch, a till receipt and a neon sign can hang on the same wall.
+
+<p align="center">
+  <img src="docs/assets/widgets.webp" alt="Seventeen of the widgets on a desert at night: a pilot's watch, a turntable, a nixie clock, a tear-off calendar, an enamel street sign, a cassette, a floating pixel island, a receipt and more" width="100%" />
+</p>
+
+Move them around on a picture of your desktop, change their colours and typefaces, or write one yourself: a widget is a folder with [one JSON file](docs/widgets/FORMAT.md), and saving it updates the desktop. On the Mac they sit above the desktop icons and below your windows, on every Space, and glass widgets use the Liquid Glass of macOS 26.
 
 ## And then it gets out of the way
 
@@ -184,7 +194,7 @@ Thanks to everyone who helped build the macOS port, and to [aliumutidiz](https:/
 
 The artwork in the pictures belongs to its authors on Steam Workshop and, on the Discover page, on Wallhaven. It is shown only to illustrate what the app plays. No wallpaper is part of this repository or of the releases.
 
-[Lonely Cat](https://steamcommunity.com/sharedfiles/filedetails/?id=3299228616) · [In The Early Morning Forest](https://steamcommunity.com/sharedfiles/filedetails/?id=1959836574) · [Moonlight](https://steamcommunity.com/sharedfiles/filedetails/?id=3293156956) · [Stray Feline](https://steamcommunity.com/sharedfiles/filedetails/?id=3085606089)
+[Enchanted Forest](https://steamcommunity.com/sharedfiles/filedetails/?id=3020594952) · [Lofi Cafe](https://steamcommunity.com/sharedfiles/filedetails/?id=2370927443) · [Red flowers](https://steamcommunity.com/sharedfiles/filedetails/?id=3220033627) · [Teleférico](https://steamcommunity.com/sharedfiles/filedetails/?id=3852890802) · [Moonlight](https://steamcommunity.com/sharedfiles/filedetails/?id=3293156956) · [Stray Feline](https://steamcommunity.com/sharedfiles/filedetails/?id=3085606089) · [Desert at night](https://steamcommunity.com/sharedfiles/filedetails/?id=1960765686) · [Lonely Cat](https://steamcommunity.com/sharedfiles/filedetails/?id=3299228616) · [In The Early Morning Forest](https://steamcommunity.com/sharedfiles/filedetails/?id=1959836574) · the covers are cut from [this sea at night](https://steamcommunity.com/sharedfiles/filedetails/?id=3856530293)
 
 If one of these is yours and you would rather not have it here, open an issue and it will be removed.
 
