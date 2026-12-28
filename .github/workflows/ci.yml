@@ -30,6 +30,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          # `cargo xtask ci` also lints the Intel half of the universal DMG.
+          targets: x86_64-apple-darwin
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2

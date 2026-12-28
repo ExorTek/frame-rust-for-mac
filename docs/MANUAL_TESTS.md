@@ -1064,3 +1064,29 @@ item needs an installed `v3.4.0` and the owner's `v3.5.0` tag after the PR is me
   `3.5.0`.
 - [ ] **Menu bar notice**: with the window closed, the running `v3.4.0` announces `v3.5.0` from the
   menu bar.
+
+## macOS v3.6.0
+
+Fork release `3.6.0` on branch `feat/mac-universal`: one universal (arm64 and x86_64) DMG, built on
+PR #53's Intel steps (ADR 0007), and release notes that start with "What's Changed". Owner decision
+2026-12-28: no hand test on an Intel Mac before the release; the Intel half is checked by
+`cargo xtask ci` (Clippy for `x86_64-apple-darwin`) and the release build only.
+
+### Checklist
+
+- [ ] **Release assets**: the `v3.6.0` release holds `frame-rust-macos-universal.dmg`,
+  `frame-rust-v3.6.0-macos-arm64.dmg` (same SHA-256) and `SHA256SUMS-macos.txt` listing both;
+  `shasum -a 256 -c SHA256SUMS-macos.txt` passes. Its notes start with "What's Changed".
+- [ ] **Universal**: in the mounted DMG,
+  `lipo -archs "Frame Rust.app/Contents/MacOS/frame-rust"` prints `x86_64 arm64`, and the same for
+  `Contents/Helpers/frame-tools`, `Contents/Frameworks/libmpv.2.dylib` and
+  `Contents/Frameworks/libframe_mediaremote.dylib`; `codesign --verify --deep --strict` passes.
+- [ ] **Updater from v3.5.0**: the installed `v3.5.0` offers `v3.6.0`, its notes show the
+  "What's Changed" list (not the install steps), **Download & Open** opens
+  `frame-rust-v3.6.0-macos-arm64.dmg` and quits; after copying, Settings > Updates & About shows
+  `3.6.0`.
+- [ ] **Each type plays** (Apple Silicon): an image, a video, a scene, a web wallpaper, a Live2D
+  model and the Music wallpaper each start; Now Playing shows the playing track.
+- [ ] **Steam sign-in** (Apple Silicon): DepotDownloader installs and downloads one Workshop item.
+- [ ] **Latest link**: `https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg`
+  downloads the `v3.6.0` DMG.

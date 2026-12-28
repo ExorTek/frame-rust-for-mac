@@ -1,7 +1,9 @@
 //! macOS update checks against the fork's GitHub releases (`ExorTek/frame-rust-for-mac`).
 //!
 //! Releases are tagged `v<x.y.z>[-suffix]` (ADR 0010) and carry
-//! `frame-rust-<tag>-macos-<arm64|x86_64>.dmg` plus `SHA256SUMS-macos.txt`. An update is downloaded into
+//! one universal (arm64 and x86_64) disk image, `frame-rust-macos-universal.dmg`, plus
+//! `SHA256SUMS-macos.txt`. The same image is also published as `frame-rust-<tag>-macos-arm64.dmg`,
+//! the name that installs up to v3.5.0 look for (ADR 0007). An update is downloaded into
 //! `~/Downloads`, checked against the checksum file and opened in Finder, then the app quits so the
 //! user can drag the new app into Applications. Nothing is replaced silently.
 
@@ -148,15 +150,27 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// The end of the DMG asset name for this build's architecture.
-#[cfg(target_arch = "aarch64")]
-const DMG_SUFFIX: &str = "-macos-arm64.dmg";
-#[cfg(target_arch = "x86_64")]
-const DMG_SUFFIX: &str = "-macos-x86_64.dmg";
+/// The universal DMG asset of a release; the same name in every release since v3.6.0, so
+/// `releases/latest/download/` links keep working.
+const DMG_NAME: &str = "frame-rust-macos-universal.dmg";
 
-/// The DMG asset name of a release tag.
-fn dmg_name(tag: &ReleaseTag) -> String {
-    format!("frame-rust-{tag}{DMG_SUFFIX}")
+/// The heading GitHub's generated release notes start with.
+const CHANGES_HEADING: &str = "## What's Changed";
+
+/// The release notes shown in the update dialog: the generated "What's Changed" list when the
+/// body has one (the install steps then stay out), otherwise the start of the body.
+fn release_notes(body: &str) -> String {
+    let changes = body
+        .lines()
+        .position(|l| l.trim() == CHANGES_HEADING)
+        .map_or(0, |i| i + 1);
+    body.lines()
+        .skip(changes)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .take(8)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Accepts only release downloads of the fork over HTTPS.
@@ -212,19 +226,12 @@ pub(crate) fn pick_release(
     let dmg_asset = release
         .assets
         .iter()
-        .find(|a| a.name == dmg_name(&tag) && is_trusted_download_url(&a.browser_download_url));
+        .find(|a| a.name == DMG_NAME && is_trusted_download_url(&a.browser_download_url));
     let sums_asset = release
         .assets
         .iter()
         .find(|a| a.name == SUMS_NAME && is_trusted_download_url(&a.browser_download_url));
-    let notes = release
-        .body
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .take(8)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let notes = release_notes(&release.body);
     let url_of = |a: Option<&GithubAsset>| a.map(|a| a.browser_download_url.clone());
 
     UpdateCheckResult {
@@ -406,7 +413,7 @@ fn download_dmg(
     }
     let name = dmg_name
         .filter(|n| Path::new(n).file_name().and_then(|f| f.to_str()) == Some(*n))
-        .filter(|n| n.starts_with("frame-rust-v") && n.ends_with(DMG_SUFFIX))
+        .filter(|n| *n == DMG_NAME)
         .filter(|n| dmg_url.ends_with(&format!("/{n}")))
         .ok_or_else(|| "the update has no macOS disk image".to_string())?;
     let sums_url = sums_url
@@ -555,8 +562,8 @@ mod tests {
                 "html_url": "https://github.com/ExorTek/frame-rust-for-mac/releases/tag/{tag}",
                 "body": "notes",
                 "assets": [
-                    {{"name": "frame-rust-{tag}{DMG_SUFFIX}",
-                      "browser_download_url": "{DL}/{tag}/frame-rust-{tag}{DMG_SUFFIX}",
+                    {{"name": "{DMG_NAME}",
+                      "browser_download_url": "{DL}/{tag}/{DMG_NAME}",
                       "size": 1000, "digest": "sha256:{hash}"}},
                     {{"name": "SHA256SUMS-macos.txt",
                       "browser_download_url": "{DL}/{tag}/SHA256SUMS-macos.txt"}}
@@ -573,10 +580,7 @@ mod tests {
         assert!(res.update_available);
         assert_eq!(res.current_version, "3.2.0-dev");
         assert_eq!(res.latest_version.as_deref(), Some("v3.2.0"));
-        assert_eq!(
-            res.msi_name.as_deref(),
-            Some(format!("frame-rust-v3.2.0{DMG_SUFFIX}").as_str())
-        );
+        assert_eq!(res.msi_name.as_deref(), Some(DMG_NAME));
         assert_eq!(res.msi_sha256.as_deref(), Some("ab".repeat(32).as_str()));
         assert!(
             res.sha256sums_url
@@ -637,7 +641,7 @@ mod tests {
     #[test]
     fn checksums_are_required_and_must_agree() {
         let hash = "cd".repeat(32);
-        let name = "frame-rust-v3.2.0-macos-arm64.dmg";
+        let name = DMG_NAME;
         let sums = format!("{hash}  {name}\n");
         assert_eq!(expected_sha256(&sums, name, None).unwrap(), hash);
         assert_eq!(
@@ -647,6 +651,21 @@ mod tests {
         assert!(expected_sha256(&sums, name, Some(&"ef".repeat(32))).is_err());
         assert!(expected_sha256(&sums, "frame-rust-v9-macos-arm64.dmg", None).is_err());
         assert!(expected_sha256("", name, Some(&hash)).is_err());
+    }
+
+    #[test]
+    fn notes_start_at_whats_changed() {
+        let body = "## Install\n\n1. Download\n2. Open\n\n## What's Changed\n* feat: a by @x in #1\n\n**Full Changelog**: v1...v2";
+        assert_eq!(
+            release_notes(body),
+            "* feat: a by @x in #1\n**Full Changelog**: v1...v2"
+        );
+        assert_eq!(release_notes("a\n\nb"), "a\nb");
+        let long = (0..20)
+            .map(|i| format!("* {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(release_notes(&long).lines().count(), 8);
     }
 
     #[test]

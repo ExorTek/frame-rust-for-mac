@@ -14,8 +14,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-macos-release:
-    name: Build macOS DMG (${{ matrix.arch }})
+  # One app per architecture on a native runner; the universal job joins them (ADR 0007).
+  build-macos-app:
+    name: Build macOS app (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -27,8 +28,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -56,66 +55,83 @@ jobs:
           brew install meson ninja pkgconf nasm
           scripts/build-libmpv-macos.sh
 
-      - name: Build the app bundle and DMG
+      - name: Build the app bundle
         env:
           TAG: ${{ github.ref_name }}
-        run: scripts/package-macos.sh "$TAG"
+        run: scripts/package-macos.sh --app-only "$TAG"
 
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v3
-        with:
-          subject-path: dist/frame-rust-*-macos-${{ matrix.arch }}.dmg
+      # Artifacts drop file modes and symlinks, so the app travels as a tarball.
+      - name: Pack the app
+        run: tar -C dist -czf "app-${{ matrix.arch }}.tar.gz" "Frame Rust.app"
 
-      - name: Hand the DMG to the publish job
+      - name: Hand the app to the universal job
         uses: actions/upload-artifact@v7
         with:
-          name: dmg-${{ matrix.arch }}
-          path: |
-            dist/frame-rust-*-macos-${{ matrix.arch }}.dmg
-            dist/SHA256SUMS-macos.txt
+          name: app-${{ matrix.arch }}
+          path: app-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
-  # One release for both architectures; it needs both DMGs.
-  publish:
-    name: Publish the release
-    needs: build-macos-release
-    runs-on: ubuntu-latest
+  # Needs both apps: a failed or queued Intel build holds back the release.
+  universal:
+    name: Universal DMG and release
+    needs: build-macos-app
+    runs-on: macos-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - name: Download the DMGs
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Download the apps
         uses: actions/download-artifact@v8
         with:
           path: artifacts
 
-      # Each build wrote its own checksum file; the updater reads one file for both.
-      - name: Merge the checksum files
-        run: |
-          mkdir dist
-          cp artifacts/dmg-*/*.dmg dist/
-          cat artifacts/dmg-*/SHA256SUMS-macos.txt >dist/SHA256SUMS-macos.txt
-          cd dist && sha256sum -c SHA256SUMS-macos.txt
-
-      # The install steps go above the generated notes. The tag comes in through env and is
-      # substituted with a parameter expansion, so it is never parsed as an expression or shell code.
-      - name: Write the install section of the release notes
+      - name: Join the apps into one universal DMG
         env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for arch in arm64 x86_64; do
+            mkdir -p "apps/$arch"
+            tar -C "apps/$arch" -xzf "artifacts/app-$arch/app-$arch.tar.gz"
+          done
+          scripts/merge-universal-macos.sh "apps/arm64/Frame Rust.app" "apps/x86_64/Frame Rust.app" "$TAG"
+          cd dist && shasum -a 256 -c SHA256SUMS-macos.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            dist/frame-rust-macos-universal.dmg
+            dist/frame-rust-*-macos-arm64.dmg
+
+      # The generated "What's Changed" list goes first: the in-app updater shows the start of the
+      # notes. The tag comes in through env and is substituted with a parameter expansion, so it is
+      # never parsed as an expression or shell code.
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           NOTES: ${{ runner.temp }}/release-notes.md
         run: |
+          gh api "repos/$REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body >"$NOTES"
           template="$(cat <<'EOF'
-          ## Install (macOS 14.2+)
 
-          1. Download `frame-rust-@TAG@-macos-arm64.dmg` (Apple Silicon) or `frame-rust-@TAG@-macos-x86_64.dmg` (Intel), open it and drag **Frame Rust** into **Applications**.
+          ## Install (macOS 14.2+, Apple Silicon and Intel)
+
+          1. Download `frame-rust-macos-universal.dmg`, open it and drag **Frame Rust** into **Applications**. One app runs natively on both Apple Silicon and Intel Macs.
           2. Open Frame Rust. The app is not notarized by Apple, so macOS shows **"Frame Rust.app" Not Opened**. Click **Done** (not Move to Trash).
           3. Open **System Settings > Privacy & Security**, scroll down to the Frame Rust message, click **Open Anyway** and confirm with your password or Touch ID. Click **Open Anyway** once more in the next dialog.
 
              Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`
 
-          This is needed once per new version. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-@TAG@-macos-<arm64|x86_64>.dmg --repo ExorTek/frame-rust-for-mac`.
+          This is needed once per new version. `frame-rust-@TAG@-macos-arm64.dmg` is the same file under the name that earlier versions update from. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac`.
           EOF
           )"
-          printf '%s\n' "${template//@TAG@/$TAG}" >"$NOTES"
+          printf '%s\n' "${template//@TAG@/$TAG}" >>"$NOTES"
 
       - name: Upload release assets to GitHub Release
         uses: softprops/action-gh-release@v3
@@ -123,8 +139,8 @@ jobs:
           name: frame-rust ${{ github.ref_name }}
           body_path: ${{ runner.temp }}/release-notes.md
           files: |
-            dist/frame-rust-*-macos-*.dmg
+            dist/frame-rust-macos-universal.dmg
+            dist/frame-rust-*-macos-arm64.dmg
             dist/SHA256SUMS-macos.txt
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
-          generate_release_notes: true

@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
-# Packages frame-rust for macOS: an ad-hoc signed "Frame Rust.app" inside a DMG, for the host's
-# architecture (arm64 or x86_64).
+# Packages frame-rust for macOS: an ad-hoc signed "Frame Rust.app" for the host's architecture
+# (arm64 or x86_64), inside a DMG. Releases build one app per architecture with --app-only and
+# join them with scripts/merge-universal-macos.sh (ADR 0007).
 #
-# Usage: scripts/package-macos.sh [tag]
+# Usage: scripts/package-macos.sh [--app-only] [tag]
+#   --app-only: stop after the signed app, no DMG.
 #   tag: v<version>[-suffix], e.g. v3.2.0 or v3.2.0-rc1 (ADR 0010). A suffix marks a prerelease.
 #        Defaults to v<workspace version>-dev.
 #
 # Needs third_party/mpv/macos/{libmpv.2.dylib,licenses/} from scripts/build-libmpv-macos.sh.
 # Uses only tools that ship with macOS and Xcode (sips, iconutil, plutil, codesign, hdiutil).
 #
-# Output: "dist/Frame Rust.app", dist/frame-rust-<tag>-macos-<arch>.dmg, dist/SHA256SUMS-macos.txt
+# Output: "dist/Frame Rust.app"; without --app-only also dist/frame-rust-<tag>-macos-<arch>.dmg and
+# dist/SHA256SUMS-macos.txt
 set -euo pipefail
 
-die() {
-    echo "error: $*" >&2
-    exit 1
-}
+# shellcheck source=lib-macos.sh
+source "$(dirname "$0")/lib-macos.sh"
+
+app_only=false
+if [[ "${1:-}" == --app-only ]]; then
+    app_only=true
+    shift
+fi
 
 arch="$(uname -m)"
 [[ "$(uname -s)" == Darwin && ( "$arch" == arm64 || "$arch" == x86_64 ) ]] ||
@@ -95,40 +102,20 @@ plutil -insert NSHighResolutionCapable -bool true "$plist"
 plutil -lint "$plist" >/dev/null
 
 echo "==> checking binaries"
-for binary in "$contents/MacOS/frame-rust" "$contents/Helpers/frame-tools" "$contents/Frameworks/libmpv.2.dylib" "$contents/Frameworks/libframe_mediaremote.dylib"; do
-    archs="$(lipo -archs "$binary")"
-    [[ "$archs" == "$arch" ]] || die "$binary has architectures \`$archs\`, expected $arch"
-done
-for binary in "$contents/MacOS/frame-rust" "$contents/Helpers/frame-tools" "$contents/Frameworks/libframe_mediaremote.dylib"; do
-    # libmpv is loaded at runtime, so only system libraries may be linked.
-    libs="$(otool -L "$binary")" || die "otool failed on $binary"
-    foreign="$(tail -n +2 <<<"$libs" | awk '{ print $1 }' | grep -Ev '^(/usr/lib/|/System/|@rpath/libframe_mediaremote\.dylib$)' || true)"
-    [[ -z "$foreign" ]] || die "$binary links non-system libraries: $foreign"
-done
+check_binaries "$app" "$arch"
 
 echo "==> ad-hoc signing"
-codesign --force --sign - --timestamp=none "$contents/Frameworks/libmpv.2.dylib"
-codesign --force --sign - --timestamp=none "$contents/Frameworks/libframe_mediaremote.dylib"
-codesign --force --sign - --timestamp=none "$contents/Helpers/frame-tools"
-codesign --force --sign - --timestamp=none "$app"
-codesign --verify --deep --strict "$app"
+sign_app "$app"
+
+if [[ "$app_only" == true ]]; then
+    echo "==> done"
+    echo "$app"
+    exit 0
+fi
 
 echo "==> creating the DMG"
 dmg="$dist/frame-rust-$tag-macos-$arch.dmg"
-staging="$tmp/dmg"
-mkdir -p "$staging"
-cp -R "$app" "$staging/$app_name"
-ln -s /Applications "$staging/Applications"
-# hdiutil sometimes fails with "Resource busy" on CI runners; try again.
-for attempt in 1 2 3; do
-    rm -f "$dmg"
-    if hdiutil create -quiet -format UDZO -fs HFS+ -volname "Frame Rust" -srcfolder "$staging" "$dmg"; then
-        break
-    fi
-    [[ "$attempt" -lt 3 ]] || die "hdiutil create failed"
-    sleep 5
-done
-
+make_dmg "$app" "$dmg"
 (cd "$dist" && shasum -a 256 "$(basename "$dmg")" >SHA256SUMS-macos.txt)
 
 echo "==> done"
