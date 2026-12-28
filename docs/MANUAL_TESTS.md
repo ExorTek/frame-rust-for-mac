@@ -1023,3 +1023,25 @@ a minute and a Workshop scene. Not yet run.
   Ctrl+Option+R taken by another app, Ctrl+Option+Shift+R works. The hint under Playback says
   Ctrl+Option+R.
 - [ ] **Shortcut freed**: with every wallpaper back on Loop, Ctrl+Option+R reaches other apps again.
+
+## macOS scene sound
+
+Sound layers (`kind=Sound`) of Wallpaper Engine scenes on macOS, on branch `feat/mac-scene-sound`.
+Packaged app (`scripts/package-macos.sh`) or `cargo run -p frame-ui`; a Workshop scene with sound
+(ambient loop, and one whose script starts a sound on click if available). Not yet run.
+
+### Checklist
+
+- [ ] **Plays**: the scene's sound is heard; `worker-last.log` says `Scene sound: <n> layer(s)`.
+- [ ] **Volume**: the wallpaper's volume (global and per wallpaper) changes the loudness; 0 is
+  silent.
+- [ ] **Mute**: Mute silences it, and unmute brings it back.
+- [ ] **Pause**: a fullscreen or maximized app (as set), the lock screen and battery rules stop the
+  sound with the picture; it comes back on resume.
+- [ ] **Other audio**: with "Mute when another app plays audio" on, music in another app silences
+  the scene; a Mute app rule for the front app does too. The scene never mutes itself.
+- [ ] **Once**: with two displays, in Clone and in Span mode, the sound is heard once (no echo).
+- [ ] **Free memory**: with "Free GPU memory when paused" on, the sound keeps its state through an
+  unload and reload; a layer a script stopped stays stopped.
+- [ ] **Scripts**: a scene that plays a sound on click plays it on a click on the empty desktop.
+- [ ] **Added music**: with music added to the scene, only the music plays.

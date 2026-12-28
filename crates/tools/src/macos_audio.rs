@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use frame_audio::{
     MediaMetadataSnapshot, MediaPlaybackState as PlaybackState, OtherAudioMonitor,
-    SmtcMediaMonitor, WasapiLoopbackCapture,
+    SceneSoundPlayer, SmtcMediaMonitor, SoundLayerSpec, WasapiLoopbackCapture,
 };
-use frame_render::{GpuContext, SceneRenderer, artwork_colors};
+use frame_render::{GpuContext, SceneRenderer, ScriptSoundOp, artwork_colors};
 use frame_scene::{AppRuleAction, AppSettings};
 use frame_web::{
     MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
@@ -297,6 +297,88 @@ impl OtherAudioMute {
     }
 }
 
+/// Whether a scene plays its own sound layers: not while muted for good, and not with added
+/// music, which plays in their place.
+pub(crate) const fn plays_scene_sound(audible: bool, has_music: bool) -> bool {
+    audible && !has_music
+}
+
+/// The sound layers of a scene (`kind=Sound` objects), driven by its scripts.
+pub(crate) struct SceneSound {
+    player: SceneSoundPlayer,
+    other: OtherAudioMute,
+}
+
+impl SceneSound {
+    /// Takes the scene's sound layers from `renderer` and starts them, paused until the first
+    /// [`Self::update`]. `None` if the scene has none.
+    pub(crate) fn start(
+        renderer: &mut SceneRenderer,
+        volume: u8,
+        other: &OtherAudioSettings,
+    ) -> Option<Self> {
+        let mut sound = Self::from_specs(renderer.take_sound_specs(), volume, other)?;
+        // What the scripts asked for while the scene loaded.
+        sound.apply(renderer.take_sound_ops());
+        println!(
+            "Scene sound: {} layer(s) at volume {volume}.",
+            sound.player.active_layer_count()
+        );
+        Some(sound)
+    }
+
+    fn from_specs(
+        specs: Vec<SoundLayerSpec>,
+        volume: u8,
+        other: &OtherAudioSettings,
+    ) -> Option<Self> {
+        if specs.is_empty() {
+            return None;
+        }
+        let master = f32::from(volume.min(100)) / 100.0;
+        Some(Self {
+            player: SceneSoundPlayer::start(specs, master, true),
+            other: OtherAudioMute::new(other, true),
+        })
+    }
+
+    /// Hands the playing state to a rebuilt renderer; the layers play on without a restart.
+    pub(crate) fn adopt(&self, renderer: &mut SceneRenderer) {
+        drop(renderer.take_sound_specs());
+        renderer.adopt_sound_states(&self.player.layer_states());
+    }
+
+    /// Call once per loop: plays what the scripts asked for and tells them which layers play.
+    /// Silent while `paused` (every display), another app plays sound or `rule_mute` applies.
+    pub(crate) fn update(&mut self, renderer: &SceneRenderer, paused: bool, rule_mute: bool) {
+        self.apply(renderer.take_sound_ops());
+        for (name, playing) in self.player.playing_changes() {
+            renderer.set_sound_playing(&name, playing);
+        }
+        self.other.set_paused(paused);
+        self.player
+            .set_paused(paused || rule_mute || self.other.active());
+        self.player.tick();
+    }
+
+    /// Silent while the scene is unloaded by the free-memory pause.
+    pub(crate) fn pause(&mut self) {
+        self.other.set_paused(true);
+        self.player.set_paused(true);
+    }
+
+    fn apply(&mut self, ops: Vec<ScriptSoundOp>) {
+        for op in ops {
+            match op {
+                ScriptSoundOp::Play(name) => self.player.play(&name),
+                ScriptSoundOp::Stop(name) => self.player.stop_layer(&name),
+                ScriptSoundOp::Pause(name) => self.player.pause_layer(&name),
+                ScriptSoundOp::Volume(name, volume) => self.player.set_layer_volume(&name, volume),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +405,23 @@ mod tests {
                 exempt: vec!["com.apple.safari".to_string()],
             }
         );
+    }
+
+    #[test]
+    fn added_music_or_mute_keeps_the_scene_silent() {
+        assert!(plays_scene_sound(true, false));
+        assert!(!plays_scene_sound(true, true));
+        assert!(!plays_scene_sound(false, false));
+        assert!(!plays_scene_sound(false, true));
+    }
+
+    #[test]
+    fn a_scene_without_sound_layers_starts_no_player() {
+        let other = OtherAudioSettings {
+            enabled: true,
+            exempt: Vec::new(),
+        };
+        assert!(SceneSound::from_specs(Vec::new(), 80, &other).is_none());
     }
 
     #[test]
