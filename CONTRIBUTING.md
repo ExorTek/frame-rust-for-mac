@@ -12,9 +12,9 @@ to macOS is best sent upstream first, so both projects get it.
 
 ## Development setup
 
-- **OS:** macOS 14.2 or later on Apple Silicon.
+- **OS:** macOS 14.2 or later, on Apple Silicon or Intel.
 - **Toolchain:** Xcode, Rust stable (edition 2024), and `meson`, `ninja` and `pkgconf` for the
-  libmpv build (`brew install meson ninja pkgconf`).
+  libmpv build (`brew install meson ninja pkgconf`, plus `nasm` on Intel).
 - **libmpv:** `scripts/build-libmpv-macos.sh` builds the LGPL `libmpv.2.dylib` into
   `third_party/mpv/macos/` (needed for video and for `scripts/package-macos.sh`).
 - **Checks:**

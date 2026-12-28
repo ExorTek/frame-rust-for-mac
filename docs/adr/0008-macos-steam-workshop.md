@@ -10,10 +10,10 @@ Workshop items or the scene `assets/` folder. Steam offers no HTTP download for 
 
 ## Decision
 - The manager uses DepotDownloader 3.4.0 (SteamRE, GPL-2.0), a separate program. On first use it
-  downloads `DepotDownloader-macos-arm64.zip` from the project's GitHub release with `/usr/bin/curl`
+  downloads `DepotDownloader-macos-arm64.zip` (`-x64` on Intel) from the project's GitHub release with `/usr/bin/curl`
   (HTTPS only), checks the pinned SHA-256 of the zip, unpacks it with `/usr/bin/ditto` into
   `~/Library/Application Support/frame-rust/depotdownloader`, and checks the pinned SHA-256 of the
-  binary before every start. It is native arm64; no Rosetta. It is never bundled, and none of its
+  binary before every start. It is native to the Mac; no Rosetta. It is never bundled, and none of its
   code is copied.
 - Sign-in is a QR code for the Steam Mobile App (`-qr -remember-password`). The manager draws the
   QR from DepotDownloader's text output. The app never sees a password. The same run uses
