@@ -6,8 +6,9 @@
 # Usage: scripts/merge-universal-macos.sh <arm64 app> <x86_64 app> <tag>
 #
 # Output: "dist/Frame Rust.app", dist/frame-rust-macos-universal.dmg, the same file as
-# dist/frame-rust-<tag>-macos-arm64.dmg (the name installs up to v3.5.0 update from), and
-# dist/SHA256SUMS-macos.txt listing both.
+# dist/frame-rust-<tag>-macos-arm64.dmg (the name installs up to v3.5.0 update from), the Intel
+# app alone as dist/frame-rust-<tag>-macos-x86_64.dmg, and dist/SHA256SUMS-macos.txt listing all
+# three.
 set -euo pipefail
 
 # shellcheck source=lib-macos.sh
@@ -51,11 +52,15 @@ sign_app "$app"
 echo "==> creating the DMG"
 dmg="$dist/frame-rust-macos-universal.dmg"
 legacy="$dist/frame-rust-$tag-macos-arm64.dmg"
+intel="$dist/frame-rust-$tag-macos-x86_64.dmg"
 make_dmg "$app" "$dmg"
 cp "$dmg" "$legacy"
-(cd "$dist" && shasum -a 256 "$(basename "$dmg")" "$(basename "$legacy")" >SHA256SUMS-macos.txt)
+make_dmg "$x86_app" "$intel"
+(cd "$dist" && shasum -a 256 "$(basename "$dmg")" "$(basename "$legacy")" "$(basename "$intel")" \
+    >SHA256SUMS-macos.txt)
 
 echo "==> done"
 echo "$app"
 echo "$dmg"
 echo "$legacy"
+echo "$intel"

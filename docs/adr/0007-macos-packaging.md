@@ -22,12 +22,16 @@ Status: accepted.
 - Release tags are `v<upstream version>-mac.<N>[-suffix]`. The version must equal the workspace
   version. `CFBundleShortVersionString` is the upstream version, `CFBundleVersion` is
   `<version>.<N>`.
-- `.github/workflows/release-macos.yml` builds one app per architecture on these tags, natively on
-  `macos-latest` (arm64) and `macos-26-intel` (x86_64), with `scripts/package-macos.sh --app-only`.
+- `.github/workflows/release-macos.yml` builds one app per architecture on these tags, both on
+  `macos-latest`: the Intel app with `scripts/package-macos.sh --app-only --arch x86_64`, which
+  builds with `--target x86_64-apple-darwin` (since v3.8; the `macos-26-intel` runner took 48
+  minutes for v3.7.0).
   `scripts/merge-universal-macos.sh` joins every Mach-O (app, worker, libmpv, MediaRemote dylib)
   with `lipo -create`, signs the result again, attests it and
-  publishes a prerelease. libmpv is built by `scripts/build-libmpv-macos.sh` in CI and cached by the
-  script's hash. `release.yml` skips its Windows job for `-mac.` tags.
+  publishes a prerelease. libmpv is built natively by `scripts/build-libmpv-macos.sh` (Intel on
+  `macos-26-intel`) only when that script changes: each build is kept as an asset of the
+  prerelease `libmpv-<script hash>`, which later releases download. An Actions cache did not work:
+  a cache saved on one tag cannot be read from the next, so every release built libmpv again. `release.yml` skips its Windows job for `-mac.` tags.
 
 ## Alternatives
 - Developer ID signing and notarization: needs a paid Apple account; out of scope for v1.
@@ -44,7 +48,9 @@ Status: accepted.
 - Since v3.7.0 there is one universal DMG (about twice the arm64 size), published as
   `frame-rust-macos-universal.dmg` (a stable name for `releases/latest/download/`) and, the same
   file, as `frame-rust-<tag>-macos-arm64.dmg`, the name installs up to v3.5.0 update from.
-  `SHA256SUMS-macos.txt` lists both. A release is published only when both architectures build.
+  Since v3.8 the Intel app is also published alone as `frame-rust-<tag>-macos-x86_64.dmg`.
+  `SHA256SUMS-macos.txt` lists all three. A release is published only when both architectures
+  build.
 - Separate per-architecture DMGs (PR #53) were rejected for one download for everyone; its
   per-architecture build steps are kept. Rust code picks per-architecture values with
   `cfg(target_arch)` (DepotDownloader, ADR 0008); each slice carries its own.
