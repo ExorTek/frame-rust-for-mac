@@ -534,7 +534,7 @@
       pauseBat: true,
       closeTray: true,
       startWindows: false,
-      syncWindowsWallpaper: true,
+      syncWindowsWallpaper: document.documentElement.dataset.platform !== "macos",
       syncWindowsLockscreen: false,
     },
 

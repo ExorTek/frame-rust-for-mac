@@ -895,6 +895,8 @@
   "toast.audioSilent": "El audio del sistema no llega al fondo. Permite frame-rust en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema.",
   "mac.settings.startAtLogin": "Iniciar al iniciar sesión",
   "mac.settings.startAtLoginDesc": "Iniciar minimizado en la barra de menús al iniciar sesión",
+  "mac.settings.syncDesktop": "Igualar la imagen del escritorio",
+  "mac.settings.syncDesktopDesc": "Pone como imagen del escritorio un fotograma de tu fondo animado. Tu imagen vuelve al desactivarlo o al salir.",
   "mac.inspector.showInFinder": "Mostrar en Finder",
   "mac.inspector.playHint": "Ctrl+Option+R lo reproduce otra vez (Ctrl+Option+Shift+R si otro programa usa ese atajo).",
   "mac.music.subtitle": "Fondo nativo de bajo consumo que reacciona a Music, Spotify o YouTube Music con la portada local: sin red ni WebView.",

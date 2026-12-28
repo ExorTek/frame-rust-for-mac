@@ -627,6 +627,8 @@
   "toast.audioSilent": "Системный звук не поступает на обои. Разрешите Frame Rust в разделе «Системные настройки > Конфиденциальность и безопасность > Запись экрана и системного аудио».",
   "mac.settings.startAtLogin": "Запускать при входе в систему",
   "mac.settings.startAtLoginDesc": "Запускать свёрнутым в строку меню при входе в систему",
+  "mac.settings.syncDesktop": "Синхронизировать картинку рабочего стола",
+  "mac.settings.syncDesktopDesc": "Ставит на рабочий стол кадр из живых обоев. Ваша картинка вернётся, когда вы выключите это или выйдете.",
   "mac.inspector.showInFinder": "Показать в Finder",
   "mac.inspector.playHint": "Ctrl+Option+R запускает воспроизведение снова (Ctrl+Option+Shift+R, если это сочетание занято другой программой).",
   "mac.music.subtitle": "Нативные энергоэффективные обои с реакцией на Music, Spotify или YouTube Music и локальной обложкой: без сети и WebView.",

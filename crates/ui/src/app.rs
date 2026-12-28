@@ -726,6 +726,10 @@ impl UiApp {
             settings.language = detect_system_language().to_string();
             let _ = settings.save(&config_path);
         }
+        #[cfg(target_os = "macos")]
+        if crate::static_wallpaper::migrate_settings_once(&mut settings) {
+            let _ = settings.save(&config_path);
+        }
         // Reconcile displayed auto-start toggle with live HKCU Run + StartupApproved state
         // (read-only unless an existing Run entry points to a deleted moved/old `.exe`).
         settings.start_with_windows = crate::autostart::reconcile_autostart_on_launch();
