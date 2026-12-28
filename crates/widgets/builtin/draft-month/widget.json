@@ -1,0 +1,267 @@
+{
+ "name": "Month plan",
+ "description": "The month as a floor plan, today's room marked",
+ "category": "calendar",
+ "set": "Blueprint",
+ "author": "frame-rust",
+ "size": [
+  316,
+  318
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#1b4b8a"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Lines",
+   "default": "#e9f1fb"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Marks",
+   "default": "#ffd45e"
+  },
+  {
+   "key": "sunday",
+   "type": "toggle",
+   "label": "Start on Sunday",
+   "default": false
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Blueprint",
+   "values": {
+    "back": "#1b4b8a",
+    "text": "#e9f1fb",
+    "accent": "#ffd45e"
+   }
+  },
+  {
+   "name": "Tracing",
+   "values": {
+    "back": "#ece6d8",
+    "text": "#2b3440",
+    "accent": "#c8432e"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#15181d",
+    "text": "#cfd8e3",
+    "accent": "#5fd4a8"
+   }
+  },
+  {
+   "name": "Sepia",
+   "values": {
+    "back": "#6b3f22",
+    "text": "#f6e6cf",
+    "accent": "#ffbf69"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 280,
+   "h": 282,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000030",
+   "shadow_size": 10
+  },
+  {
+   "type": "line",
+   "x": 30,
+   "y": 14,
+   "w": 0,
+   "h": 282,
+   "color": "{settings.text}14",
+   "width": 0.8,
+   "repeat": {
+    "count": 22,
+    "dx": 12
+   }
+  },
+  {
+   "type": "line",
+   "x": 18,
+   "y": 26,
+   "w": 280,
+   "h": 0,
+   "color": "{settings.text}14",
+   "width": 0.8,
+   "repeat": {
+    "count": 22,
+    "dy": 12
+   }
+  },
+  {
+   "type": "line",
+   "x": 78,
+   "y": 14,
+   "w": 0,
+   "h": 282,
+   "color": "{settings.text}22",
+   "width": 0.8,
+   "repeat": {
+    "count": 4,
+    "dx": 60
+   }
+  },
+  {
+   "type": "line",
+   "x": 18,
+   "y": 74,
+   "w": 280,
+   "h": 0,
+   "color": "{settings.text}22",
+   "width": 0.8,
+   "repeat": {
+    "count": 4,
+    "dy": 60
+   }
+  },
+  {
+   "type": "rect",
+   "x": 24,
+   "y": 20,
+   "w": 268,
+   "h": 270,
+   "radius": 0,
+   "stroke": "{settings.text}cc",
+   "stroke_width": 1.2
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 280,
+   "h": 282,
+   "fill": {
+    "grain": 0.035
+   },
+   "radius": 0
+  },
+  {
+   "type": "text",
+   "x": 34,
+   "y": 26,
+   "w": 170,
+   "h": 34,
+   "text": "{calendar.month}",
+   "size": 30,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "uppercase": true,
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 204,
+   "y": 34,
+   "w": 80,
+   "h": 16,
+   "text": "{calendar.year}",
+   "size": 12,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "right"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 88,
+   "w": 0,
+   "h": 168,
+   "color": "{settings.text}b0",
+   "width": 0.9,
+   "repeat": {
+    "count": 8,
+    "dx": 35.4
+   }
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 88,
+   "w": 247.8,
+   "h": 0,
+   "color": "{settings.text}b0",
+   "width": 0.9,
+   "repeat": {
+    "count": 7,
+    "dy": 28
+   }
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 88,
+   "w": 247.8,
+   "h": 168,
+   "radius": 0,
+   "stroke": "{settings.text}",
+   "stroke_width": 2
+  },
+  {
+   "type": "calendar",
+   "x": 34,
+   "y": 60,
+   "w": 247.8,
+   "h": 196,
+   "color": "{settings.text}",
+   "muted": "{settings.text}90",
+   "accent": "{settings.accent}",
+   "accent_text": "{settings.back}",
+   "size": 13,
+   "font": "DM Mono",
+   "weight": "medium",
+   "mark": "square",
+   "sunday_first": "{settings.sunday}"
+  },
+  {
+   "type": "button",
+   "x": 34,
+   "y": 264,
+   "w": 20,
+   "h": 20,
+   "action": "calendar.previous",
+   "icon": "left",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "button",
+   "x": 56,
+   "y": 264,
+   "w": 20,
+   "h": 20,
+   "action": "calendar.next",
+   "icon": "right",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "text",
+   "x": 84,
+   "y": 266,
+   "w": 198,
+   "h": 16,
+   "text": "{word.week} {time.weekProgress:0}%  {word.year} {time.yearProgress:0}%",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "right"
+  }
+ ]
+}

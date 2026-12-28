@@ -1,0 +1,309 @@
+{
+  "name": "Sun over the horizon",
+  "description": "Where the sun stands between its rising and its setting",
+  "category": "weather",
+  "set": "Orbit",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    420,
+    200
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Lines",
+      "default": "#f3ead6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Bodies",
+      "default": "#f0c668"
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Shade",
+      "default": "#141b2d"
+    },
+    {
+      "key": "city",
+      "type": "text",
+      "label": "City",
+      "default": "Istanbul"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Star atlas",
+      "values": {
+        "text": "#f3ead6",
+        "accent": "#f0c668",
+        "back": "#141b2d"
+      }
+    },
+    {
+      "name": "Admiralty chart",
+      "values": {
+        "text": "#1d2a36",
+        "accent": "#a81f6c",
+        "back": "#f2e6bf"
+      }
+    },
+    {
+      "name": "Cyanotype",
+      "values": {
+        "text": "#eaf3fb",
+        "accent": "#ffffff",
+        "back": "#1a4478"
+      }
+    },
+    {
+      "name": "Brass",
+      "values": {
+        "text": "#dcb665",
+        "accent": "#fbe6b4",
+        "back": "#38280f"
+      }
+    },
+    {
+      "name": "Bridge at night",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#ff9a7a",
+        "back": "#260806"
+      }
+    },
+    {
+      "name": "Steel plate",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "back": "#2a2f37"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "ring",
+      "x": 4,
+      "y": 32,
+      "w": 412,
+      "h": 412,
+      "value": "100",
+      "thickness": 1,
+      "color": "{settings.text}b0",
+      "start": -60,
+      "sweep": 120
+    },
+    {
+      "type": "ticks",
+      "x": -2,
+      "y": 26,
+      "w": 424,
+      "h": 424,
+      "count": 61,
+      "length": 5,
+      "width": 0.8,
+      "color": "{settings.text}a0",
+      "start": -60,
+      "sweep": 120
+    },
+    {
+      "type": "ticks",
+      "x": -6,
+      "y": 22,
+      "w": 432,
+      "h": 432,
+      "count": 13,
+      "length": 9,
+      "width": 1.2,
+      "color": "{settings.text}",
+      "start": -60,
+      "sweep": 120
+    },
+    {
+      "type": "ring",
+      "x": 4,
+      "y": 32,
+      "w": 412,
+      "h": 412,
+      "value": "{weather.sun}",
+      "thickness": 2.6,
+      "color": "{settings.text}",
+      "start": -60,
+      "sweep": 120,
+      "visible": "{weather.ready}"
+    },
+    {
+      "type": "line",
+      "x": 10,
+      "y": 135,
+      "w": 400,
+      "h": 0,
+      "color": "{settings.text}",
+      "width": 1.4
+    },
+    {
+      "type": "line",
+      "x": 10,
+      "y": 138.5,
+      "w": 400,
+      "h": 0,
+      "color": "{settings.text}b0",
+      "width": 0.7
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 135,
+      "w": 1,
+      "h": 1,
+      "d": "M116.53 9H151.36M155.94 9H187.09M194.02 9H209.87M217.93 9H233.13M240.6 9H256.84M261.56 9H289.15M299.76 9H305.89M129.78 14H162.25M169.42 14H214.66M219.04 14H260.51M266.83 14H285.44M134.32 20H154.1M162.75 20H197.2M204.18 20H235.71M240.21 20H256.12M261.76 20H278.57M143.4 27H171.9M178.3 27H217.72M227.31 27H249.12M257.72 27H272.8M158.21 35H203.58M208.52 35H235.9M245.96 35H264.82M157.55 44H196.02M204.6 44H246.61M253.12 44H253.64M174.12 54H215M226.55 54H247.61",
+      "stroke": "{settings.text}a0",
+      "stroke_width": 0.9
+    },
+    {
+      "type": "text",
+      "x": 10,
+      "y": 158,
+      "w": 96,
+      "h": 30,
+      "text": "{weather.sunrise}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 314,
+      "y": 158,
+      "w": 96,
+      "h": 30,
+      "text": "{weather.sunset}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 10,
+      "y": 158,
+      "w": 96,
+      "h": 30,
+      "text": "{weather.sunrise}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "outline": 0.6,
+      "visible": "{weather.ready}"
+    },
+    {
+      "type": "text",
+      "x": 314,
+      "y": 158,
+      "w": 96,
+      "h": 30,
+      "text": "{weather.sunset}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.6,
+      "visible": "{weather.ready}"
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 32,
+      "w": 1,
+      "h": 1,
+      "d": "M-2.18 -17.79L0 -29L2.18 -17.79ZM7.23 -17.46L8.71 -18.45L9.66 -19.65L9.86 -21.22L9.53 -23L9.23 -24.73L9.49 -26.24L10.45 -27.48L11.82 -28.55M11.03 -14.12L20.51 -20.51L14.12 -11.03ZM17.46 -7.23L19.2 -6.88L20.73 -7.07L21.98 -8.04L23 -9.53L24.01 -10.97L25.26 -11.85L26.82 -12.04L28.55 -11.82M17.79 -2.18L29 0L17.79 2.18ZM17.46 7.23L18.45 8.71L19.65 9.66L21.22 9.86L23 9.53L24.73 9.23L26.24 9.49L27.48 10.45L28.55 11.82M14.12 11.03L20.51 20.51L11.03 14.12ZM7.23 17.46L6.88 19.2L7.07 20.73L8.04 21.98L9.53 23L10.97 24.01L11.85 25.26L12.04 26.82L11.82 28.55M2.18 17.79L0 29L-2.18 17.79ZM-7.23 17.46L-8.71 18.45L-9.66 19.65L-9.86 21.22L-9.53 23L-9.23 24.73L-9.49 26.24L-10.45 27.48L-11.82 28.55M-11.03 14.12L-20.51 20.51L-14.12 11.03ZM-17.46 7.23L-19.2 6.88L-20.73 7.07L-21.98 8.04L-23 9.53L-24.01 10.97L-25.26 11.85L-26.82 12.04L-28.55 11.82M-17.79 2.18L-29 0L-17.79 -2.18ZM-17.46 -7.23L-18.45 -8.71L-19.65 -9.66L-21.22 -9.86L-23 -9.53L-24.73 -9.23L-26.24 -9.49L-27.48 -10.45L-28.55 -11.82M-14.12 -11.03L-20.51 -20.51L-11.03 -14.12ZM-7.23 -17.46L-6.88 -19.2L-7.07 -20.73L-8.04 -21.98L-9.53 -23L-10.97 -24.01L-11.85 -25.26L-12.04 -26.82L-11.82 -28.55",
+      "stroke": "{settings.accent}",
+      "stroke_width": 1,
+      "rotate": "({weather.sun} - 50) * 1.2",
+      "pivot": [
+        210,
+        238
+      ],
+      "visible": "{weather.ready} & {weather.daylight}"
+    },
+    {
+      "type": "circle",
+      "x": 196,
+      "y": 18,
+      "w": 28,
+      "h": 28,
+      "fill": "{settings.accent}",
+      "rotate": "({weather.sun} - 50) * 1.2",
+      "pivot": [
+        210,
+        238
+      ],
+      "visible": "{weather.ready} & {weather.daylight}"
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 89,
+      "w": 1,
+      "h": 1,
+      "d": "M6 -17A17 17 0 1 0 17 6A13.5 13.5 0 0 1 6 -17Z",
+      "fill": "{settings.accent}",
+      "visible": "{weather.ready} & !{weather.daylight}"
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 89,
+      "w": 1,
+      "h": 1,
+      "d": "M-78 8L-77.07 13.07L-72 14L-77.07 14.93L-78 20L-78.93 14.93L-84 14L-78.93 13.07ZM-46 -22L-45.38 -18.62L-42 -18L-45.38 -17.38L-46 -14L-46.62 -17.38L-50 -18L-46.62 -18.62ZM62 -15L62.78 -10.78L67 -10L62.78 -9.22L62 -5L61.22 -9.22L57 -10L61.22 -10.78ZM96 18L96.62 21.38L100 22L96.62 22.62L96 26L95.38 22.62L92 22L95.38 21.38ZM-112 27L-111.53 29.53L-109 30L-111.53 30.47L-112 33L-112.47 30.47L-115 30L-112.47 29.53Z",
+      "fill": "{settings.text}",
+      "visible": "{weather.ready} & !{weather.daylight}"
+    },
+    {
+      "type": "text",
+      "x": 110,
+      "y": 75,
+      "w": 200,
+      "h": 28,
+      "text": "{word.waiting}",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "fit": true,
+      "visible": "!{weather.ready}",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 110,
+      "y": 75,
+      "w": 200,
+      "h": 28,
+      "text": "{word.waiting}",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "fit": true,
+      "visible": "!{weather.ready}",
+      "outline": 0.6
+    }
+  ]
+}

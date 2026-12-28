@@ -132,7 +132,7 @@ At animation time `t`, an attached child layer receives the attachment transform
 
 ## 4. `MDLA####` — Animation Section
 
-Observed version: `MDLA0005`.
+Observed versions: `MDLA0005`, `MDLA0006`, `MDLA0007`.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -163,6 +163,8 @@ Observed version: `MDLA0005`.
     - `byte_len: u32` (multiple of `4` bytes)
     - `values: Vec<f32>`
 12. **Clip trailer (`MDLA0005`)**: 30 trailing bytes (observed all-zero on `MDLA0005`) separating consecutive clips (and preceding `section_end_offset` after the last clip).
+    - `MDLA0006`: `has_alpha: u8` and `has_morph: u8`, each followed by its tracks when set, 24 bytes with the bounds of the clip, `has_extra_bone_block: u8` with its tracks, and one `u32`.
+    - `MDLA0007`: the same and a second `u32`, `0` in all clips seen (nine clips of one model with 64 bones, and three models with one clip).
 
 ---
 

@@ -22,7 +22,7 @@ pub mod youtube;
 pub use config::{
     AppRule, AppRuleAction, AppSettings, MONITOR_PLAYLIST_ALL, MONITOR_PLAYLIST_OFF,
     MonitorPlaylistConfig, MonitorWallpaperAssignment, MusicWallpaperConfig, NamedPlaylist,
-    SETTINGS_SCHEMA_VERSION, Shortcut, ShortcutKeys, WallpaperAudioOverride,
+    OledCare, SETTINGS_SCHEMA_VERSION, Shortcut, ShortcutKeys, WallpaperAudioOverride,
     WallpaperDisplayOverride, normalize_wallpaper_key, parse_shortcut,
 };
 pub use files::{

@@ -8,11 +8,11 @@ struct MusicUniforms {
     flags_a: vec4<f32>,         // backdrop_mode, viz_enabled, viz_style, show_art
     flags_b: vec4<f32>,         // show_progress, progress_01, has_art_curr, has_art_prev
     flags_c: vec4<f32>,         // art_fade, motion_active, art_aspect_curr, art_aspect_prev
-    flags_d: vec4<f32>,         // play_ease, sub_bass, show_controls, hovered_btn (-1,0,1,2)
+    flags_d: vec4<f32>,         // play_ease, sub_bass, controls_mode (0=off, 1=on, 2=on+repeat), hovered_btn (-1,0,1,2,3)
     color_base: vec4<f32>,      // rgb, avg_luminance
     color_mid: vec4<f32>,       // rgb, has_track
     color_accent: vec4<f32>,    // rgb, is_playing_raw
-    color_highlight: vec4<f32>, // rgb, 0
+    color_highlight: vec4<f32>, // rgb, disc_angle (rad, integrated monotonically)
     spectrum_l: array<vec4<f32>, 16>,
     spectrum_r: array<vec4<f32>, 16>,
     peaks: array<vec4<f32>, 16>,
@@ -70,6 +70,51 @@ fn sd_triangle(p: vec2<f32>, p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>) -> f32
     return -sqrt(d.x) * sign(d.y);
 }
 
+fn sample_art_sharp(
+    tex: texture_2d<f32>,
+    samp: sampler,
+    local_uv: vec2<f32>,
+    aspect: f32,
+    card_px: f32,
+) -> vec3<f32> {
+    let dims = vec2<f32>(textureDimensions(tex, 0));
+    let texel = 1.0 / max(dims, vec2<f32>(1.0));
+    let uv = cover_uv(local_uv, 1.0, aspect);
+    let visible_texels = select(dims.x, dims.y, aspect >= 1.0);
+    let scale = visible_texels / max(card_px, 1.0);
+
+    var base_col: vec3<f32>;
+    if (scale > 1.35) {
+        // 4-tap rotated-grid supersample avoids mipmap-less aliasing when downscaling HD covers.
+        let r = texel * clamp(scale * 0.30, 0.25, 1.15);
+        let s0 = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(-0.375, -0.125) * r, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let s1 = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>( 0.125, -0.375) * r, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let s2 = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>( 0.375,  0.125) * r, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let s3 = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(-0.125,  0.375) * r, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        base_col = (s0 + s1 + s2 + s3) * 0.25;
+        let sharp_step = texel * clamp(scale * 0.45, 0.75, 1.5);
+        let n = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(0.0, -sharp_step.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let s = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(0.0,  sharp_step.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let e = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>( sharp_step.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let w = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(-sharp_step.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+        let avg = (n + s + e + w) * 0.25;
+        let lo = min(base_col, min(min(n, s), min(e, w)));
+        let hi = max(base_col, max(max(n, s), max(e, w)));
+        return clamp(base_col + (base_col - avg) * 0.24, lo, hi);
+    }
+
+    // Mild clamped contrast-adaptive sharpen (zero ringing/halos) for near-1:1 or low-res covers.
+    base_col = textureSampleLevel(tex, samp, uv, 0.0).rgb;
+    let n = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(0.0, -texel.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+    let s = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(0.0,  texel.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+    let e = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>( texel.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+    let w = textureSampleLevel(tex, samp, clamp(uv + vec2<f32>(-texel.x, 0.0), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
+    let avg = (n + s + e + w) * 0.25;
+    let lo = min(base_col, min(min(n, s), min(e, w)));
+    let hi = max(base_col, max(max(n, s), max(e, w)));
+    return clamp(base_col + (base_col - avg) * 0.32, lo, hi);
+}
+
 fn cover_uv(uv: vec2<f32>, view_aspect: f32, img_aspect: f32) -> vec2<f32> {
     var out = uv - vec2<f32>(0.5);
     if (view_aspect > img_aspect) {
@@ -122,12 +167,12 @@ fn draw_liquid_mesh(uv: vec2<f32>, time_sec: f32, base: vec3<f32>, mid: vec3<f32
     return boost_saturation(mesh, 1.18);
 }
 
-fn draw_placeholder_art(local_uv: vec2<f32>, time_sec: f32, play_ease: f32, acc: vec3<f32>, mid: vec3<f32>) -> vec3<f32> {
+fn draw_placeholder_art(local_uv: vec2<f32>, disc_angle: f32, acc: vec3<f32>, mid: vec3<f32>) -> vec3<f32> {
     let c = (local_uv - vec2<f32>(0.5)) * 2.0;
     let d = length(c);
     var col = mix(vec3<f32>(0.07, 0.08, 0.12), mid * 0.65, clamp(1.0 - d * 0.82, 0.0, 1.0));
     let disc = smoothstep(0.70, 0.68, d);
-    let ang = atan2(c.y, c.x) + time_sec * 0.48 * play_ease;
+    let ang = atan2(c.y, c.x) + disc_angle;
     let sheen = 0.065 * pow(max(0.0, cos(ang * 2.0)), 6.0);
     let grooves = 0.032 * sin(d * 60.0) + sheen;
     let vinyl = vec3<f32>(0.065, 0.07, 0.09) + vec3<f32>(grooves);
@@ -138,6 +183,55 @@ fn draw_placeholder_art(local_uv: vec2<f32>, time_sec: f32, play_ease: f32, acc:
     return col;
 }
 
+fn sd_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let pa = p - a;
+    let ba = b - a;
+    let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+
+fn sd_repeat_half_arrow(p: vec2<f32>, s: f32) -> f32 {
+    let w = s * 0.72;
+    let h = s * 0.56;
+    let cr = s * 0.42;
+    let st = s * 0.088;
+
+    // Rounded vertical stem on the left + horizontal bar on top.
+    let stem = sd_segment(p, vec2<f32>(-w, s * 0.06), vec2<f32>(-w, -h + cr)) - st;
+    let bar = sd_segment(p, vec2<f32>(-w + cr, -h), vec2<f32>(w * 0.40, -h)) - st;
+
+    // Sweeping quarter-circle corner connecting (-w, -h + cr) to (-w + cr, -h).
+    let cc = vec2<f32>(-w + cr, -h + cr);
+    let cp = p - cc;
+    let in_quad = cp.x <= 0.0 && cp.y <= 0.0;
+    let arc = select(999.0, abs(length(cp) - cr) - st, in_quad);
+
+    // Smoothly rounded right-pointing arrowhead.
+    let ah = s * 0.27;
+    let tip = vec2<f32>(w * 0.74, -h);
+    let base_x = w * 0.24;
+    let tri = sd_triangle(p, tip, vec2<f32>(base_x, -h - ah), vec2<f32>(base_x, -h + ah)) - s * 0.045;
+    return min(min(stem, bar), min(arc, tri));
+}
+
+fn sd_digit_one(p: vec2<f32>, s: f32) -> f32 {
+    // Centered clean sans-serif "1" with angled top flag, sized cleanly inside the repeat loop.
+    let st = s * 0.068;
+    let x = s * 0.025;
+    let stem = sd_segment(p, vec2<f32>(x, -s * 0.24), vec2<f32>(x, s * 0.25)) - st;
+    let flag = sd_segment(p, vec2<f32>(x - s * 0.13, -s * 0.12), vec2<f32>(x, -s * 0.24)) - st;
+    return min(stem, flag);
+}
+
+fn sd_repeat_glyph(p: vec2<f32>, s: f32, show_one: bool) -> f32 {
+    // Exact 180-degree rotational symmetry for the opposing rounded arrows.
+    let arrows = min(sd_repeat_half_arrow(p, s), sd_repeat_half_arrow(-p, s));
+    if (show_one) {
+        return min(arrows, sd_digit_one(p, s));
+    }
+    return arrows;
+}
+
 fn draw_control_button(
     px: vec2<f32>,
     center: vec2<f32>,
@@ -145,6 +239,7 @@ fn draw_control_button(
     kind: i32,
     is_hovered: f32,
     is_playing: f32,
+    is_active: f32,
     acc: vec3<f32>,
 ) -> vec4<f32> {
     let p = px - center;
@@ -156,21 +251,21 @@ fn draw_control_button(
     var out_col = vec3<f32>(0.0);
     var out_a = 0.0;
 
-    // Soft ambient glow on hover (pure SDF, zero shadowBlur).
+    // Soft ambient glow ONLY on hover — identical across all 4 transport buttons.
     if (is_hovered > 0.5) {
         let glow = exp(-max(d - radius, 0.0) * 0.18) * 0.34;
         out_col = acc;
         out_a = glow;
     }
 
-    // Minimal Teenage Engineering-inspired translucent circular cap.
+    // Minimal Teenage Engineering-inspired translucent circular cap (no persistent active tint).
     let fill_a = select(0.11, 0.24, kind == 1) + is_hovered * 0.16;
     let fill_rgb = vec3<f32>(1.0);
     let circle_mask = smoothstep(radius + 0.9, radius - 0.7, d);
     out_col = mix(out_col, fill_rgb, circle_mask * fill_a);
     out_a = max(out_a, circle_mask * fill_a);
 
-    // Crisp 1px specular border ring.
+    // Crisp 1px specular border ring — identical across Previous / Next / Repeat.
     let ring = smoothstep(1.3, 0.0, abs(d - radius)) * (select(0.28, 0.46, kind == 1) + is_hovered * 0.42);
     out_col = mix(out_col, vec3<f32>(1.0), ring);
     out_a = max(out_a, ring);
@@ -192,13 +287,25 @@ fn draw_control_button(
         } else {
             g_dist = sd_triangle(p, vec2<f32>(s * 0.76, 0.0), vec2<f32>(-s * 0.46, -s * 0.72), vec2<f32>(-s * 0.46, s * 0.72));
         }
-    } else {
+    } else if (kind == 2) {
         // Next: right-pointing triangle + vertical bar.
         let tri = sd_triangle(p, vec2<f32>(s * 0.42, 0.0), vec2<f32>(-s * 0.64, -s * 0.66), vec2<f32>(-s * 0.64, s * 0.66));
         let bar = sd_round_box(p - vec2<f32>(s * 0.62, 0.0), vec2<f32>(s * 0.14, s * 0.68), s * 0.06);
         g_dist = min(bar, tri);
+    } else {
+        // Repeat: larger rounded opposing arrows; shows crisp "1" inside loop when active.
+        g_dist = sd_repeat_glyph(p, s * 1.42, is_active > 0.5);
     }
-    let glyph_mask = smoothstep(0.95, -0.55, g_dist) * (0.86 + is_hovered * 0.14);
+
+    // Subtle crisp glyph-only halo when Repeat is active (no persistent circle fill/ring).
+    if (kind == 3 && is_active > 0.5 && d < radius - 1.0) {
+        let g_glow = exp(-max(g_dist, 0.0) * 0.68) * 0.26;
+        out_col = mix(out_col, vec3<f32>(1.0), g_glow);
+        out_a = max(out_a, g_glow);
+    }
+
+    let glyph_alpha = select(0.86, 1.0, kind == 3 && is_active > 0.5) + is_hovered * 0.14;
+    let glyph_mask = smoothstep(0.95, -0.55, g_dist) * clamp(glyph_alpha, 0.0, 1.0);
     out_col = mix(out_col, vec3<f32>(1.0), glyph_mask);
     out_a = max(out_a, glyph_mask);
 
@@ -228,6 +335,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let play_ease = u.flags_d.x;
     let sub_bass = u.flags_d.y;
     let show_controls = u.flags_d.z > 0.5;
+    let repeat_on = u.flags_d.z > 1.5;
     let hovered_btn = u.flags_d.w;
 
     let base_c = u.color_base.rgb;
@@ -314,8 +422,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 
         if (d_halo < 2.0) {
             let local_uv = clamp((px - (center - half_sz)) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
-            let a_prev = select(draw_placeholder_art(local_uv, time_sec, play_ease, acc_c, mid_c), textureSampleLevel(t_art_prev, s_lin, cover_uv(local_uv, 1.0, art_aspect_prev), 0.0).rgb, has_art_prev);
-            let a_curr = select(draw_placeholder_art(local_uv, time_sec, play_ease, acc_c, mid_c), textureSampleLevel(t_art_curr, s_lin, cover_uv(local_uv, 1.0, art_aspect_curr), 0.0).rgb, has_art_curr);
+            let a_prev = select(draw_placeholder_art(local_uv, u.color_highlight.w, acc_c, mid_c), sample_art_sharp(t_art_prev, s_lin, local_uv, art_aspect_prev, sz), has_art_prev);
+            let a_curr = select(draw_placeholder_art(local_uv, u.color_highlight.w, acc_c, mid_c), sample_art_sharp(t_art_curr, s_lin, local_uv, art_aspect_curr, sz), has_art_curr);
             var card = mix(a_prev, a_curr, art_fade);
             // Gently settle/dim artwork slightly while paused.
             card *= 0.88 + 0.12 * play_ease;
@@ -349,18 +457,20 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         col = mix(col, vec3<f32>(1.0), smoothstep(ph * 1.1, ph * 0.62, d_knob) * (0.72 + 0.28 * play_ease));
     }
 
-    // 4. Minimalist Desktop Transport Controls (Prev / Play-Pause / Next)
+    // 4. Minimalist Desktop Transport Controls (Prev / Play-Pause / Next / Repeat)
     if (show_controls && u.ctrl_rect.z > 4.0) {
         let cx = u.ctrl_rect.x;
         let cy = u.ctrl_rect.y;
         let rad = u.ctrl_rect.z;
         let gap = u.ctrl_rect.w;
-        let b_prev = draw_control_button(px, vec2<f32>(cx - gap, cy), rad * 0.90, 0, select(0.0, 1.0, abs(hovered_btn - 0.0) < 0.25), is_playing_raw, acc_c);
-        let b_play = draw_control_button(px, vec2<f32>(cx, cy), rad * 1.12, 1, select(0.0, 1.0, abs(hovered_btn - 1.0) < 0.25), is_playing_raw, acc_c);
-        let b_next = draw_control_button(px, vec2<f32>(cx + gap, cy), rad * 0.90, 2, select(0.0, 1.0, abs(hovered_btn - 2.0) < 0.25), is_playing_raw, acc_c);
+        let b_prev = draw_control_button(px, vec2<f32>(cx - gap, cy), rad * 0.90, 0, select(0.0, 1.0, abs(hovered_btn - 0.0) < 0.25), is_playing_raw, 0.0, acc_c);
+        let b_play = draw_control_button(px, vec2<f32>(cx, cy), rad * 1.12, 1, select(0.0, 1.0, abs(hovered_btn - 1.0) < 0.25), is_playing_raw, 0.0, acc_c);
+        let b_next = draw_control_button(px, vec2<f32>(cx + gap, cy), rad * 0.90, 2, select(0.0, 1.0, abs(hovered_btn - 2.0) < 0.25), is_playing_raw, 0.0, acc_c);
+        let b_rep  = draw_control_button(px, vec2<f32>(cx + gap * 2.0, cy), rad * 0.90, 3, select(0.0, 1.0, abs(hovered_btn - 3.0) < 0.25), is_playing_raw, select(0.0, 1.0, repeat_on), acc_c);
         col = mix(col, b_prev.rgb, b_prev.a);
         col = mix(col, b_play.rgb, b_play.a);
         col = mix(col, b_next.rgb, b_next.a);
+        col = mix(col, b_rep.rgb, b_rep.a);
     }
 
     // 5. Peak-Craft Audio Visualizer (pearlescent frosted-white core + gentle tinted glow — never muddy!)

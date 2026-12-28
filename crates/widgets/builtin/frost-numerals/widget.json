@@ -1,0 +1,168 @@
+{
+ "name": "Glass numerals",
+ "description": "The time in letters of frosted glass",
+ "category": "clock",
+ "set": "Frost",
+ "author": "frame-rust",
+ "size": [
+  470,
+  236
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Glass",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Accent",
+   "default": "#ffd27a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Clear",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ffffff",
+    "accent": "#ffd27a"
+   }
+  },
+  {
+   "name": "Smoke",
+   "values": {
+    "text": "#ffffff",
+    "back": "#10141c",
+    "accent": "#8fd3ff"
+   }
+  },
+  {
+   "name": "Milk",
+   "values": {
+    "text": "#1b2330",
+    "back": "#f7f9fc",
+    "accent": "#e2553d"
+   }
+  },
+  {
+   "name": "Rose",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ff9fb2",
+    "accent": "#ffe9c9"
+   }
+  },
+  {
+   "name": "Mint",
+   "values": {
+    "text": "#ffffff",
+    "back": "#7fe3c4",
+    "accent": "#fff2a8"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "text",
+   "x": 15,
+   "y": 6,
+   "w": 440,
+   "h": 176,
+   "text": "{time:HH:mm}",
+   "size": 172,
+   "color": {
+    "glass": 20,
+    "tint": "{settings.back}66",
+    "saturation": 1.6
+   },
+   "glow": "#0000001f",
+   "glow_size": 9,
+   "font": "{settings.font}",
+   "weight": "bold",
+   "fit": true,
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 15,
+   "y": 6,
+   "w": 440,
+   "h": 176,
+   "text": "{time:HH:mm}",
+   "size": 172,
+   "color": {
+    "from": "#ffffff50",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "font": "{settings.font}",
+   "weight": "bold",
+   "fit": true,
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 15,
+   "y": 6,
+   "w": 440,
+   "h": 176,
+   "text": "{time:HH:mm}",
+   "size": 172,
+   "color": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "outline": 1.3,
+   "font": "{settings.font}",
+   "weight": "bold",
+   "fit": true,
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 15,
+   "y": 184,
+   "w": 440,
+   "h": 34,
+   "text": "{time:dddd, d MMMM}",
+   "size": 21,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium",
+   "shadow": "#00000055"
+  }
+ ]
+}

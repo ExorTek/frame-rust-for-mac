@@ -1,72 +1,45 @@
 <p align="center">
-  <img src="crates/ui/assets/logo.png" alt="Frame Rust logo" width="96" />
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases/latest"><img src="docs/assets/hero.webp" alt="Applying a wallpaper in Frame Rust, followed by four animated scenes" width="100%" /></a>
 </p>
 
 <h1 align="center">Frame Rust for macOS</h1>
 
 <p align="center">
-  Open-source live wallpapers for macOS on Apple Silicon and Intel, in Rust: Wallpaper Engine scenes, Live2D, video, web and music wallpapers behind your desktop icons.
+  Live wallpapers for macOS on Apple Silicon and Intel, written in Rust.<br />
+  It plays the Wallpaper Engine scenes you already have. Free and open source.
 </p>
 
 <p align="center">
-  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-Apple%20Silicon%20%26%20Intel-2ea043?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Apple Silicon and Intel)" /></a>
-  <br />
-  <sub><a href="https://github.com/ExorTek/frame-rust-for-mac/releases">All releases</a></sub>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-Apple%20Silicon%20%26%20Intel-2ea043?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Apple Silicon and Intel)" height="46" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&color=2ea043&label=release" alt="Latest release" /></a>
-  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/downloads/ExorTek/frame-rust-for-mac/total?color=2ea043&label=downloads" alt="Total downloads" /></a>
-  <img src="https://img.shields.io/badge/macOS-14.2%2B%20%C2%B7%20Universal-000000?logo=apple&logoColor=white" alt="macOS 14.2 or newer, universal (Apple Silicon and Intel)" />
-  <img src="https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white" alt="Rust, edition 2024" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
-  <a href="https://github.com/ExorTek/frame-rust-for-mac/stargazers"><img src="https://img.shields.io/github/stars/ExorTek/frame-rust-for-mac?color=e3b341&logo=github" alt="GitHub stars" /></a>
-  <a href="https://github.com/aliumutidiz/frame-rust"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?color=0078D4&label=upstream" alt="Upstream: aliumutidiz/frame-rust" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&style=flat-square&color=30363d&labelColor=30363d&label=version" alt="Latest version" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/downloads/ExorTek/frame-rust-for-mac/total?style=flat-square&color=30363d&labelColor=30363d&label=downloads" alt="Total downloads" /></a>
+  <img src="https://img.shields.io/badge/macOS%2014.2%2B-universal-30363d?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.2 or newer, universal (Apple Silicon and Intel)" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-30363d?style=flat-square" alt="GPL-3.0 licence" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/stargazers"><img src="https://img.shields.io/github/stars/ExorTek/frame-rust-for-mac?style=flat-square&color=30363d&labelColor=30363d&logo=github" alt="GitHub stars" /></a>
+  <a href="https://github.com/aliumutidiz/frame-rust"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?style=flat-square&color=30363d&labelColor=30363d&label=upstream" alt="Upstream: aliumutidiz/frame-rust" /></a>
 </p>
+
+Pick a wallpaper, apply it, and it takes over the desktop. The scenes are drawn by Frame Rust itself, with `wgpu` on Metal, videos decode with VideoToolbox and web wallpapers run in `WKWebView`. [Credits](#wallpapers-shown)
+
+> **On Windows or Linux?** Use the original project, [frame-rust](https://github.com/aliumutidiz/frame-rust): Windows installers are on its [Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), Linux (experimental) starts with its [Linux guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
+
+## Your wallpapers
+
+If you own Wallpaper Engine, sign in with Steam once and your Workshop items come to the Mac: Wallpaper Engine is not on Steam for Mac, so Frame Rust downloads them itself. Scenes keep their particles, puppets, 3D models, scripts and sound. Without Steam, videos, pictures, web pages, Live2D models and the Music wallpaper work on their own.
 
 <p align="center">
-  <img src="docs/assets/hero.webp" alt="Applying a wallpaper in Frame Rust, followed by four animated scenes" width="900" />
-  <br />
-  <sub>Pick a wallpaper, apply it, and it takes over the desktop. Scenes are drawn by Frame Rust itself. <a href="#wallpapers-shown">Credits</a></sub>
+  <img src="docs/assets/pages.webp" alt="The library, Discover, Now Playing, displays and settings pages of Frame Rust" width="100%" />
 </p>
 
-<p align="center">
-  <a href="#why-frame-rust">Why</a> ·
-  <a href="#the-app">The app</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#steam-workshop">Steam Workshop</a> ·
-  <a href="#building-from-source">Build</a>
-</p>
+You can try a wallpaper on the real desktop before keeping it; after a minute it goes back by itself. Each display can have its own, or one can play on all of them. Playlists change them on a timer, and the new one fades in over the old. While music plays in Music, Spotify or YouTube Music, the Music wallpaper shows the cover, the track and a visualizer that follows the sound. With **Match desktop picture** on, the desktop picture and the lock screen show a still of the live wallpaper, and your own picture comes back when you quit.
 
-Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust). It is developed and released in this fork; upstream links Mac users here.
+The menu bar item has a preview, a row of playback buttons, the speed, your recent wallpapers and playlists. The window takes its colour from whatever is playing. (The pictures above come from upstream and were taken on Windows; the Mac app looks the same.)
 
-**How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes. Shared code may differ from upstream where macOS needs it ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
-
-**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release). Version 3.7.0 is based on upstream v3.5.0 (`f06192b`) and is the first universal (Apple Silicon and Intel) build ([ADR 0010](docs/adr/0010-fork-versioning.md)).
-
-> **On Windows or Linux?** Use the original project: Windows installers are on [frame-rust Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), the Linux app (experimental) starts with its [Linux user guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
-
----
-
-## Why Frame Rust
-
-- **Light.** Closing the window frees the whole interface; only the wallpaper and a menu bar item stay. Wallpapers pause when a window covers them, when the screen is locked, and on battery or Low Power Mode, as you set it.
-- **Plays what you already have.** Wallpaper Engine is not on Steam for Mac, so Frame Rust downloads your Workshop items itself after a QR sign-in. Videos, pictures, web pages, Live2D models and the Music wallpaper work without Steam.
-- **Native on Apple Silicon and Intel.** Scenes render with `wgpu` on Metal, videos decode with VideoToolbox, web wallpapers run in `WKWebView`.
-- **Open and local.** Free, GPL-3.0, no account and no telemetry.
-
-## The app
-
-<p align="center">
-  <img src="docs/assets/pages.webp" alt="The library, Discover, Now Playing, displays and settings pages of Frame Rust" width="900" />
-</p>
-
-Library, Discover, Now Playing, displays and settings. The window takes its colour from whatever is playing. The pictures come from upstream and were taken on Windows; the macOS app looks the same but leaves out what is listed under "Not on macOS yet".
-
-## Features
-
-### Wallpapers
+<details>
+<summary>What it can play, in detail</summary>
 
 | Type | On macOS |
 | --- | --- |
@@ -76,41 +49,30 @@ Library, Discover, Now Playing, displays and settings. The window takes its colo
 | **Live2D** | Cubism 3, 4 and 5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking |
 | **Music** | A now-playing wallpaper with cover, track info, buttons and a visualizer, over the built-in background or your own picture |
 
-### On your desktop
+**Not on macOS yet:** application (`.exe`) wallpapers, video layers inside scenes, scene memory release, other online sources, YouTube import, desktop widgets (being ported).
 
-- **Try on desktop:** see a wallpaper on your real desktop first. Keep it, or it goes back by itself after a minute.
-- **Several displays:** a different wallpaper on each one, or the same on all.
-- **Smooth transition:** the new wallpaper fades in over the old one (Settings > Display & Performance).
-- **Playlists:** opened from the library; timed rotation, per display if you like, with **Next Wallpaper** and **Next Playlist** in the menu bar.
-- **Pause rules:** a covering window, locked screen, battery, Low Power Mode, other audio playing, or per app (picked from the running apps).
-- **Per wallpaper:** alignment, speed, horizontal and vertical flip, volume, properties and your own music (MP3, Ogg, WAV, FLAC).
-- **Extras:** hide the desktop icons when idle, decode a cloned video once for all displays (experimental), start at login and global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
-
-### Finding wallpapers
-
-- **Discover** searches the Steam Workshop and downloads items through [DepotDownloader](#steam-workshop); a Workshop ID or link finds the item directly.
-- **Browse a folder** to look through its wallpapers with moving previews and add the ones you want, or drag files onto the window.
-
-The interface is available in English, Turkish, Spanish, Arabic, Persian, Russian and Simplified Chinese.
-
-**Not on macOS yet:** application (`.exe`) wallpapers, video layers inside scenes, scene memory release, other online sources, YouTube import.
-
-## Now Playing
-
-The Music wallpaper follows Music, Spotify and YouTube Music in your browser, with the album cover and a visualizer that follows the sound.
+</details>
 
 <p align="center">
   <img src="docs/assets/now-playing.webp" alt="The Now Playing wallpaper with cover, track, progress and visualizer" width="820" />
 </p>
 
----
+## And then it gets out of the way
 
-## Requirements
+A wallpaper should not cost you a game or an hour of battery. It pauses when a window covers it, when the screen is locked, on battery or in Low Power Mode, while other audio plays, or for the apps you pick, as you set it. Closing the window frees the whole interface; only the wallpaper and the menu bar item stay.
+
+Per wallpaper you set alignment, speed, flips, volume, its properties and your own music. Hide the desktop icons when idle, start at login, and use global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
+
+There is no account, no telemetry and nothing to pay for. The interface speaks English, Turkish, Spanish, Arabic, Persian, Russian and Simplified Chinese.
+
+## Download
+
+### Requirements
 
 - macOS 14.2 or later, on Apple Silicon or Intel.
 - Steam Workshop scenes need a Steam account that owns Wallpaper Engine. Everything else works without Steam.
 
-## Install
+### Install
 
 1. Download [`frame-rust-macos-universal.dmg`](https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg) from [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases), open it and drag **Frame Rust** into **Applications**. The same app runs natively on Apple Silicon and Intel.
 2. Open Frame Rust. The app is not notarized by Apple, so macOS shows **"Frame Rust.app" Not Opened**. Click **Done** (not Move to Trash).
@@ -120,7 +82,7 @@ The Music wallpaper follows Music, Spotify and YouTube Music in your browser, wi
 
 This is needed once per new version. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac`. Each release also carries the same file as `frame-rust-<version>-macos-arm64.dmg`, the name that versions up to 3.5.0 update from.
 
-## Updating
+### Updating
 
 Frame Rust checks [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases) at startup (turn it off in **Settings > Library and System**, or use **Check Now**). **Include pre-releases** also offers test builds. When an update is found:
 
@@ -130,14 +92,14 @@ Frame Rust checks [Releases](https://github.com/ExorTek/frame-rust-for-mac/relea
 
 Builds before `v2.5.3-mac.1` were named `frame-rust.app`; delete that copy after the first launch of the new one, which moves "start at login" to the new app.
 
-## Permissions
+### Permissions
 
 Asked only when a feature needs them:
 
 - **Audio recording:** audio-reactive scenes, web wallpapers and the Music visualizer read system audio. Nothing is recorded or sent.
 - **Automation:** now-playing info and the Music wallpaper ask Music, Spotify and your browser (for the YouTube Music tab title).
 
-## Steam Workshop
+### Steam Workshop
 
 1. In **Settings > Library and System**, click **Sign in with Steam** and scan the QR code with the Steam Mobile App. Frame Rust never sees your password.
 2. Your account must own Wallpaper Engine; otherwise Frame Rust links to its store page.
@@ -145,7 +107,9 @@ Asked only when a feature needs them:
 
 Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (GPL-2.0), a separate program. It is downloaded on first use and checked against a pinned SHA-256; it is not bundled.
 
----
+**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release) ([ADR 0010](docs/adr/0010-fork-versioning.md)). Version 3.7.0, the first universal (Apple Silicon and Intel) build, is based on upstream v3.5.0 (`f06192b`); `main` now follows upstream v3.6.0 (`0274d8d`).
+
+**How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
 ## Known limitations
 
@@ -153,8 +117,6 @@ Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 - **Live2D** supports Cubism 3 to 5 models only.
 - **Signing:** the app is ad-hoc signed and not notarized (see Install).
 - Found a wallpaper that looks wrong or does not load? [Open an issue](https://github.com/ExorTek/frame-rust-for-mac/issues) with its Workshop ID (or file type), your macOS version and a screenshot.
-
----
 
 ## Building from source
 
@@ -210,15 +172,9 @@ This fork is macOS only: the Windows and Linux code from upstream is removed, an
 
 </details>
 
----
+## The people behind it
 
-## Contributing and security
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
-
-## Contributors
-
-Thanks to everyone who helped build the macOS port, and to [aliumutidiz](https://github.com/aliumutidiz) and the contributors of [frame-rust](https://github.com/aliumutidiz/frame-rust), which this fork is based on.
+Thanks to everyone who helped build the macOS port, and to [aliumutidiz](https://github.com/aliumutidiz) and the contributors of [frame-rust](https://github.com/aliumutidiz/frame-rust), which this fork is based on. To join in, see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 <a href="https://github.com/ExorTek/frame-rust-for-mac/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=ExorTek/frame-rust-for-mac" alt="Contributors to frame-rust-for-mac" />

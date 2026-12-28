@@ -1,0 +1,256 @@
+{
+  "name": "Now playing",
+  "description": "The song on one line, with its buttons",
+  "category": "media",
+  "set": "Plain",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    380,
+    30
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000070"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Jost"
+    },
+    {
+      "key": "side",
+      "type": "choice",
+      "label": "Side",
+      "default": "left",
+      "options": [
+        "left",
+        "right"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black",
+      "values": {
+        "text": "#111315",
+        "accent": "#111315",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "White, red hand",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#e5372c",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black, red hand",
+      "values": {
+        "text": "#111315",
+        "accent": "#c4211a",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "values": {
+        "text": "#f3ead3",
+        "accent": "#d9b765",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Night red",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#d9402e",
+        "shade": "#00000080"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "button",
+      "x": -6,
+      "y": 1,
+      "w": 28,
+      "h": 28,
+      "action": "media.previous",
+      "icon": "previous",
+      "color": "{settings.text}",
+      "visible": "{settings.side} = left & {media.present}"
+    },
+    {
+      "type": "button",
+      "x": 22,
+      "y": 1,
+      "w": 28,
+      "h": 28,
+      "action": "media.toggle",
+      "icon": "toggle",
+      "color": "{settings.text}",
+      "visible": "{settings.side} = left & {media.present}"
+    },
+    {
+      "type": "button",
+      "x": 50,
+      "y": 1,
+      "w": 28,
+      "h": 28,
+      "action": "media.next",
+      "icon": "next",
+      "color": "{settings.text}",
+      "visible": "{settings.side} = left & {media.present}"
+    },
+    {
+      "type": "text",
+      "x": 90,
+      "y": 1.25,
+      "w": 290,
+      "h": 27.0,
+      "text": "{media.title}, {media.artist}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left & {media.present} & {media.artist}"
+    },
+    {
+      "type": "text",
+      "x": 90,
+      "y": 1.25,
+      "w": 290,
+      "h": 27.0,
+      "text": "{media.title}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left & {media.present} & !{media.artist}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 1.25,
+      "w": 380,
+      "h": 27.0,
+      "text": "{word.nothingPlaying}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left & !{media.present}"
+    },
+    {
+      "type": "button",
+      "x": 300,
+      "y": 1,
+      "w": 28,
+      "h": 28,
+      "action": "media.previous",
+      "icon": "previous",
+      "color": "{settings.text}",
+      "visible": "{settings.side} = right & {media.present}"
+    },
+    {
+      "type": "button",
+      "x": 328,
+      "y": 1,
+      "w": 28,
+      "h": 28,
+      "action": "media.toggle",
+      "icon": "toggle",
+      "color": "{settings.text}",
+      "visible": "{settings.side} = right & {media.present}"
+    },
+    {
+      "type": "button",
+      "x": 356,
+      "y": 1,
+      "w": 28,
+      "h": 28,
+      "action": "media.next",
+      "icon": "next",
+      "color": "{settings.text}",
+      "visible": "{settings.side} = right & {media.present}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 1.25,
+      "w": 290,
+      "h": 27.0,
+      "text": "{media.title}, {media.artist}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right & {media.present} & {media.artist}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 1.25,
+      "w": 290,
+      "h": 27.0,
+      "text": "{media.title}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right & {media.present} & !{media.artist}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 1.25,
+      "w": 380,
+      "h": 27.0,
+      "text": "{word.nothingPlaying}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right & !{media.present}"
+    }
+  ]
+}

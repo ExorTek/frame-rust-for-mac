@@ -1,0 +1,240 @@
+{
+ "name": "Neon sign",
+ "description": "The song in bent glass, with a pulse of light below",
+ "category": "media",
+ "set": "Tube",
+ "author": "frame-rust",
+ "size": [
+  430,
+  210
+ ],
+ "settings": [
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Title",
+   "default": "#ff4f8b"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Artist",
+   "default": "#4fd6ff"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Diner",
+   "values": {
+    "accent": "#ff4f8b",
+    "second": "#4fd6ff"
+   }
+  },
+  {
+   "name": "Bar",
+   "values": {
+    "accent": "#ff6a3c",
+    "second": "#ffd34f"
+   }
+  },
+  {
+   "name": "Arcade",
+   "values": {
+    "accent": "#8a6bff",
+    "second": "#5cffb0"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "line",
+   "x": 80,
+   "y": 0,
+   "w": 0,
+   "h": 34,
+   "color": "#20202a90",
+   "width": 1.6
+  },
+  {
+   "type": "line",
+   "x": 350,
+   "y": 0,
+   "w": 0,
+   "h": 34,
+   "color": "#20202a90",
+   "width": 1.6
+  },
+  {
+   "type": "text",
+   "x": 22,
+   "y": 39,
+   "w": 390,
+   "h": 84,
+   "text": "{media.title}",
+   "size": 74,
+   "color": "#00000050",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 34,
+   "w": 390,
+   "h": 84,
+   "text": "{media.title}",
+   "size": 74,
+   "color": "{settings.accent}",
+   "glow": "{settings.accent}5c",
+   "glow_size": 17,
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 34,
+   "w": 390,
+   "h": 84,
+   "text": "{media.title}",
+   "size": 74,
+   "color": "#ffffffb8",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 22,
+   "y": 39,
+   "w": 390,
+   "h": 84,
+   "text": "{word.nothingPlaying}",
+   "size": 60,
+   "color": "#00000050",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "!{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 34,
+   "w": 390,
+   "h": 84,
+   "text": "{word.nothingPlaying}",
+   "size": 60,
+   "color": "{settings.accent}",
+   "glow": "{settings.accent}5c",
+   "glow_size": 17,
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "!{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 34,
+   "w": 390,
+   "h": 84,
+   "text": "{word.nothingPlaying}",
+   "size": 60,
+   "color": "#ffffffb8",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "!{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 62,
+   "y": 121,
+   "w": 310,
+   "h": 44,
+   "text": "{media.artist}",
+   "size": 36,
+   "color": "#00000050",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 60,
+   "y": 116,
+   "w": 310,
+   "h": 44,
+   "text": "{media.artist}",
+   "size": 36,
+   "color": "{settings.second}",
+   "glow": "{settings.second}5c",
+   "glow_size": 17,
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 60,
+   "y": 116,
+   "w": 310,
+   "h": 44,
+   "text": "{media.artist}",
+   "size": 36,
+   "color": "#ffffffb8",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "bar",
+   "x": 70,
+   "y": 170,
+   "w": 290,
+   "h": 12,
+   "value": "{media.progress}",
+   "color": "{settings.second}30",
+   "radius": 6
+  },
+  {
+   "type": "bar",
+   "x": 72,
+   "y": 173,
+   "w": 286,
+   "h": 6,
+   "value": "{media.progress}",
+   "color": "{settings.second}",
+   "radius": 3,
+   "track": "#ffffff20"
+  },
+  {
+   "type": "bar",
+   "x": 72,
+   "y": 175,
+   "w": 286,
+   "h": 2,
+   "value": "{media.progress}",
+   "color": "#ffffffd0",
+   "radius": 1
+  }
+ ]
+}

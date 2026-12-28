@@ -1,0 +1,408 @@
+{
+ "name": "Day scale",
+ "description": "A draughtsman's rule as long as the day, with a cursor at the present minute",
+ "category": "clock",
+ "set": "Blueprint",
+ "author": "frame-rust",
+ "size": [
+  560,
+  112
+ ],
+ "settings": [
+  {
+   "key": "rule",
+   "type": "color",
+   "label": "Rule",
+   "default": "#f3ecd8"
+  },
+  {
+   "key": "ink",
+   "type": "color",
+   "label": "Ink",
+   "default": "#2a2a2e"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Cursor",
+   "default": "#d43d2a"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Boxwood",
+   "values": {
+    "rule": "#e9c98a",
+    "ink": "#3a2712",
+    "accent": "#c23b22"
+   }
+  },
+  {
+   "name": "Ivory",
+   "values": {
+    "rule": "#f3ecd8",
+    "ink": "#2a2a2e",
+    "accent": "#d43d2a"
+   }
+  },
+  {
+   "name": "Steel",
+   "values": {
+    "rule": "#c9d0d6",
+    "ink": "#1c2228",
+    "accent": "#1f6fd0"
+   }
+  },
+  {
+   "name": "Slate",
+   "values": {
+    "rule": "#2c333b",
+    "ink": "#e8edf2",
+    "accent": "#ff8a3c"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 26,
+   "w": 524,
+   "h": 56,
+   "fill": "{settings.rule}",
+   "radius": 3,
+   "shadow": "#00000040",
+   "shadow_size": 10
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 26,
+   "w": 524,
+   "h": 56,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff70"
+     ],
+     [
+      0.12,
+      "#ffffff10"
+     ],
+     [
+      0.85,
+      "#00000008"
+     ],
+     [
+      1,
+      "#0000002c"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 3
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 26,
+   "w": 524,
+   "h": 56,
+   "fill": {
+    "grain": 0.045
+   },
+   "radius": 3
+  },
+  {
+   "type": "line",
+   "x": 40,
+   "y": 26,
+   "w": 0,
+   "h": 18,
+   "color": "{settings.ink}",
+   "width": 1.2,
+   "repeat": {
+    "count": 25,
+    "dx": 20
+   }
+  },
+  {
+   "type": "line",
+   "x": 50,
+   "y": 26,
+   "w": 0,
+   "h": 11,
+   "color": "{settings.ink}",
+   "width": 0.9,
+   "repeat": {
+    "count": 24,
+    "dx": 20
+   }
+  },
+  {
+   "type": "line",
+   "x": 45,
+   "y": 26,
+   "w": 0,
+   "h": 7,
+   "color": "{settings.ink}a0",
+   "width": 0.8,
+   "repeat": {
+    "count": 48,
+    "dx": 10
+   }
+  },
+  {
+   "type": "text",
+   "x": 24,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "0",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 64,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "2",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 104,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "4",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 144,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "6",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 184,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "8",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 224,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "10",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 264,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "12",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 304,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "14",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 344,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "16",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 384,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "18",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 424,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "20",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 464,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "22",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 504,
+   "y": 44,
+   "w": 32,
+   "h": 18,
+   "text": "24",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.ink}",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 62,
+   "w": 260,
+   "h": 16,
+   "text": "{time:dddd, d MMMM}",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.ink}",
+   "opacity": 0.75
+  },
+  {
+   "type": "text",
+   "x": 400,
+   "y": 62,
+   "w": 132,
+   "h": 16,
+   "text": "1 : 86 400",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.ink}",
+   "align": "right",
+   "opacity": 0.75
+  },
+  {
+   "type": "rect",
+   "x": 28,
+   "y": 18,
+   "w": 24,
+   "h": 74,
+   "fill": "#ffffff2e",
+   "radius": 3,
+   "stroke": "#ffffff90",
+   "shift": [
+    "{time.dayProgress} * 4.8",
+    "0"
+   ]
+  },
+  {
+   "type": "line",
+   "x": 40,
+   "y": 18,
+   "w": 0,
+   "h": 74,
+   "color": "{settings.accent}",
+   "width": 1.4,
+   "shift": [
+    "{time.dayProgress} * 4.8",
+    "0"
+   ]
+  },
+  {
+   "type": "rect",
+   "x": 17,
+   "y": 88,
+   "w": 46,
+   "h": 18,
+   "fill": "{settings.accent}",
+   "radius": 3,
+   "shift": [
+    "{time.dayProgress} * 4.8",
+    "0"
+   ]
+  },
+  {
+   "type": "text",
+   "x": 17,
+   "y": 88,
+   "w": 46,
+   "h": 18,
+   "text": "{time:HH:mm}",
+   "size": 13,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "#ffffff",
+   "align": "center",
+   "shift": [
+    "{time.dayProgress} * 4.8",
+    "0"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,428 @@
+{
+  "name": "Desk clock",
+  "description": "Digits of a pocket alarm clock, with the week above",
+  "category": "clock",
+  "set": "LCD",
+  "author": "frame-rust",
+  "size": [
+    340,
+    150
+  ],
+  "settings": [
+    {
+      "key": "ink",
+      "type": "color",
+      "label": "Segments",
+      "default": "#1f2a1c"
+    },
+    {
+      "key": "glass",
+      "type": "color",
+      "label": "Glass",
+      "default": "#a9b59a"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Grey glass",
+      "values": {
+        "ink": "#1f2a1c",
+        "glass": "#a9b59a"
+      }
+    },
+    {
+      "name": "Backlight",
+      "values": {
+        "ink": "#0c2b3a",
+        "glass": "#5fd0e8"
+      }
+    },
+    {
+      "name": "Amber",
+      "values": {
+        "ink": "#3a1d00",
+        "glass": "#f0a030"
+      }
+    },
+    {
+      "name": "Negative",
+      "values": {
+        "ink": "#cfe3d2",
+        "glass": "#1a221d"
+      }
+    },
+    {
+      "name": "Red lamps",
+      "values": {
+        "ink": "#ff3b2b",
+        "glass": "#1a0807"
+      }
+    },
+    {
+      "name": "Green lamps",
+      "values": {
+        "ink": "#5dff7a",
+        "glass": "#07170b"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 340,
+      "h": 150,
+      "radius": 14,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#3a3d42"
+          ],
+          [
+            0.08,
+            "#2a2c30"
+          ],
+          [
+            1,
+            "#1b1c1f"
+          ]
+        ],
+        "angle": 90
+      },
+      "stroke": "#00000080"
+    },
+    {
+      "type": "rect",
+      "x": 1,
+      "y": 1,
+      "w": 338,
+      "h": 148,
+      "radius": 13,
+      "stroke": {
+        "from": "#ffffff38",
+        "to": "#ffffff05",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 12,
+      "y": 12,
+      "w": 316,
+      "h": 126,
+      "radius": 5,
+      "fill": "{settings.glass}",
+      "stroke": "#00000099",
+      "stroke_width": 2
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 312,
+      "h": 10,
+      "fill": {
+        "from": "#00000038",
+        "to": "#00000000",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 4,
+      "h": 122,
+      "fill": {
+        "from": "#00000022",
+        "to": "#00000000",
+        "angle": 0
+      }
+    },
+    {
+      "type": "text",
+      "x": 28,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+0:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 0"
+    },
+    {
+      "type": "text",
+      "x": 69,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+1:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 1"
+    },
+    {
+      "type": "text",
+      "x": 110,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+2:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 2"
+    },
+    {
+      "type": "text",
+      "x": 151,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+3:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 3"
+    },
+    {
+      "type": "text",
+      "x": 192,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+4:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 4"
+    },
+    {
+      "type": "text",
+      "x": 233,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+5:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 5"
+    },
+    {
+      "type": "text",
+      "x": 274,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+6:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} = 6"
+    },
+    {
+      "type": "text",
+      "x": 28,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+0:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 0",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 69,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+1:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 1",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 110,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+2:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 2",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 151,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+3:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 3",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 192,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+4:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 4",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 233,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+5:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 5",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 274,
+      "y": 24,
+      "w": 38,
+      "h": 14,
+      "text": "{week+6:ddd}",
+      "size": 11,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "center",
+      "uppercase": true,
+      "visible": "{time.weekday} != 6",
+      "opacity": 0.28
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 44,
+      "w": 224,
+      "h": 72,
+      "text": "88:88",
+      "size": 60,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 44,
+      "w": 224,
+      "h": 72,
+      "text": "{time:HH:mm}",
+      "size": 60,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 250,
+      "y": 72,
+      "w": 66,
+      "h": 40,
+      "text": "88",
+      "size": 32,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 250,
+      "y": 72,
+      "w": 66,
+      "h": 40,
+      "text": "{time:ss}",
+      "size": 32,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 250,
+      "y": 48,
+      "w": 66,
+      "h": 14,
+      "text": "{time:d.MM}",
+      "size": 14,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d0",
+      "align": "right",
+      "uppercase": true
+    }
+  ]
+}

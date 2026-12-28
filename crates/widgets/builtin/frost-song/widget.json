@@ -1,0 +1,325 @@
+{
+ "name": "Lens player",
+ "description": "The cover under a lens, and its light in the glass",
+ "category": "media",
+ "set": "Frost",
+ "author": "frame-rust",
+ "size": [
+  430,
+  164
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Glass",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Accent",
+   "default": "#ffd27a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Clear",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ffffff",
+    "accent": "#ffd27a"
+   }
+  },
+  {
+   "name": "Smoke",
+   "values": {
+    "text": "#ffffff",
+    "back": "#10141c",
+    "accent": "#8fd3ff"
+   }
+  },
+  {
+   "name": "Milk",
+   "values": {
+    "text": "#1b2330",
+    "back": "#f7f9fc",
+    "accent": "#e2553d"
+   }
+  },
+  {
+   "name": "Rose",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ff9fb2",
+    "accent": "#ffe9c9"
+   }
+  },
+  {
+   "name": "Mint",
+   "values": {
+    "text": "#ffffff",
+    "back": "#7fe3c4",
+    "accent": "#fff2a8"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 62,
+   "y": 32,
+   "w": 352,
+   "h": 100,
+   "fill": {
+    "glass": 26,
+    "tint": "{settings.back}2b",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 50,
+   "shadow": "#0000001e",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 62,
+   "y": 32,
+   "w": 352,
+   "h": 55.0,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 50
+  },
+  {
+   "type": "rect",
+   "x": 62,
+   "y": 32,
+   "w": 352,
+   "h": 100,
+   "radius": 50,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 160,
+   "y": 46,
+   "w": 226,
+   "h": 30,
+   "text": "{media.title}",
+   "size": 21,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 160,
+   "y": 73,
+   "w": 150,
+   "h": 22,
+   "text": "{media.artist}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "opacity": 0.8,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 160,
+   "y": 32,
+   "w": 226,
+   "h": 100,
+   "text": "{word.nothingPlaying}",
+   "size": 18,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "opacity": 0.85,
+   "visible": "!{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 302,
+   "y": 92,
+   "w": 26,
+   "h": 26,
+   "action": "media.previous",
+   "icon": "previous",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 334,
+   "y": 92,
+   "w": 26,
+   "h": 26,
+   "action": "media.toggle",
+   "icon": "toggle",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 366,
+   "y": 92,
+   "w": 26,
+   "h": 26,
+   "action": "media.next",
+   "icon": "next",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "bar",
+   "x": 160,
+   "y": 110,
+   "w": 126,
+   "h": 4,
+   "value": "{media.progress}",
+   "color": "{settings.text}",
+   "track": "{settings.text}38",
+   "radius": 2,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "rect",
+   "x": 16,
+   "y": 16,
+   "w": 132,
+   "h": 132,
+   "radius": 66,
+   "shadow": "#00000030",
+   "shadow_size": 12
+  },
+  {
+   "type": "circle",
+   "x": 16,
+   "y": 16,
+   "w": 132,
+   "h": 132,
+   "fill": {
+    "glass": 26,
+    "tint": "{settings.back}47",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   }
+  },
+  {
+   "type": "symbol",
+   "x": 56,
+   "y": 56,
+   "w": 52,
+   "h": 52,
+   "name": "note",
+   "color": "{settings.text}",
+   "width": 1.2,
+   "visible": "!{media.cover}"
+  },
+  {
+   "type": "image",
+   "x": 16,
+   "y": 16,
+   "w": 132,
+   "h": 132,
+   "source": "{media.cover}",
+   "radius": 66
+  },
+  {
+   "type": "circle",
+   "x": 16,
+   "y": 16,
+   "w": 132,
+   "h": 132,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff66"
+     ],
+     [
+      0.35,
+      "#ffffff3f"
+     ],
+     [
+      0.68,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.3",
+     "0.14"
+    ],
+    "reach": 0.7
+   }
+  },
+  {
+   "type": "circle",
+   "x": 16,
+   "y": 16,
+   "w": 132,
+   "h": 132,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffe0"
+     ],
+     [
+      0.4,
+      "#ffffff30"
+     ],
+     [
+      1,
+      "#ffffff90"
+     ]
+    ],
+    "angle": 60
+   },
+   "stroke_width": 2.5
+  }
+ ]
+}

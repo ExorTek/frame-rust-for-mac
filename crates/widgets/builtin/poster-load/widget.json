@@ -1,0 +1,155 @@
+{
+  "name": "Three numbers",
+  "description": "Processor, memory and graphics load as numbers alone",
+  "category": "system",
+  "set": "Poster",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    470,
+    150
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#f4efe6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#ffc21a"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Big Shoulders Display"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Marigold",
+      "values": {
+        "text": "#f4efe6",
+        "accent": "#ffc21a"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#16181d",
+        "accent": "#d3321d"
+      }
+    },
+    {
+      "name": "Signal red",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ff4b33"
+      }
+    },
+    {
+      "name": "Pool",
+      "values": {
+        "text": "#f2fbff",
+        "accent": "#38c6ee"
+      }
+    },
+    {
+      "name": "One colour",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -10,
+      "w": 150,
+      "h": 124,
+      "text": "{cpu.usage:0}",
+      "size": 118,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "weight": "black",
+      "spacing": -2,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 2,
+      "y": 104,
+      "w": 150,
+      "h": 36,
+      "text": "{word.processor}",
+      "size": 28,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 160,
+      "y": -10,
+      "w": 150,
+      "h": 124,
+      "text": "{memory.usage:0}",
+      "size": 118,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "spacing": -2,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 162,
+      "y": 104,
+      "w": 150,
+      "h": 36,
+      "text": "{word.memory}",
+      "size": 28,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 320,
+      "y": -10,
+      "w": 150,
+      "h": 124,
+      "text": "{gpu.usage:0}",
+      "size": 118,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "spacing": -2,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 322,
+      "y": 104,
+      "w": 150,
+      "h": 36,
+      "text": "{word.graphics}",
+      "size": 28,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    }
+  ]
+}

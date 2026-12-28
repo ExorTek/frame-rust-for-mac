@@ -1,0 +1,208 @@
+{
+  "name": "Clock",
+  "description": "The time, with the day and date under it",
+  "category": "clock",
+  "set": "Plain",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    260,
+    92
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000070"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Jost"
+    },
+    {
+      "key": "side",
+      "type": "choice",
+      "label": "Side",
+      "default": "left",
+      "options": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "key": "h12",
+      "type": "toggle",
+      "label": "12-hour clock",
+      "default": false
+    },
+    {
+      "key": "date",
+      "type": "toggle",
+      "label": "Date",
+      "default": true
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black",
+      "values": {
+        "text": "#111315",
+        "accent": "#111315",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "White, red hand",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#e5372c",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black, red hand",
+      "values": {
+        "text": "#111315",
+        "accent": "#c4211a",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "values": {
+        "text": "#f3ead3",
+        "accent": "#d9b765",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Night red",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#d9402e",
+        "shade": "#00000080"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": -3,
+      "y": -27.02,
+      "w": 266,
+      "h": 108.0,
+      "text": "{time:h:mm}",
+      "size": 72,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "light",
+      "shadow": "{settings.shade}",
+      "spacing": -1,
+      "visible": "{settings.side} = left & {settings.h12}"
+    },
+    {
+      "type": "text",
+      "x": -3,
+      "y": -27.02,
+      "w": 266,
+      "h": 108.0,
+      "text": "{time:HH:mm}",
+      "size": 72,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "light",
+      "shadow": "{settings.shade}",
+      "spacing": -1,
+      "visible": "{settings.side} = left & !{settings.h12}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 62.25,
+      "w": 260,
+      "h": 27.0,
+      "text": "{time:dddd}, {time:d MMMM}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left & {settings.date}",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": -3,
+      "y": -27.02,
+      "w": 266,
+      "h": 108.0,
+      "text": "{time:h:mm}",
+      "size": 72,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "light",
+      "shadow": "{settings.shade}",
+      "spacing": -1,
+      "visible": "{settings.side} = right & {settings.h12}"
+    },
+    {
+      "type": "text",
+      "x": -3,
+      "y": -27.02,
+      "w": 266,
+      "h": 108.0,
+      "text": "{time:HH:mm}",
+      "size": 72,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "light",
+      "shadow": "{settings.shade}",
+      "spacing": -1,
+      "visible": "{settings.side} = right & !{settings.h12}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 62.25,
+      "w": 260,
+      "h": 27.0,
+      "text": "{time:dddd}, {time:d MMMM}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right & {settings.date}",
+      "fit": true
+    }
+  ]
+}

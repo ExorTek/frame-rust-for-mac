@@ -1,0 +1,680 @@
+{
+  "name": "Quadrant",
+  "description": "Processor, memory, graphics and disk on the arcs of a mariner's quadrant",
+  "category": "system",
+  "set": "Orbit",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    340,
+    236
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Lines",
+      "default": "#f3ead6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Bodies",
+      "default": "#f0c668"
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Shade",
+      "default": "#141b2d"
+    },
+    {
+      "key": "disk",
+      "type": "toggle",
+      "label": "Disk",
+      "default": true
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Star atlas",
+      "values": {
+        "text": "#f3ead6",
+        "accent": "#f0c668",
+        "back": "#141b2d"
+      }
+    },
+    {
+      "name": "Admiralty chart",
+      "values": {
+        "text": "#1d2a36",
+        "accent": "#a81f6c",
+        "back": "#f2e6bf"
+      }
+    },
+    {
+      "name": "Cyanotype",
+      "values": {
+        "text": "#eaf3fb",
+        "accent": "#ffffff",
+        "back": "#1a4478"
+      }
+    },
+    {
+      "name": "Brass",
+      "values": {
+        "text": "#dcb665",
+        "accent": "#fbe6b4",
+        "back": "#38280f"
+      }
+    },
+    {
+      "name": "Bridge at night",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#ff9a7a",
+        "back": "#260806"
+      }
+    },
+    {
+      "name": "Steel plate",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "back": "#2a2f37"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "line",
+      "x": 124,
+      "y": 10,
+      "w": 0,
+      "h": 212,
+      "color": "{settings.text}",
+      "width": 1.2
+    },
+    {
+      "type": "line",
+      "x": 124,
+      "y": 222,
+      "w": 212,
+      "h": 0,
+      "color": "{settings.text}",
+      "width": 1.2
+    },
+    {
+      "type": "ring",
+      "x": -88,
+      "y": 10,
+      "w": 424,
+      "h": 424,
+      "value": "100",
+      "thickness": 1.2,
+      "color": "{settings.text}",
+      "sweep": 90
+    },
+    {
+      "type": "ring",
+      "x": -80,
+      "y": 18,
+      "w": 408,
+      "h": 408,
+      "value": "100",
+      "thickness": 0.8,
+      "color": "{settings.text}b0",
+      "sweep": 90
+    },
+    {
+      "type": "path",
+      "x": 124,
+      "y": 222,
+      "w": 1,
+      "h": 1,
+      "d": "M0 -211A211 211 0 0 1 16.55 -210.35L16.01 -203.37A204 204 0 0 0 0 -204ZM33.01 -208.4A211 211 0 0 1 49.26 -205.17L47.62 -198.36A204 204 0 0 0 31.91 -201.49ZM65.2 -200.67A211 211 0 0 1 80.75 -194.94L78.07 -188.47A204 204 0 0 0 63.04 -194.02ZM95.79 -188A211 211 0 0 1 110.25 -179.91L106.59 -173.94A204 204 0 0 0 92.61 -181.77ZM124.02 -170.7A211 211 0 0 1 137.03 -160.45L132.49 -155.12A204 204 0 0 0 119.91 -165.04ZM149.2 -149.2A211 211 0 0 1 160.45 -137.03L155.12 -132.49A204 204 0 0 0 144.25 -144.25ZM170.7 -124.02A211 211 0 0 1 179.91 -110.25L173.94 -106.59A204 204 0 0 0 165.04 -119.91ZM188 -95.79A211 211 0 0 1 194.94 -80.75L188.47 -78.07A204 204 0 0 0 181.77 -92.61ZM200.67 -65.2A211 211 0 0 1 205.17 -49.26L198.36 -47.62A204 204 0 0 0 194.02 -63.04ZM208.4 -33.01A211 211 0 0 1 210.35 -16.55L203.37 -16.01A204 204 0 0 0 201.49 -31.91Z",
+      "fill": "{settings.text}d8"
+    },
+    {
+      "type": "path",
+      "x": 124,
+      "y": 222,
+      "w": 1,
+      "h": 1,
+      "d": "M9.7 -61.24L31.91 -201.49M19.16 -58.97L63.04 -194.02M28.15 -55.24L92.61 -181.77M36.44 -50.16L119.91 -165.04M43.84 -43.84L144.25 -144.25M50.16 -36.44L165.04 -119.91M55.24 -28.15L181.77 -92.61M58.97 -19.16L194.02 -63.04M61.24 -9.7L201.49 -31.91",
+      "stroke": "{settings.text}38",
+      "stroke_width": 0.7
+    },
+    {
+      "type": "ring",
+      "x": -60,
+      "y": 38,
+      "w": 368,
+      "h": 368,
+      "value": "100",
+      "thickness": 0.9,
+      "color": "{settings.text}b0",
+      "sweep": 90
+    },
+    {
+      "type": "ring",
+      "x": -60,
+      "y": 38,
+      "w": 368,
+      "h": 368,
+      "value": "{cpu.usage}",
+      "thickness": 3,
+      "color": "{settings.text}",
+      "sweep": 90
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 30,
+      "w": 16,
+      "h": 16,
+      "fill": "{settings.accent}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{cpu.usage} * 0.9"
+    },
+    {
+      "type": "path",
+      "x": 124,
+      "y": 38,
+      "w": 1,
+      "h": 1,
+      "d": "M-8 0A8 8 0 0 1 8 0A8 2.8 0 0 1 -8 0Z",
+      "fill": "{settings.back}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{cpu.usage} * 0.9"
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 30,
+      "w": 16,
+      "h": 16,
+      "stroke": "{settings.text}",
+      "stroke_width": 1,
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{cpu.usage} * 0.9"
+    },
+    {
+      "type": "line",
+      "x": 118,
+      "y": 38,
+      "w": 6,
+      "h": 0,
+      "color": "{settings.text}",
+      "width": 1.2
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 22,
+      "w": 40,
+      "h": 32,
+      "text": "{cpu.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 27,
+      "w": 64,
+      "h": 24,
+      "text": "{word.processor}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 22,
+      "w": 40,
+      "h": 32,
+      "text": "{cpu.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.7
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 27,
+      "w": 64,
+      "h": 24,
+      "text": "{word.processor}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.4
+    },
+    {
+      "type": "ring",
+      "x": -24,
+      "y": 74,
+      "w": 296,
+      "h": 296,
+      "value": "100",
+      "thickness": 0.9,
+      "color": "{settings.text}b0",
+      "sweep": 90
+    },
+    {
+      "type": "ring",
+      "x": -24,
+      "y": 74,
+      "w": 296,
+      "h": 296,
+      "value": "{memory.usage}",
+      "thickness": 3,
+      "color": "{settings.text}",
+      "sweep": 90
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 66,
+      "w": 16,
+      "h": 16,
+      "fill": "{settings.accent}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{memory.usage} * 0.9"
+    },
+    {
+      "type": "path",
+      "x": 124,
+      "y": 74,
+      "w": 1,
+      "h": 1,
+      "d": "M-8 0A8 8 0 0 1 8 0A8 2.8 0 0 1 -8 0Z",
+      "fill": "{settings.back}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{memory.usage} * 0.9"
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 66,
+      "w": 16,
+      "h": 16,
+      "stroke": "{settings.text}",
+      "stroke_width": 1,
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{memory.usage} * 0.9"
+    },
+    {
+      "type": "line",
+      "x": 118,
+      "y": 74,
+      "w": 6,
+      "h": 0,
+      "color": "{settings.text}",
+      "width": 1.2
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 58,
+      "w": 40,
+      "h": 32,
+      "text": "{memory.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 63,
+      "w": 64,
+      "h": 24,
+      "text": "{word.memory}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 58,
+      "w": 40,
+      "h": 32,
+      "text": "{memory.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.7
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 63,
+      "w": 64,
+      "h": 24,
+      "text": "{word.memory}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.4
+    },
+    {
+      "type": "ring",
+      "x": 12,
+      "y": 110,
+      "w": 224,
+      "h": 224,
+      "value": "100",
+      "thickness": 0.9,
+      "color": "{settings.text}b0",
+      "sweep": 90
+    },
+    {
+      "type": "ring",
+      "x": 12,
+      "y": 110,
+      "w": 224,
+      "h": 224,
+      "value": "{gpu.usage}",
+      "thickness": 3,
+      "color": "{settings.text}",
+      "sweep": 90
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 102,
+      "w": 16,
+      "h": 16,
+      "fill": "{settings.accent}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{gpu.usage} * 0.9"
+    },
+    {
+      "type": "path",
+      "x": 124,
+      "y": 110,
+      "w": 1,
+      "h": 1,
+      "d": "M-8 0A8 8 0 0 1 8 0A8 2.8 0 0 1 -8 0Z",
+      "fill": "{settings.back}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{gpu.usage} * 0.9"
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 102,
+      "w": 16,
+      "h": 16,
+      "stroke": "{settings.text}",
+      "stroke_width": 1,
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{gpu.usage} * 0.9"
+    },
+    {
+      "type": "line",
+      "x": 118,
+      "y": 110,
+      "w": 6,
+      "h": 0,
+      "color": "{settings.text}",
+      "width": 1.2
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 94,
+      "w": 40,
+      "h": 32,
+      "text": "{gpu.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 99,
+      "w": 64,
+      "h": 24,
+      "text": "{word.graphics}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 94,
+      "w": 40,
+      "h": 32,
+      "text": "{gpu.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.7
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 99,
+      "w": 64,
+      "h": 24,
+      "text": "{word.graphics}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "outline": 0.4
+    },
+    {
+      "type": "ring",
+      "x": 48,
+      "y": 146,
+      "w": 152,
+      "h": 152,
+      "value": "100",
+      "thickness": 0.9,
+      "color": "{settings.text}b0",
+      "sweep": 90,
+      "visible": "{settings.disk}"
+    },
+    {
+      "type": "ring",
+      "x": 48,
+      "y": 146,
+      "w": 152,
+      "h": 152,
+      "value": "{disk.usage}",
+      "thickness": 3,
+      "color": "{settings.text}",
+      "sweep": 90,
+      "visible": "{settings.disk}"
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 138,
+      "w": 16,
+      "h": 16,
+      "fill": "{settings.accent}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{disk.usage} * 0.9",
+      "visible": "{settings.disk}"
+    },
+    {
+      "type": "path",
+      "x": 124,
+      "y": 146,
+      "w": 1,
+      "h": 1,
+      "d": "M-8 0A8 8 0 0 1 8 0A8 2.8 0 0 1 -8 0Z",
+      "fill": "{settings.back}",
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{disk.usage} * 0.9",
+      "visible": "{settings.disk}"
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 138,
+      "w": 16,
+      "h": 16,
+      "stroke": "{settings.text}",
+      "stroke_width": 1,
+      "pivot": [
+        124,
+        222
+      ],
+      "rotate": "{disk.usage} * 0.9",
+      "visible": "{settings.disk}"
+    },
+    {
+      "type": "line",
+      "x": 118,
+      "y": 146,
+      "w": 6,
+      "h": 0,
+      "color": "{settings.text}",
+      "width": 1.2,
+      "visible": "{settings.disk}"
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 130,
+      "w": 40,
+      "h": 32,
+      "text": "{disk.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "visible": "{settings.disk}",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 135,
+      "w": 64,
+      "h": 24,
+      "text": "{word.disk}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "visible": "{settings.disk}",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 68,
+      "y": 130,
+      "w": 40,
+      "h": 32,
+      "text": "{disk.usage:0}",
+      "size": 25,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "visible": "{settings.disk}",
+      "outline": 0.7
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 135,
+      "w": 64,
+      "h": 24,
+      "text": "{word.disk}",
+      "size": 14,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "right",
+      "fit": true,
+      "visible": "{settings.disk}",
+      "outline": 0.4
+    },
+    {
+      "type": "circle",
+      "x": 120,
+      "y": 218,
+      "w": 8,
+      "h": 8,
+      "fill": "{settings.accent}",
+      "stroke": "{settings.text}"
+    }
+  ]
+}

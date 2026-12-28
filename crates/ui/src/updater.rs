@@ -46,6 +46,9 @@ pub struct UpdateCheckResult {
     pub latest_version: Option<String>,
     /// True strictly when `latest_version > current_version`.
     pub update_available: bool,
+    /// Matching Windows portable ZIP. The UI only needs the name and size.
+    #[cfg(windows)]
+    pub portable: Option<portable::Asset>,
     /// Direct download URL for the preferred `.msi` installer (if attached to the release).
     pub msi_url: Option<String>,
     /// Suggested filename for the `.msi` installer.
@@ -202,6 +205,8 @@ pub fn check_for_updates(include_prereleases: bool) -> UpdateCheckResult {
             current_version: CURRENT_VERSION.to_string(),
             latest_version: None,
             update_available: false,
+            #[cfg(windows)]
+            portable: None,
             msi_url: None,
             msi_name: None,
             msi_size_bytes: None,
@@ -237,6 +242,8 @@ fn release_parse_error(current_version: &str, error: String) -> UpdateCheckResul
         current_version: current_version.to_string(),
         latest_version: None,
         update_available: false,
+        #[cfg(windows)]
+        portable: None,
         msi_url: None,
         msi_name: None,
         msi_size_bytes: None,
@@ -296,6 +303,8 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
             current_version: current_version.to_string(),
             latest_version: None,
             update_available: false,
+            #[cfg(windows)]
+            portable: None,
             msi_url: None,
             msi_name: None,
             msi_size_bytes: None,
@@ -335,6 +344,8 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
 
     UpdateCheckResult {
         current_version: current_version.to_string(),
+        #[cfg(windows)]
+        portable: portable::Asset::select(&parsed),
         latest_version: Some(parsed.tag_name),
         update_available,
         msi_url: msi_asset.map(|a| a.browser_download_url.clone()),
@@ -357,8 +368,7 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
 /// Returns `true` when the currently running `frame-rust.exe` appears to be running from a
 /// portable `.zip` extraction rather than the standard per-user MSI install directory
 /// (`%LOCALAPPDATA%\Programs\frame-rust\`, or legacy `%LOCALAPPDATA%\frame-rust\`). Portable
-/// builds open the release page instead of running `msiexec` so updating never creates a duplicate
-/// installation.
+/// builds only install verified ZIP assets, never a second copy through `msiexec`.
 #[cfg(any(windows, target_os = "macos"))]
 #[must_use]
 pub fn is_portable_install() -> bool {

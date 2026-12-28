@@ -288,6 +288,21 @@ impl WallpaperSupervisor {
         }
     }
 
+    /// The processes that show wallpapers now.
+    #[cfg(windows)]
+    pub fn worker_ids(&self) -> Vec<u32> {
+        let children = self.workers.values().filter_map(|slot| slot.child.as_ref());
+        children.map(Child::id).collect()
+    }
+
+    /// Lets `child` end when the app does.
+    #[cfg(windows)]
+    pub fn adopt(&self, child: &Child) {
+        if let Some(job) = &self.job {
+            job.assign(child);
+        }
+    }
+
     /// Returns the resolved path of the background worker executable.
     #[must_use]
     pub fn worker_executable(&self) -> &Path {
@@ -526,7 +541,7 @@ impl WallpaperSupervisor {
                 update_lockscreen,
             );
         }
-        self.restore_audio(settings);
+        self.restore_audio_with_monitors(settings, connected);
         Ok(())
     }
 
@@ -734,12 +749,21 @@ impl WallpaperSupervisor {
                 update_lockscreen,
             );
         }
-        self.restore_audio(settings);
+        self.restore_audio_with_monitors(settings, connected);
         Ok(())
     }
 
     /// Restarts one muted duplicate with sound if the worker that played its wallpaper is gone.
     pub fn restore_audio(&mut self, settings: &AppSettings) {
+        self.restore_audio_with_monitors(settings, &connected_monitors());
+    }
+
+    // Keep audio handoff on the same display snapshot as the wallpaper change.
+    pub(crate) fn restore_audio_with_monitors(
+        &mut self,
+        settings: &AppSettings,
+        connected: &BTreeSet<String>,
+    ) {
         if self.paused {
             return;
         }
@@ -750,13 +774,14 @@ impl WallpaperSupervisor {
             return;
         };
         let (key, path, title) = (key.clone(), slot.wallpaper_path.clone(), slot.title.clone());
-        let connected = connected_monitors();
+        let fallback;
         let connected = if connected.is_empty() {
-            self.workers.keys().cloned().collect()
+            fallback = self.workers.keys().cloned().collect();
+            &fallback
         } else {
             connected
         };
-        if let Err(err) = self.apply_with_monitors(&key, path, Some(title), settings, &connected) {
+        if let Err(err) = self.apply_with_monitors(&key, path, Some(title), settings, connected) {
             tracing::warn!("could not restore the sound on {key}: {err}");
         }
     }
@@ -896,6 +921,15 @@ impl WallpaperSupervisor {
         {
             self.halted = true;
         }
+    }
+
+    /// A slot survives a worker exit, so presence alone does not mean it is running.
+    #[cfg(windows)]
+    pub(crate) fn display_slots(&self) -> BTreeMap<String, bool> {
+        self.workers
+            .iter()
+            .map(|(key, slot)| (key.clone(), slot.child.is_some()))
+            .collect()
     }
 
     /// The keys of the current worker slots; `None` after [`Self::stop`].
@@ -1668,7 +1702,7 @@ impl WallpaperSupervisor {
             }
             result
         };
-        self.restore_audio(settings);
+        self.restore_audio_with_monitors(settings, connected);
         result
     }
 

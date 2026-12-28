@@ -29,7 +29,7 @@ use crate::text::load_system_font_candidates;
 
 const BACKDROP_BLUR_SIZE: u32 = 64;
 pub(crate) const PALETTE_SAMPLE_SIZE: u32 = 32;
-const MAX_ART_TEXTURE_SIZE: u32 = 512;
+const MAX_ART_TEXTURE_SIZE: u32 = 1280;
 const BLUR_RADIUS: usize = 4;
 const BLUR_PASSES: usize = 2;
 const BG_CROSSFADE_SEC: f32 = 1.40;
@@ -435,8 +435,10 @@ pub struct MusicRenderer {
     spectrum: AudioSpectrumSnapshot,
     physics: VizPhysics,
     play_ease: f32,
+    disc_angle: f32,
     last_step_at: Instant,
     hovered_control: Option<MusicControlButton>,
+    repeat_enabled: bool,
     needs_redraw: bool,
 }
 
@@ -678,8 +680,10 @@ impl MusicRenderer {
             spectrum: AudioSpectrumSnapshot::SILENT,
             physics: VizPhysics::default(),
             play_ease: 0.0,
+            disc_angle: 0.0,
             last_step_at: now,
             hovered_control: None,
+            repeat_enabled: false,
             needs_redraw: true,
         }
     }
@@ -777,6 +781,14 @@ impl MusicRenderer {
         }
     }
 
+    /// Updates the Repeat button toggle state (normal vs repeat).
+    pub fn set_repeat_enabled(&mut self, enabled: bool) {
+        if self.repeat_enabled != enabled {
+            self.repeat_enabled = enabled;
+            self.needs_redraw = true;
+        }
+    }
+
     /// Returns `true` when crossfades, ease-outs, living liquid-mesh, or active visualizer need
     /// smooth frame pacing.
     #[must_use]
@@ -831,6 +843,9 @@ impl MusicRenderer {
         if (self.play_ease - play_target).abs() <= 0.004 {
             self.play_ease = play_target;
         }
+        // Integrate phase monotonically from dt so changing play_ease never reverses the disc.
+        self.disc_angle =
+            (self.disc_angle + 0.48 * self.play_ease * dt).rem_euclid(std::f32::consts::TAU);
 
         if self.config.visualizer_enabled {
             self.physics.step(&self.spectrum, is_playing, dt);
@@ -903,7 +918,15 @@ impl MusicRenderer {
             Some(MusicControlButton::Previous) => 0.0,
             Some(MusicControlButton::PlayPause) => 1.0,
             Some(MusicControlButton::Next) => 2.0,
+            Some(MusicControlButton::Repeat) => 3.0,
             None => -1.0,
+        };
+        let controls_flag = if !self.config.show_controls {
+            0.0
+        } else if self.repeat_enabled {
+            2.0
+        } else {
+            1.0
         };
 
         let uniforms = MusicUniforms {
@@ -938,7 +961,7 @@ impl MusicRenderer {
             flags_d: [
                 self.play_ease,
                 self.physics.sub_bass,
-                if self.config.show_controls { 1.0 } else { 0.0 },
+                controls_flag,
                 hovered_id,
             ],
             color_base: [pal.base[0], pal.base[1], pal.base[2], pal.avg_luminance],
@@ -954,7 +977,12 @@ impl MusicRenderer {
                 pal.accent[2],
                 if is_playing { 1.0 } else { 0.0 },
             ],
-            color_highlight: [pal.highlight[0], pal.highlight[1], pal.highlight[2], 0.0],
+            color_highlight: [
+                pal.highlight[0],
+                pal.highlight[1],
+                pal.highlight[2],
+                self.disc_angle,
+            ],
             spectrum_l: spec_l,
             spectrum_r: spec_r,
             peaks,
@@ -1051,12 +1079,13 @@ impl MusicRenderer {
             let (src_w, src_h) = img.dimensions();
             self.art_aspect_curr = (src_w.max(1) as f32 / src_h.max(1) as f32).clamp(0.4, 2.5);
 
-            // Crisp cover card texture capped at 512x512 (<=1 MiB VRAM).
+            // Keep high-res cover art up to 1280 px (e.g. 1280x720 -> 720x720 square crop,
+            // or 1000x1000 native square) using Lanczos3 so line art stays sharp.
             let card_rgba = if src_w.max(src_h) > MAX_ART_TEXTURE_SIZE {
                 img.resize(
                     MAX_ART_TEXTURE_SIZE,
                     MAX_ART_TEXTURE_SIZE,
-                    FilterType::Triangle,
+                    FilterType::Lanczos3,
                 )
                 .to_rgba8()
             } else {

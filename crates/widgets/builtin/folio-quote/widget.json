@@ -1,0 +1,199 @@
+{
+  "name": "Pull quote",
+  "description": "A line of your own, set as a magazine sets one",
+  "category": "misc",
+  "set": "Folio",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    440,
+    268
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second colour",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000060"
+    },
+    {
+      "key": "quote",
+      "type": "text",
+      "label": "Quote",
+      "default": "Carpe diem, quam minimum credula postero."
+    },
+    {
+      "key": "by",
+      "type": "text",
+      "label": "Who said it",
+      "default": "Horace"
+    },
+    {
+      "key": "length",
+      "type": "choice",
+      "label": "Length",
+      "default": "short",
+      "options": [
+        "short",
+        "long"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White on photograph",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#fbf8f1",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Black plate",
+      "values": {
+        "text": "#16130f",
+        "accent": "#16130f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "Black and masthead red",
+      "values": {
+        "text": "#16130f",
+        "accent": "#b3121f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "White and yellow",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#ffdd2e",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Sepia",
+      "values": {
+        "text": "#3a2417",
+        "accent": "#7d3f1c",
+        "shade": "#fff4dc40"
+      }
+    },
+    {
+      "name": "Winter issue",
+      "values": {
+        "text": "#e4edf4",
+        "accent": "#b9d2e6",
+        "shade": "#0a162460"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 2,
+      "y": -86.25,
+      "w": 200,
+      "h": 381.25,
+      "text": "“",
+      "size": 250,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "left",
+      "valign": "bottom",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 46.62,
+      "w": 300,
+      "h": 28.97,
+      "text": "{settings.by}",
+      "size": 19,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 7.15,
+      "y": 102.3,
+      "w": 434,
+      "h": 153.7,
+      "text": "{settings.quote}",
+      "size": 46,
+      "font": "Times New Roman",
+      "color": "{settings.shade}",
+      "wrap": true,
+      "valign": "top",
+      "italic": true,
+      "line_height": 1.1,
+      "visible": "{settings.length} = short"
+    },
+    {
+      "type": "text",
+      "x": 6,
+      "y": 100,
+      "w": 434,
+      "h": 156,
+      "text": "{settings.quote}",
+      "size": 46,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "wrap": true,
+      "valign": "top",
+      "italic": true,
+      "line_height": 1.1,
+      "visible": "{settings.length} = short"
+    },
+    {
+      "type": "text",
+      "x": 6.62,
+      "y": 101.25,
+      "w": 434,
+      "h": 160.75,
+      "text": "{settings.quote}",
+      "size": 25,
+      "font": "Times New Roman",
+      "color": "{settings.shade}",
+      "wrap": true,
+      "valign": "top",
+      "italic": true,
+      "line_height": 1.1,
+      "visible": "{settings.length} = long"
+    },
+    {
+      "type": "text",
+      "x": 6,
+      "y": 100,
+      "w": 434,
+      "h": 162,
+      "text": "{settings.quote}",
+      "size": 25,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "wrap": true,
+      "valign": "top",
+      "italic": true,
+      "line_height": 1.1,
+      "visible": "{settings.length} = long"
+    }
+  ]
+}

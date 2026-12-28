@@ -1,0 +1,759 @@
+{
+ "name": "Split-flap clock",
+ "description": "Hours and minutes on falling leaves, in a steel case",
+ "category": "clock",
+ "set": "Station",
+ "author": "frame-rust",
+ "size": [
+  440,
+  232
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Figures",
+   "default": "#f4f3ec"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Leaves",
+   "default": "#1b1c1e"
+  },
+  {
+   "key": "case",
+   "type": "color",
+   "label": "Case",
+   "default": "#4a5054"
+  },
+  {
+   "key": "twelve",
+   "type": "toggle",
+   "label": "12-hour clock",
+   "default": false
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Hall clock",
+   "values": {
+    "text": "#f4f3ec",
+    "back": "#1b1c1e",
+    "case": "#4a5054"
+   }
+  },
+  {
+   "name": "Yellow figures",
+   "values": {
+    "text": "#f7c915",
+    "back": "#18191a",
+    "case": "#23272a"
+   }
+  },
+  {
+   "name": "White leaves",
+   "values": {
+    "text": "#16181a",
+    "back": "#eceae1",
+    "case": "#8d9396"
+   }
+  },
+  {
+   "name": "Signal red case",
+   "values": {
+    "text": "#f6f4ee",
+    "back": "#1b1c1e",
+    "case": "#a3211d"
+   }
+  },
+  {
+   "name": "Enamel blue",
+   "values": {
+    "text": "#ffffff",
+    "back": "#17191c",
+    "case": "#123f7c"
+   }
+  },
+  {
+   "name": "Railway green",
+   "values": {
+    "text": "#f3efdd",
+    "back": "#17201b",
+    "case": "#2e5a43"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 11.5,
+   "y": 15,
+   "w": 417,
+   "h": 201.65,
+   "fill": "#00000001",
+   "radius": 9,
+   "shadow": "#0000008c",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 6,
+   "y": 4,
+   "w": 428,
+   "h": 218,
+   "fill": "{settings.case}",
+   "radius": 9
+  },
+  {
+   "type": "rect",
+   "x": 6,
+   "y": 4,
+   "w": 428,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff2e"
+     ],
+     [
+      0.05,
+      "#ffffff10"
+     ],
+     [
+      0.5,
+      "#00000000"
+     ],
+     [
+      1,
+      "#00000052"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 9
+  },
+  {
+   "type": "rect",
+   "x": 6.5,
+   "y": 4.5,
+   "w": 427,
+   "h": 217,
+   "radius": 8.5,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffff57"
+     ],
+     [
+      0.2,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#00000059"
+     ]
+    ],
+    "angle": 90
+   },
+   "stroke_width": 1
+  },
+  {
+   "type": "rect",
+   "x": 23,
+   "y": 21,
+   "w": 394,
+   "h": 184,
+   "fill": "#08090a",
+   "radius": 6
+  },
+  {
+   "type": "rect",
+   "x": 22,
+   "y": 20,
+   "w": 396,
+   "h": 186,
+   "radius": 7,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#000000a6"
+     ],
+     [
+      0.5,
+      "#00000040"
+     ],
+     [
+      1,
+      "#ffffff38"
+     ]
+    ],
+    "angle": 90
+   },
+   "stroke_width": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 33.7,
+   "y": 109,
+   "w": 177.6,
+   "h": 86.3,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 33.7,
+   "y": 109,
+   "w": 177.6,
+   "h": 86.3,
+   "fill": "#00000088",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 32.8,
+   "y": 109,
+   "w": 179.4,
+   "h": 84.2,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 32.8,
+   "y": 109,
+   "w": 179.4,
+   "h": 84.2,
+   "fill": "#00000072",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 31.9,
+   "y": 109,
+   "w": 181.2,
+   "h": 82.1,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 31.9,
+   "y": 109,
+   "w": 181.2,
+   "h": 82.1,
+   "fill": "#0000005c",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 31,
+   "y": 29,
+   "w": 183,
+   "h": 160,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "text",
+   "x": 35,
+   "y": 15,
+   "w": 175,
+   "h": 184,
+   "text": "{time:HH}",
+   "size": 186,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "visible": "!{settings.twelve}",
+   "fit": true,
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 35,
+   "y": 15,
+   "w": 175,
+   "h": 184,
+   "text": "{time:h}",
+   "size": 186,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "visible": "{settings.twelve}",
+   "fit": true,
+   "align": "center"
+  },
+  {
+   "type": "path",
+   "x": 31,
+   "y": 29,
+   "w": 183,
+   "h": 80,
+   "d": "M0 5A5 5 0 0 1 5 0H178A5 5 0 0 1 183 5V80H0Z",
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff1f"
+     ],
+     [
+      0.35,
+      "#ffffff0a"
+     ],
+     [
+      0.6,
+      "#00000012"
+     ],
+     [
+      1,
+      "#00000066"
+     ]
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "type": "path",
+   "x": 31,
+   "y": 109,
+   "w": 183,
+   "h": 80,
+   "d": "M0 0H183V75A5 5 0 0 1 178 80H5A5 5 0 0 1 0 75Z",
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#0000005c"
+     ],
+     [
+      0.14,
+      "#0000001f"
+     ],
+     [
+      0.4,
+      "#ffffff0d"
+     ],
+     [
+      1,
+      "#00000021"
+     ]
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "type": "rect",
+   "x": 35,
+   "y": 29.5,
+   "w": 175,
+   "h": 1,
+   "fill": "#ffffff38"
+  },
+  {
+   "type": "rect",
+   "x": 31,
+   "y": 108.04,
+   "w": 183,
+   "h": 1.92,
+   "fill": "#000000d9"
+  },
+  {
+   "type": "rect",
+   "x": 31,
+   "y": 109.96,
+   "w": 183,
+   "h": 1,
+   "fill": "#ffffff24"
+  },
+  {
+   "type": "rect",
+   "x": 29,
+   "y": 97.6,
+   "w": 7.6,
+   "h": 22.8,
+   "fill": "#0b0c0d",
+   "radius": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 30,
+   "y": 98.6,
+   "w": 5.6,
+   "h": 20.8,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#6d7275"
+     ],
+     [
+      0.3,
+      "#d7dadb"
+     ],
+     [
+      0.55,
+      "#8f9598"
+     ],
+     [
+      1,
+      "#3c4043"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 1
+  },
+  {
+   "type": "rect",
+   "x": 208.4,
+   "y": 97.6,
+   "w": 7.6,
+   "h": 22.8,
+   "fill": "#0b0c0d",
+   "radius": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 209.4,
+   "y": 98.6,
+   "w": 5.6,
+   "h": 20.8,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#6d7275"
+     ],
+     [
+      0.3,
+      "#d7dadb"
+     ],
+     [
+      0.55,
+      "#8f9598"
+     ],
+     [
+      1,
+      "#3c4043"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 1
+  },
+  {
+   "type": "rect",
+   "x": 228.7,
+   "y": 109,
+   "w": 177.6,
+   "h": 86.3,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 228.7,
+   "y": 109,
+   "w": 177.6,
+   "h": 86.3,
+   "fill": "#00000088",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 227.8,
+   "y": 109,
+   "w": 179.4,
+   "h": 84.2,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 227.8,
+   "y": 109,
+   "w": 179.4,
+   "h": 84.2,
+   "fill": "#00000072",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 226.9,
+   "y": 109,
+   "w": 181.2,
+   "h": 82.1,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 226.9,
+   "y": 109,
+   "w": 181.2,
+   "h": 82.1,
+   "fill": "#0000005c",
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 29,
+   "w": 183,
+   "h": 160,
+   "fill": "{settings.back}",
+   "radius": 5
+  },
+  {
+   "type": "text",
+   "x": 230,
+   "y": 15,
+   "w": 175,
+   "h": 184,
+   "text": "{time:mm}",
+   "size": 186,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "fit": true,
+   "align": "center"
+  },
+  {
+   "type": "path",
+   "x": 226,
+   "y": 29,
+   "w": 183,
+   "h": 80,
+   "d": "M0 5A5 5 0 0 1 5 0H178A5 5 0 0 1 183 5V80H0Z",
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff1f"
+     ],
+     [
+      0.35,
+      "#ffffff0a"
+     ],
+     [
+      0.6,
+      "#00000012"
+     ],
+     [
+      1,
+      "#00000066"
+     ]
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "type": "path",
+   "x": 226,
+   "y": 109,
+   "w": 183,
+   "h": 80,
+   "d": "M0 0H183V75A5 5 0 0 1 178 80H5A5 5 0 0 1 0 75Z",
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#0000005c"
+     ],
+     [
+      0.14,
+      "#0000001f"
+     ],
+     [
+      0.4,
+      "#ffffff0d"
+     ],
+     [
+      1,
+      "#00000021"
+     ]
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "type": "rect",
+   "x": 230,
+   "y": 29.5,
+   "w": 175,
+   "h": 1,
+   "fill": "#ffffff38"
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 108.04,
+   "w": 183,
+   "h": 1.92,
+   "fill": "#000000d9"
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 109.96,
+   "w": 183,
+   "h": 1,
+   "fill": "#ffffff24"
+  },
+  {
+   "type": "rect",
+   "x": 224,
+   "y": 97.6,
+   "w": 7.6,
+   "h": 22.8,
+   "fill": "#0b0c0d",
+   "radius": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 225,
+   "y": 98.6,
+   "w": 5.6,
+   "h": 20.8,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#6d7275"
+     ],
+     [
+      0.3,
+      "#d7dadb"
+     ],
+     [
+      0.55,
+      "#8f9598"
+     ],
+     [
+      1,
+      "#3c4043"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 1
+  },
+  {
+   "type": "rect",
+   "x": 403.4,
+   "y": 97.6,
+   "w": 7.6,
+   "h": 22.8,
+   "fill": "#0b0c0d",
+   "radius": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 404.4,
+   "y": 98.6,
+   "w": 5.6,
+   "h": 20.8,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#6d7275"
+     ],
+     [
+      0.3,
+      "#d7dadb"
+     ],
+     [
+      0.55,
+      "#8f9598"
+     ],
+     [
+      1,
+      "#3c4043"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 1
+  },
+  {
+   "type": "circle",
+   "x": 9.7,
+   "y": 109,
+   "w": 9.6,
+   "h": 9.6,
+   "fill": "#00000066"
+  },
+  {
+   "type": "circle",
+   "x": 10.3,
+   "y": 108.8,
+   "w": 8.4,
+   "h": 8.4,
+   "fill": {
+    "from": "#d9dcdd",
+    "to": "#7e8487",
+    "angle": 70
+   }
+  },
+  {
+   "type": "line",
+   "x": 11.476,
+   "y": 113,
+   "w": 6.048,
+   "h": 0,
+   "color": "#33383bcc",
+   "width": 1.1760000000000002,
+   "rotate": 25
+  },
+  {
+   "type": "circle",
+   "x": 420.7,
+   "y": 109,
+   "w": 9.6,
+   "h": 9.6,
+   "fill": "#00000066"
+  },
+  {
+   "type": "circle",
+   "x": 421.3,
+   "y": 108.8,
+   "w": 8.4,
+   "h": 8.4,
+   "fill": {
+    "from": "#d9dcdd",
+    "to": "#7e8487",
+    "angle": 70
+   }
+  },
+  {
+   "type": "line",
+   "x": 422.476,
+   "y": 113,
+   "w": 6.048,
+   "h": 0,
+   "color": "#33383bcc",
+   "width": 1.1760000000000002,
+   "rotate": 110
+  },
+  {
+   "type": "text",
+   "x": 39,
+   "y": 160,
+   "w": 40,
+   "h": 22,
+   "text": "{time:tt}",
+   "size": 19,
+   "font": "Barlow Condensed",
+   "weight": "medium",
+   "color": "{settings.text}",
+   "align": "left",
+   "visible": "{settings.twelve}"
+  }
+ ]
+}

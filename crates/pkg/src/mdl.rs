@@ -978,6 +978,10 @@ fn parse_mdla_section(
             if section_end >= r.position() + 4 {
                 let _tail = r.read_u32("MDLA0006 clip tail")?;
             }
+            // One more value, 0 in every file seen. Without it only the first clip can be read.
+            if mdla_version >= 7 && section_end >= r.position() + 4 {
+                let _tail = r.read_u32("MDLA0007 clip tail")?;
+            }
         } else {
             // Older versions end every animation clip with a trailer of fixed size.
             let trailer = match mdla_version {
@@ -1207,6 +1211,46 @@ mod tests {
             0.0, 0.0, 1.0, 0.0, // col 2
             tx, ty, tz, 1.0, // col 3
         ]
+    }
+
+    #[test]
+    fn every_clip_of_the_newer_versions_is_read() {
+        for (version, tail) in [("MDLA0006", 4usize), ("MDLA0007", 8)] {
+            let mut clips = Vec::new();
+            for id in [3u32, 9] {
+                clips.extend(id.to_le_bytes());
+                clips.extend(0u32.to_le_bytes());
+                clips.extend(b"dance\0loop\0");
+                clips.extend(25.0f32.to_le_bytes());
+                clips.extend(1u32.to_le_bytes());
+                clips.extend(4u32.to_le_bytes());
+                // One bone that stays at (`id`, 0, 0).
+                clips.extend(1u32.to_le_bytes());
+                clips.extend(0u32.to_le_bytes());
+                clips.extend(36u32.to_le_bytes());
+                for value in [id as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0] {
+                    clips.extend(value.to_le_bytes());
+                }
+                // No extra tracks, no alpha, no morphs, the bounds and no extra block.
+                clips.extend([0u8; 4 + 1 + 1 + 24 + 1]);
+                clips.extend(vec![0u8; tail]);
+            }
+            let mut bytes = version.as_bytes().to_vec();
+            bytes.push(0);
+            let end = (bytes.len() + 8 + clips.len() + 12) as u32;
+            bytes.extend(end.to_le_bytes());
+            bytes.extend(2u32.to_le_bytes());
+            bytes.extend(clips);
+            bytes.extend([0u8; 12]);
+
+            let mut animations = Vec::new();
+            parse_mdla_section(&mut BinReader::new(&bytes), 0, &mut animations).unwrap();
+            let read: Vec<_> = animations
+                .iter()
+                .map(|a| (a.id, a.bone_tracks[0][0].position[0]))
+                .collect();
+            assert_eq!(read, [(3, 3.0), (9, 9.0)], "{version}");
+        }
     }
 
     #[test]

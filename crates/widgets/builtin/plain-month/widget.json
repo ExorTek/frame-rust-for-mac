@@ -1,0 +1,161 @@
+{
+  "name": "Month",
+  "description": "A small month to leaf through",
+  "category": "calendar",
+  "set": "Plain",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    206,
+    186
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000070"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Jost"
+    },
+    {
+      "key": "sunday",
+      "type": "toggle",
+      "label": "Week starts on Sunday",
+      "default": false
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black",
+      "values": {
+        "text": "#111315",
+        "accent": "#111315",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "White, red hand",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#e5372c",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black, red hand",
+      "values": {
+        "text": "#111315",
+        "accent": "#c4211a",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "values": {
+        "text": "#f3ead3",
+        "accent": "#d9b765",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Night red",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#d9402e",
+        "shade": "#00000080"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 7,
+      "y": -0.66,
+      "w": 140,
+      "h": 25.5,
+      "text": "{calendar.month} {calendar.year}",
+      "size": 17,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "fit": true
+    },
+    {
+      "type": "button",
+      "x": 150,
+      "y": 0,
+      "w": 26,
+      "h": 26,
+      "action": "calendar.previous",
+      "icon": "left",
+      "color": "{settings.text}"
+    },
+    {
+      "type": "button",
+      "x": 178,
+      "y": 0,
+      "w": 26,
+      "h": 26,
+      "action": "calendar.next",
+      "icon": "right",
+      "color": "{settings.text}"
+    },
+    {
+      "type": "calendar",
+      "x": 0.5,
+      "y": 33,
+      "w": 206,
+      "h": 154,
+      "color": "{settings.shade}",
+      "muted": "{settings.shade}",
+      "accent": "#00000000",
+      "accent_text": "#00000000",
+      "size": 14,
+      "font": "{settings.font}",
+      "mark": "ring",
+      "sunday_first": "{settings.sunday}"
+    },
+    {
+      "type": "calendar",
+      "x": 0,
+      "y": 32,
+      "w": 206,
+      "h": 154,
+      "color": "{settings.text}",
+      "muted": "{settings.text}b8",
+      "accent": "{settings.accent}",
+      "accent_text": "{settings.text}",
+      "size": 14,
+      "font": "{settings.font}",
+      "mark": "ring",
+      "sunday_first": "{settings.sunday}"
+    }
+  ]
+}

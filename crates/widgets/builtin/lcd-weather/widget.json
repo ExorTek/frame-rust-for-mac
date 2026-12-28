@@ -1,0 +1,363 @@
+{
+  "name": "Pocket forecast",
+  "description": "Temperature in segments, with the next three days",
+  "category": "weather",
+  "set": "LCD",
+  "author": "frame-rust",
+  "size": [
+    250,
+    190
+  ],
+  "settings": [
+    {
+      "key": "ink",
+      "type": "color",
+      "label": "Segments",
+      "default": "#1f2a1c"
+    },
+    {
+      "key": "glass",
+      "type": "color",
+      "label": "Glass",
+      "default": "#a9b59a"
+    },
+    {
+      "key": "city",
+      "type": "text",
+      "label": "City",
+      "default": "Istanbul"
+    },
+    {
+      "key": "units",
+      "type": "choice",
+      "label": "Units",
+      "default": "metric",
+      "options": [
+        "metric",
+        "imperial"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Grey glass",
+      "values": {
+        "ink": "#1f2a1c",
+        "glass": "#a9b59a"
+      }
+    },
+    {
+      "name": "Backlight",
+      "values": {
+        "ink": "#0c2b3a",
+        "glass": "#5fd0e8"
+      }
+    },
+    {
+      "name": "Amber",
+      "values": {
+        "ink": "#3a1d00",
+        "glass": "#f0a030"
+      }
+    },
+    {
+      "name": "Negative",
+      "values": {
+        "ink": "#cfe3d2",
+        "glass": "#1a221d"
+      }
+    },
+    {
+      "name": "Red lamps",
+      "values": {
+        "ink": "#ff3b2b",
+        "glass": "#1a0807"
+      }
+    },
+    {
+      "name": "Green lamps",
+      "values": {
+        "ink": "#5dff7a",
+        "glass": "#07170b"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 250,
+      "h": 190,
+      "radius": 14,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#3a3d42"
+          ],
+          [
+            0.08,
+            "#2a2c30"
+          ],
+          [
+            1,
+            "#1b1c1f"
+          ]
+        ],
+        "angle": 90
+      },
+      "stroke": "#00000080"
+    },
+    {
+      "type": "rect",
+      "x": 1,
+      "y": 1,
+      "w": 248,
+      "h": 188,
+      "radius": 13,
+      "stroke": {
+        "from": "#ffffff38",
+        "to": "#ffffff05",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 12,
+      "y": 12,
+      "w": 226,
+      "h": 166,
+      "radius": 5,
+      "fill": "{settings.glass}",
+      "stroke": "#00000099",
+      "stroke_width": 2
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 222,
+      "h": 10,
+      "fill": {
+        "from": "#00000038",
+        "to": "#00000000",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 4,
+      "h": 162,
+      "fill": {
+        "from": "#00000022",
+        "to": "#00000000",
+        "angle": 0
+      }
+    },
+    {
+      "type": "symbol",
+      "x": 24,
+      "y": 26,
+      "w": 54,
+      "h": 54,
+      "name": "{weather.icon}",
+      "color": "{settings.ink}e8",
+      "width": 1.8,
+      "visible": "{weather.ready}"
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 84,
+      "w": 110,
+      "h": 19,
+      "text": "{weather.city}",
+      "size": 15,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 88,
+      "y": 26,
+      "w": 118,
+      "h": 58,
+      "text": "-88",
+      "size": 48,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "right",
+      "visible": "{weather.ready}"
+    },
+    {
+      "type": "text",
+      "x": 88,
+      "y": 26,
+      "w": 118,
+      "h": 58,
+      "text": "{weather.temperature:0}",
+      "size": 48,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right",
+      "visible": "{weather.ready}"
+    },
+    {
+      "type": "circle",
+      "x": 211,
+      "y": 28,
+      "w": 11,
+      "h": 11,
+      "stroke": "{settings.ink}e8",
+      "stroke_width": 3
+    },
+    {
+      "type": "text",
+      "x": 130,
+      "y": 86,
+      "w": 96,
+      "h": 19,
+      "text": "{weather.low:0} / {weather.high:0}",
+      "size": 15,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "right",
+      "fit": true
+    },
+    {
+      "type": "line",
+      "x": 24,
+      "y": 108,
+      "w": 202,
+      "h": 0,
+      "color": "{settings.ink}60",
+      "width": 1.5
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 114,
+      "w": 62,
+      "h": 17,
+      "text": "{time+1d:ddd}",
+      "size": 13,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "center",
+      "fit": true,
+      "uppercase": true
+    },
+    {
+      "type": "symbol",
+      "x": 24,
+      "y": 133,
+      "w": 28,
+      "h": 28,
+      "name": "{weather.day1.icon}",
+      "color": "{settings.ink}d8",
+      "width": 1.9
+    },
+    {
+      "type": "text",
+      "x": 54,
+      "y": 138,
+      "w": 32,
+      "h": 22,
+      "text": "{weather.day1.high:0}",
+      "size": 18,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 94,
+      "y": 114,
+      "w": 62,
+      "h": 17,
+      "text": "{time+2d:ddd}",
+      "size": 13,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "center",
+      "fit": true,
+      "uppercase": true
+    },
+    {
+      "type": "symbol",
+      "x": 94,
+      "y": 133,
+      "w": 28,
+      "h": 28,
+      "name": "{weather.day2.icon}",
+      "color": "{settings.ink}d8",
+      "width": 1.9
+    },
+    {
+      "type": "text",
+      "x": 124,
+      "y": 138,
+      "w": 32,
+      "h": 22,
+      "text": "{weather.day2.high:0}",
+      "size": 18,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 164,
+      "y": 114,
+      "w": 62,
+      "h": 17,
+      "text": "{time+3d:ddd}",
+      "size": 13,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "center",
+      "fit": true,
+      "uppercase": true
+    },
+    {
+      "type": "symbol",
+      "x": 164,
+      "y": 133,
+      "w": 28,
+      "h": 28,
+      "name": "{weather.day3.icon}",
+      "color": "{settings.ink}d8",
+      "width": 1.9
+    },
+    {
+      "type": "text",
+      "x": 194,
+      "y": 138,
+      "w": 32,
+      "h": 22,
+      "text": "{weather.day3.high:0}",
+      "size": 18,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true
+    }
+  ]
+}

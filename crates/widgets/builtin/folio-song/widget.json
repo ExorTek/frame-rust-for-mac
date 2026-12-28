@@ -1,0 +1,247 @@
+{
+  "name": "Feature article",
+  "description": "The song as the heading of an article, with its cover as the picture",
+  "category": "media",
+  "set": "Folio",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    530,
+    262
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second colour",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000060"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White on photograph",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#fbf8f1",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Black plate",
+      "values": {
+        "text": "#16130f",
+        "accent": "#16130f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "Black and masthead red",
+      "values": {
+        "text": "#16130f",
+        "accent": "#b3121f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "White and yellow",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#ffdd2e",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Sepia",
+      "values": {
+        "text": "#3a2417",
+        "accent": "#7d3f1c",
+        "shade": "#fff4dc40"
+      }
+    },
+    {
+      "name": "Winter issue",
+      "values": {
+        "text": "#e4edf4",
+        "accent": "#b9d2e6",
+        "shade": "#0a162460"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "image",
+      "x": 0,
+      "y": 4,
+      "w": 150,
+      "h": 196,
+      "source": "{media.cover}",
+      "visible": "{media.present}"
+    },
+    {
+      "type": "button",
+      "x": 0,
+      "y": 4,
+      "w": 150,
+      "h": 196,
+      "action": "media.toggle",
+      "icon": "none",
+      "color": "{settings.text}"
+    },
+    {
+      "type": "text",
+      "x": 174,
+      "y": -0.06,
+      "w": 350,
+      "h": 29.89,
+      "text": "{media.artist}",
+      "size": 27,
+      "font": "Times New Roman",
+      "color": "{settings.accent}",
+      "align": "left",
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{media.present}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 171.5,
+      "y": 38,
+      "w": 360,
+      "h": 185,
+      "text": "{media.title}",
+      "size": 62,
+      "font": "Bodoni Moda",
+      "color": "{settings.shade}",
+      "wrap": true,
+      "valign": "top",
+      "line_height": 1.0,
+      "spacing": -1.4,
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 170,
+      "y": 35,
+      "w": 360,
+      "h": 188,
+      "text": "{media.title}",
+      "size": 62,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "wrap": true,
+      "valign": "top",
+      "line_height": 1.0,
+      "spacing": -1.4,
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 207.38,
+      "w": 150,
+      "h": 19.82,
+      "text": "{media.album}",
+      "size": 13,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "bottom",
+      "visible": "{media.present}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "button",
+      "x": 166,
+      "y": 230,
+      "w": 30,
+      "h": 30,
+      "action": "media.previous",
+      "icon": "previous",
+      "color": "{settings.text}",
+      "visible": "{media.present}"
+    },
+    {
+      "type": "button",
+      "x": 198,
+      "y": 230,
+      "w": 30,
+      "h": 30,
+      "action": "media.toggle",
+      "icon": "toggle",
+      "color": "{settings.text}",
+      "visible": "{media.present}"
+    },
+    {
+      "type": "button",
+      "x": 230,
+      "y": 230,
+      "w": 30,
+      "h": 30,
+      "action": "media.next",
+      "icon": "next",
+      "color": "{settings.text}",
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 1.5,
+      "y": 38,
+      "w": 420,
+      "h": 185,
+      "text": "{word.nothingPlaying}",
+      "size": 62,
+      "font": "Bodoni Moda",
+      "color": "{settings.shade}",
+      "wrap": true,
+      "valign": "top",
+      "line_height": 1.0,
+      "spacing": -1.4,
+      "visible": "!{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 35,
+      "w": 420,
+      "h": 188,
+      "text": "{word.nothingPlaying}",
+      "size": 62,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "wrap": true,
+      "valign": "top",
+      "line_height": 1.0,
+      "spacing": -1.4,
+      "visible": "!{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 4,
+      "y": -0.06,
+      "w": 350,
+      "h": 29.89,
+      "text": "{time:dddd}, {time:HH:mm}",
+      "size": 27,
+      "font": "Times New Roman",
+      "color": "{settings.accent}",
+      "align": "left",
+      "valign": "bottom",
+      "italic": true,
+      "visible": "!{media.present}",
+      "shadow": "{settings.shade}"
+    }
+  ]
+}

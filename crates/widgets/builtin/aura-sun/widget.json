@@ -1,0 +1,226 @@
+{
+ "name": "From dawn to dusk",
+ "description": "The length of the day in one band, with the sun where it is",
+ "category": "weather",
+ "set": "Aura",
+ "author": "frame-rust",
+ "size": [
+  456,
+  156
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  },
+  {
+   "key": "city",
+   "type": "text",
+   "label": "City",
+   "default": "Istanbul"
+  },
+  {
+   "key": "units",
+   "type": "choice",
+   "label": "Units",
+   "default": "metric",
+   "options": [
+    "metric",
+    "imperial"
+   ]
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 16,
+   "w": 420,
+   "h": 116,
+   "radius": 58,
+   "shadow": "#0000001c",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 16,
+   "w": 420,
+   "h": 116,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#1d2460"
+     ],
+     [
+      0.14,
+      "#ff7f6b"
+     ],
+     [
+      0.3,
+      "#ffd08a"
+     ],
+     [
+      0.5,
+      "#7fc8f2"
+     ],
+     [
+      0.72,
+      "#ffc56e"
+     ],
+     [
+      0.86,
+      "#e2527a"
+     ],
+     [
+      1,
+      "#271d5c"
+     ]
+    ],
+    "angle": 0
+   },
+   "radius": 58
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 16,
+   "w": 420,
+   "h": 116,
+   "fill": {
+    "from": "#ffffff30",
+    "to": "#00000020",
+    "angle": 90
+   },
+   "radius": 58
+  },
+  {
+   "type": "circle",
+   "x": 16,
+   "y": 17,
+   "w": 114,
+   "h": 114,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#fffbe6ff"
+     ],
+     [
+      0.3,
+      "#fffbe6a8"
+     ],
+     [
+      0.62,
+      "#fffbe63c"
+     ],
+     [
+      1,
+      "#fffbe600"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "0.5"
+    ],
+    "reach": 1
+   },
+   "shift": [
+    "{weather.sun} * 3.1",
+    "0"
+   ],
+   "visible": "{weather.daylight}"
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 16,
+   "w": 420,
+   "h": 116,
+   "fill": {
+    "grain": 0.085
+   },
+   "radius": 58
+  },
+  {
+   "type": "circle",
+   "x": 60,
+   "y": 61,
+   "w": 26,
+   "h": 26,
+   "fill": "#ffffff",
+   "shift": [
+    "{weather.sun} * 3.1",
+    "0"
+   ],
+   "visible": "{weather.daylight}"
+  },
+  {
+   "type": "text",
+   "x": 50,
+   "y": 92,
+   "w": 90,
+   "h": 26,
+   "text": "{weather.sunrise}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 316,
+   "y": 92,
+   "w": 90,
+   "h": 26,
+   "text": "{weather.sunset}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "align": "right",
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 140,
+   "y": 92,
+   "w": 176,
+   "h": 26,
+   "text": "{weather.city}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 140,
+   "y": 92,
+   "w": 176,
+   "h": 26,
+   "text": "{word.waiting}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium",
+   "fit": true,
+   "visible": "!{weather.ready}"
+  }
+ ]
+}

@@ -1,0 +1,454 @@
+{
+  "name": "Load",
+  "description": "Processor, memory and graphics as three short bars",
+  "category": "system",
+  "set": "Plain",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    230,
+    76
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000070"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Jost"
+    },
+    {
+      "key": "side",
+      "type": "choice",
+      "label": "Side",
+      "default": "left",
+      "options": [
+        "left",
+        "right"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black",
+      "values": {
+        "text": "#111315",
+        "accent": "#111315",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "White, red hand",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#e5372c",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black, red hand",
+      "values": {
+        "text": "#111315",
+        "accent": "#c4211a",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "values": {
+        "text": "#f3ead3",
+        "accent": "#d9b765",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Night red",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#d9402e",
+        "shade": "#00000080"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -1.75,
+      "w": 32,
+      "h": 27.0,
+      "text": "{cpu.usage:0}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 44.6,
+      "y": 13,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 44,
+      "y": 12,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.text}90",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "bar",
+      "x": 44,
+      "y": 10.5,
+      "w": 70,
+      "h": 4,
+      "value": "{cpu.usage}",
+      "color": "{settings.accent}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 126,
+      "y": 0.44,
+      "w": 104,
+      "h": 24.0,
+      "text": "{word.processor}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 24.24,
+      "w": 32,
+      "h": 27.0,
+      "text": "{memory.usage:0}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 44.6,
+      "y": 39,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 44,
+      "y": 38,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.text}90",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "bar",
+      "x": 44,
+      "y": 36.5,
+      "w": 70,
+      "h": 4,
+      "value": "{memory.usage}",
+      "color": "{settings.accent}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 126,
+      "y": 26.44,
+      "w": 104,
+      "h": 24.0,
+      "text": "{word.memory}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 50.24,
+      "w": 32,
+      "h": 27.0,
+      "text": "{gpu.usage:0}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 44.6,
+      "y": 65,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 44,
+      "y": 64,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.text}90",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "bar",
+      "x": 44,
+      "y": 62.5,
+      "w": 70,
+      "h": 4,
+      "value": "{gpu.usage}",
+      "color": "{settings.accent}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 126,
+      "y": 52.44,
+      "w": 104,
+      "h": 24.0,
+      "text": "{word.graphics}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 198,
+      "y": -1.75,
+      "w": 32,
+      "h": 27.0,
+      "text": "{cpu.usage:0}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 116.6,
+      "y": 13,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 116,
+      "y": 12,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.text}90",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "bar",
+      "x": 116,
+      "y": 10.5,
+      "w": 70,
+      "h": 4,
+      "value": "{cpu.usage}",
+      "color": "{settings.accent}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 0.44,
+      "w": 104,
+      "h": 24.0,
+      "text": "{word.processor}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 198,
+      "y": 24.24,
+      "w": 32,
+      "h": 27.0,
+      "text": "{memory.usage:0}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 116.6,
+      "y": 39,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 116,
+      "y": 38,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.text}90",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "bar",
+      "x": 116,
+      "y": 36.5,
+      "w": 70,
+      "h": 4,
+      "value": "{memory.usage}",
+      "color": "{settings.accent}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 26.44,
+      "w": 104,
+      "h": 24.0,
+      "text": "{word.memory}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 198,
+      "y": 50.24,
+      "w": 32,
+      "h": 27.0,
+      "text": "{gpu.usage:0}",
+      "size": 18,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 116.6,
+      "y": 65,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 116,
+      "y": 64,
+      "w": 70,
+      "h": 1,
+      "fill": "{settings.text}90",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "bar",
+      "x": 116,
+      "y": 62.5,
+      "w": 70,
+      "h": 4,
+      "value": "{gpu.usage}",
+      "color": "{settings.accent}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 52.44,
+      "w": 104,
+      "h": 24.0,
+      "text": "{word.graphics}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right",
+      "fit": true
+    }
+  ]
+}

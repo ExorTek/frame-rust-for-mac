@@ -1,0 +1,127 @@
+{
+  "name": "Big date",
+  "description": "The number of the day with month and weekday beside it",
+  "category": "calendar",
+  "set": "Poster",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    370,
+    206
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#f4efe6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#ffc21a"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Big Shoulders Display"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Marigold",
+      "values": {
+        "text": "#f4efe6",
+        "accent": "#ffc21a"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#16181d",
+        "accent": "#d3321d"
+      }
+    },
+    {
+      "name": "Signal red",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ff4b33"
+      }
+    },
+    {
+      "name": "Pool",
+      "values": {
+        "text": "#f2fbff",
+        "accent": "#38c6ee"
+      }
+    },
+    {
+      "name": "One colour",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -8,
+      "w": 226,
+      "h": 220,
+      "text": "{time:dd}",
+      "size": 236,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "weight": "black",
+      "spacing": -4,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 238,
+      "y": 14,
+      "w": 132,
+      "h": 56,
+      "text": "{time:MMMM}",
+      "size": 52,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 238,
+      "y": 68,
+      "w": 132,
+      "h": 56,
+      "text": "{time:dddd}",
+      "size": 52,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 238,
+      "y": 122,
+      "w": 132,
+      "h": 56,
+      "text": "{time:yyyy}",
+      "size": 52,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "light",
+      "uppercase": true,
+      "fit": true
+    }
+  ]
+}

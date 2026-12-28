@@ -1,0 +1,192 @@
+{
+ "name": "Half disc",
+ "description": "A half disc turns with the minutes, a ball with the hours",
+ "category": "clock",
+ "set": "Forms",
+ "author": "frame-rust",
+ "size": [
+  276,
+  276
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#f1e8d6"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Black",
+   "default": "#17171b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "First",
+   "default": "#d9402b"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Second",
+   "default": "#1f4fa3"
+  },
+  {
+   "key": "third",
+   "type": "color",
+   "label": "Third",
+   "default": "#f2b632"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dessau",
+   "values": {
+    "back": "#f1e8d6",
+    "text": "#17171b",
+    "accent": "#d9402b",
+    "second": "#1f4fa3",
+    "third": "#f2b632"
+   }
+  },
+  {
+   "name": "Weimar",
+   "values": {
+    "back": "#e9e4da",
+    "text": "#22262b",
+    "accent": "#c8553d",
+    "second": "#588b8b",
+    "third": "#ffd5c2"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#1b1c22",
+    "text": "#f3ead9",
+    "accent": "#ff5a3c",
+    "second": "#3f7bd9",
+    "third": "#ffc53d"
+   }
+  },
+  {
+   "name": "Pastel",
+   "values": {
+    "back": "#fdf3ea",
+    "text": "#3a3350",
+    "accent": "#ff8a8a",
+    "second": "#8fb8ff",
+    "third": "#ffd98a"
+   }
+  },
+  {
+   "name": "Olive",
+   "values": {
+    "back": "#efe9d2",
+    "text": "#26301f",
+    "accent": "#c65b2e",
+    "second": "#6b7f3a",
+    "third": "#e3b53f"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 240,
+   "h": 240,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000028",
+   "shadow_size": 9
+  },
+  {
+   "type": "path",
+   "x": 18,
+   "y": 254,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L0.00 -132.00 C72.90 -132.00 132.00 -72.90 132.00 0.00 Z",
+   "fill": "{settings.third}"
+  },
+  {
+   "type": "rect",
+   "x": 198,
+   "y": 14,
+   "w": 60,
+   "h": 60,
+   "fill": "{settings.second}",
+   "radius": 0
+  },
+  {
+   "type": "path",
+   "x": 138,
+   "y": 134,
+   "w": 1,
+   "h": 1,
+   "d": "M0 -94 C51.92 -94 94 -51.92 94 0 C94 51.92 51.92 94 0 94 Z",
+   "fill": "{settings.text}",
+   "rotate": "{time.minuteAngle} - 90",
+   "pivot": [
+    138,
+    134
+   ]
+  },
+  {
+   "type": "circle",
+   "x": 115,
+   "y": 51,
+   "w": 46,
+   "h": 46,
+   "fill": "{settings.accent}",
+   "rotate": "{time.hourAngle}",
+   "pivot": [
+    138,
+    134
+   ]
+  },
+  {
+   "type": "circle",
+   "x": 131,
+   "y": 127,
+   "w": 14,
+   "h": 14,
+   "fill": "{settings.back}"
+  },
+  {
+   "type": "text",
+   "x": 26,
+   "y": 18,
+   "w": 70,
+   "h": 40,
+   "text": "{time:HH}",
+   "size": 30,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold"
+  },
+  {
+   "type": "text",
+   "x": 180,
+   "y": 212,
+   "w": 70,
+   "h": 40,
+   "text": "{time:mm}",
+   "size": 30,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "align": "right"
+  }
+ ]
+}

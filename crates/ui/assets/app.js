@@ -253,6 +253,9 @@
     if (typeof window.__frameYouTubeLanguageChanged === "function") {
       window.__frameYouTubeLanguageChanged();
     }
+    if (typeof window.__frameWidgetsRedraw === "function") {
+      window.__frameWidgetsRedraw();
+    }
     if (typeof window.__frameMusicLanguageChanged === "function") {
       window.__frameMusicLanguageChanged();
     }
@@ -827,12 +830,24 @@
     renderAll();
   };
 
+  // What a display shows now, for the Widgets tab; null when that is Windows' own picture.
+  window.__frameDeskPicture = function (deviceName) {
+    if (!state.status || (state.status.state !== "running" && state.status.state !== "paused")) return null;
+    const monitor = state.monitors.find((m) => m.deviceName === deviceName);
+    const wp = monitor && state.library.find((w) => w.normKey === normPath(monitor.assignedPath));
+    if (!wp) return null;
+    return (wp.previewIsAnimated ? wp.previewThumbUrl : wp.previewUrl || wp.previewThumbUrl) || null;
+  };
+
   window.__frameReceiveStatus = function (status) {
     const pills = () => JSON.stringify([state.status.playingPaths, state.status.paused]);
     const before = pills();
     state.status = status || state.status;
     // A worker that died takes "Playing" off its card.
-    if (pills() !== before) renderGrid();
+    if (pills() !== before) {
+      renderGrid();
+      if (window.__frameWidgetsWallpaper) window.__frameWidgetsWallpaper();
+    }
     renderTopLiveStatus();
     renderStatusbar();
     recordStreamNetworkTelemetry(state.status);
@@ -1178,7 +1193,9 @@
     const number = ++pageRequest;
     list.expect = number;
     const hit = pageCache.get(key);
-    if (!fresh && hit && Date.now() - hit.at < PAGE_CACHE_MS) {
+    // Random pages are for something new each time.
+    const random = payload.cmd === "fetchWorkshop" && payload.query.sort === "random";
+    if (!fresh && !random && hit && Date.now() - hit.at < PAGE_CACHE_MS) {
       const ids = new Set(state.library.map((w) => w.id));
       hit.res.items.forEach((item) => { item.installed = ids.has(item.id); });
       list.expect = 0;
@@ -1549,7 +1566,16 @@
     return ul;
   }
 
+  function updatePackage(upd) {
+    if (state.isPortableInstall) return upd.portable || null;
+    return upd.msiUrl ? { name: upd.msiName, size: upd.msiSizeBytes } : null;
+  }
+
   function updateStageText(prog) {
+    if (state.isPortableInstall && prog) {
+      if (prog.stage === "downloading") return t("update.downloading", "Downloading…");
+      if (prog.stage === "verifying") return t("ob.checking", "Checking…") + " SHA-256";
+    }
     switch (prog && prog.stage) {
       case "connecting":
         return t("update.stage.connecting", "Connecting to GitHub Releases…");
@@ -1591,7 +1617,9 @@
         ? t("update.downloadingPct", "Downloading {pct}%", { pct: prog.percent })
         : t("update.updating", "Updating…");
     } else if (isDone) {
-      headerLabel.textContent = mac("updateText", "opened") || t("update.installerReady", "Installer Ready");
+      headerLabel.textContent = mac("updateText", "opened") || (state.isPortableInstall
+        ? t("update.updating", "Updating…")
+        : t("update.installerReady", "Installer Ready"));
     } else {
       headerLabel.textContent = t("update.updateVersion", "Update {version}", { version: latestVer });
     }
@@ -1602,9 +1630,10 @@
     document.getElementById("upd-cur-ver").textContent = `v${state.appVersion}`;
     document.getElementById("upd-new-ver").textContent = latestVer;
     const sizeEl = document.getElementById("upd-size-pill");
-    if (upd.msiSizeBytes && upd.msiSizeBytes > 0) {
+    const pkg = updatePackage(upd);
+    if (pkg && pkg.size > 0) {
       sizeEl.hidden = false;
-      sizeEl.textContent = formatBytes(upd.msiSizeBytes);
+      sizeEl.textContent = formatBytes(pkg.size);
     } else {
       sizeEl.hidden = true;
     }
@@ -1648,20 +1677,22 @@
           ? t("update.downloaded", "{size} downloaded", { size: downloadedSize })
           : t("update.connecting", "Connecting…"));
       document.getElementById("upd-progress-bytes").textContent = bytesText;
-      document.getElementById("upd-progress-hint").textContent = isDone
-        ? (mac("updateText", "dragToApplications") || t("update.setupLaunched", "Setup Wizard launched"))
-        : (upd.msiName || t("update.verifiedMsi", "Verified MSI installer"));
+      document.getElementById("upd-progress-hint").textContent = state.isPortableInstall
+        ? (pkg?.name || "Portable ZIP")
+        : isDone
+          ? (mac("updateText", "dragToApplications") || t("update.setupLaunched", "Setup Wizard launched"))
+          : (upd.msiName || t("update.verifiedMsi", "Verified MSI installer"));
 
       installBtn.disabled = true;
       installBtn.textContent = isDone
-        ? (mac("updateText", "opened") || t("update.installerLaunched", "Installer Launched"))
+        ? (mac("updateText", "opened") || (state.isPortableInstall ? t("update.updating", "Updating…") : t("update.installerLaunched", "Installer Launched")))
         : t("update.downloadingPctEllipsis", "Downloading {pct}%…", { pct });
       dismissBtn.textContent = isDone ? t("update.close", "Close") : t("update.hide", "Hide");
     } else {
       errBox.hidden = true;
       progCard.hidden = true;
       installBtn.disabled = false;
-      installBtn.textContent = (upd.msiUrl && !state.isPortableInstall)
+      installBtn.textContent = pkg
         ? (mac("updateText", "downloadOpen") || t("update.downloadInstall", "Download & Install"))
         : t("update.openDownloadPage", "Open Download Page");
       dismissBtn.textContent = t("update.later", "Later");
@@ -3874,6 +3905,7 @@
   function formatNum(v) { return Number.isInteger(v) ? String(v) : v.toFixed(2); }
 
   function renderDisplays() {
+    if (typesRotationTime(document.getElementById("displays-list"))) return;
     const curMode = (state.settings && state.settings.displayMode) || "per_monitor";
     document.querySelectorAll("#display-mode-pivot .win-seg").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.displayMode === curMode);
@@ -4035,21 +4067,7 @@
     const intSel = document.createElement("select");
     intSel.className = "win-select win-select-sm";
     intSel.setAttribute("aria-label", t("displays.playlistInterval", "Rotation interval"));
-    const intOpts = [
-      ["", t("displays.intervalInherit", "Global Timer")],
-      ["0", t("settings.rotate.off", "Off")],
-      ["5", t("settings.rotate.5", "Every 5 minutes")],
-      ["15", t("settings.rotate.15", "Every 15 minutes")],
-      ["30", t("settings.rotate.30", "Every 30 minutes")],
-      ["60", t("settings.rotate.60", "Every 1 hour")],
-    ];
-    for (const [val, lbl] of intOpts) {
-      const opt = document.createElement("option");
-      opt.value = val;
-      opt.textContent = lbl;
-      intSel.appendChild(opt);
-    }
-    intSel.value = curInterval;
+    fillRotationTimes(intSel, curInterval, true);
     intSel.disabled = curPlaylist === "__off__";
 
     const commit = () => {
@@ -4064,7 +4082,7 @@
       });
     };
     plSel.addEventListener("change", commit);
-    intSel.addEventListener("change", commit);
+    onRotationTime(intSel, commit);
 
     const nextBtn = document.createElement("button");
     nextBtn.type = "button";
@@ -4080,6 +4098,78 @@
     return wrap;
   }
 
+  /** Lists the rotation times in `select` with `minutes` picked, also one the user typed. */
+  function fillRotationTimes(select, minutes, inherit = false) {
+    const times = [
+      ["0", t("settings.rotate.off", "Off")],
+      ["5", t("settings.rotate.5", "Every 5 minutes")],
+      ["15", t("settings.rotate.15", "Every 15 minutes")],
+      ["30", t("settings.rotate.30", "Every 30 minutes")],
+      ["60", t("settings.rotate.60", "Every 1 hour")],
+    ];
+    if (inherit) times.unshift(["", t("displays.intervalInherit", "Global Timer")]);
+    if (!times.some(([value]) => value === minutes)) {
+      const count = Number(minutes);
+      times.push([minutes, count % 60 === 0
+        ? t("settings.rotate.hours", "Every {count} hours", { count: count / 60 })
+        : t("settings.rotate.minutes", "Every {count} min", { count })]);
+    }
+    times.push(["custom", t("settings.rotate.custom", "Custom time…")]);
+    select.replaceChildren(...times.map(([value, label]) => new Option(label, value)));
+    select.value = minutes;
+    select.dataset.saved = minutes;
+  }
+
+  /** Calls `done` when a time is picked in `select`, or typed after "Custom time…". */
+  function onRotationTime(select, done) {
+    select.addEventListener("change", () => {
+      if (select.value !== "custom") {
+        select.dataset.saved = select.value;
+        done();
+        return;
+      }
+      // The list keeps its old time until there is a new one: other settings are saved with it.
+      const inherit = select.options[0].value === "";
+      select.value = select.dataset.saved;
+      const box = document.createElement("span");
+      box.className = "rotation-custom";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.className = "win-input";
+      input.min = 1;
+      input.max = 1440;
+      input.placeholder = "1–1440";
+      const label = t("settings.rotate.unit", "minutes");
+      input.setAttribute("aria-label", label);
+      const unit = document.createElement("span");
+      unit.textContent = label;
+      box.append(input, unit);
+      select.hidden = true;
+      select.after(box);
+      input.focus();
+      const close = (keep) => {
+        if (!box.isConnected) return;
+        const minutes = Math.round(Number(input.value));
+        box.remove();
+        select.hidden = false;
+        if (!keep || !(minutes >= 1)) return;
+        fillRotationTimes(select, String(Math.min(minutes, 1440)), inherit);
+        done();
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        close(e.key === "Enter");
+        select.focus();
+      });
+      input.addEventListener("blur", () => close(true));
+    });
+  }
+
+  /** Whether a time is being typed inside `parent`, which must not be drawn again meanwhile. */
+  const typesRotationTime = (parent) => Boolean(parent.querySelector(".rotation-custom"));
+
   function renderPerDisplayPlaylists() {
     const card = document.getElementById("per-display-playlists-card");
     const list = document.getElementById("per-display-playlists-list");
@@ -4089,6 +4179,7 @@
       return;
     }
     card.hidden = false;
+    if (typesRotationTime(list)) return;
     list.innerHTML = "";
     for (const m of state.monitors) {
       const row = document.createElement("div");
@@ -4127,6 +4218,21 @@
     document.getElementById("set-wallpaper-cache").disabled = off;
   }
 
+  /** The timer ends the silence of the two window rules, so it needs one of them and any sound. */
+  function syncResumeAudioCard() {
+    const checked = (id) => document.getElementById(id).checked;
+    const muted = checked("set-muted");
+    const off = muted || !(checked("set-mute-fs") || checked("set-mute-max"));
+    const card = document.getElementById("card-resume-audio");
+    card.classList.toggle("needs-other", off);
+    card.title = !off
+      ? ""
+      : muted
+        ? t("settings.resumeAudioMuted", "Turn off \"Mute all wallpaper audio\" to use this option.")
+        : t("settings.resumeAudioNeeds", "Turn on one of the two options above to use this one.");
+    document.getElementById("set-resume-audio").disabled = off;
+  }
+
   /**
    * Fills the Settings form without reverting unsaved edits: a state push (an app rule added,
    * a wallpaper applied) only overwrites a control whose saved value changed.
@@ -4158,6 +4264,7 @@
     syncFpsPresetButtons(Number(document.getElementById("set-fps").value));
     syncQualityPresetButtons();
     syncWallpaperCacheCard();
+    syncResumeAudioCard();
   }
 
   function fillSettingsForm() {
@@ -4183,6 +4290,8 @@
     );
     document.getElementById("set-pause-fs").checked = Boolean(state.settings.pauseOnFullscreen);
     document.getElementById("set-pause-max").checked = Boolean(state.settings.pauseOnMaximized);
+    document.getElementById("set-pause-focus").checked = Boolean(state.settings.pauseOnFocus);
+    document.getElementById("set-pause-all").checked = Boolean(state.settings.pauseAllDisplays);
     document.getElementById("set-pause-bat").checked = Boolean(state.settings.pauseOnBatterySaver);
     const pauseBatteryEl = document.getElementById("set-pause-battery");
     if (pauseBatteryEl) pauseBatteryEl.checked = Boolean(state.settings.pauseOnBattery);
@@ -4193,9 +4302,12 @@
     document.getElementById("set-smooth-transition").checked = state.settings.smoothTransition !== false;
     const muteOtherEl = document.getElementById("set-mute-other-audio");
     if (muteOtherEl) muteOtherEl.checked = Boolean(state.settings.muteOnOtherAudio);
+    document.getElementById("set-mute-fs").checked = Boolean(state.settings.muteOnFullscreen);
+    document.getElementById("set-mute-max").checked = Boolean(state.settings.muteOnMaximized);
+    document.getElementById("set-resume-audio").value = String(state.settings.resumeAudioMinutes || 0);
     const hotkeysEl = document.getElementById("set-global-hotkeys");
     if (hotkeysEl) hotkeysEl.checked = state.settings.globalHotkeysEnabled !== false;
-    document.getElementById("set-playlist-interval").value = String(state.settings.playlistIntervalMinutes || 0);
+    fillRotationTimes(document.getElementById("set-playlist-interval"), String(state.settings.playlistIntervalMinutes || 0));
     document.getElementById("set-playlist-fav").checked = Boolean(state.settings.playlistFavoritesOnly);
     document.getElementById("set-playlist-shuffle").checked = Boolean(state.settings.playlistShuffle);
     document.getElementById("set-playlist-on-start").checked = Boolean(state.settings.playlistChangeOnStart);
@@ -4392,7 +4504,79 @@
     });
   }
 
+  function saveOledCare() {
+    const excluded = new Set((state.settings.oledCare || {}).excludedDisplays || []);
+    // A display that is unplugged now keeps its choice.
+    for (const box of document.querySelectorAll("#oled-displays input")) {
+      if (box.checked) excluded.delete(box.value); else excluded.add(box.value);
+    }
+    post({
+      cmd: "saveOledCare",
+      enabled: document.getElementById("oled-enabled").checked,
+      maxMinutes: Number(document.getElementById("oled-max-minutes").value),
+      excludedDisplays: [...excluded],
+    });
+  }
+
+  /** Why OLED care cannot change the wallpaper of a display, or "" when it can. */
+  function oledCareProblem(deviceName) {
+    const own = ((state.settings.monitorPlaylists || {})[deviceName] || {}).playlistId;
+    if (own === "__off__") {
+      return t("settings.oledCare.off", "The playlist of this display is set to Off, so its wallpaper stays");
+    }
+    const id = own || state.activePlaylistIdDraft;
+    const playlist = id !== "__all__" && state.playlistsDraft.find((p) => p.id === id);
+    if (playlist && (playlist.items || []).length < 2) {
+      return t("settings.oledCare.few", "\"{name}\" needs at least two wallpapers", { name: playlist.name });
+    }
+    return "";
+  }
+
+  function renderOledCare() {
+    const care = state.settings.oledCare || {};
+    document.getElementById("oled-enabled").checked = Boolean(care.enabled);
+    document.getElementById("oled-options").hidden = !care.enabled;
+    const select = document.getElementById("oled-max-minutes");
+    const minutes = String(care.maxMinutes || 30);
+    // A time written into settings.json by hand is shown as it is.
+    if (![...select.options].some((o) => o.value === minutes)) {
+      select.add(new Option(t("settings.oledMax.other", "{count} minutes", { count: minutes }), minutes));
+    }
+    select.value = minutes;
+
+    const list = document.getElementById("oled-displays");
+    list.innerHTML = "";
+    for (const m of state.monitors || []) {
+      const row = document.createElement("div");
+      row.className = "per-display-playlist-row";
+      const info = document.createElement("div");
+      info.className = "per-display-playlist-info";
+      const name = document.createElement("strong");
+      name.textContent = `${m.label}${m.isPrimary ? ` · ${t("displays.primary", "Primary")}` : ""}`;
+      const note = document.createElement("span");
+      const on = !(care.excludedDisplays || []).includes(m.deviceName);
+      const problem = on ? oledCareProblem(m.deviceName) : "";
+      note.textContent = problem || `\u200e${m.width}×${m.height}\u200e · \u200e${m.deviceName}`;
+      note.classList.toggle("oled-problem", Boolean(problem));
+      info.append(name, note);
+      const toggle = document.createElement("label");
+      toggle.className = "win-toggle";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = m.deviceName;
+      box.checked = on;
+      box.setAttribute("aria-label", m.label);
+      box.addEventListener("change", saveOledCare);
+      const track = document.createElement("span");
+      track.className = "win-toggle-track";
+      toggle.append(box, track);
+      row.append(info, toggle);
+      list.appendChild(row);
+    }
+  }
+
   function renderPlaylistsManager() {
+    renderOledCare();
     const sel = document.getElementById("set-active-playlist");
     const list = document.getElementById("playlists-list");
     if (!sel || !list) return;
@@ -4702,6 +4886,7 @@
     document.getElementById("view-library").classList.toggle("is-active", isLib);
     document.getElementById("view-discover").classList.toggle("is-active", viewName === "discover");
     document.getElementById("view-music").classList.toggle("is-active", viewName === "music");
+    document.getElementById("view-widgets").classList.toggle("is-active", viewName === "widgets");
     document.getElementById("view-youtube").classList.toggle("is-active", viewName === "youtube");
     document.getElementById("view-displays").classList.toggle("is-active", viewName === "displays");
     document.getElementById("view-settings").classList.toggle("is-active", viewName === "settings");
@@ -4710,6 +4895,8 @@
       renderGrid();
     } else if (viewName === "discover") {
       setDiscoverSource(state.discoverSource);
+    } else if (viewName === "widgets") {
+      if (window.__frameWidgetsOpened) window.__frameWidgetsOpened();
     } else if (viewName === "youtube") {
       if (window.__frameYouTubeTabOpened) window.__frameYouTubeTabOpened();
     } else if (viewName === "displays") {
@@ -4752,12 +4939,17 @@
       pause_on_fullscreen: document.getElementById("set-pause-fs").checked,
       pause_on_maximized: document.getElementById("set-pause-max").checked,
       pause_on_battery_saver: document.getElementById("set-pause-bat").checked,
+      pause_on_focus: Boolean(document.getElementById("set-pause-focus") && document.getElementById("set-pause-focus").checked),
+      pause_all_displays: Boolean(document.getElementById("set-pause-all") && document.getElementById("set-pause-all").checked),
       pause_on_battery: document.getElementById("set-pause-battery").checked,
       pause_on_energy_saver: document.getElementById("set-pause-energy").checked,
       pause_free_memory: Boolean(document.getElementById("set-pause-free-mem") && document.getElementById("set-pause-free-mem").checked),
       wallpaper_cache: Boolean(document.getElementById("set-wallpaper-cache") && document.getElementById("set-wallpaper-cache").checked),
       smooth_transition: document.getElementById("set-smooth-transition").checked,
       mute_on_other_audio: document.getElementById("set-mute-other-audio").checked,
+      mute_on_fullscreen: Boolean(document.getElementById("set-mute-fs") && document.getElementById("set-mute-fs").checked),
+      mute_on_maximized: Boolean(document.getElementById("set-mute-max") && document.getElementById("set-mute-max").checked),
+      resume_audio_minutes: Number(document.getElementById("set-resume-audio") && document.getElementById("set-resume-audio").value) || 0,
       default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
       global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
       high_perf_gpu: document.getElementById("set-gpu").value === "high",
@@ -5087,7 +5279,8 @@
     });
     document.getElementById("btn-update-install").addEventListener("click", () => {
       if (!state.updateInfo) return;
-      if (state.isPortableInstall || !state.updateInfo.msiUrl) {
+      const pkg = updatePackage(state.updateInfo);
+      if (!pkg) {
         if (state.updateInfo.releaseUrl) {
           post({ cmd: "openExternalUrl", url: state.updateInfo.releaseUrl });
         }
@@ -5099,14 +5292,14 @@
         stage: "connecting",
         percent: 0,
         downloadedBytes: 0,
-        totalBytes: state.updateInfo.msiSizeBytes || 0,
+        totalBytes: pkg.size || 0,
         message: t("update.stage.connecting", "Connecting to GitHub Releases…"),
       };
       renderUpdateBanner();
       post({
         cmd: "installUpdate",
-        msi_url: state.updateInfo.msiUrl || null,
-        msi_name: state.updateInfo.msiName || null,
+        msi_url: state.isPortableInstall ? null : state.updateInfo.msiUrl,
+        msi_name: state.isPortableInstall ? null : state.updateInfo.msiName || null,
         release_url: state.updateInfo.releaseUrl || null,
       });
     });
@@ -5510,6 +5703,9 @@
       });
     });
     document.getElementById("set-pause-free-mem").addEventListener("change", syncWallpaperCacheCard);
+    for (const id of ["set-muted", "set-mute-fs", "set-mute-max"]) {
+      document.getElementById(id).addEventListener("change", syncResumeAudioCard);
+    }
     document.getElementById("set-fps").addEventListener("input", (e) => {
       syncFpsPresetButtons(Number(e.target.value));
       state.qualityDraft.preset = detectMatchingQualityPreset();
@@ -5605,8 +5801,12 @@
     document.getElementById("playlists-modal").addEventListener("click", (e) => {
       if (e.target.id === "playlists-modal") setPlaylistsOpen(false);
     });
-    for (const id of ["set-playlist-interval", "set-playlist-fav", "set-playlist-shuffle", "set-playlist-on-start"]) {
+    onRotationTime(document.getElementById("set-playlist-interval"), saveRotation);
+    for (const id of ["set-playlist-fav", "set-playlist-shuffle", "set-playlist-on-start"]) {
       document.getElementById(id).addEventListener("change", saveRotation);
+    }
+    for (const id of ["oled-enabled", "oled-max-minutes"]) {
+      document.getElementById(id).addEventListener("change", saveOledCare);
     }
 
     document.getElementById("btn-add-shortcut").addEventListener("click", (e) => {

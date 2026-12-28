@@ -1,0 +1,1056 @@
+{
+ "name": "Hearts",
+ "description": "Battery in five hearts, by halves",
+ "category": "system",
+ "set": "Pixel",
+ "author": "frame-rust",
+ "size": [
+  448,
+  56
+ ],
+ "settings": [
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Hearts",
+   "default": "#e0383e"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Number",
+   "default": "#ffffff"
+  },
+  {
+   "key": "number",
+   "type": "toggle",
+   "label": "Number",
+   "default": true
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Ruby",
+   "values": {
+    "accent": "#e0383e",
+    "text": "#ffffff"
+   }
+  },
+  {
+   "name": "Emerald",
+   "values": {
+    "accent": "#3fae5a",
+    "text": "#f3f6d8"
+   }
+  },
+  {
+   "name": "Sapphire",
+   "values": {
+    "accent": "#3f86d8",
+    "text": "#eef6ff"
+   }
+  },
+  {
+   "name": "Gold",
+   "values": {
+    "accent": "#f2b632",
+    "text": "#fff4cf"
+   }
+  },
+  {
+   "name": "Undead",
+   "values": {
+    "accent": "#b9c4b0",
+    "text": "#dfe6d4"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M2 1h3v8h-3zM8 1h3v8h-3zM17 1h3v8h-3zM23 1h3v8h-3zM32 1h3v8h-3zM38 1h3v8h-3zM47 1h3v8h-3zM53 1h3v8h-3zM62 1h3v8h-3zM68 1h3v8h-3zM1 2h1v6h-1zM5 2h1v10h-1zM7 2h1v10h-1zM11 2h1v6h-1zM16 2h1v6h-1zM20 2h1v10h-1zM22 2h1v10h-1zM26 2h1v6h-1zM31 2h1v6h-1zM35 2h1v10h-1zM37 2h1v10h-1zM41 2h1v6h-1zM46 2h1v6h-1zM50 2h1v10h-1zM52 2h1v10h-1zM56 2h1v6h-1zM61 2h1v6h-1zM65 2h1v10h-1zM67 2h1v10h-1zM71 2h1v6h-1zM0 3h1v4h-1zM6 3h1v10h-1zM12 3h1v4h-1zM15 3h1v4h-1zM21 3h1v10h-1zM27 3h1v4h-1zM30 3h1v4h-1zM36 3h1v10h-1zM42 3h1v4h-1zM45 3h1v4h-1zM51 3h1v10h-1zM57 3h1v4h-1zM60 3h1v4h-1zM66 3h1v10h-1zM72 3h1v4h-1zM3 9h2v1h-2zM8 9h2v1h-2zM18 9h2v1h-2zM23 9h2v1h-2zM33 9h2v1h-2zM38 9h2v1h-2zM48 9h2v1h-2zM53 9h2v1h-2zM63 9h2v1h-2zM68 9h2v1h-2zM4 10h1v1h-1zM8 10h1v1h-1zM19 10h1v1h-1zM23 10h1v1h-1zM34 10h1v1h-1zM38 10h1v1h-1zM49 10h1v1h-1zM53 10h1v1h-1zM64 10h1v1h-1zM68 10h1v1h-1z",
+   "fill": "#3d2b36"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M2 1h3v1h-3zM8 1h3v1h-3zM17 1h3v1h-3zM23 1h3v1h-3zM32 1h3v1h-3zM38 1h3v1h-3zM47 1h3v1h-3zM53 1h3v1h-3zM62 1h3v1h-3zM68 1h3v1h-3zM1 2h1v1h-1zM5 2h1v1h-1zM7 2h1v1h-1zM11 2h1v1h-1zM16 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM26 2h1v1h-1zM31 2h1v1h-1zM35 2h1v1h-1zM37 2h1v1h-1zM41 2h1v1h-1zM46 2h1v1h-1zM50 2h1v1h-1zM52 2h1v1h-1zM56 2h1v1h-1zM61 2h1v1h-1zM65 2h1v1h-1zM67 2h1v1h-1zM71 2h1v1h-1zM0 3h1v4h-1zM6 3h1v1h-1zM12 3h1v4h-1zM15 3h1v4h-1zM21 3h1v1h-1zM27 3h1v4h-1zM30 3h1v4h-1zM36 3h1v1h-1zM42 3h1v4h-1zM45 3h1v4h-1zM51 3h1v1h-1zM57 3h1v4h-1zM60 3h1v4h-1zM66 3h1v1h-1zM72 3h1v4h-1zM1 7h1v1h-1zM11 7h1v1h-1zM16 7h1v1h-1zM26 7h1v1h-1zM31 7h1v1h-1zM41 7h1v1h-1zM46 7h1v1h-1zM56 7h1v1h-1zM61 7h1v1h-1zM71 7h1v1h-1zM2 8h1v1h-1zM10 8h1v1h-1zM17 8h1v1h-1zM25 8h1v1h-1zM32 8h1v1h-1zM40 8h1v1h-1zM47 8h1v1h-1zM55 8h1v1h-1zM62 8h1v1h-1zM70 8h1v1h-1zM3 9h1v1h-1zM9 9h1v1h-1zM18 9h1v1h-1zM24 9h1v1h-1zM33 9h1v1h-1zM39 9h1v1h-1zM48 9h1v1h-1zM54 9h1v1h-1zM63 9h1v1h-1zM69 9h1v1h-1zM4 10h1v1h-1zM8 10h1v1h-1zM19 10h1v1h-1zM23 10h1v1h-1zM34 10h1v1h-1zM38 10h1v1h-1zM49 10h1v1h-1zM53 10h1v1h-1zM64 10h1v1h-1zM68 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM20 11h1v1h-1zM22 11h1v1h-1zM35 11h1v1h-1zM37 11h1v1h-1zM50 11h1v1h-1zM52 11h1v1h-1zM65 11h1v1h-1zM67 11h1v1h-1zM6 12h1v1h-1zM21 12h1v1h-1zM36 12h1v1h-1zM51 12h1v1h-1zM66 12h1v1h-1z",
+   "fill": "#1b1420"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M11 4h1v3h-1zM26 4h1v3h-1zM41 4h1v3h-1zM56 4h1v3h-1zM71 4h1v3h-1zM10 7h1v1h-1zM25 7h1v1h-1zM40 7h1v1h-1zM55 7h1v1h-1zM70 7h1v1h-1zM9 8h1v1h-1zM24 8h1v1h-1zM39 8h1v1h-1zM54 8h1v1h-1zM69 8h1v1h-1zM8 9h1v1h-1zM23 9h1v1h-1zM38 9h1v1h-1zM53 9h1v1h-1zM68 9h1v1h-1zM7 10h1v1h-1zM22 10h1v1h-1zM37 10h1v1h-1zM52 10h1v1h-1zM67 10h1v1h-1zM6 11h1v1h-1zM21 11h1v1h-1zM36 11h1v1h-1zM51 11h1v1h-1zM66 11h1v1h-1z",
+   "fill": "#2e1f29"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M2 3h2v1h-2zM17 3h2v1h-2zM32 3h2v1h-2zM47 3h2v1h-2zM62 3h2v1h-2zM2 4h1v1h-1zM17 4h1v1h-1zM32 4h1v1h-1zM47 4h1v1h-1zM62 4h1v1h-1z",
+   "fill": "#5b4350"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M2 2h3v6h-3zM1 3h1v4h-1zM5 3h1v8h-1zM3 8h2v1h-2zM4 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 0"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M2 3h2v1h-2zM2 4h1v1h-1z",
+   "fill": "#ffffffd9",
+   "visible": "{battery.present} & {battery.level} > 0"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M8 2h3v6h-3zM7 3h1v8h-1zM11 3h1v4h-1zM6 4h1v8h-1zM8 8h2v1h-2zM8 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 10"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M11 4h1v3h-1zM10 7h1v1h-1zM9 8h1v1h-1zM8 9h1v1h-1zM7 10h1v1h-1zM6 11h1v1h-1z",
+   "fill": "#00000047",
+   "visible": "{battery.present} & {battery.level} > 10"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M17 2h3v6h-3zM16 3h1v4h-1zM20 3h1v8h-1zM18 8h2v1h-2zM19 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 20"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M17 3h2v1h-2zM17 4h1v1h-1z",
+   "fill": "#ffffffd9",
+   "visible": "{battery.present} & {battery.level} > 20"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M23 2h3v6h-3zM22 3h1v8h-1zM26 3h1v4h-1zM21 4h1v8h-1zM23 8h2v1h-2zM23 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 30"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M26 4h1v3h-1zM25 7h1v1h-1zM24 8h1v1h-1zM23 9h1v1h-1zM22 10h1v1h-1zM21 11h1v1h-1z",
+   "fill": "#00000047",
+   "visible": "{battery.present} & {battery.level} > 30"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M32 2h3v6h-3zM31 3h1v4h-1zM35 3h1v8h-1zM33 8h2v1h-2zM34 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 40"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M32 3h2v1h-2zM32 4h1v1h-1z",
+   "fill": "#ffffffd9",
+   "visible": "{battery.present} & {battery.level} > 40"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M38 2h3v6h-3zM37 3h1v8h-1zM41 3h1v4h-1zM36 4h1v8h-1zM38 8h2v1h-2zM38 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 50"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M41 4h1v3h-1zM40 7h1v1h-1zM39 8h1v1h-1zM38 9h1v1h-1zM37 10h1v1h-1zM36 11h1v1h-1z",
+   "fill": "#00000047",
+   "visible": "{battery.present} & {battery.level} > 50"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M47 2h3v6h-3zM46 3h1v4h-1zM50 3h1v8h-1zM48 8h2v1h-2zM49 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 60"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M47 3h2v1h-2zM47 4h1v1h-1z",
+   "fill": "#ffffffd9",
+   "visible": "{battery.present} & {battery.level} > 60"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M53 2h3v6h-3zM52 3h1v8h-1zM56 3h1v4h-1zM51 4h1v8h-1zM53 8h2v1h-2zM53 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 70"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M56 4h1v3h-1zM55 7h1v1h-1zM54 8h1v1h-1zM53 9h1v1h-1zM52 10h1v1h-1zM51 11h1v1h-1z",
+   "fill": "#00000047",
+   "visible": "{battery.present} & {battery.level} > 70"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M62 2h3v6h-3zM61 3h1v4h-1zM65 3h1v8h-1zM63 8h2v1h-2zM64 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 80"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M62 3h2v1h-2zM62 4h1v1h-1z",
+   "fill": "#ffffffd9",
+   "visible": "{battery.present} & {battery.level} > 80"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M68 2h3v6h-3zM67 3h1v8h-1zM71 3h1v4h-1zM66 4h1v8h-1zM68 8h2v1h-2zM68 9h1v1h-1z",
+   "fill": "{settings.accent}",
+   "visible": "{battery.present} & {battery.level} > 90"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M71 4h1v3h-1zM70 7h1v1h-1zM69 8h1v1h-1zM68 9h1v1h-1zM67 10h1v1h-1zM66 11h1v1h-1z",
+   "fill": "#00000047",
+   "visible": "{battery.present} & {battery.level} > 90"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 4,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M80 1h3v2h-3zM79 2h1v8h-1zM78 3h1v8h-1zM80 3h2v5h-2zM77 4h1v3h-1zM82 4h1v2h-1zM76 5h1v2h-1zM80 8h1v1h-1zM77 9h1v2h-1z",
+   "fill": "#1b1420",
+   "visible": "{battery.present} & {battery.charging}"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 4,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M80 2h2v1h-2zM80 3h1v5h-1zM79 4h1v2h-1zM78 5h1v1h-1zM81 5h1v1h-1zM79 7h1v2h-1zM78 9h1v1h-1z",
+   "fill": "#ffd24a",
+   "visible": "{battery.present} & {battery.charging}"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 4,
+   "w": 448,
+   "h": 56,
+   "view": [
+    112,
+    14
+   ],
+   "d": "M79 3h1v1h-1zM78 4h1v1h-1zM77 5h1v1h-1zM79 6h1v1h-1z",
+   "fill": "#fff2b8",
+   "visible": "{battery.present} & {battery.charging}"
+  },
+  {
+   "type": "path",
+   "x": 348,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 348,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 372,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 372,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 396,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 396,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 348,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 348,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 372,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 372,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 348,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} < 9.5"
+  },
+  {
+   "type": "path",
+   "x": 348,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & {battery.charging} & {battery.level} < 9.5"
+  },
+  {
+   "type": "path",
+   "x": 312,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 312,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 336,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 336,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 360,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 360,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 99.5"
+  },
+  {
+   "type": "path",
+   "x": 312,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 312,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 336,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 336,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} >= 9.5 & {battery.level} < 99.5"
+  },
+  {
+   "type": "path",
+   "x": 312,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} < 9.5"
+  },
+  {
+   "type": "path",
+   "x": 312,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({battery.level} + 0.5) - ({battery.level} + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{settings.number} & {battery.present} & !{battery.charging} & {battery.level} < 9.5"
+  },
+  {
+   "type": "text",
+   "x": 309.36,
+   "y": 3.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 317.36,
+   "y": 3.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 313.36,
+   "y": -0.716,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 313.36,
+   "y": 7.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 309.36,
+   "y": -0.716,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 317.36,
+   "y": 7.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 309.36,
+   "y": 7.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 317.36,
+   "y": -0.716,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 313.36,
+   "y": 11.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 317.36,
+   "y": 11.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 309.36,
+   "y": 11.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "#1b1420",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  },
+  {
+   "type": "text",
+   "x": 313.36,
+   "y": 3.284,
+   "w": 128,
+   "h": 52.8,
+   "text": "{word.noBattery}",
+   "size": 44,
+   "font": "Pixelify Sans",
+   "color": "{settings.text}",
+   "spacing": -1.782,
+   "align": "left",
+   "fit": true,
+   "visible": "!{battery.present}"
+  }
+ ]
+}

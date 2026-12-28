@@ -1,0 +1,234 @@
+{
+ "name": "Two sheets",
+ "description": "The date where two sheets of glass overlap",
+ "category": "calendar",
+ "set": "Frost",
+ "author": "frame-rust",
+ "size": [
+  250,
+  230
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Glass",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Accent",
+   "default": "#ffd27a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Clear",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ffffff",
+    "accent": "#ffd27a"
+   }
+  },
+  {
+   "name": "Smoke",
+   "values": {
+    "text": "#ffffff",
+    "back": "#10141c",
+    "accent": "#8fd3ff"
+   }
+  },
+  {
+   "name": "Milk",
+   "values": {
+    "text": "#1b2330",
+    "back": "#f7f9fc",
+    "accent": "#e2553d"
+   }
+  },
+  {
+   "name": "Rose",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ff9fb2",
+    "accent": "#ffe9c9"
+   }
+  },
+  {
+   "name": "Mint",
+   "values": {
+    "text": "#ffffff",
+    "back": "#7fe3c4",
+    "accent": "#fff2a8"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 26,
+   "w": 150,
+   "h": 150,
+   "radius": 40,
+   "shadow": "#0000001e",
+   "shadow_size": 13,
+   "rotate": -9
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 26,
+   "w": 150,
+   "h": 150,
+   "fill": {
+    "glass": 22,
+    "tint": "{settings.accent}70",
+    "saturation": 1.5
+   },
+   "radius": 40,
+   "rotate": -9
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 26,
+   "w": 150,
+   "h": 150,
+   "radius": 40,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2,
+   "rotate": -9
+  },
+  {
+   "type": "rect",
+   "x": 66,
+   "y": 48,
+   "w": 162,
+   "h": 160,
+   "fill": {
+    "glass": 14,
+    "tint": "{settings.back}47",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 42,
+   "shadow": "#0000001e",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 66,
+   "y": 48,
+   "w": 162,
+   "h": 88.0,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 66,
+   "y": 48,
+   "w": 162,
+   "h": 160,
+   "radius": 42,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 66,
+   "y": 62,
+   "w": 162,
+   "h": 100,
+   "text": "{time.day}",
+   "size": 104,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold"
+  },
+  {
+   "type": "text",
+   "x": 76,
+   "y": 158,
+   "w": 142,
+   "h": 28,
+   "text": "{time:dddd}",
+   "size": 18,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 76,
+   "y": 64,
+   "w": 142,
+   "h": 18,
+   "text": "",
+   "size": 12,
+   "color": "{settings.text}",
+   "font": "{settings.font}"
+  }
+ ]
+}

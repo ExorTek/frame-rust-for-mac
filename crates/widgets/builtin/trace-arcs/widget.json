@@ -1,0 +1,160 @@
+{
+ "name": "Two arcs",
+ "description": "Hours and minutes as arcs that grow around the time",
+ "category": "clock",
+ "set": "Trace",
+ "author": "frame-rust",
+ "on_wallpaper": true,
+ "size": [
+  232,
+  232
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Lines",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Now",
+   "default": "#ff6b4a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "White",
+   "values": {
+    "text": "#ffffff",
+    "accent": "#ff6b4a"
+   }
+  },
+  {
+   "name": "Ink",
+   "values": {
+    "text": "#14171c",
+    "accent": "#d8412f"
+   }
+  },
+  {
+   "name": "Chalk",
+   "values": {
+    "text": "#f2efe6",
+    "accent": "#f2efe6"
+   }
+  },
+  {
+   "name": "Lime",
+   "values": {
+    "text": "#ffffff",
+    "accent": "#d7ff5c"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "ring",
+   "x": 14,
+   "y": 14,
+   "w": 204,
+   "h": 204,
+   "value": "1",
+   "max": 1,
+   "thickness": 0.8,
+   "color": "{settings.text}4d"
+  },
+  {
+   "type": "ring",
+   "x": 30,
+   "y": 30,
+   "w": 172,
+   "h": 172,
+   "value": "1",
+   "max": 1,
+   "thickness": 0.8,
+   "color": "{settings.text}4d"
+  },
+  {
+   "type": "ring",
+   "x": 13,
+   "y": 13,
+   "w": 206,
+   "h": 206,
+   "value": "{time.minuteAngle}",
+   "max": 360,
+   "thickness": 2.4,
+   "color": "{settings.text}"
+  },
+  {
+   "type": "ring",
+   "x": 29,
+   "y": 29,
+   "w": 174,
+   "h": 174,
+   "value": "{time.hourAngle}",
+   "max": 360,
+   "thickness": 2.4,
+   "color": "{settings.text}"
+  },
+  {
+   "type": "circle",
+   "x": 111.5,
+   "y": 10.5,
+   "w": 9.0,
+   "h": 9.0,
+   "fill": "{settings.accent}",
+   "rotate": "{time.minuteAngle}",
+   "pivot": [
+    116,
+    116
+   ]
+  },
+  {
+   "type": "circle",
+   "x": 111.5,
+   "y": 26.5,
+   "w": 9.0,
+   "h": 9.0,
+   "fill": "{settings.text}",
+   "rotate": "{time.hourAngle}",
+   "pivot": [
+    116,
+    116
+   ]
+  },
+  {
+   "type": "text",
+   "x": 46,
+   "y": 84,
+   "w": 140,
+   "h": 46,
+   "text": "{time:HH:mm}",
+   "size": 38,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "light"
+  },
+  {
+   "type": "text",
+   "x": 46,
+   "y": 128,
+   "w": 140,
+   "h": 22,
+   "text": "{time:d MMM}",
+   "size": 14.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.75
+  }
+ ]
+}

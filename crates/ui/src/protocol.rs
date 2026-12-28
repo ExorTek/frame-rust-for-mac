@@ -99,6 +99,8 @@ const APP_JS: &str = include_str!("../assets/app.js");
 const PREVIEWS_JS: &str = include_str!("../assets/previews.js");
 const YOUTUBE_JS: &str = include_str!("../assets/youtube.js");
 const MUSIC_JS: &str = include_str!("../assets/music.js");
+const WIDGETS_JS: &str = include_str!("../assets/widgets.js");
+const WIDGETS_CSS: &str = include_str!("../assets/widgets.css");
 
 /// Embedded Simplified Chinese translation catalog (served only when `zh-CN` is selected).
 pub const ZH_CN_JSON: &str = include_str!("../assets/i18n/zh-CN.json");
@@ -133,6 +135,15 @@ pub struct PreviewRegistry {
     map: Arc<RwLock<HashMap<String, PathBuf>>>,
     /// Files of the open Browse Folder picker, served under `browse/`.
     pub browse: crate::browse::BrowseRegistry,
+    /// Where the widgets' files are, for their previews.
+    #[cfg(windows)]
+    pub widgets_data: Arc<RwLock<Option<PathBuf>>>,
+    /// The wallpapers seen through widgets with glass, by monitor, and when they were taken.
+    #[cfg(windows)]
+    scenes: Arc<RwLock<Option<TakenScenes>>>,
+    /// The processes whose windows are the desktop's picture.
+    #[cfg(windows)]
+    pub wallpaper_workers: Arc<RwLock<Vec<u32>>>,
 }
 
 impl PreviewRegistry {
@@ -182,6 +193,12 @@ pub fn serve_ui_request(
             PICKER_JS,
         ),
         "picker.css" => text_response(StatusCode::OK, "text/css; charset=utf-8", PICKER_CSS),
+        "widgets.css" => text_response(StatusCode::OK, "text/css; charset=utf-8", WIDGETS_CSS),
+        "widgets.js" => text_response(
+            StatusCode::OK,
+            "application/javascript; charset=utf-8",
+            WIDGETS_JS,
+        ),
         "youtube.js" => text_response(
             StatusCode::OK,
             "application/javascript; charset=utf-8",
@@ -221,6 +238,22 @@ pub fn serve_ui_request(
         other => {
             if let Some(rest) = other.strip_prefix("browse/") {
                 return crate::browse::serve(&previews.browse, rest);
+            }
+            #[cfg(windows)]
+            {
+                let query = request.uri().query();
+                if let Some(id) = other.strip_prefix("widget/") {
+                    return serve_widget(previews, &percent_decode(id), false, query, language);
+                }
+                if let Some(id) = other.strip_prefix("widget-instance/") {
+                    return serve_widget(previews, &percent_decode(id), true, query, language);
+                }
+                if let Some(family) = other.strip_prefix("widget-font/") {
+                    return serve_widget_font(&percent_decode(family));
+                }
+                if other == "widget-desk" {
+                    return serve_desk(previews, query);
+                }
             }
             if let Some(encoded_key) = other.strip_prefix("preview/") {
                 serve_preview(previews, encoded_key, request.uri().query())
@@ -937,6 +970,220 @@ pub(crate) fn load_or_build_thumbnail(key: &str, path: &Path) -> Option<Vec<u8>>
             }
         }
         Some(jpeg)
+    }
+}
+
+#[cfg(windows)]
+thread_local! {
+    /// Kept between previews, as the typefaces it has read are most of the work.
+    static WIDGET_RENDERER: std::cell::RefCell<Option<frame_widgets::win::render::Renderer>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Gives the previews' memory back; called while no window is open.
+#[cfg(windows)]
+pub fn forget_widget_renderer() {
+    WIDGET_RENDERER.with_borrow_mut(|renderer| *renderer = None);
+}
+
+/// A widget drawn with sample readings: one of the library, or one on the desktop with its
+/// settings. `s` in the query is its size, `v` changes when it does.
+#[cfg(windows)]
+fn serve_widget(
+    previews: &PreviewRegistry,
+    id: &str,
+    instance: bool,
+    query: Option<&str>,
+    language: &str,
+) -> Response<Cow<'static, [u8]>> {
+    use frame_widgets::config::{Config, Instance, Paths};
+
+    let Some(data) = previews.widgets_data.read().ok().and_then(|d| d.clone()) else {
+        return not_found("No widgets folder");
+    };
+    let paths = Paths::in_data_folder(&data);
+    let shown = if instance {
+        let config: Config = frame_widgets::config::load(&paths.config);
+        match config.instances.into_iter().find(|i| i.id == id) {
+            Some(found) => found,
+            None => return not_found("No such widget"),
+        }
+    } else {
+        Instance {
+            widget: id.to_string(),
+            ..Instance::default()
+        }
+    };
+    let ids = std::iter::once(shown.widget.clone()).collect();
+    let library = frame_widgets::library::Library::only(&paths.folder, &ids);
+    let Some(entry) = library.entries.get(&shown.widget) else {
+        return not_found("No such widget");
+    };
+    let scale = query
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("s=")))
+        .and_then(|s| s.parse::<f32>().ok())
+        .unwrap_or(1.0)
+        .clamp(0.1, 3.0);
+    let glass = entry
+        .widget
+        .elements
+        .iter()
+        .any(frame_widgets::bind::has_glass);
+    let behind = glass.then(|| behind_widget(previews, query)).flatten();
+    let drawn = WIDGET_RENDERER.with_borrow_mut(|kept| {
+        if kept.is_none() {
+            *kept = frame_widgets::win::render::Renderer::new().ok();
+        }
+        let renderer = kept.as_mut().ok_or("Direct2D is not available")?;
+        let sitting = frame_widgets::win::preview::Sitting {
+            language: language.to_string(),
+            backdrop: behind,
+            ..Default::default()
+        };
+        let picture = frame_widgets::win::preview::draw(renderer, entry, &shown, scale, &sitting)?;
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        Ok::<_, String>(png.into_inner())
+    });
+    match drawn {
+        Ok(png) => widget_file(png, "image/png"),
+        Err(err) => {
+            tracing::warn!("widget preview {id}: {err}");
+            not_found("Could not draw")
+        }
+    }
+}
+
+#[cfg(windows)]
+type TakenScenes = (
+    std::time::Instant,
+    std::collections::BTreeMap<String, Arc<frame_widgets::backdrop::Scene>>,
+);
+
+/// What is behind a widget, by the `m` (monitor) and `at` (left and top as shares of the monitor,
+/// and the share of its width that a design unit is) of `query`.
+#[cfg(windows)]
+fn behind_widget(
+    previews: &PreviewRegistry,
+    query: Option<&str>,
+) -> Option<frame_widgets::backdrop::Backdrop> {
+    let field = |name: &str| query?.split('&').find_map(|kv| kv.strip_prefix(name));
+    let monitor = percent_decode(field("m=")?);
+    let mut at = field("at=")?.split(',').map(|v| v.parse::<f32>().ok());
+    let (left, top, unit) = (at.next()??, at.next()??, at.next()??);
+    if ![left, top, unit].iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    // The library asks for many widgets at once.
+    let fresh = std::time::Duration::from_millis(2500);
+    let known = previews.scenes.read().ok()?.clone();
+    let scenes = match known {
+        Some((taken, scenes)) if taken.elapsed() < fresh => scenes,
+        _ => {
+            let screens: Vec<_> = frame_desktop_host::enumerate_monitors()
+                .ok()?
+                .into_iter()
+                .map(|m| (m.device_name, m.bounds.width(), m.bounds.height()))
+                .collect();
+            let scenes: std::collections::BTreeMap<_, _> =
+                frame_widgets::win::scenery::now(&screens)
+                    .into_iter()
+                    .map(|(name, scene)| (name, Arc::new(scene)))
+                    .collect();
+            if let Ok(mut kept) = previews.scenes.write() {
+                *kept = Some((std::time::Instant::now(), scenes.clone()));
+            }
+            scenes
+        }
+    };
+    let scene = scenes.get(&monitor)?;
+    let (width, height) = (scene.width as f32, scene.height as f32);
+    Some(frame_widgets::backdrop::Backdrop {
+        scene: Arc::clone(scene),
+        at: [left * width, top * height],
+        scale: (unit * width).clamp(1e-3, 10.0),
+    })
+}
+
+#[cfg(windows)]
+fn widget_file(bytes: Vec<u8>, kind: &str) -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, kind)
+        // The address changes with the contents.
+        .header(header::CACHE_CONTROL, "private, max-age=600")
+        .body(Cow::Owned(bytes))
+        .unwrap_or_else(|_| Response::new(Cow::Borrowed(b"".as_slice())))
+}
+
+/// One of the app's typefaces, for the list to choose from.
+#[cfg(windows)]
+fn serve_widget_font(family: &str) -> Response<Cow<'static, [u8]>> {
+    match frame_widgets::fonts::files(family).and_then(|files| files.first()) {
+        Some(bytes) => widget_file(bytes.to_vec(), "font/ttf"),
+        None => not_found("No such font"),
+    }
+}
+
+/// What a monitor (`m` in the query) shows: a frame of the wallpaper that runs there, else the
+/// picture Windows keeps on the desktop.
+#[cfg(windows)]
+fn serve_desk(previews: &PreviewRegistry, query: Option<&str>) -> Response<Cow<'static, [u8]>> {
+    let monitor = query
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("m=")))
+        .map(percent_decode)
+        .unwrap_or_default();
+    let workers = previews
+        .wallpaper_workers
+        .read()
+        .map(|ids| ids.clone())
+        .unwrap_or_default();
+    let running = !workers.is_empty();
+    let frame = workers
+        .into_iter()
+        .flat_map(frame_desktop_host::transition::capture_wallpaper_windows)
+        .find(|picture| picture.monitor == monitor)
+        .and_then(|mut picture| {
+            for pixel in picture.bgra.as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+                pixel[3] = 255;
+            }
+            // Nothing drawn yet, or a window that does not give its contents away.
+            let lit = |pixel: &[u8; 4]| pixel[..3].iter().any(|c| *c > 6);
+            if !picture.bgra.as_chunks::<4>().0.iter().step_by(97).any(lit) {
+                return None;
+            }
+            image::RgbaImage::from_raw(picture.width, picture.height, picture.bgra)
+        })
+        .map(image::DynamicImage::from);
+    if frame.is_none() && running {
+        // Windows' own picture would be another one; the window knows the wallpaper's preview.
+        return not_found("The wallpaper gives no picture");
+    }
+    let made = frame
+        .or_else(|| {
+            // By its contents: Windows keeps its copy without an extension.
+            let reader = image::ImageReader::open(crate::static_wallpaper::windows_wallpaper()?);
+            reader.ok()?.with_guessed_format().ok()?.decode().ok()
+        })
+        .and_then(|picture| {
+            let large = picture.width() > 2560 || picture.height() > 2560;
+            let picture = if large {
+                picture.resize(2560, 2560, image::imageops::FilterType::Triangle)
+            } else {
+                picture
+            };
+            let mut jpeg = std::io::Cursor::new(Vec::new());
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+                .encode_image(&picture.into_rgb8())
+                .ok()?;
+            Some(jpeg.into_inner())
+        });
+    match made {
+        Some(jpeg) => widget_file(jpeg, "image/jpeg"),
+        None => not_found("No desktop picture"),
     }
 }
 

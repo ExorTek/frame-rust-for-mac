@@ -264,7 +264,7 @@ pub fn find_external_ffmpeg() -> Option<PathBuf> {
     find_external_tool(
         None,
         &["ffmpeg.exe", "ffmpeg"],
-        &["Gyan.FFmpeg_"],
+        &["Gyan.FFmpeg_", "yt-dlp.FFmpeg_"],
         env::current_exe().ok().as_deref(),
         env::var_os("PATH").as_deref(),
     )
@@ -385,15 +385,38 @@ fn find_external_tool(
                     continue;
                 }
                 let pkg_path = entry.path();
-                for name in names {
-                    let direct = pkg_path.join(name);
-                    if direct.is_file() {
-                        return Some(direct);
-                    }
-                    let bin_sub = pkg_path.join("bin").join(name);
-                    if bin_sub.is_file() {
-                        return Some(bin_sub);
-                    }
+                if let Some(found) = find_winget_tool_in_pkg(&pkg_path, names) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn find_winget_tool_in_pkg(pkg_path: &Path, names: &[&str]) -> Option<PathBuf> {
+    for name in names {
+        let direct = pkg_path.join(name);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        let bin_sub = pkg_path.join("bin").join(name);
+        if bin_sub.is_file() {
+            return Some(bin_sub);
+        }
+    }
+    // WinGet zip extractions such as `yt-dlp.FFmpeg` and `Gyan.FFmpeg` place executables one
+    // versioned directory deep (`<pkg>/<release-dir>/bin/ffmpeg.exe`).
+    if let Ok(sub_entries) = std::fs::read_dir(pkg_path) {
+        for sub in sub_entries.flatten() {
+            let sub_path = sub.path();
+            if !sub_path.is_dir() {
+                continue;
+            }
+            for name in names {
+                let nested_bin = sub_path.join("bin").join(name);
+                if nested_bin.is_file() {
+                    return Some(nested_bin);
                 }
             }
         }
@@ -565,5 +588,19 @@ mod tests {
         ] {
             assert_eq!(http_proxy(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn finds_winget_tool_in_nested_bin_dir() {
+        let root =
+            std::env::temp_dir().join(format!("frame_scene_winget_nested_{}", std::process::id()));
+        let nested_bin = root.join("ffmpeg-N-129398-win64-gpl").join("bin");
+        std::fs::create_dir_all(&nested_bin).expect("create nested bin dir");
+        let exe = nested_bin.join("ffmpeg.exe");
+        std::fs::write(&exe, b"stub").expect("write stub exe");
+
+        let found = find_winget_tool_in_pkg(&root, &["ffmpeg.exe", "ffmpeg"]);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(found, Some(exe));
     }
 }

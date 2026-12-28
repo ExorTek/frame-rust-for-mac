@@ -117,7 +117,11 @@ fn main() {
     if args.iter().any(|a| a == "--probe-workshop") {
         let q = frame_ui::workshop::WorkshopQuery {
             request: 0,
-            sort: "trend".to_string(),
+            sort: args
+                .iter()
+                .position(|a| a == "--sort")
+                .and_then(|i| args.get(i + 1))
+                .map_or_else(|| "trend".to_string(), Clone::clone),
             search: String::new(),
             wallpaper_type: String::new(),
             age_rating: "Everyone".to_string(),

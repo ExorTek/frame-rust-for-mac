@@ -1,0 +1,113 @@
+{
+  "name": "Weekday",
+  "description": "The name of the day as large as the desktop allows",
+  "category": "clock",
+  "set": "Poster",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    560,
+    250
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#f4efe6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#ffc21a"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Big Shoulders Display"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Marigold",
+      "values": {
+        "text": "#f4efe6",
+        "accent": "#ffc21a"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#16181d",
+        "accent": "#d3321d"
+      }
+    },
+    {
+      "name": "Signal red",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ff4b33"
+      }
+    },
+    {
+      "name": "Pool",
+      "values": {
+        "text": "#f2fbff",
+        "accent": "#38c6ee"
+      }
+    },
+    {
+      "name": "One colour",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -14,
+      "w": 560,
+      "h": 190,
+      "text": "{time:dddd}",
+      "size": 190,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "uppercase": true,
+      "fit": true,
+      "valign": "middle"
+    },
+    {
+      "type": "text",
+      "x": 4,
+      "y": 176,
+      "w": 360,
+      "h": 60,
+      "text": "{time:d MMMM}",
+      "size": 50,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 380,
+      "y": 176,
+      "w": 176,
+      "h": 60,
+      "text": "{time:HH:mm}",
+      "size": 50,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "align": "right"
+    }
+  ]
+}

@@ -1,0 +1,306 @@
+{
+  "name": "Network and uptime",
+  "description": "What comes and goes, and how long the computer has been on",
+  "category": "system",
+  "set": "Plain",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    240,
+    82
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000070"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Jost"
+    },
+    {
+      "key": "side",
+      "type": "choice",
+      "label": "Side",
+      "default": "left",
+      "options": [
+        "left",
+        "right"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black",
+      "values": {
+        "text": "#111315",
+        "accent": "#111315",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "White, red hand",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#e5372c",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black, red hand",
+      "values": {
+        "text": "#111315",
+        "accent": "#c4211a",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "values": {
+        "text": "#f3ead3",
+        "accent": "#d9b765",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Night red",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#d9402e",
+        "shade": "#00000080"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "graph",
+      "x": 0,
+      "y": 1,
+      "w": 240,
+      "h": 24,
+      "source": "network.down",
+      "floor": 100000,
+      "color": "{settings.shade}",
+      "width": 1.2,
+      "shift": [
+        "0.6",
+        "1"
+      ]
+    },
+    {
+      "type": "graph",
+      "x": 0,
+      "y": 1,
+      "w": 240,
+      "h": 24,
+      "source": "network.down",
+      "floor": 100000,
+      "color": "{settings.accent}",
+      "width": 1.2
+    },
+    {
+      "type": "symbol",
+      "x": -2.4,
+      "y": 34,
+      "w": 18,
+      "h": 18,
+      "name": "down",
+      "color": "{settings.shade}",
+      "width": 1.8,
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "symbol",
+      "x": -3,
+      "y": 33,
+      "w": 18,
+      "h": 18,
+      "name": "down",
+      "color": "{settings.text}",
+      "width": 1.8,
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 19,
+      "y": 29.34,
+      "w": 99,
+      "h": 25.5,
+      "text": "{network.down:rate}",
+      "size": 17,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "symbol",
+      "x": 119.6,
+      "y": 34,
+      "w": 18,
+      "h": 18,
+      "name": "up",
+      "color": "{settings.shade}",
+      "width": 1.8,
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "symbol",
+      "x": 119,
+      "y": 33,
+      "w": 18,
+      "h": 18,
+      "name": "up",
+      "color": "{settings.text}",
+      "width": 1.8,
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 141,
+      "y": 29.34,
+      "w": 99,
+      "h": 25.5,
+      "text": "{network.up:rate}",
+      "size": 17,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 56.44,
+      "w": 240,
+      "h": 24.0,
+      "text": "{word.uptime} {system.uptime:uptime}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left",
+      "fit": true
+    },
+    {
+      "type": "symbol",
+      "x": 103.6,
+      "y": 34,
+      "w": 18,
+      "h": 18,
+      "name": "down",
+      "color": "{settings.shade}",
+      "width": 1.8,
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "symbol",
+      "x": 103,
+      "y": 33,
+      "w": 18,
+      "h": 18,
+      "name": "down",
+      "color": "{settings.text}",
+      "width": 1.8,
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 29.34,
+      "w": 99,
+      "h": 25.5,
+      "text": "{network.down:rate}",
+      "size": 17,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "symbol",
+      "x": 225.6,
+      "y": 34,
+      "w": 18,
+      "h": 18,
+      "name": "up",
+      "color": "{settings.shade}",
+      "width": 1.8,
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "symbol",
+      "x": 225,
+      "y": 33,
+      "w": 18,
+      "h": 18,
+      "name": "up",
+      "color": "{settings.text}",
+      "width": 1.8,
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "text",
+      "x": 122,
+      "y": 29.34,
+      "w": 99,
+      "h": 25.5,
+      "text": "{network.up:rate}",
+      "size": 17,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "medium",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 56.44,
+      "w": 240,
+      "h": 24.0,
+      "text": "{word.uptime} {system.uptime:uptime}",
+      "size": 16,
+      "font": "{settings.font}",
+      "color": "{settings.text}cc",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right",
+      "fit": true
+    }
+  ]
+}

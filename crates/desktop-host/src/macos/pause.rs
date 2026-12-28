@@ -128,10 +128,16 @@ fn rule_signals(front: Option<&FrontApp>, system: SystemState) -> PauseSignals {
         // Windows 11's Energy Saver; Low Power Mode is `battery_saver_active` on macOS.
         energy_saver_active: false,
         on_battery_power: system.on_battery,
+        // Only read for Windows' Energy Saver, which is always off here.
+        has_battery: false,
         exclusive_fullscreen: false,
         foreground_window: None,
         foreground_exe: front.map(|f| f.bundle_id.clone()),
         maximized_monitors: Vec::new(),
+        // Each monitor is decided on its own (`monitor_state`); "Pause while an app is in use"
+        // and "Pause all displays together" are not wired on macOS yet.
+        fullscreen_monitors: Vec::new(),
+        app_focused: false,
     }
 }
 
