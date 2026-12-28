@@ -91,6 +91,11 @@ pub const UI_ORIGIN: &str = "frameui://localhost";
 #[cfg(not(windows))]
 pub const UI_ENTRY_URL: &str = "frameui://localhost/index.html";
 
+/// The Widgets tab's pictures (macOS).
+#[cfg(target_os = "macos")]
+#[path = "macos/widget_previews.rs"]
+pub(crate) mod widget_previews;
+
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const PICKER_JS: &str = include_str!("../assets/picker.js");
 const PICKER_CSS: &str = include_str!("../assets/picker.css");
@@ -137,6 +142,9 @@ pub struct PreviewRegistry {
     pub browse: crate::browse::BrowseRegistry,
     /// Where the widgets' files are, for their previews.
     #[cfg(windows)]
+    pub widgets_data: Arc<RwLock<Option<PathBuf>>>,
+    /// Where the widgets' files are, for their previews (macOS).
+    #[cfg(target_os = "macos")]
     pub widgets_data: Arc<RwLock<Option<PathBuf>>>,
     /// The wallpapers seen through widgets with glass, by monitor, and when they were taken.
     #[cfg(windows)]
@@ -238,6 +246,12 @@ pub fn serve_ui_request(
         other => {
             if let Some(rest) = other.strip_prefix("browse/") {
                 return crate::browse::serve(&previews.browse, rest);
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(response) =
+                widget_previews::serve(previews, other, request.uri().query(), language)
+            {
+                return response;
             }
             #[cfg(windows)]
             {

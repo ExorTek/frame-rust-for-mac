@@ -78,7 +78,16 @@ crates/web/src/media_host.rs
 CODE_SIGNING_POLICY.md
 docs/BUILDING.md
 docs/PERFORMANCE.md
-crates/widgets/src/win/**
+# win/{glyphs,placement,preview,weather}.rs stay: macOS reuses them (Phase W).
+crates/widgets/src/win/gpu.rs
+crates/widgets/src/win/host.rs
+crates/widgets/src/win/http.rs
+crates/widgets/src/win/mod.rs
+crates/widgets/src/win/render.rs
+crates/widgets/src/win/scenery.rs
+crates/widgets/src/win/sources.rs
+crates/widgets/src/win/surface.rs
+crates/widgets/src/win/text.rs
 crates/ui/src/app_widgets.rs
 crates/ui/src/app_displays.rs
 crates/ui/src/portable.rs
@@ -87,4 +96,3 @@ crates/tools/src/sound_rules.rs
 docs/assets/button-linux.svg
 docs/assets/button-windows.svg
 docs/assets/library.webp
-docs/assets/widgets.webp

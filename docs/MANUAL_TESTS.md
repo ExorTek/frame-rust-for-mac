@@ -1122,3 +1122,34 @@ displays together" stay hidden; the Repeat button of the Music wallpaper does no
   after) and the Windows-only pause cards are not shown; saving settings keeps every value.
 - [ ] **Pause rules**: a covering window, the lock screen and Low Power Mode still pause.
 - [ ] **Updater**: Settings > Updates & About checks the fork's releases.
+
+## macOS widgets W1
+
+Phase W1 on branch `feat/mac-widgets-w1` (stacked on `sync/upstream-v3.6.0`): the upstream desktop
+widgets on macOS, drawn with Core Graphics and Core Text by `frame-tools widgets`, one window per
+widget above the desktop icons and below apps. Sources: time, cities, countdown, calendar, CPU,
+memory, disk, network, battery, system. Media, sound levels, GPU, weather and Liquid Glass come in W2.
+
+### Checklist
+
+- [ ] **Tab**: the Widgets tab shows; the library lists every built-in with its picture; the
+  desktop view shows the display's desktop picture.
+- [ ] **Add**: adding a clock puts it on the desktop within 2 seconds, in a free spot of the
+  display's visible area (not under the menu bar or the Dock).
+- [ ] **Look**: a few widgets of each set look like their pictures in the tab (fonts, gradients,
+  rings, calendar, dot-matrix digits), sharp on a Retina display.
+- [ ] **Move**: dragging moves it and snaps to the screen edges and other widgets; the tab shows
+  the new place; a locked widget does not move.
+- [ ] **Menu**: right click shows settings, lock, keep on top and remove; each works.
+- [ ] **Layer**: widgets stay above desktop icons and below app windows; "Keep on top of windows"
+  puts one above apps; click-through passes clicks to the desktop.
+- [ ] **Spaces**: widgets are on every desktop Space, stay through Mission Control and Show
+  Desktop, and are not over a full screen app.
+- [ ] **Places**: places survive a restart of the app and a change of display scaling; a widget of
+  an unplugged display moves to the main one.
+- [ ] **Settings**: colour, size, opacity and per-widget settings change the widget at once;
+  layouts save and load; "Line them up" arranges them; "Widgets folder" opens Finder.
+- [ ] **Readings**: CPU, memory, disk, network and battery move like Activity Monitor's; a city
+  clock shows that city's time.
+- [ ] **Quit**: quitting the app removes the widgets; a crash of the app does too within seconds.
+- [ ] **Cost**: three clocks: `frame-tools` uses a few MB and about 0% CPU (Activity Monitor).

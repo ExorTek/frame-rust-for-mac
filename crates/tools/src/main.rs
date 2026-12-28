@@ -16,6 +16,8 @@ mod macos_free_memory;
 mod macos_play;
 #[cfg(target_os = "macos")]
 mod macos_span;
+#[cfg(target_os = "macos")]
+mod macos_widgets;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod own_music;
 mod phase4a;
@@ -162,6 +164,10 @@ fn main() -> ExitCode {
         #[cfg(target_os = "macos")]
         "run-scene" => macos::cmd_run_scene(&args[1..]),
         "render-live2d" => live2d::cmd_render_live2d(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "widgets" => macos_widgets::cmd_widgets(&args[1..]),
+        #[cfg(target_os = "macos")]
+        "render-widget" => macos_widgets::cmd_render_widget(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-live2d" => live2d::cmd_run_live2d(&args[1..]),
         #[cfg(target_os = "macos")]

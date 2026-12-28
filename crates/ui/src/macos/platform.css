@@ -239,3 +239,56 @@
 }
 .mac-desktophut-hint { flex: 1 1 auto; min-width: 0; }
 .mac-desktophut button { flex: 0 0 auto; }
+
+/* Widgets tab: the same glass as the rest of the Mac window. The kinds and sets rail is the
+   settings navigation (`.mac-settings-nav`), and the floating parts take the floating glass. */
+#view-widgets .wd-rail {
+  gap: 2px;
+  margin: 8px;
+  padding: 8px;
+  border-radius: var(--r-pane);
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-light);
+}
+#view-widgets .wd-rail h3 {
+  margin: 12px 12px 4px !important;
+}
+#view-widgets .wd-rail button {
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  font-size: 13px;
+}
+#view-widgets .wd-rail button:hover {
+  background: var(--control-fill);
+}
+#view-widgets .wd-rail button.is-active {
+  background: var(--control-hover);
+  border-color: var(--stroke-subtle);
+}
+#view-widgets .wd-places,
+#view-widgets .wd-tag,
+.wd-menu,
+.wd-pop {
+  background: var(--glass-float) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--glass-edge) !important;
+  box-shadow: var(--glass-light), 0 10px 30px rgba(0, 0, 0, 0.32);
+}
+#view-widgets .wd-places,
+#view-widgets .wd-places .win-seg,
+#view-widgets .wd-tag {
+  border-radius: 999px;
+}
+#view-widgets .wd-tag {
+  overflow: hidden;
+}
+.wd-menu,
+.wd-pop {
+  border-radius: var(--r-pane);
+}
+#view-widgets .wd-stage {
+  border-radius: var(--r-pane);
+}
