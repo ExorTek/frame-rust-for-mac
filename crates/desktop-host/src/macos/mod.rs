@@ -18,7 +18,10 @@ pub use frame_link::FrameLink;
 pub use host::DesktopHost;
 pub use input::ShortClicks;
 pub use monitor::enumerate_monitors;
-pub use tray::{SystemTrayIcon, TrayLabels};
+pub use tray::{
+    MAX_RECENTS, MacMenuState, MacTrayCommand, MacTrayLabels, PLAYBACK_SPEEDS, SystemTrayIcon,
+    TrayLabels,
+};
 pub use window::WallpaperWindow;
 
 use std::sync::atomic::{AtomicBool, Ordering};

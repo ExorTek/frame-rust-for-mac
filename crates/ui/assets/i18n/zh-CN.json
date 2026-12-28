@@ -977,5 +977,14 @@
   "ctx.folders": "文件夹",
   "ctx.selectedCount": "已选择 {count} 个壁纸",
   "library.emptyFolderTitle": "此文件夹中没有可显示的内容",
-  "library.emptyFolderSub": "右键单击壁纸即可添加到这里。"
+  "library.emptyFolderSub": "右键单击壁纸即可添加到这里。",
+  "tray.previous": "上一张壁纸",
+  "tray.shuffle": "随机播放",
+  "tray.speed": "播放速度",
+  "tray.recents": "最近的壁纸",
+  "tray.noRecents": "没有最近的壁纸",
+  "tray.playlists": "播放列表",
+  "tray.allWallpapers": "所有壁纸",
+  "tray.settings": "设置…",
+  "tray.quit": "退出 Frame Rust"
 }

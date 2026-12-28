@@ -980,5 +980,14 @@
   "yt.upToRes": "До {height}p",
   "yt.urlLabel": "Ссылка на видео YouTube",
   "yt.urlPlaceholder": "https://www.youtube.com/watch?v=... или https://youtu.be/...",
-  "yt.working": "Выполняется…"
+  "yt.working": "Выполняется…",
+  "tray.previous": "Предыдущие обои",
+  "tray.shuffle": "Перемешать",
+  "tray.speed": "Скорость воспроизведения",
+  "tray.recents": "Недавние обои",
+  "tray.noRecents": "Нет недавних обоев",
+  "tray.playlists": "Плейлисты",
+  "tray.allWallpapers": "Все обои",
+  "tray.settings": "Настройки…",
+  "tray.quit": "Завершить Frame Rust"
 }

@@ -58,8 +58,9 @@ pub use window::{Synthetic24h2Host, WallpaperWindow};
 
 #[cfg(target_os = "macos")]
 pub use macos::{
-    DesktopHost, FrameLink, REVEAL_FADE_SECONDS, ShortClicks, SystemTrayIcon, TrayLabels,
-    WallpaperWindow, enable_per_monitor_dpi_awareness, enumerate_monitors, set_reveal_fade,
+    DesktopHost, FrameLink, MAX_RECENTS, MacMenuState, MacTrayCommand, MacTrayLabels,
+    PLAYBACK_SPEEDS, REVEAL_FADE_SECONDS, ShortClicks, SystemTrayIcon, TrayLabels, WallpaperWindow,
+    enable_per_monitor_dpi_awareness, enumerate_monitors, set_reveal_fade,
     trim_process_working_set, trim_webview_children_working_sets, wake_main_loop,
 };
 
@@ -178,6 +179,9 @@ pub enum TrayCommand {
     Reload,
     /// User clicked "Exit frame-rust".
     Exit,
+    /// A menu action that exists only in the macOS menu bar menu.
+    #[cfg(target_os = "macos")]
+    Mac(MacTrayCommand),
 }
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

@@ -73,6 +73,16 @@ mod dev_assets;
 #[path = "macos/worker.rs"]
 mod macos_worker;
 
+/// CPU, memory and GPU use for the menu bar menu.
+#[cfg(target_os = "macos")]
+#[path = "macos/usage.rs"]
+mod macos_usage;
+
+/// Recently shown wallpapers for the menu bar menu.
+#[cfg(target_os = "macos")]
+#[path = "macos/recents.rs"]
+mod macos_recents;
+
 /// Running apps for the per-app rule picker.
 #[cfg(target_os = "macos")]
 #[path = "macos/running_apps.rs"]

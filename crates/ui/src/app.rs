@@ -575,6 +575,8 @@ pub struct UiApp {
     ipc_inbox: Arc<Mutex<Vec<UiRequest>>>,
     #[cfg(target_os = "macos")]
     steam: crate::steam::Controller,
+    #[cfg(target_os = "macos")]
+    mac_tray: mac::MacTray,
     picker: picker::PickerState,
     trial: trying::TrialState,
     workshop_tx: Sender<WorkshopPageResult>,
@@ -774,6 +776,8 @@ impl UiApp {
             None
         };
 
+        #[cfg(target_os = "macos")]
+        let mac_tray = mac::MacTray::new(&config_path);
         let mut app = Self {
             config,
             config_path,
@@ -797,6 +801,8 @@ impl UiApp {
             ipc_inbox,
             #[cfg(target_os = "macos")]
             steam: crate::steam::Controller::new(),
+            #[cfg(target_os = "macos")]
+            mac_tray,
             picker: Default::default(),
             trial: Default::default(),
             workshop_tx,
@@ -902,6 +908,8 @@ impl UiApp {
             }
         }
 
+        #[cfg(target_os = "macos")]
+        app.init_mac_tray();
         app.sync_tray_tooltip();
 
         if !app.config.start_minimized {
@@ -931,6 +939,8 @@ impl UiApp {
         if let Some(ref mut tray) = self.tray {
             tray.set_labels(tray_labels_for_language(&self.settings.language));
         }
+        #[cfg(target_os = "macos")]
+        self.sync_mac_tray_labels();
     }
 
     /// Runs the main Win32 + tray + IPC event loop until the user chooses Exit from the tray
@@ -1971,6 +1981,8 @@ impl UiApp {
         if let Some(ref mut tray) = self.tray {
             tray.update_status(paused, muted, &tip);
         }
+        #[cfg(target_os = "macos")]
+        self.sync_mac_tray();
     }
 
     /// Saves the settings; the next [`Self::push_state_to_ui`] says so if that failed.
@@ -2006,6 +2018,8 @@ impl UiApp {
         if let Some(tray) = &self.tray {
             tray.set_has_playlists(has_playlists);
         }
+        #[cfg(target_os = "macos")]
+        self.sync_mac_tray();
     }
 
     fn push_state_to_ui(&self, toast: Option<UiToast>) {
@@ -2109,6 +2123,8 @@ impl UiApp {
                 tracing::info!("exit chosen from the tray menu");
                 self.running = false;
             }
+            #[cfg(target_os = "macos")]
+            TrayCommand::Mac(command) => self.handle_mac_tray(command),
         }
     }
 
@@ -2136,6 +2152,8 @@ impl UiApp {
             UiRequest::Bootstrap => {
                 let toast = self.startup_toast.take();
                 self.push_state_to_ui(toast);
+                #[cfg(target_os = "macos")]
+                self.after_bootstrap_mac();
             }
             UiRequest::SetLanguage { language } => {
                 self.settings.language = match language.as_str() {

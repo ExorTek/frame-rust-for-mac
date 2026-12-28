@@ -214,6 +214,8 @@ pub(crate) fn cmd_run_app(args: &[String]) -> Result<(), String> {
         if let Some(ref mut t) = tray {
             for cmd in t.poll_commands() {
                 match cmd {
+                    #[cfg(target_os = "macos")]
+                    TrayCommand::Mac(_) => {}
                     TrayCommand::OpenUi
                     | TrayCommand::NextWallpaper
                     | TrayCommand::NextPlaylist => {}

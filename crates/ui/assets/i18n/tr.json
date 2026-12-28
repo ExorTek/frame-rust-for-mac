@@ -977,5 +977,14 @@
   "ctx.folders": "Klasörler",
   "ctx.selectedCount": "{count} duvar kağıdı seçili",
   "library.emptyFolderTitle": "Bu klasörde gösterilecek bir şey yok",
-  "library.emptyFolderSub": "Buraya eklemek için bir duvar kağıdına sağ tıkla."
+  "library.emptyFolderSub": "Buraya eklemek için bir duvar kağıdına sağ tıkla.",
+  "tray.previous": "Önceki Duvar Kağıdı",
+  "tray.shuffle": "Karıştır",
+  "tray.speed": "Oynatma Hızı",
+  "tray.recents": "Son Duvar Kağıtları",
+  "tray.noRecents": "Son duvar kağıdı yok",
+  "tray.playlists": "Oynatma Listeleri",
+  "tray.allWallpapers": "Tüm Duvar Kağıtları",
+  "tray.settings": "Ayarlar…",
+  "tray.quit": "Frame Rust'tan Çık"
 }

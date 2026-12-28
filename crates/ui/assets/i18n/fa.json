@@ -981,5 +981,14 @@
   "steam.weUpdate": "به‌روزرسانی فایل‌های صحنه",
   "toast.audioSilent": "صدای سیستم به تصویر زمینه نمی‌رسد. دسترسی Frame Rust را در «تنظیمات سیستم > حریم خصوصی و امنیت > ضبط صفحه و صدای سیستم» مجاز کنید.",
   "toast.hotkeysFailed": "ثبت کلیدهای میانبر سراسری ناموفق بود",
-  "mac.weImport.pick": "فایل config.json مربوط به Wallpaper Engine را انتخاب کنید"
+  "mac.weImport.pick": "فایل config.json مربوط به Wallpaper Engine را انتخاب کنید",
+  "tray.previous": "تصویر زمینه قبلی",
+  "tray.shuffle": "پخش تصادفی",
+  "tray.speed": "سرعت پخش",
+  "tray.recents": "تصاویر زمینه اخیر",
+  "tray.noRecents": "تصویر زمینه اخیری نیست",
+  "tray.playlists": "فهرست‌های پخش",
+  "tray.allWallpapers": "همه تصاویر زمینه",
+  "tray.settings": "تنظیمات…",
+  "tray.quit": "خروج از Frame Rust"
 }
