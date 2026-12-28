@@ -1045,3 +1045,22 @@ Packaged app (`scripts/package-macos.sh`) or `cargo run -p frame-ui`; a Workshop
   unload and reload; a layer a script stopped stays stopped.
 - [ ] **Scripts**: a scene that plays a sound on click plays it on a click on the empty desktop.
 - [ ] **Added music**: with music added to the scene, only the music plays.
+
+## macOS v3.5.0
+
+Fork release `3.5.0` on branch `chore/release-3.5.0`: upstream 3.5.0 (`f06192b`) synced, the
+free-memory pause, the menu bar update notice, picture position and replay, the settings fixes and
+scene sound. The open items of "macOS free-memory pause", "macOS tray update notification", "macOS
+picture position and replay" and "macOS scene sound" above are part of this release. The updater
+item needs an installed `v3.4.0` and the owner's `v3.5.0` tag after the PR is merged.
+
+### Checklist
+
+- [ ] **Each type plays**: an image, a video, a scene (with and without sound), a web wallpaper, a
+  Live2D model and the Music wallpaper each start.
+- [ ] **Updater**: with `v3.4.0` installed from its DMG, the owner pushes `v3.5.0`. The installed
+  app offers `v3.5.0` (at start or within 6 hours), **Download & Open** opens
+  `frame-rust-v3.5.0-macos-arm64.dmg` and quits; after copying, Settings > Updates & About shows
+  `3.5.0`.
+- [ ] **Menu bar notice**: with the window closed, the running `v3.4.0` announces `v3.5.0` from the
+  menu bar.
