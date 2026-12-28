@@ -1,0 +1,164 @@
+{
+ "name": "Tone line",
+ "description": "The sound as one line, the song beneath it",
+ "category": "media",
+ "set": "Trace",
+ "author": "frame-rust",
+ "on_wallpaper": true,
+ "size": [
+  420,
+  116
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Lines",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Now",
+   "default": "#ff6b4a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "White",
+   "values": {
+    "text": "#ffffff",
+    "accent": "#ff6b4a"
+   }
+  },
+  {
+   "name": "Ink",
+   "values": {
+    "text": "#14171c",
+    "accent": "#d8412f"
+   }
+  },
+  {
+   "name": "Chalk",
+   "values": {
+    "text": "#f2efe6",
+    "accent": "#f2efe6"
+   }
+  },
+  {
+   "name": "Lime",
+   "values": {
+    "text": "#ffffff",
+    "accent": "#d7ff5c"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "spectrum",
+   "x": 16,
+   "y": 8,
+   "w": 388,
+   "h": 52,
+   "style": "wave",
+   "bars": 48,
+   "color": "{settings.text}",
+   "segment": 1.4
+  },
+  {
+   "type": "line",
+   "x": 16,
+   "y": 64,
+   "w": 388,
+   "h": 0,
+   "color": "{settings.text}4d",
+   "width": 0.9
+  },
+  {
+   "type": "bar",
+   "x": 16,
+   "y": 63.4,
+   "w": 388,
+   "h": 1.6,
+   "value": "{media.progress}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "circle",
+   "x": 12.4,
+   "y": 60.4,
+   "w": 7.2,
+   "h": 7.2,
+   "fill": "{settings.accent}",
+   "shift": [
+    "{media.progress} * 3.88",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 16,
+   "y": 74,
+   "w": 290,
+   "h": 26,
+   "text": "{media.title}, {media.artist}",
+   "size": 16.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 16,
+   "y": 74,
+   "w": 290,
+   "h": 26,
+   "text": "{word.nothingPlaying}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "opacity": 0.7,
+   "visible": "!{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 322,
+   "y": 75,
+   "w": 24,
+   "h": 24,
+   "action": "media.previous",
+   "icon": "previous",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 351,
+   "y": 75,
+   "w": 24,
+   "h": 24,
+   "action": "media.toggle",
+   "icon": "toggle",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 380,
+   "y": 75,
+   "w": 24,
+   "h": 24,
+   "action": "media.next",
+   "icon": "next",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  }
+ ]
+}

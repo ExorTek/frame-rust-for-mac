@@ -11,6 +11,8 @@ use std::sync::Arc;
 #[cfg(any(windows, target_os = "linux"))]
 use std::sync::atomic::Ordering;
 #[cfg(any(windows, target_os = "linux"))]
+use std::sync::{Mutex, PoisonError};
+#[cfg(any(windows, target_os = "linux"))]
 use std::time::Duration;
 use std::time::Instant;
 
@@ -19,9 +21,7 @@ use frame_audio::{
     MediaPlaybackState as AudioMediaPlaybackState,
 };
 #[cfg(any(windows, target_os = "linux"))]
-use frame_audio::{
-    MediaSourceFilter, OtherAudioMonitor, SceneSoundPlayer, SmtcMediaMonitor, WasapiLoopbackCapture,
-};
+use frame_audio::{MediaSourceFilter, SceneSoundPlayer, SmtcMediaMonitor, WasapiLoopbackCapture};
 #[cfg(any(windows, target_os = "linux"))]
 use frame_desktop_host::{
     DesktopHost, DesktopHostConfig, FullscreenPauseScope, PausePolicy, SurfaceCompositionHint,
@@ -31,6 +31,8 @@ use frame_desktop_host::{
 use frame_render::SceneMonitorSurface;
 #[cfg(any(windows, target_os = "linux"))]
 use frame_render::ScriptSoundOp;
+#[cfg(any(windows, target_os = "linux"))]
+use frame_render::context::ChosenAdapter;
 #[cfg(windows)]
 use frame_render::still_frame::{Picture, StillFrame};
 use frame_render::{
@@ -460,6 +462,18 @@ pub(crate) fn cmd_compare(args: &[String]) -> Result<(), String> {
 #[cfg(any(windows, target_os = "linux"))]
 const RESUME_POLL_MS: u32 = if cfg!(windows) { 100 } else { 500 };
 
+/// What stays of a scene between loads: the adapter, some 5 MB.
+#[cfg(any(windows, target_os = "linux"))]
+fn kept_adapter() -> std::sync::MutexGuard<'static, Option<ChosenAdapter>> {
+    static ADAPTER: Mutex<Option<ChosenAdapter>> = Mutex::new(None);
+    ADAPTER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn take_adapter() -> Option<ChosenAdapter> {
+    kept_adapter().take()
+}
+
 #[cfg(any(windows, target_os = "linux"))]
 struct SceneRenderBundle {
     // Field declaration order matters: drop surfaces & renderer before gpu!
@@ -477,8 +491,39 @@ impl SceneRenderBundle {
         we_assets: Option<&Path>,
         preset_dir: Option<&Path>,
     ) -> Result<Self, String> {
+        let build =
+            |chosen| Self::build_on(chosen, host, gpu_cfg, scene_path, we_assets, preset_dir);
+        // An adapter that is of no use any more is let go here and chosen again.
+        let bundle = match take_adapter().map(|chosen| build(Some(chosen))) {
+            Some(Ok(bundle)) => bundle,
+            _ => build(None)?,
+        };
+        if cfg!(windows) {
+            *kept_adapter() = Some(bundle.gpu.chosen_adapter());
+        }
+        Ok(bundle)
+    }
+
+    fn build_on(
+        chosen: Option<ChosenAdapter>,
+        host: &DesktopHost,
+        gpu_cfg: GpuContextConfig,
+        scene_path: &Path,
+        we_assets: Option<&Path>,
+        preset_dir: Option<&Path>,
+    ) -> Result<Self, String> {
         let started = Instant::now();
-        let instance = GpuContext::create_instance(gpu_cfg);
+        let instance = chosen.as_ref().map_or_else(
+            || GpuContext::create_instance(gpu_cfg),
+            |chosen| chosen.instance().clone(),
+        );
+        let open = |surface: Option<&_>| {
+            match chosen {
+                Some(chosen) => GpuContext::on_adapter(chosen, gpu_cfg),
+                None => GpuContext::new(instance.clone(), surface, gpu_cfg),
+            }
+            .map_err(|e| e.to_string())
+        };
         let first_win = host
             .windows()
             .first()
@@ -497,7 +542,7 @@ impl SceneRenderBundle {
         let (gpu, first_ms) = if use_blt {
             #[cfg(windows)]
             {
-                let gpu = GpuContext::new(instance, None, gpu_cfg).map_err(|e| e.to_string())?;
+                let gpu = open(None)?;
                 let ms = SceneMonitorSurface::new_d3d11_blt(
                     &gpu,
                     first_win.hwnd_isize(),
@@ -513,14 +558,13 @@ impl SceneRenderBundle {
             // SAFETY: `surfaces` are always dropped before `DesktopHost` drops windows.
             let first_surface = unsafe { crate::wallpaper_target(&instance, first_win) }
                 .map_err(|e| e.to_string())?;
-            let gpu = GpuContext::new(instance, first_surface.compatible_surface(), gpu_cfg)
-                .map_err(|e| e.to_string())?;
+            let gpu = open(first_surface.compatible_surface())?;
             let ms = SceneMonitorSurface::new(&gpu, first_surface, first_w, first_h)
                 .map_err(|e| e.to_string())?;
             (gpu, ms)
         };
         let _awake = gpu.keep_awake();
-        let target_format = first_ms.format();
+        let preferred_format = first_ms.format();
         surfaces.insert(first_dev.clone(), first_ms);
 
         let mut max_w = first_w.max(1);
@@ -548,6 +592,9 @@ impl SceneRenderBundle {
             surfaces.insert(dev, ms);
         }
 
+        let target_format =
+            SceneMonitorSurface::align_formats(&gpu, surfaces.values_mut(), preferred_format)
+                .map_err(|e| e.to_string())?;
         let mut assets =
             SceneAssetSource::open(scene_path, we_assets).map_err(|e| e.to_string())?;
         let mut quality = SceneQualityConfig::default();
@@ -620,7 +667,7 @@ impl SceneRenderBundle {
                     self.gpu.summary().dx12_presentation == Dx12PresentationMode::BltSwapchain;
                 #[cfg(not(windows))]
                 let use_blt = false;
-                let ms = if use_blt {
+                let mut ms = if use_blt {
                     #[cfg(windows)]
                     {
                         SceneMonitorSurface::new_d3d11_blt(&self.gpu, win.hwnd_isize(), w, h)
@@ -634,6 +681,8 @@ impl SceneRenderBundle {
                         .map_err(|e| e.to_string())?;
                     SceneMonitorSurface::new(&self.gpu, surf, w, h).map_err(|e| e.to_string())?
                 };
+                ms.match_format(&self.gpu, self.renderer.target_format())
+                    .map_err(|e| format!("{name}: {e}"))?;
                 self.surfaces.insert(name.to_string(), ms);
             }
         }
@@ -641,11 +690,14 @@ impl SceneRenderBundle {
     }
 }
 
-/// The last picture of each window, on screen while the scene is not loaded ("Create wallpaper
-/// cache"). The copy on disk is for when the wallpaper starts.
+/// The last picture of each window, on screen while the scene is not loaded: without it a pause
+/// that frees the memory leaves a black desktop. The copy on disk ("Create wallpaper cache") is for
+/// when the wallpaper starts.
 #[cfg(windows)]
 struct LastFrames {
-    /// `None` when the setting is off.
+    /// Whether the windows have room for a picture above the scene.
+    supported: bool,
+    /// Where the copy goes, or `None` when the setting is off.
     dir: Option<PathBuf>,
     /// By monitor, with the frames the scene has drawn under it since it came back.
     shown: HashMap<String, (StillFrame, u8)>,
@@ -659,9 +711,10 @@ impl LastFrames {
     /// By then the first frame of the scene is on screen, not only on its way.
     const FRAMES_UNDER: u8 = 3;
 
-    fn new(dir: Option<PathBuf>) -> Self {
+    fn new(supported: bool, dir: Option<PathBuf>) -> Self {
         Self {
-            dir,
+            supported,
+            dir: dir.filter(|_| supported),
             shown: HashMap::new(),
             saved_at: None,
         }
@@ -679,11 +732,14 @@ impl LastFrames {
 
     /// Leaves in each window what the scene shows now.
     fn keep(&mut self, host: &DesktopHost, bundle: &SceneRenderBundle, time_sec: f32) {
-        let Some(dir) = self.dir.clone() else { return };
+        if !self.supported {
+            return;
+        }
         let started = Instant::now();
-        let save = self
-            .saved_at
-            .is_none_or(|at| at.elapsed() >= Self::SAVE_INTERVAL);
+        let save_to = self.dir.clone().filter(|_| {
+            self.saved_at
+                .is_none_or(|at| at.elapsed() >= Self::SAVE_INTERVAL)
+        });
         let mut written = 0;
         for win in host.windows() {
             let monitor = win.monitor();
@@ -698,8 +754,8 @@ impl LastFrames {
             match captured {
                 Ok(picture) => {
                     self.show(&monitor.device_name, win.hwnd_isize(), &picture);
-                    if save {
-                        match picture.save(&dir) {
+                    if let Some(dir) = &save_to {
+                        match picture.save(dir) {
                             Ok(bytes) => written += bytes,
                             Err(err) => eprintln!("Could not save the last frame: {err}"),
                         }
@@ -836,7 +892,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             })
             .flatten();
         let composed = dx12_presentation == Dx12PresentationMode::DirectCompositionVisual;
-        LastFrames::new(dir.filter(|_| composed && backend == GraphicsBackendPreference::Dx12))
+        LastFrames::new(composed && backend == GraphicsBackendPreference::Dx12, dir)
     };
     // Without a wallpaper to replace, the window is in view from the start.
     #[cfg(windows)]
@@ -924,9 +980,10 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     if let Some(ref mut sp) = sound_player {
         apply_sound_ops(sp, bundle.renderer.take_sound_ops());
     }
-    let mut other_audio_mon =
-        (!synthetic && saved_settings.mute_on_other_audio && sound_player.is_some())
-            .then(crate::start_other_audio_monitor);
+    let mut sound_rules = crate::sound_rules::SoundRules::start(
+        &saved_settings,
+        !synthetic && sound_player.is_some(),
+    );
     let scene_label = scene_path
         .file_name()
         .and_then(|n| n.to_str())
@@ -1113,6 +1170,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
             if bundle_opt.as_ref().is_some_and(|b| b.gpu.is_device_lost()) {
                 println!("GPU device lost detected; recreating scene GPU context...");
                 drop(bundle_opt.take());
+                drop(take_adapter());
                 let mut rebuilt = SceneRenderBundle::build(
                     &host,
                     gpu_cfg,
@@ -1243,10 +1301,8 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                     .is_some_and(|b| b.renderer.is_strictly_static())
             {
                 if let Some(ref mut sp) = sound_player {
-                    let other_audio_active = other_audio_mon
-                        .as_ref()
-                        .is_some_and(OtherAudioMonitor::is_other_app_playing);
-                    let eff_muted = muted || ev.app_rule_mute || other_audio_active;
+                    let eff_muted =
+                        muted || ev.app_rule_mute || sound_rules.silenced(ev.window_mute);
                     sp.set_master_volume(if eff_muted { 0.0 } else { master_vol });
                     sp.set_paused(eff_muted);
                     sp.tick();
@@ -1266,10 +1322,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
         let Some(bundle) = bundle_opt.as_mut() else {
             continue;
         };
-        let other_audio_active = other_audio_mon
-            .as_ref()
-            .is_some_and(OtherAudioMonitor::is_other_app_playing);
-        let eff_muted = muted || events.app_rule_mute || other_audio_active;
+        let eff_muted = muted || events.app_rule_mute || sound_rules.silenced(events.window_mute);
         if let Some(ref mut sp) = sound_player {
             sp.set_master_volume(if eff_muted { 0.0 } else { master_vol });
             sp.set_paused(eff_muted);
@@ -1460,9 +1513,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
         }
     }
 
-    if let Some(ref mut mon) = other_audio_mon {
-        mon.stop();
-    }
+    sound_rules.stop();
     if let Some(ref mut sp) = sound_player {
         sp.stop();
     }

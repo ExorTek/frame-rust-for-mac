@@ -1,0 +1,195 @@
+{
+ "name": "Tall pane",
+ "description": "Hours over minutes in an upright pane, which fills as the day goes by",
+ "category": "clock",
+ "set": "Frost",
+ "author": "frame-rust",
+ "size": [
+  190,
+  372
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Glass",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Accent",
+   "default": "#ffd27a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Clear",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ffffff",
+    "accent": "#ffd27a"
+   }
+  },
+  {
+   "name": "Smoke",
+   "values": {
+    "text": "#ffffff",
+    "back": "#10141c",
+    "accent": "#8fd3ff"
+   }
+  },
+  {
+   "name": "Milk",
+   "values": {
+    "text": "#1b2330",
+    "back": "#f7f9fc",
+    "accent": "#e2553d"
+   }
+  },
+  {
+   "name": "Rose",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ff9fb2",
+    "accent": "#ffe9c9"
+   }
+  },
+  {
+   "name": "Mint",
+   "values": {
+    "text": "#ffffff",
+    "back": "#7fe3c4",
+    "accent": "#fff2a8"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 16,
+   "w": 150,
+   "h": 336,
+   "fill": {
+    "glass": 26,
+    "tint": "{settings.back}2b",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 75,
+   "shadow": "#0000001e",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 16,
+   "w": 150,
+   "h": 184.8,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 75
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 16,
+   "w": 150,
+   "h": 336,
+   "radius": 75,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "bar",
+   "x": 28,
+   "y": 24,
+   "w": 134,
+   "h": 320,
+   "value": "{time.dayProgress}",
+   "vertical": true,
+   "radius": 67,
+   "color": {
+    "from": "{settings.accent}00",
+    "to": "{settings.accent}66",
+    "angle": 90
+   }
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 84,
+   "w": 150,
+   "h": 92,
+   "text": "{time:HH}",
+   "size": 92,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "light"
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 168,
+   "w": 150,
+   "h": 92,
+   "text": "{time:mm}",
+   "size": 92,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "light"
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 276,
+   "w": 150,
+   "h": 26,
+   "text": "{time:ddd d}",
+   "size": 17,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium",
+   "opacity": 0.85
+  }
+ ]
+}

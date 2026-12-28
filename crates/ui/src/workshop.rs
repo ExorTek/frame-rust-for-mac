@@ -11,7 +11,9 @@ use std::collections::BTreeSet;
 #[cfg(windows)]
 use std::ffi::c_void;
 use std::fs;
+use std::hash::{BuildHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -66,7 +68,8 @@ pub fn extract_workshop_id_query(search: &str) -> Option<String> {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkshopQuery {
-    /// Sort mode: `"trend"`, `"toprated"`, `"mostrecent"`, or `"totaluniquesubscribers"`.
+    /// Sort mode: `"trend"`, `"toprated"`, `"mostrecent"`, `"totaluniquesubscribers"`, or `"random"`
+    /// (see [`fetch_workshop_page`]).
     #[serde(default = "default_sort")]
     pub sort: String,
     /// Optional search query text.
@@ -173,14 +176,19 @@ impl Drop for OwnedWinHttp {
     }
 }
 
+/// Last page that is asked for.
+const MAX_BROWSE_PAGES: u32 = 1000;
+
 /// Builds the Steam Community Workshop browse request path for `query`.
 #[must_use]
 pub fn build_workshop_request_path(query: &WorkshopQuery) -> String {
     let sort = match query.sort.as_str() {
+        // Steam has no such order; the pages of this one are taken at random.
+        "random" => "toprated",
         "toprated" | "mostrecent" | "totaluniquesubscribers" | "trend" => query.sort.as_str(),
         _ => "trend",
     };
-    let page = query.page.clamp(1, 1000);
+    let page = query.page.clamp(1, MAX_BROWSE_PAGES);
     let mut path = format!(
         "/workshop/browse/?appid={WE_APP_ID}&browsesort={sort}&section=readytouseitems&actualsort={sort}&p={page}&numperpage=30"
     );
@@ -219,6 +227,9 @@ pub fn build_workshop_request_path(query: &WorkshopQuery) -> String {
 ///
 /// When `query.search` is a direct Workshop ID (e.g. `3493548690`) or Steam Workshop URL, resolves
 /// that exact item directly through Valve's public keyless `GetPublishedFileDetails` endpoint.
+///
+/// With the sort `"random"` each page is one taken at random from the best rated ones, so that the
+/// wallpapers are different each time and still good ones.
 pub fn fetch_workshop_page(
     query: &WorkshopQuery,
     installed_ids: &BTreeSet<String>,
@@ -226,6 +237,107 @@ pub fn fetch_workshop_page(
     if let Some(id) = extract_workshop_id_query(&query.search) {
         return fetch_workshop_item_by_id(&id, query, installed_ids);
     }
+    if query.sort == "random" {
+        return fetch_random_page(query, |query| fetch_browse_page(query, installed_ids));
+    }
+    fetch_browse_page(query, installed_ids)
+}
+
+/// The order in which random pages of one search are shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RandomOrder {
+    /// The search it is for, as the path of its first page.
+    search: String,
+    pages: u32,
+    seed: u64,
+}
+
+impl RandomOrder {
+    /// The page of Steam to show as page `shown`. Goes through all of them before one comes again.
+    fn page(&self, shown: u32) -> u32 {
+        let pages = u64::from(self.pages.max(1));
+        let mut step = (self.seed >> 32) % pages + 1;
+        let shares_a_factor = |mut a: u64, mut b: u64| {
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            a > 1
+        };
+        while shares_a_factor(step, pages) {
+            step += 1;
+        }
+        let first = (self.seed & 0xffff_ffff) % pages;
+        ((first + u64::from(shown.max(1) - 1) * step) % pages) as u32 + 1
+    }
+}
+
+/// `fetch` gets one page in the order of Steam. The first page of a search has to be asked for once
+/// to learn how many there are.
+fn fetch_random_page(
+    query: &WorkshopQuery,
+    fetch: impl Fn(&WorkshopQuery) -> WorkshopPageResult,
+) -> WorkshopPageResult {
+    static LAST: Mutex<Option<RandomOrder>> = Mutex::new(None);
+    let first = WorkshopQuery {
+        page: 1,
+        ..query.clone()
+    };
+    let search = build_workshop_request_path(&first);
+    let known = LAST
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .filter(|order| order.search == search);
+    let mut result = None;
+    let order = match known {
+        Some(order) if query.page > 1 => order,
+        known => {
+            let pages = known.map_or_else(
+                || {
+                    let page = fetch(&first);
+                    let pages = page.total_pages.clamp(1, MAX_BROWSE_PAGES);
+                    result = (page.error.is_some() || pages == 1).then_some(page);
+                    pages
+                },
+                |order| order.pages,
+            );
+            RandomOrder {
+                search,
+                pages,
+                seed: random_seed(),
+            }
+        }
+    };
+    let failed = result.as_ref().is_some_and(|page| page.error.is_some());
+    let mut result = result.unwrap_or_else(|| {
+        fetch(&WorkshopQuery {
+            page: order.page(query.page),
+            ..query.clone()
+        })
+    });
+    result.query = query.clone();
+    result.page = query.page.max(1);
+    result.total_pages = order.pages;
+    // By rating otherwise, the same in each page.
+    result.items.sort_by_cached_key(|item| {
+        let mut hasher = std::hash::DefaultHasher::new();
+        (order.seed, &item.id).hash(&mut hasher);
+        hasher.finish()
+    });
+    if !failed {
+        *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Some(order);
+    }
+    result
+}
+
+fn random_seed() -> u64 {
+    std::hash::RandomState::new().hash_one(0u8)
+}
+
+fn fetch_browse_page(
+    query: &WorkshopQuery,
+    installed_ids: &BTreeSet<String>,
+) -> WorkshopPageResult {
     let req_path = build_workshop_request_path(query);
     match winhttp_https_get(STEAM_HOST, &req_path) {
         Ok(html) => match parse_workshop_html(&html, query, installed_ids) {
@@ -1285,6 +1397,54 @@ mod tests {
         assert_eq!(parsed.items[0].wallpaper_type, "Scene");
         assert_eq!(parsed.items[0].resolution.as_deref(), Some("2560 x 1440"));
         assert!(parsed.items[0].installed);
+    }
+
+    #[test]
+    fn random_pages_go_through_all_before_one_comes_again() {
+        for (pages, seed) in [(1, 7), (6, u64::MAX), (1000, 0x1234_5678_9abc_def0)] {
+            let order = RandomOrder {
+                search: String::new(),
+                pages,
+                seed,
+            };
+            let shown: BTreeSet<u32> = (1..=pages).map(|n| order.page(n)).collect();
+            assert_eq!(shown, (1..=pages).collect());
+        }
+    }
+
+    #[test]
+    fn a_random_search_learns_its_pages_once_and_counts_its_own() {
+        let query = |page| WorkshopQuery {
+            request: 5,
+            sort: "random".to_string(),
+            search: "rain".to_string(),
+            wallpaper_type: String::new(),
+            age_rating: "Everyone".to_string(),
+            required_tags: Vec::new(),
+            hide_anime: false,
+            page,
+        };
+        let asked = std::cell::RefCell::new(Vec::new());
+        let fetch = |q: &WorkshopQuery| {
+            asked.borrow_mut().push(q.page);
+            WorkshopPageResult {
+                query: q.clone(),
+                page: q.page,
+                total_pages: 40,
+                total_count: 1200,
+                items: Vec::new(),
+                error: None,
+            }
+        };
+        for page in 1..=3 {
+            let result = fetch_random_page(&query(page), fetch);
+            assert_eq!((result.page, result.total_pages), (page, 40));
+            assert_eq!((result.query.page, result.query.request), (page, 5));
+        }
+        let asked = asked.into_inner();
+        assert_eq!((asked.len(), asked[0]), (4, 1));
+        assert_eq!(asked[1..].iter().collect::<BTreeSet<_>>().len(), 3);
+        assert!(build_workshop_request_path(&query(3)).contains("browsesort=toprated"));
     }
 
     #[test]

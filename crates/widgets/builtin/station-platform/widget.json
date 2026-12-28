@@ -1,0 +1,529 @@
+{
+ "name": "Platform sign",
+ "description": "The song as the next train: a lit sign with a platform number, and the line it runs along",
+ "category": "media",
+ "set": "Station",
+ "author": "frame-rust",
+ "size": [
+  560,
+  190
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Letters",
+   "default": "#17191b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Plate and train",
+   "default": "#1a4c91"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Face",
+   "default": "#f3f2ec"
+  },
+  {
+   "key": "platform",
+   "type": "number",
+   "label": "Platform",
+   "default": 4,
+   "min": 1,
+   "max": 24,
+   "step": 1
+  },
+  {
+   "key": "arrow",
+   "type": "choice",
+   "label": "Arrow",
+   "default": "right",
+   "options": [
+    "right",
+    "left"
+   ]
+  }
+ ],
+ "palettes": [
+  {
+   "name": "White light",
+   "values": {
+    "text": "#17191b",
+    "back": "#f3f2ec",
+    "accent": "#1a4c91"
+   }
+  },
+  {
+   "name": "Blue light",
+   "values": {
+    "text": "#ffffff",
+    "back": "#17427f",
+    "accent": "#f7c915"
+   }
+  },
+  {
+   "name": "Yellow light",
+   "values": {
+    "text": "#17191b",
+    "back": "#f6cb17",
+    "accent": "#17191b"
+   }
+  },
+  {
+   "name": "Night service",
+   "values": {
+    "text": "#f2f1ea",
+    "back": "#1c1e20",
+    "accent": "#f7c915"
+   }
+  },
+  {
+   "name": "Red line",
+   "values": {
+    "text": "#17191b",
+    "back": "#f3f2ec",
+    "accent": "#b8241d"
+   }
+  },
+  {
+   "name": "Green line",
+   "values": {
+    "text": "#f6f2e0",
+    "back": "#2b5a43",
+    "accent": "#f6f2e0"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 96,
+   "y": 0,
+   "w": 12,
+   "h": 34,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#2c2f32"
+     ],
+     [
+      0.35,
+      "#b4b9bb"
+     ],
+     [
+      0.7,
+      "#666c6f"
+     ],
+     [
+      1,
+      "#25282a"
+     ]
+    ],
+    "angle": 0
+   }
+  },
+  {
+   "type": "rect",
+   "x": 89,
+   "y": 24,
+   "w": 26,
+   "h": 8,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#a3a9ab"
+     ],
+     [
+      1,
+      "#43484b"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 452,
+   "y": 0,
+   "w": 12,
+   "h": 34,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#2c2f32"
+     ],
+     [
+      0.35,
+      "#b4b9bb"
+     ],
+     [
+      0.7,
+      "#666c6f"
+     ],
+     [
+      1,
+      "#25282a"
+     ]
+    ],
+    "angle": 0
+   }
+  },
+  {
+   "type": "rect",
+   "x": 445,
+   "y": 24,
+   "w": 26,
+   "h": 8,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#a3a9ab"
+     ],
+     [
+      1,
+      "#43484b"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 1.5
+  },
+  {
+   "type": "rect",
+   "x": 11.5,
+   "y": 41,
+   "w": 537,
+   "h": 133.65,
+   "fill": "#00000001",
+   "radius": 4,
+   "shadow": "#0000008c",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 6,
+   "y": 30,
+   "w": 548,
+   "h": 146,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#8d9396"
+     ],
+     [
+      0.03,
+      "#5b6164"
+     ],
+     [
+      0.95,
+      "#3d4245"
+     ],
+     [
+      1,
+      "#25282a"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 5
+  },
+  {
+   "type": "rect",
+   "x": 13,
+   "y": 37,
+   "w": 534,
+   "h": 132,
+   "fill": "{settings.back}",
+   "radius": 2
+  },
+  {
+   "type": "rect",
+   "x": 13,
+   "y": 37,
+   "w": 534,
+   "h": 132,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#00000026"
+     ],
+     [
+      0.2,
+      "#ffffff1c"
+     ],
+     [
+      0.34,
+      "#ffffff2b"
+     ],
+     [
+      0.5,
+      "#00000008"
+     ],
+     [
+      0.68,
+      "#ffffff24"
+     ],
+     [
+      1,
+      "#0000002e"
+     ]
+    ],
+    "angle": 90
+   },
+   "radius": 2
+  },
+  {
+   "type": "rect",
+   "x": 23,
+   "y": 47,
+   "w": 112,
+   "h": 112,
+   "fill": "{settings.accent}",
+   "radius": 4
+  },
+  {
+   "type": "text",
+   "x": 27,
+   "y": 34,
+   "w": 104,
+   "h": 126,
+   "text": "{settings.platform:0}",
+   "size": 124,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.back}",
+   "fit": true,
+   "visible": "{media.playing} | !{media.present}",
+   "align": "center"
+  },
+  {
+   "type": "path",
+   "x": 23,
+   "y": 47,
+   "w": 112,
+   "h": 112,
+   "d": "M38 26L88 55L38 84Z",
+   "fill": "{settings.back}",
+   "view": [
+    112,
+    112
+   ],
+   "stroke": "{settings.back}",
+   "stroke_width": 5,
+   "visible": "{media.present} & !{media.playing}"
+  },
+  {
+   "type": "path",
+   "x": 457,
+   "y": 51,
+   "w": 78,
+   "h": 72,
+   "d": "M4 27H50L31 8H46L76 36L46 64H31L50 45H4Z",
+   "fill": "{settings.text}",
+   "view": [
+    80,
+    72
+   ],
+   "visible": "{settings.arrow} = right"
+  },
+  {
+   "type": "path",
+   "x": 457,
+   "y": 51,
+   "w": 78,
+   "h": 72,
+   "d": "M76 27H30L49 8H34L4 36L34 64H49L30 45H76Z",
+   "fill": "{settings.text}",
+   "view": [
+    80,
+    72
+   ],
+   "visible": "{settings.arrow} = left"
+  },
+  {
+   "type": "text",
+   "x": 153,
+   "y": 42,
+   "w": 290,
+   "h": 54,
+   "text": "{media.title}",
+   "size": 42,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "align": "left",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 153,
+   "y": 42,
+   "w": 290,
+   "h": 54,
+   "text": "{word.nothingPlaying}",
+   "size": 46,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "align": "left",
+   "visible": "!{media.present}",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 153,
+   "y": 90,
+   "w": 290,
+   "h": 32,
+   "text": "{media.artist}",
+   "size": 27,
+   "font": "Barlow Condensed",
+   "weight": "medium",
+   "color": "{settings.text}",
+   "align": "left",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "line",
+   "x": 159,
+   "y": 146,
+   "w": 368,
+   "h": 0,
+   "color": "{settings.text}",
+   "width": 5,
+   "opacity": 0.32
+  },
+  {
+   "type": "bar",
+   "x": 159,
+   "y": 143.5,
+   "w": 368,
+   "h": 5,
+   "value": "{media.progress} * 0.87500 + 6.2500",
+   "color": "{settings.accent}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "circle",
+   "x": 153,
+   "y": 140,
+   "w": 12,
+   "h": 12,
+   "fill": "{settings.back}",
+   "stroke": "{settings.text}",
+   "stroke_width": 3,
+   "repeat": {
+    "count": 9,
+    "dx": 46
+   }
+  },
+  {
+   "type": "path",
+   "x": 156,
+   "y": 136,
+   "w": 52,
+   "h": 17,
+   "d": "M3 0H41C46 0 49 5 51 12V17H1V3C1 1 2 0 3 0Z",
+   "fill": "{settings.accent}",
+   "shift": [
+    "{media.progress} * 3.2200",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "path",
+   "x": 156,
+   "y": 136,
+   "w": 52,
+   "h": 17,
+   "d": "M5 3H13V9H5ZM16 3H24V9H16ZM27 3H35V9H27ZM38 3H42C44 4 45.500 6.500 46.500 9H38Z",
+   "fill": "{settings.back}",
+   "shift": [
+    "{media.progress} * 3.2200",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "circle",
+   "x": 163.8,
+   "y": 150.8,
+   "w": 6.4,
+   "h": 6.4,
+   "fill": "{settings.text}",
+   "shift": [
+    "{media.progress} * 3.2200",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "circle",
+   "x": 171.8,
+   "y": 150.8,
+   "w": 6.4,
+   "h": 6.4,
+   "fill": "{settings.text}",
+   "shift": [
+    "{media.progress} * 3.2200",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "circle",
+   "x": 187.8,
+   "y": 150.8,
+   "w": 6.4,
+   "h": 6.4,
+   "fill": "{settings.text}",
+   "shift": [
+    "{media.progress} * 3.2200",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "circle",
+   "x": 195.8,
+   "y": 150.8,
+   "w": 6.4,
+   "h": 6.4,
+   "fill": "{settings.text}",
+   "shift": [
+    "{media.progress} * 3.2200",
+    "0"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 23,
+   "y": 47,
+   "w": 112,
+   "h": 112,
+   "action": "media.toggle",
+   "icon": "none"
+  },
+  {
+   "type": "button",
+   "x": 457,
+   "y": 51,
+   "w": 78,
+   "h": 72,
+   "action": "media.next",
+   "icon": "none"
+  }
+ ]
+}

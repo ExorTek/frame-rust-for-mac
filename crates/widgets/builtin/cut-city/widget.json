@@ -1,0 +1,251 @@
+{
+ "name": "Night city",
+ "description": "Lit storeys that rise and fall with the sound",
+ "category": "media",
+ "set": "Papercut",
+ "author": "frame-rust",
+ "size": [
+  368,
+  250
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#fff6e2"
+  },
+  {
+   "key": "sky",
+   "type": "color",
+   "label": "Sky",
+   "default": "#2a2552"
+  },
+  {
+   "key": "dusk",
+   "type": "color",
+   "label": "Horizon",
+   "default": "#d0607a"
+  },
+  {
+   "key": "lights",
+   "type": "color",
+   "label": "Windows",
+   "default": "#ffcf6b"
+  },
+  {
+   "key": "city",
+   "type": "color",
+   "label": "Houses",
+   "default": "#1a1733"
+  },
+  {
+   "key": "frame",
+   "type": "color",
+   "label": "Frame",
+   "default": "#f6f1e7"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dusk",
+   "values": {
+    "sky": "#2a2552",
+    "dusk": "#d0607a",
+    "lights": "#ffcf6b",
+    "city": "#1a1733"
+   }
+  },
+  {
+   "name": "Harbour",
+   "values": {
+    "sky": "#0e3350",
+    "dusk": "#3f9aa0",
+    "lights": "#ffe9a8",
+    "city": "#0a2236"
+   }
+  },
+  {
+   "name": "Neon",
+   "values": {
+    "sky": "#160f33",
+    "dusk": "#7a2fd0",
+    "lights": "#5cffd1",
+    "city": "#0e0922"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 332,
+   "h": 210,
+   "fill": "#6b6f78",
+   "radius": 8,
+   "shadow": "#0000003a",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 30,
+   "w": 300,
+   "h": 178,
+   "fill": {
+    "from": "{settings.sky}",
+    "to": "{settings.dusk}",
+    "angle": 90
+   },
+   "radius": 0
+  },
+  {
+   "type": "circle",
+   "x": 269,
+   "y": 49,
+   "w": 34,
+   "h": 34,
+   "fill": "#f6efd2"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 84,
+   "w": 300,
+   "h": 140,
+   "d": "M0 104 L0 34 L18 34 L18 18 L36 18 L36 40 L52 40 L52 8 L58 8 L58 0 L62 0 L62 8 L74 8 L74 40 L92 40 L92 24 L116 24 L116 46 L134 46 L134 14 L160 14 L160 38 L176 38 L176 26 L200 26 L200 44 L216 44 L216 6 L240 6 L240 34 L258 34 L258 20 L280 20 L280 42 L300 42 L300 104 Z",
+   "fill": "#00000026",
+   "view": [
+    300,
+    104
+   ]
+  },
+  {
+   "type": "spectrum",
+   "x": 42,
+   "y": 52,
+   "w": 284,
+   "h": 112,
+   "style": "blocks",
+   "bars": 18,
+   "gap": 5,
+   "segment": 5,
+   "color": "{settings.lights}",
+   "off": "#ffffff12"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 118,
+   "w": 300,
+   "h": 104,
+   "d": "M0 104 L0 34 L18 34 L18 18 L36 18 L36 40 L52 40 L52 8 L58 8 L58 0 L62 0 L62 8 L74 8 L74 40 L92 40 L92 24 L116 24 L116 46 L134 46 L134 14 L160 14 L160 38 L176 38 L176 26 L200 26 L200 44 L216 44 L216 6 L240 6 L240 34 L258 34 L258 20 L280 20 L280 42 L300 42 L300 104 Z",
+   "fill": "{settings.city}",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "view": [
+    300,
+    104
+   ]
+  },
+  {
+   "type": "text",
+   "x": 50,
+   "y": 170,
+   "w": 180,
+   "h": 24,
+   "text": "{media.title}",
+   "size": 17,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 50,
+   "y": 188,
+   "w": 180,
+   "h": 18,
+   "text": "{media.artist}",
+   "size": 12.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "opacity": 0.8,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 238,
+   "y": 176,
+   "w": 24,
+   "h": 24,
+   "action": "media.previous",
+   "icon": "previous",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 267,
+   "y": 176,
+   "w": 24,
+   "h": 24,
+   "action": "media.toggle",
+   "icon": "toggle",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "button",
+   "x": 296,
+   "y": 176,
+   "w": 24,
+   "h": 24,
+   "action": "media.next",
+   "icon": "next",
+   "color": "{settings.text}",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "path",
+   "x": 18,
+   "y": 14,
+   "w": 1,
+   "h": 1,
+   "d": "M8 0 L324 0 C328.4 0 332 3.6 332 8 L332 202 C332 206.4 328.4 210 324 210 L8 210 C3.6 210 0 206.4 0 202 L0 8 C0 3.6 3.6 0 8 0 Z M22 16 L310 16 C313.3 16 316 18.7 316 22 L316 188 C316 191.3 313.3 194 310 194 L22 194 C18.7 194 16 191.3 16 188 L16 22 C16 18.7 18.7 16 22 16 Z",
+   "fill": "{settings.frame}",
+   "shadow": "#00000055",
+   "shadow_size": 9,
+   "shadow_drop": 2
+  },
+  {
+   "type": "path",
+   "x": 18,
+   "y": 14,
+   "w": 1,
+   "h": 1,
+   "d": "M8 0 L324 0 C328.4 0 332 3.6 332 8 L332 202 C332 206.4 328.4 210 324 210 L8 210 C3.6 210 0 206.4 0 202 L0 8 C0 3.6 3.6 0 8 0 Z M22 16 L310 16 C313.3 16 316 18.7 316 22 L316 188 C316 191.3 313.3 194 310 194 L22 194 C18.7 194 16 191.3 16 188 L16 22 C16 18.7 18.7 16 22 16 Z",
+   "fill": {
+    "grain": 0.05
+   }
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 332,
+   "h": 210,
+   "radius": 8,
+   "stroke": "#ffffff38"
+  }
+ ]
+}

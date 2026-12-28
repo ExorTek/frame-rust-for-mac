@@ -1,0 +1,140 @@
+{
+  "name": "Masthead",
+  "description": "The day of the week as a magazine's title, with the date small beneath it",
+  "category": "calendar",
+  "set": "Folio",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    600,
+    210
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second colour",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000060"
+    },
+    {
+      "key": "year",
+      "type": "toggle",
+      "label": "Year",
+      "default": true
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White on photograph",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#fbf8f1",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Black plate",
+      "values": {
+        "text": "#16130f",
+        "accent": "#16130f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "Black and masthead red",
+      "values": {
+        "text": "#16130f",
+        "accent": "#b3121f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "White and yellow",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#ffdd2e",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Sepia",
+      "values": {
+        "text": "#3a2417",
+        "accent": "#7d3f1c",
+        "shade": "#fff4dc40"
+      }
+    },
+    {
+      "name": "Winter issue",
+      "values": {
+        "text": "#e4edf4",
+        "accent": "#b9d2e6",
+        "shade": "#0a162460"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": -4,
+      "y": -53.75,
+      "w": 604,
+      "h": 240.95,
+      "text": "{time:dddd}",
+      "size": 158,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "spacing": -5,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 6,
+      "y": 169.49,
+      "w": 480,
+      "h": 35.42,
+      "text": "{time:d MMMM yyyy}",
+      "size": 32,
+      "font": "Times New Roman",
+      "color": "{settings.accent}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{settings.year}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 6,
+      "y": 169.49,
+      "w": 480,
+      "h": 35.42,
+      "text": "{time:d MMMM}",
+      "size": 32,
+      "font": "Times New Roman",
+      "color": "{settings.accent}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "italic": true,
+      "visible": "!{settings.year}",
+      "shadow": "{settings.shade}"
+    }
+  ]
+}

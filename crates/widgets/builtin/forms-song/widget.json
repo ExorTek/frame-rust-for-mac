@@ -1,0 +1,301 @@
+{
+ "name": "Play, pause, stop",
+ "description": "The buttons of a player as a composition",
+ "category": "media",
+ "set": "Forms",
+ "author": "frame-rust",
+ "size": [
+  396,
+  176
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#f1e8d6"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Black",
+   "default": "#17171b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "First",
+   "default": "#d9402b"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Second",
+   "default": "#1f4fa3"
+  },
+  {
+   "key": "third",
+   "type": "color",
+   "label": "Third",
+   "default": "#f2b632"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dessau",
+   "values": {
+    "back": "#f1e8d6",
+    "text": "#17171b",
+    "accent": "#d9402b",
+    "second": "#1f4fa3",
+    "third": "#f2b632"
+   }
+  },
+  {
+   "name": "Weimar",
+   "values": {
+    "back": "#e9e4da",
+    "text": "#22262b",
+    "accent": "#c8553d",
+    "second": "#588b8b",
+    "third": "#ffd5c2"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#1b1c22",
+    "text": "#f3ead9",
+    "accent": "#ff5a3c",
+    "second": "#3f7bd9",
+    "third": "#ffc53d"
+   }
+  },
+  {
+   "name": "Pastel",
+   "values": {
+    "back": "#fdf3ea",
+    "text": "#3a3350",
+    "accent": "#ff8a8a",
+    "second": "#8fb8ff",
+    "third": "#ffd98a"
+   }
+  },
+  {
+   "name": "Olive",
+   "values": {
+    "back": "#efe9d2",
+    "text": "#26301f",
+    "accent": "#c65b2e",
+    "second": "#6b7f3a",
+    "third": "#e3b53f"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 360,
+   "h": 144,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000028",
+   "shadow_size": 9
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 144,
+   "h": 144,
+   "fill": "{settings.text}",
+   "radius": 0
+  },
+  {
+   "type": "circle",
+   "x": 30,
+   "y": 26,
+   "w": 120,
+   "h": 120,
+   "fill": "{settings.third}"
+  },
+  {
+   "type": "image",
+   "x": 30,
+   "y": 26,
+   "w": 120,
+   "h": 120,
+   "source": "{media.cover}",
+   "radius": 60,
+   "duotone": [
+    "{settings.text}",
+    "{settings.third}"
+   ],
+   "visible": "{media.present}"
+  },
+  {
+   "type": "circle",
+   "x": 77,
+   "y": 73,
+   "w": 26,
+   "h": 26,
+   "fill": "{settings.accent}"
+  },
+  {
+   "type": "rect",
+   "x": 306,
+   "y": 14,
+   "w": 72,
+   "h": 72,
+   "fill": "{settings.second}",
+   "radius": 0
+  },
+  {
+   "type": "rect",
+   "x": 306,
+   "y": 86,
+   "w": 72,
+   "h": 72,
+   "fill": "{settings.accent}",
+   "radius": 0
+  },
+  {
+   "type": "path",
+   "x": 162,
+   "y": 158,
+   "w": 1,
+   "h": 1,
+   "d": "M0 -0.1 C0.06 -0.1 0.1 -0.06 0.1 0 C0.1 0.06 0.06 0.1 0 0.1 Z",
+   "fill": "{settings.back}"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "d": "M327 32 L327 68 L358 50 Z",
+   "fill": "{settings.back}",
+   "visible": "!{media.playing}"
+  },
+  {
+   "type": "rect",
+   "x": 326,
+   "y": 33,
+   "w": 11,
+   "h": 34,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "visible": "{media.playing}"
+  },
+  {
+   "type": "rect",
+   "x": 346,
+   "y": 33,
+   "w": 11,
+   "h": 34,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "visible": "{media.playing}"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "d": "M322 104 L322 140 L342 122 Z",
+   "fill": "{settings.back}"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "d": "M342 104 L342 140 L362 122 Z",
+   "fill": "{settings.back}"
+  },
+  {
+   "type": "button",
+   "x": 306,
+   "y": 14,
+   "w": 72,
+   "h": 72,
+   "action": "media.toggle",
+   "icon": "none"
+  },
+  {
+   "type": "button",
+   "x": 306,
+   "y": 86,
+   "w": 72,
+   "h": 72,
+   "action": "media.next",
+   "icon": "none"
+  },
+  {
+   "type": "text",
+   "x": 176,
+   "y": 26,
+   "w": 122,
+   "h": 74,
+   "text": "{media.title}",
+   "size": 25,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "black",
+   "wrap": true,
+   "valign": "top",
+   "line_height": 1.0,
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 176,
+   "y": 104,
+   "w": 122,
+   "h": 24,
+   "text": "{media.artist}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "medium",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 176,
+   "y": 26,
+   "w": 122,
+   "h": 74,
+   "text": "{word.nothingPlaying}",
+   "size": 21,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "wrap": true,
+   "valign": "top",
+   "line_height": 1.05,
+   "visible": "!{media.present}"
+  },
+  {
+   "type": "bar",
+   "x": 176,
+   "y": 138,
+   "w": 116,
+   "h": 8,
+   "value": "{media.progress}",
+   "color": "{settings.accent}",
+   "track": "{settings.text}24"
+  }
+ ]
+}

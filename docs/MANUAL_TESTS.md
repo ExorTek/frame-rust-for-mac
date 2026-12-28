@@ -1100,3 +1100,25 @@ before the release; the Intel half is checked by `cargo xtask ci` (Clippy for
   wallpaper for an image, a video and a scene; turned off or on Quit, the original picture is back.
 - [x] **Lock screen**: with "Match desktop picture" on, the lock screen shows the still (owner,
   2026-12-28, on `main` after PR #60; ADR 0011 finding 7).
+
+## macOS upstream v3.6.0
+
+Sync of upstream v3.6.0 (`0274d8d`, 73 commits) on branch `sync/upstream-v3.6.0`. Taken: the
+shared widget crate (`crates/widgets`, without its Windows host; the widgets tab stays hidden until
+the macOS port), custom rotation time and random Workshop order, sharper Now Playing covers, the
+music shader work, newer puppet clips, the draw order of see-through 3D parts, the pause settings
+code and i18n. Left out: the Windows widget host, portable ZIP updates, sound rules and the
+display change watcher (Windows/Linux only). "Pause while an app is in use" and "Pause all
+displays together" stay hidden; the Repeat button of the Music wallpaper does nothing on macOS yet.
+
+### Checklist
+
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
+  Music wallpaper each start.
+- [ ] **Scenes**: a puppet scene and a 3D scene with see-through parts look as before or better.
+- [ ] **Playlists**: a custom rotation time and random Workshop order change the wallpaper.
+- [ ] **Now Playing**: the cover is sharp; Previous, Play/Pause and Next work.
+- [ ] **Settings**: no widgets tab; the sound rule cards (mute on fullscreen or maximized, resume
+  after) and the Windows-only pause cards are not shown; saving settings keeps every value.
+- [ ] **Pause rules**: a covering window, the lock screen and Low Power Mode still pause.
+- [ ] **Updater**: Settings > Updates & About checks the fork's releases.

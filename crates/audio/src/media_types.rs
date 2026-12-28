@@ -11,6 +11,10 @@ pub enum MediaTransportCommand {
     PlayPause,
     /// Skip to the next track.
     Next,
+    /// Toggle native auto-repeat track mode (`Track` when `true`, `None` when `false`).
+    SetRepeat(bool),
+    /// Seek the active track back to `0:00` (used for reliable looping in browsers).
+    SeekToStart,
 }
 
 /// Returns `true` when `source_app_id` looks like a desktop web browser (e.g. Brave, Chrome, Edge).

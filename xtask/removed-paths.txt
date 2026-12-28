@@ -73,3 +73,18 @@ crates/ui/src/window.rs
 # web: Windows and Linux only
 crates/web/src/host.rs
 crates/web/src/media_host.rs
+
+# Upstream v3.6.0: Windows-only parts (the widget host is ported to macOS separately)
+CODE_SIGNING_POLICY.md
+docs/BUILDING.md
+docs/PERFORMANCE.md
+crates/widgets/src/win/**
+crates/ui/src/app_widgets.rs
+crates/ui/src/app_displays.rs
+crates/ui/src/portable.rs
+crates/tools/src/widgets.rs
+crates/tools/src/sound_rules.rs
+docs/assets/button-linux.svg
+docs/assets/button-windows.svg
+docs/assets/library.webp
+docs/assets/widgets.webp

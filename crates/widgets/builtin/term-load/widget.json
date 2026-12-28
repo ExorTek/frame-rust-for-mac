@@ -1,0 +1,497 @@
+{
+  "name": "Load bars",
+  "description": "How busy the computer is, in bars twenty characters long",
+  "category": "system",
+  "set": "Terminal",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    216,
+    304
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#ebdbb2"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Headings",
+      "default": "#fabd2f"
+    },
+    {
+      "key": "second",
+      "type": "color",
+      "label": "Bars",
+      "default": "#a7c4b8"
+    },
+    {
+      "key": "muted",
+      "type": "color",
+      "label": "Dim letters",
+      "default": "#a89984"
+    },
+    {
+      "key": "alert",
+      "type": "color",
+      "label": "High load",
+      "default": "#fb4934"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Letter shadow",
+      "default": "#000000c0"
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Background",
+      "default": "#00000000"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "DM Mono"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Warm dark",
+      "values": {
+        "text": "#ebdbb2",
+        "accent": "#fabd2f",
+        "second": "#a7c4b8",
+        "muted": "#a89984",
+        "alert": "#fb4934",
+        "shade": "#000000c0",
+        "back": "#00000000"
+      }
+    },
+    {
+      "name": "Cold north",
+      "values": {
+        "text": "#e5e9f0",
+        "accent": "#88c0d0",
+        "second": "#a3be8c",
+        "muted": "#8f9bb3",
+        "alert": "#d57780",
+        "shade": "#000000c0",
+        "back": "#00000000"
+      }
+    },
+    {
+      "name": "Amber tube",
+      "values": {
+        "text": "#ffb347",
+        "accent": "#ffe0a3",
+        "second": "#ffb347",
+        "muted": "#b97a22",
+        "alert": "#ff6a3d",
+        "shade": "#000000c0",
+        "back": "#00000000"
+      }
+    },
+    {
+      "name": "Ink, no screen",
+      "values": {
+        "text": "#1d2021",
+        "accent": "#8f3f00",
+        "second": "#17506b",
+        "muted": "#5b5650",
+        "alert": "#9d0006",
+        "shade": "#ffffff50",
+        "back": "#00000000"
+      }
+    },
+    {
+      "name": "Warm screen",
+      "values": {
+        "text": "#ebdbb2",
+        "accent": "#fabd2f",
+        "second": "#83a598",
+        "muted": "#928374",
+        "alert": "#fb4934",
+        "shade": "#00000000",
+        "back": "#282828"
+      }
+    },
+    {
+      "name": "Paper light",
+      "values": {
+        "text": "#3c3836",
+        "accent": "#a05a00",
+        "second": "#076678",
+        "muted": "#847765",
+        "alert": "#9d0006",
+        "shade": "#00000000",
+        "back": "#fbf1c7"
+      }
+    },
+    {
+      "name": "Deep blue",
+      "values": {
+        "text": "#93a1a1",
+        "accent": "#d0a215",
+        "second": "#2aa198",
+        "muted": "#657b83",
+        "alert": "#dc322f",
+        "shade": "#00000000",
+        "back": "#002b36"
+      }
+    },
+    {
+      "name": "Old console",
+      "values": {
+        "text": "#d6d6d6",
+        "accent": "#ffffff",
+        "second": "#5fb0e8",
+        "muted": "#8c8c8c",
+        "alert": "#e74856",
+        "shade": "#00000000",
+        "back": "#0c0c0c"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 216,
+      "h": 304,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 19,
+      "w": 138,
+      "h": 25,
+      "text": "{word.processor}",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 150,
+      "y": 19,
+      "w": 48,
+      "h": 25,
+      "text": "{cpu.usage:0}%",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 38,
+      "w": 183,
+      "h": 25,
+      "text": "{cpu.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.second}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{cpu.usage} < 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 38,
+      "w": 183,
+      "h": 25,
+      "text": "{cpu.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.alert}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{cpu.usage} >= 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 76,
+      "w": 138,
+      "h": 25,
+      "text": "{word.memory}",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 150,
+      "y": 76,
+      "w": 48,
+      "h": 25,
+      "text": "{memory.usage:0}%",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 95,
+      "w": 183,
+      "h": 25,
+      "text": "{memory.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.second}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{memory.usage} < 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 95,
+      "w": 183,
+      "h": 25,
+      "text": "{memory.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.alert}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{memory.usage} >= 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 133,
+      "w": 138,
+      "h": 25,
+      "text": "{word.graphics}",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 150,
+      "y": 133,
+      "w": 48,
+      "h": 25,
+      "text": "{gpu.usage:0}%",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 152,
+      "w": 183,
+      "h": 25,
+      "text": "{gpu.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.second}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{gpu.usage} < 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 152,
+      "w": 183,
+      "h": 25,
+      "text": "{gpu.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.alert}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{gpu.usage} >= 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 190,
+      "w": 138,
+      "h": 25,
+      "text": "{word.disk}",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 150,
+      "y": 190,
+      "w": 48,
+      "h": 25,
+      "text": "{disk.usage:0}%",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 209,
+      "w": 183,
+      "h": 25,
+      "text": "{disk.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.second}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{disk.usage} < 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 209,
+      "w": 183,
+      "h": 25,
+      "text": "{disk.usage:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.alert}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{disk.usage} >= 90"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 247,
+      "w": 138,
+      "h": 25,
+      "text": "{word.battery}",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 266,
+      "w": 183,
+      "h": 25,
+      "text": "{word.noBattery}",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.muted}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "!{battery.present}"
+    },
+    {
+      "type": "text",
+      "x": 150,
+      "y": 247,
+      "w": 48,
+      "h": 25,
+      "text": "{battery.level:0}%",
+      "size": 15,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{battery.present}"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 266,
+      "w": 183,
+      "h": 25,
+      "text": "{battery.level:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.second}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{battery.present} & {battery.level} > 15"
+    },
+    {
+      "type": "text",
+      "x": 18,
+      "y": 266,
+      "w": 183,
+      "h": 25,
+      "text": "{battery.level:bar20}",
+      "size": 15,
+      "font": "Courier New",
+      "color": "{settings.alert}",
+      "align": "left",
+      "valign": "top",
+      "line_height": 1.2667,
+      "shadow": "{settings.shade}",
+      "visible": "{battery.present} & {battery.level} <= 15"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 //! Typed JSON IPC protocol and ViewModel serializers bridging the Rust backend
 //! (`frame-scene`, `frame-desktop-host`, `WallpaperSupervisor`) and the WebView2 UI.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use frame_desktop_host::MonitorInfo;
@@ -22,12 +22,95 @@ use crate::window::WindowsAccentPalette;
 use crate::workshop::WorkshopQuery;
 use crate::workshop::detect_workshop_dir;
 
+/// What to change of a widget on the desktop; what is absent stays.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct WidgetChange {
+    /// Settings to set, by key.
+    pub settings: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    /// Back to the widget's own defaults.
+    pub reset_settings: bool,
+    pub scale: Option<f32>,
+    pub locked: Option<bool>,
+    pub topmost: Option<bool>,
+    pub enabled: Option<bool>,
+    pub opacity: Option<f32>,
+    pub click_through: Option<bool>,
+    /// `stay`, `fade` or `hide`, while the pointer is over it.
+    pub hover: Option<String>,
+}
+
 /// Incoming JSON message sent from `app.js` via `window.ipc.postMessage(...)`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "cmd", rename_all = "camelCase")]
 pub enum UiRequest {
     /// Initial hydration request once the DOM has mounted.
     Bootstrap,
+    /// The Widgets tab asks for the gallery and what is on the desktop.
+    WidgetsState,
+    /// Put widgets of the library on a screen.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetsAdd {
+        widgets: Vec<String>,
+        monitor: Option<String>,
+    },
+    /// Change all of them at once.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetsChange {
+        #[serde(flatten)]
+        change: WidgetChange,
+    },
+    /// Another design in a widget's place.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetSwap {
+        id: String,
+        widget: String,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetDuplicate {
+        id: String,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetMove {
+        id: String,
+        monitor: String,
+        x: f32,
+        y: f32,
+    },
+    /// Keep the desktop as it is under a name, go back to one, or forget it.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetLayoutSave {
+        name: String,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetLayoutLoad {
+        name: String,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetLayoutRemove {
+        name: String,
+    },
+    /// Change a widget on the desktop.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetChange {
+        id: String,
+        #[serde(flatten)]
+        change: WidgetChange,
+    },
+    #[cfg_attr(not(windows), allow(dead_code))]
+    WidgetRemove {
+        id: String,
+    },
+    /// Undo a removal: the widget and its place as they were sent to the window.
+    #[cfg(windows)]
+    WidgetRestore {
+        instance: Box<frame_widgets::config::Instance>,
+        place: Option<frame_widgets::config::Place>,
+    },
+    /// Line the widgets up again.
+    WidgetsArrange,
+    WidgetsOpenFolder,
     /// Persist and apply the selected UI language immediately.
     SetLanguage {
         /// Language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, or `"ru"`).
@@ -177,6 +260,14 @@ pub enum UiRequest {
         #[serde(default)]
         change_on_start: Option<bool>,
     },
+    /// Change how long one wallpaper may stay on an OLED display.
+    #[serde(rename_all = "camelCase")]
+    SaveOledCare {
+        enabled: bool,
+        max_minutes: u32,
+        /// Device names of the displays that are not OLED.
+        excluded_displays: BTreeSet<String>,
+    },
     /// Persist the user's own keyboard shortcuts.
     SaveShortcuts {
         /// All of them.
@@ -282,6 +373,21 @@ pub enum UiRequest {
         /// Automatically mute wallpaper audio when another application plays audio.
         #[serde(default)]
         mute_on_other_audio: Option<bool>,
+        /// Mute wallpaper audio while a fullscreen application is open on any monitor.
+        #[serde(default)]
+        mute_on_fullscreen: Option<bool>,
+        /// Mute wallpaper audio while a maximized window is open on any monitor.
+        #[serde(default)]
+        mute_on_maximized: Option<bool>,
+        /// Pause while any application has the focus.
+        #[serde(default)]
+        pause_on_focus: Option<bool>,
+        /// Pause every display with the one a window covers.
+        #[serde(default)]
+        pause_all_displays: Option<bool>,
+        /// Play again after this many minutes without sound from any application (`0` = never).
+        #[serde(default)]
+        resume_audio_minutes: Option<u32>,
         /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, or `"span"`).
         #[serde(default)]
         display_mode: Option<String>,
@@ -964,6 +1070,15 @@ pub struct UiSettingsDto {
     pub smooth_transition: bool,
     /// Automatically mute wallpaper audio when another app is playing sound.
     pub mute_on_other_audio: bool,
+    /// Mute wallpaper audio while a fullscreen application is open on any monitor.
+    pub mute_on_fullscreen: bool,
+    /// Mute wallpaper audio while a maximized window is open on any monitor.
+    pub mute_on_maximized: bool,
+    /// Pause while any application has the focus.
+    pub pause_on_focus: bool,
+    /// Pause every display with the one a window covers.
+    pub pause_all_displays: bool,
+    pub resume_audio_minutes: u32,
     /// Multi-monitor layout mode (`"per_monitor"`, `"clone"`, `"span"`).
     pub display_mode: String,
     /// Persistent default target monitor scope (`"default"` or e.g. `\\.\DISPLAY1`).
@@ -984,6 +1099,8 @@ pub struct UiSettingsDto {
     pub active_playlist_id: Option<String>,
     /// Optional per-display playlist and interval overrides (#78).
     pub monitor_playlists: BTreeMap<String, MonitorPlaylistConfig>,
+    /// Longest time one wallpaper stays on an OLED display.
+    pub oled_care: frame_scene::OledCare,
     /// Number of wallpapers currently hidden from the Installed library (#77).
     pub hidden_count: usize,
     /// Prefer discrete/high-performance GPU.
@@ -1052,6 +1169,11 @@ impl From<&AppSettings> for UiSettingsDto {
             wallpaper_cache: s.wallpaper_cache,
             smooth_transition: s.smooth_transition,
             mute_on_other_audio: s.mute_on_other_audio,
+            mute_on_fullscreen: s.mute_on_fullscreen,
+            mute_on_maximized: s.mute_on_maximized,
+            pause_on_focus: s.pause_on_focus,
+            pause_all_displays: s.pause_all_displays,
+            resume_audio_minutes: s.resume_audio_minutes,
             display_mode: s.display_mode.clone(),
             default_monitor: s.resolved_default_monitor().to_string(),
             global_hotkeys_enabled: s.global_hotkeys_enabled,
@@ -1062,6 +1184,7 @@ impl From<&AppSettings> for UiSettingsDto {
             hide_foldered_in_all: s.hide_foldered_in_all,
             active_playlist_id: s.active_playlist_id.clone(),
             monitor_playlists: s.monitor_playlists.clone(),
+            oled_care: s.oled_care.clone(),
             hidden_count: s.hidden_wallpapers.len(),
             high_perf_gpu: s.high_perf_gpu,
             single_decode_clone: s.single_decode_clone,

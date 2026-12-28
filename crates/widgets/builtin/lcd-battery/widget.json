@@ -1,0 +1,301 @@
+{
+  "name": "Charge",
+  "description": "Battery as five blocks and a number",
+  "category": "system",
+  "set": "LCD",
+  "author": "frame-rust",
+  "size": [
+    190,
+    86
+  ],
+  "settings": [
+    {
+      "key": "ink",
+      "type": "color",
+      "label": "Segments",
+      "default": "#1f2a1c"
+    },
+    {
+      "key": "glass",
+      "type": "color",
+      "label": "Glass",
+      "default": "#a9b59a"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Grey glass",
+      "values": {
+        "ink": "#1f2a1c",
+        "glass": "#a9b59a"
+      }
+    },
+    {
+      "name": "Backlight",
+      "values": {
+        "ink": "#0c2b3a",
+        "glass": "#5fd0e8"
+      }
+    },
+    {
+      "name": "Amber",
+      "values": {
+        "ink": "#3a1d00",
+        "glass": "#f0a030"
+      }
+    },
+    {
+      "name": "Negative",
+      "values": {
+        "ink": "#cfe3d2",
+        "glass": "#1a221d"
+      }
+    },
+    {
+      "name": "Red lamps",
+      "values": {
+        "ink": "#ff3b2b",
+        "glass": "#1a0807"
+      }
+    },
+    {
+      "name": "Green lamps",
+      "values": {
+        "ink": "#5dff7a",
+        "glass": "#07170b"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 190,
+      "h": 86,
+      "radius": 14,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#3a3d42"
+          ],
+          [
+            0.08,
+            "#2a2c30"
+          ],
+          [
+            1,
+            "#1b1c1f"
+          ]
+        ],
+        "angle": 90
+      },
+      "stroke": "#00000080"
+    },
+    {
+      "type": "rect",
+      "x": 1,
+      "y": 1,
+      "w": 188,
+      "h": 84,
+      "radius": 13,
+      "stroke": {
+        "from": "#ffffff38",
+        "to": "#ffffff05",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 12,
+      "y": 12,
+      "w": 166,
+      "h": 62,
+      "radius": 5,
+      "fill": "{settings.glass}",
+      "stroke": "#00000099",
+      "stroke_width": 2
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 162,
+      "h": 10,
+      "fill": {
+        "from": "#00000038",
+        "to": "#00000000",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 4,
+      "h": 58,
+      "fill": {
+        "from": "#00000022",
+        "to": "#00000000",
+        "angle": 0
+      }
+    },
+    {
+      "type": "rect",
+      "x": 25,
+      "y": 27,
+      "w": 76,
+      "h": 32,
+      "radius": 3,
+      "stroke": "{settings.ink}e0",
+      "stroke_width": 2.4
+    },
+    {
+      "type": "rect",
+      "x": 102,
+      "y": 36,
+      "w": 5,
+      "h": 14,
+      "fill": "{settings.ink}e0"
+    },
+    {
+      "type": "rect",
+      "x": 30.0,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}14"
+    },
+    {
+      "type": "rect",
+      "x": 43.6,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}14"
+    },
+    {
+      "type": "rect",
+      "x": 57.2,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}14"
+    },
+    {
+      "type": "rect",
+      "x": 70.8,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}14"
+    },
+    {
+      "type": "rect",
+      "x": 84.4,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}14"
+    },
+    {
+      "type": "rect",
+      "x": 30.0,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}e0",
+      "visible": "{battery.present} & {battery.level} > 0"
+    },
+    {
+      "type": "rect",
+      "x": 43.6,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}e0",
+      "visible": "{battery.present} & {battery.level} > 20"
+    },
+    {
+      "type": "rect",
+      "x": 57.2,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}e0",
+      "visible": "{battery.present} & {battery.level} > 40"
+    },
+    {
+      "type": "rect",
+      "x": 70.8,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}e0",
+      "visible": "{battery.present} & {battery.level} > 60"
+    },
+    {
+      "type": "rect",
+      "x": 84.4,
+      "y": 32,
+      "w": 11,
+      "h": 22,
+      "fill": "{settings.ink}e0",
+      "visible": "{battery.present} & {battery.level} > 80"
+    },
+    {
+      "type": "symbol",
+      "x": 53,
+      "y": 33,
+      "w": 20,
+      "h": 20,
+      "name": "bolt",
+      "color": "{settings.glass}",
+      "filled": true,
+      "visible": "{battery.present} & {battery.charging}"
+    },
+    {
+      "type": "text",
+      "x": 108,
+      "y": 28,
+      "w": 56,
+      "h": 32,
+      "text": "188",
+      "size": 24,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "right",
+      "visible": "{battery.present}"
+    },
+    {
+      "type": "text",
+      "x": 108,
+      "y": 28,
+      "w": 56,
+      "h": 32,
+      "text": "{battery.level:0}",
+      "size": 24,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right",
+      "visible": "{battery.present}"
+    },
+    {
+      "type": "text",
+      "x": 108,
+      "y": 28,
+      "w": 56,
+      "h": 32,
+      "text": "---",
+      "size": 24,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right",
+      "visible": "!{battery.present}"
+    }
+  ]
+}

@@ -1,0 +1,1612 @@
+{
+ "name": "Loads on beams",
+ "description": "Processor, memory and disk as beams with their lengths marked",
+ "category": "system",
+ "set": "Blueprint",
+ "author": "frame-rust",
+ "size": [
+  346,
+  320
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#1b4b8a"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Lines",
+   "default": "#e9f1fb"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Marks",
+   "default": "#ffd45e"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Blueprint",
+   "values": {
+    "back": "#1b4b8a",
+    "text": "#e9f1fb",
+    "accent": "#ffd45e"
+   }
+  },
+  {
+   "name": "Tracing",
+   "values": {
+    "back": "#ece6d8",
+    "text": "#2b3440",
+    "accent": "#c8432e"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#15181d",
+    "text": "#cfd8e3",
+    "accent": "#5fd4a8"
+   }
+  },
+  {
+   "name": "Sepia",
+   "values": {
+    "back": "#6b3f22",
+    "text": "#f6e6cf",
+    "accent": "#ffbf69"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 310,
+   "h": 284,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000030",
+   "shadow_size": 10
+  },
+  {
+   "type": "line",
+   "x": 30,
+   "y": 14,
+   "w": 0,
+   "h": 284,
+   "color": "{settings.text}14",
+   "width": 0.8,
+   "repeat": {
+    "count": 24,
+    "dx": 12
+   }
+  },
+  {
+   "type": "line",
+   "x": 18,
+   "y": 26,
+   "w": 310,
+   "h": 0,
+   "color": "{settings.text}14",
+   "width": 0.8,
+   "repeat": {
+    "count": 22,
+    "dy": 12
+   }
+  },
+  {
+   "type": "line",
+   "x": 78,
+   "y": 14,
+   "w": 0,
+   "h": 284,
+   "color": "{settings.text}22",
+   "width": 0.8,
+   "repeat": {
+    "count": 4,
+    "dx": 60
+   }
+  },
+  {
+   "type": "line",
+   "x": 18,
+   "y": 74,
+   "w": 310,
+   "h": 0,
+   "color": "{settings.text}22",
+   "width": 0.8,
+   "repeat": {
+    "count": 4,
+    "dy": 60
+   }
+  },
+  {
+   "type": "rect",
+   "x": 24,
+   "y": 20,
+   "w": 298,
+   "h": 272,
+   "radius": 0,
+   "stroke": "{settings.text}cc",
+   "stroke_width": 1.2
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 310,
+   "h": 284,
+   "fill": {
+    "grain": 0.035
+   },
+   "radius": 0
+  },
+  {
+   "type": "text",
+   "x": 34,
+   "y": 28,
+   "w": 150,
+   "h": 16,
+   "text": "{word.processor}",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left",
+   "uppercase": true,
+   "fit": true
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 50,
+   "w": 230,
+   "h": 26,
+   "radius": 0,
+   "stroke": "{settings.text}b0",
+   "stroke_width": 0.8,
+   "dash": [
+    5,
+    3
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 50,
+   "w": 230,
+   "h": 26,
+   "value": "{cpu.usage}",
+   "color": "{settings.text}2b"
+  },
+  {
+   "type": "line",
+   "x": 34.0,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 3.3"
+  },
+  {
+   "type": "line",
+   "x": 41.6,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 6.6"
+  },
+  {
+   "type": "line",
+   "x": 49.2,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 9.9"
+  },
+  {
+   "type": "line",
+   "x": 56.8,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 13.2"
+  },
+  {
+   "type": "line",
+   "x": 64.4,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 16.5"
+  },
+  {
+   "type": "line",
+   "x": 72.0,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 19.8"
+  },
+  {
+   "type": "line",
+   "x": 79.6,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 23.1"
+  },
+  {
+   "type": "line",
+   "x": 87.2,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 26.4"
+  },
+  {
+   "type": "line",
+   "x": 94.8,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 29.7"
+  },
+  {
+   "type": "line",
+   "x": 102.4,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 33.0"
+  },
+  {
+   "type": "line",
+   "x": 110.0,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 36.3"
+  },
+  {
+   "type": "line",
+   "x": 117.6,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 39.6"
+  },
+  {
+   "type": "line",
+   "x": 125.2,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 42.9"
+  },
+  {
+   "type": "line",
+   "x": 132.8,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 46.2"
+  },
+  {
+   "type": "line",
+   "x": 140.4,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 49.5"
+  },
+  {
+   "type": "line",
+   "x": 148.0,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 52.8"
+  },
+  {
+   "type": "line",
+   "x": 155.6,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 56.1"
+  },
+  {
+   "type": "line",
+   "x": 163.2,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 59.4"
+  },
+  {
+   "type": "line",
+   "x": 170.8,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 62.7"
+  },
+  {
+   "type": "line",
+   "x": 178.4,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 66.0"
+  },
+  {
+   "type": "line",
+   "x": 186.0,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 69.3"
+  },
+  {
+   "type": "line",
+   "x": 193.6,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 72.6"
+  },
+  {
+   "type": "line",
+   "x": 201.2,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 75.9"
+  },
+  {
+   "type": "line",
+   "x": 208.8,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 79.2"
+  },
+  {
+   "type": "line",
+   "x": 216.4,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 82.5"
+  },
+  {
+   "type": "line",
+   "x": 224.0,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 85.8"
+  },
+  {
+   "type": "line",
+   "x": 231.6,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 89.1"
+  },
+  {
+   "type": "line",
+   "x": 239.2,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 92.4"
+  },
+  {
+   "type": "line",
+   "x": 246.8,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 95.7"
+  },
+  {
+   "type": "line",
+   "x": 254.4,
+   "y": 76,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{cpu.usage} > 99.0"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 50,
+   "w": 0,
+   "h": 26,
+   "color": "{settings.text}",
+   "width": 2
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 50,
+   "w": 0,
+   "h": 26,
+   "color": "{settings.text}",
+   "width": 2,
+   "shift": [
+    "{cpu.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 49.2,
+   "w": 230,
+   "h": 1.8,
+   "value": "{cpu.usage}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 75,
+   "w": 230,
+   "h": 1.8,
+   "value": "{cpu.usage}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 80,
+   "w": 0,
+   "h": 14,
+   "color": "{settings.text}b0",
+   "width": 0.8
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 80,
+   "w": 0,
+   "h": 14,
+   "color": "{settings.text}b0",
+   "width": 0.8,
+   "shift": [
+    "{cpu.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 88.6,
+   "w": 230,
+   "h": 0.9,
+   "value": "{cpu.usage}",
+   "color": "{settings.text}b0"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 89,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L8 -2.4 L8 2.4 Z",
+   "fill": "{settings.text}b0",
+   "rotate": 0,
+   "pivot": [
+    34,
+    89
+   ]
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 89,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L8 -2.4 L8 2.4 Z",
+   "fill": "{settings.text}b0",
+   "rotate": 180,
+   "pivot": [
+    34,
+    89
+   ],
+   "shift": [
+    "{cpu.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "text",
+   "x": 272,
+   "y": 54,
+   "w": 46,
+   "h": 16,
+   "text": "{cpu.usage:0}%",
+   "size": 14,
+   "font": "DM Mono",
+   "color": "{settings.accent}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 272,
+   "y": 81,
+   "w": 46,
+   "h": 16,
+   "text": "A-A",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 34,
+   "y": 104,
+   "w": 150,
+   "h": 16,
+   "text": "{word.memory}",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left",
+   "uppercase": true,
+   "fit": true
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 126,
+   "w": 230,
+   "h": 26,
+   "radius": 0,
+   "stroke": "{settings.text}b0",
+   "stroke_width": 0.8,
+   "dash": [
+    5,
+    3
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 126,
+   "w": 230,
+   "h": 26,
+   "value": "{memory.usage}",
+   "color": "{settings.text}2b"
+  },
+  {
+   "type": "line",
+   "x": 34.0,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 3.3"
+  },
+  {
+   "type": "line",
+   "x": 41.6,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 6.6"
+  },
+  {
+   "type": "line",
+   "x": 49.2,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 9.9"
+  },
+  {
+   "type": "line",
+   "x": 56.8,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 13.2"
+  },
+  {
+   "type": "line",
+   "x": 64.4,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 16.5"
+  },
+  {
+   "type": "line",
+   "x": 72.0,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 19.8"
+  },
+  {
+   "type": "line",
+   "x": 79.6,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 23.1"
+  },
+  {
+   "type": "line",
+   "x": 87.2,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 26.4"
+  },
+  {
+   "type": "line",
+   "x": 94.8,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 29.7"
+  },
+  {
+   "type": "line",
+   "x": 102.4,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 33.0"
+  },
+  {
+   "type": "line",
+   "x": 110.0,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 36.3"
+  },
+  {
+   "type": "line",
+   "x": 117.6,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 39.6"
+  },
+  {
+   "type": "line",
+   "x": 125.2,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 42.9"
+  },
+  {
+   "type": "line",
+   "x": 132.8,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 46.2"
+  },
+  {
+   "type": "line",
+   "x": 140.4,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 49.5"
+  },
+  {
+   "type": "line",
+   "x": 148.0,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 52.8"
+  },
+  {
+   "type": "line",
+   "x": 155.6,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 56.1"
+  },
+  {
+   "type": "line",
+   "x": 163.2,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 59.4"
+  },
+  {
+   "type": "line",
+   "x": 170.8,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 62.7"
+  },
+  {
+   "type": "line",
+   "x": 178.4,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 66.0"
+  },
+  {
+   "type": "line",
+   "x": 186.0,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 69.3"
+  },
+  {
+   "type": "line",
+   "x": 193.6,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 72.6"
+  },
+  {
+   "type": "line",
+   "x": 201.2,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 75.9"
+  },
+  {
+   "type": "line",
+   "x": 208.8,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 79.2"
+  },
+  {
+   "type": "line",
+   "x": 216.4,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 82.5"
+  },
+  {
+   "type": "line",
+   "x": 224.0,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 85.8"
+  },
+  {
+   "type": "line",
+   "x": 231.6,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 89.1"
+  },
+  {
+   "type": "line",
+   "x": 239.2,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 92.4"
+  },
+  {
+   "type": "line",
+   "x": 246.8,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 95.7"
+  },
+  {
+   "type": "line",
+   "x": 254.4,
+   "y": 152,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{memory.usage} > 99.0"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 126,
+   "w": 0,
+   "h": 26,
+   "color": "{settings.text}",
+   "width": 2
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 126,
+   "w": 0,
+   "h": 26,
+   "color": "{settings.text}",
+   "width": 2,
+   "shift": [
+    "{memory.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 125.2,
+   "w": 230,
+   "h": 1.8,
+   "value": "{memory.usage}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 151,
+   "w": 230,
+   "h": 1.8,
+   "value": "{memory.usage}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 156,
+   "w": 0,
+   "h": 14,
+   "color": "{settings.text}b0",
+   "width": 0.8
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 156,
+   "w": 0,
+   "h": 14,
+   "color": "{settings.text}b0",
+   "width": 0.8,
+   "shift": [
+    "{memory.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 164.6,
+   "w": 230,
+   "h": 0.9,
+   "value": "{memory.usage}",
+   "color": "{settings.text}b0"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 165,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L8 -2.4 L8 2.4 Z",
+   "fill": "{settings.text}b0",
+   "rotate": 0,
+   "pivot": [
+    34,
+    165
+   ]
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 165,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L8 -2.4 L8 2.4 Z",
+   "fill": "{settings.text}b0",
+   "rotate": 180,
+   "pivot": [
+    34,
+    165
+   ],
+   "shift": [
+    "{memory.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "text",
+   "x": 272,
+   "y": 130,
+   "w": 46,
+   "h": 16,
+   "text": "{memory.usage:0}%",
+   "size": 14,
+   "font": "DM Mono",
+   "color": "{settings.accent}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 272,
+   "y": 157,
+   "w": 46,
+   "h": 16,
+   "text": "B-B",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 34,
+   "y": 180,
+   "w": 150,
+   "h": 16,
+   "text": "{word.disk}",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left",
+   "uppercase": true,
+   "fit": true
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 202,
+   "w": 230,
+   "h": 26,
+   "radius": 0,
+   "stroke": "{settings.text}b0",
+   "stroke_width": 0.8,
+   "dash": [
+    5,
+    3
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 202,
+   "w": 230,
+   "h": 26,
+   "value": "{disk.usage}",
+   "color": "{settings.text}2b"
+  },
+  {
+   "type": "line",
+   "x": 34.0,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 3.3"
+  },
+  {
+   "type": "line",
+   "x": 41.6,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 6.6"
+  },
+  {
+   "type": "line",
+   "x": 49.2,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 9.9"
+  },
+  {
+   "type": "line",
+   "x": 56.8,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 13.2"
+  },
+  {
+   "type": "line",
+   "x": 64.4,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 16.5"
+  },
+  {
+   "type": "line",
+   "x": 72.0,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 19.8"
+  },
+  {
+   "type": "line",
+   "x": 79.6,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 23.1"
+  },
+  {
+   "type": "line",
+   "x": 87.2,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 26.4"
+  },
+  {
+   "type": "line",
+   "x": 94.8,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 29.7"
+  },
+  {
+   "type": "line",
+   "x": 102.4,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 33.0"
+  },
+  {
+   "type": "line",
+   "x": 110.0,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 36.3"
+  },
+  {
+   "type": "line",
+   "x": 117.6,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 39.6"
+  },
+  {
+   "type": "line",
+   "x": 125.2,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 42.9"
+  },
+  {
+   "type": "line",
+   "x": 132.8,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 46.2"
+  },
+  {
+   "type": "line",
+   "x": 140.4,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 49.5"
+  },
+  {
+   "type": "line",
+   "x": 148.0,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 52.8"
+  },
+  {
+   "type": "line",
+   "x": 155.6,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 56.1"
+  },
+  {
+   "type": "line",
+   "x": 163.2,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 59.4"
+  },
+  {
+   "type": "line",
+   "x": 170.8,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 62.7"
+  },
+  {
+   "type": "line",
+   "x": 178.4,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 66.0"
+  },
+  {
+   "type": "line",
+   "x": 186.0,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 69.3"
+  },
+  {
+   "type": "line",
+   "x": 193.6,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 72.6"
+  },
+  {
+   "type": "line",
+   "x": 201.2,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 75.9"
+  },
+  {
+   "type": "line",
+   "x": 208.8,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 79.2"
+  },
+  {
+   "type": "line",
+   "x": 216.4,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 82.5"
+  },
+  {
+   "type": "line",
+   "x": 224.0,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 85.8"
+  },
+  {
+   "type": "line",
+   "x": 231.6,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 89.1"
+  },
+  {
+   "type": "line",
+   "x": 239.2,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 92.4"
+  },
+  {
+   "type": "line",
+   "x": 246.8,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 95.7"
+  },
+  {
+   "type": "line",
+   "x": 254.4,
+   "y": 228,
+   "w": 0.01,
+   "h": -26,
+   "color": "{settings.text}60",
+   "width": 0.8,
+   "visible": "{disk.usage} > 99.0"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 202,
+   "w": 0,
+   "h": 26,
+   "color": "{settings.text}",
+   "width": 2
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 202,
+   "w": 0,
+   "h": 26,
+   "color": "{settings.text}",
+   "width": 2,
+   "shift": [
+    "{disk.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 201.2,
+   "w": 230,
+   "h": 1.8,
+   "value": "{disk.usage}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 227,
+   "w": 230,
+   "h": 1.8,
+   "value": "{disk.usage}",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 232,
+   "w": 0,
+   "h": 14,
+   "color": "{settings.text}b0",
+   "width": 0.8
+  },
+  {
+   "type": "line",
+   "x": 34,
+   "y": 232,
+   "w": 0,
+   "h": 14,
+   "color": "{settings.text}b0",
+   "width": 0.8,
+   "shift": [
+    "{disk.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "bar",
+   "x": 34,
+   "y": 240.6,
+   "w": 230,
+   "h": 0.9,
+   "value": "{disk.usage}",
+   "color": "{settings.text}b0"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 241,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L8 -2.4 L8 2.4 Z",
+   "fill": "{settings.text}b0",
+   "rotate": 0,
+   "pivot": [
+    34,
+    241
+   ]
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 241,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L8 -2.4 L8 2.4 Z",
+   "fill": "{settings.text}b0",
+   "rotate": 180,
+   "pivot": [
+    34,
+    241
+   ],
+   "shift": [
+    "{disk.usage} * 2.3",
+    "0"
+   ]
+  },
+  {
+   "type": "text",
+   "x": 272,
+   "y": 206,
+   "w": 46,
+   "h": 16,
+   "text": "{disk.usage:0}%",
+   "size": 14,
+   "font": "DM Mono",
+   "color": "{settings.accent}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 272,
+   "y": 233,
+   "w": 46,
+   "h": 16,
+   "text": "C-C",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left"
+  },
+  {
+   "type": "rect",
+   "x": 182,
+   "y": 250,
+   "w": 134,
+   "h": 40,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "stroke": "{settings.text}cc",
+   "stroke_width": 1.2
+  },
+  {
+   "type": "line",
+   "x": 182,
+   "y": 272,
+   "w": 134,
+   "h": 0,
+   "color": "{settings.text}cc",
+   "width": 0.8
+  },
+  {
+   "type": "line",
+   "x": 282,
+   "y": 272,
+   "w": 0,
+   "h": 18,
+   "color": "{settings.text}cc",
+   "width": 0.8
+  },
+  {
+   "type": "text",
+   "x": 189,
+   "y": 252,
+   "w": 120,
+   "h": 19,
+   "text": "{system.computer}",
+   "size": 15,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "uppercase": true,
+   "fit": true,
+   "spacing": 0.5
+  },
+  {
+   "type": "text",
+   "x": 189,
+   "y": 273,
+   "w": 90,
+   "h": 16,
+   "text": "{word.uptime} {system.uptime:uptime}",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 282,
+   "y": 273,
+   "w": 34,
+   "h": 16,
+   "text": "2/6",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "center"
+  }
+ ]
+}

@@ -1,0 +1,2246 @@
+{
+ "name": "Tree of the year",
+ "description": "A paper tree that changes with the seasons, beside the date",
+ "category": "calendar",
+ "set": "Papercut",
+ "author": "frame-rust",
+ "size": [
+  352,
+  252
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#3a3a44"
+  },
+  {
+   "key": "frame",
+   "type": "color",
+   "label": "Frame",
+   "default": "#f6f1e7"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 316,
+   "h": 212,
+   "fill": "#6b6f78",
+   "radius": 8,
+   "shadow": "#0000003a",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 30,
+   "w": 284,
+   "h": 180,
+   "fill": {
+    "from": "#b9cfe0",
+    "to": "#eef4f6",
+    "angle": 90
+   },
+   "radius": 0,
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 30,
+   "w": 284,
+   "h": 180,
+   "fill": {
+    "from": "#bfe3e8",
+    "to": "#f7f1dc",
+    "angle": 90
+   },
+   "radius": 0,
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 30,
+   "w": 284,
+   "h": 180,
+   "fill": {
+    "from": "#8fd0e6",
+    "to": "#eaf5d6",
+    "angle": 90
+   },
+   "radius": 0,
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "rect",
+   "x": 34,
+   "y": 30,
+   "w": 284,
+   "h": 180,
+   "fill": {
+    "from": "#f0c48f",
+    "to": "#f9ead0",
+    "angle": 90
+   },
+   "radius": 0,
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 145.7 C11.8 143.4 47.3 134.1 71.0 132.1 C94.7 130.0 118.3 132.6 142.0 133.5 C165.7 134.4 189.3 135.7 213.0 137.5 C236.7 139.4 272.2 143.2 284.0 144.4 L284.0 182 Z",
+   "fill": "#dbe7ee",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 145.7 C11.8 143.4 47.3 134.1 71.0 132.1 C94.7 130.0 118.3 132.6 142.0 133.5 C165.7 134.4 189.3 135.7 213.0 137.5 C236.7 139.4 272.2 143.2 284.0 144.4 L284.0 182 Z",
+   "fill": "#a8d08a",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 145.7 C11.8 143.4 47.3 134.1 71.0 132.1 C94.7 130.0 118.3 132.6 142.0 133.5 C165.7 134.4 189.3 135.7 213.0 137.5 C236.7 139.4 272.2 143.2 284.0 144.4 L284.0 182 Z",
+   "fill": "#7dbb6a",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 145.7 C11.8 143.4 47.3 134.1 71.0 132.1 C94.7 130.0 118.3 132.6 142.0 133.5 C165.7 134.4 189.3 135.7 213.0 137.5 C236.7 139.4 272.2 143.2 284.0 144.4 L284.0 182 Z",
+   "fill": "#d99a4e",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "path",
+   "x": 104,
+   "y": 198,
+   "w": 1.2,
+   "h": 1.2,
+   "d": "M-7 0 C-4 -30 -6 -46 -26 -66 L-22 -69 C-8 -56 -4 -50 -2 -46 C-2 -60 -6 -74 -12 -88 L-8 -89 C0 -74 3 -62 3 -48 C10 -60 18 -66 30 -72 L32 -68 C16 -58 7 -38 8 0 Z",
+   "fill": "#6b4632",
+   "shadow": "#00000048",
+   "shadow_size": 4,
+   "shadow_drop": 0,
+   "view": [
+    1,
+    1
+   ]
+  },
+  {
+   "type": "circle",
+   "x": 86.88,
+   "y": 42.03,
+   "w": 22.36,
+   "h": 22.36,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 86.88,
+   "y": 40.43,
+   "w": 22.36,
+   "h": 22.36,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 63.81,
+   "y": 36.48,
+   "w": 41.09,
+   "h": 41.09,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 63.81,
+   "y": 34.88,
+   "w": 41.09,
+   "h": 41.09,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 69.78,
+   "y": 57.01,
+   "w": 25.56,
+   "h": 25.56,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 69.78,
+   "y": 55.41,
+   "w": 25.56,
+   "h": 25.56,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 46.34,
+   "y": 50.93,
+   "w": 39.09,
+   "h": 39.09,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 46.34,
+   "y": 49.33,
+   "w": 39.09,
+   "h": 39.09,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 115.14,
+   "y": 56.78,
+   "w": 30.28,
+   "h": 30.28,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 115.14,
+   "y": 55.18,
+   "w": 30.28,
+   "h": 30.28,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 121.32,
+   "y": 59.26,
+   "w": 28.0,
+   "h": 28.0,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 121.32,
+   "y": 57.66,
+   "w": 28.0,
+   "h": 28.0,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 105.39,
+   "y": 63.23,
+   "w": 25.83,
+   "h": 25.83,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 105.39,
+   "y": 61.63,
+   "w": 25.83,
+   "h": 25.83,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 135.01,
+   "y": 59.97,
+   "w": 37.3,
+   "h": 37.3,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 135.01,
+   "y": 58.37,
+   "w": 37.3,
+   "h": 37.3,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 98.64,
+   "y": 65.63,
+   "w": 28.2,
+   "h": 28.2,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 98.64,
+   "y": 64.03,
+   "w": 28.2,
+   "h": 28.2,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 124.74,
+   "y": 60.28,
+   "w": 39.65,
+   "h": 39.65,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 124.74,
+   "y": 58.68,
+   "w": 39.65,
+   "h": 39.65,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 137.09,
+   "y": 61.47,
+   "w": 38.13,
+   "h": 38.13,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 137.09,
+   "y": 59.87,
+   "w": 38.13,
+   "h": 38.13,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 57.33,
+   "y": 68.81,
+   "w": 25.23,
+   "h": 25.23,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 57.33,
+   "y": 67.21,
+   "w": 25.23,
+   "h": 25.23,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 35.37,
+   "y": 71.33,
+   "w": 24.02,
+   "h": 24.02,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 35.37,
+   "y": 69.73,
+   "w": 24.02,
+   "h": 24.02,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 66.42,
+   "y": 69.92,
+   "w": 28.62,
+   "h": 28.62,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 66.42,
+   "y": 68.32,
+   "w": 28.62,
+   "h": 28.62,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 100.64,
+   "y": 72.96,
+   "w": 34.12,
+   "h": 34.12,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 100.64,
+   "y": 71.36,
+   "w": 34.12,
+   "h": 34.12,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 46.81,
+   "y": 78.13,
+   "w": 28.86,
+   "h": 28.86,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 46.81,
+   "y": 76.53,
+   "w": 28.86,
+   "h": 28.86,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 128.58,
+   "y": 82.0,
+   "w": 22.19,
+   "h": 22.19,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 128.58,
+   "y": 80.4,
+   "w": 22.19,
+   "h": 22.19,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 117.08,
+   "y": 84.11,
+   "w": 30.26,
+   "h": 30.26,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 117.08,
+   "y": 82.51,
+   "w": 30.26,
+   "h": 30.26,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 64.85,
+   "y": 81.6,
+   "w": 40.69,
+   "h": 40.69,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 64.85,
+   "y": 80.0,
+   "w": 40.69,
+   "h": 40.69,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 110.4,
+   "y": 86.2,
+   "w": 37.67,
+   "h": 37.67,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 110.4,
+   "y": 84.6,
+   "w": 37.67,
+   "h": 37.67,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 67.05,
+   "y": 90.82,
+   "w": 29.63,
+   "h": 29.63,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 67.05,
+   "y": 89.22,
+   "w": 29.63,
+   "h": 29.63,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 113.61,
+   "y": 89.54,
+   "w": 37.3,
+   "h": 37.3,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 113.61,
+   "y": 87.94,
+   "w": 37.3,
+   "h": 37.3,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 98.24,
+   "y": 94.73,
+   "w": 30.03,
+   "h": 30.03,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 98.24,
+   "y": 93.13,
+   "w": 30.03,
+   "h": 30.03,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 138.57,
+   "y": 96.6,
+   "w": 27.61,
+   "h": 27.61,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 138.57,
+   "y": 95.0,
+   "w": 27.61,
+   "h": 27.61,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 100.57,
+   "y": 100.16,
+   "w": 26.29,
+   "h": 26.29,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 100.57,
+   "y": 98.56,
+   "w": 26.29,
+   "h": 26.29,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 90.83,
+   "y": 99.86,
+   "w": 29.92,
+   "h": 29.92,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 90.83,
+   "y": 98.26,
+   "w": 29.92,
+   "h": 29.92,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 69.67,
+   "y": 107.09,
+   "w": 23.94,
+   "h": 23.94,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 69.67,
+   "y": 105.49,
+   "w": 23.94,
+   "h": 23.94,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 34.39,
+   "y": 107.04,
+   "w": 34.41,
+   "h": 34.41,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 34.39,
+   "y": 105.44,
+   "w": 34.41,
+   "h": 34.41,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 111.58,
+   "y": 117.11,
+   "w": 22.86,
+   "h": 22.86,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 111.58,
+   "y": 115.51,
+   "w": 22.86,
+   "h": 22.86,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 55.77,
+   "y": 117.74,
+   "w": 28.41,
+   "h": 28.41,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 55.77,
+   "y": 116.14,
+   "w": 28.41,
+   "h": 28.41,
+   "fill": "#f49ab2",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 98.44,
+   "y": 120.13,
+   "w": 27.53,
+   "h": 27.53,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 98.44,
+   "y": 118.53,
+   "w": 27.53,
+   "h": 27.53,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 105.11,
+   "y": 122.01,
+   "w": 27.53,
+   "h": 27.53,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 105.11,
+   "y": 120.41,
+   "w": 27.53,
+   "h": 27.53,
+   "fill": "#fbd3dc",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 73.05,
+   "y": 128.5,
+   "w": 22.86,
+   "h": 22.86,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 73.05,
+   "y": 126.9,
+   "w": 22.86,
+   "h": 22.86,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 70.04,
+   "y": 126.2,
+   "w": 37.5,
+   "h": 37.5,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 70.04,
+   "y": 124.6,
+   "w": 37.5,
+   "h": 37.5,
+   "fill": "#f7b7c8",
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "circle",
+   "x": 67.62,
+   "y": 42.93,
+   "w": 25.23,
+   "h": 25.23,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 67.62,
+   "y": 41.33,
+   "w": 25.23,
+   "h": 25.23,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 92.74,
+   "y": 44.7,
+   "w": 22.36,
+   "h": 22.36,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 92.74,
+   "y": 43.1,
+   "w": 22.36,
+   "h": 22.36,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 55.95,
+   "y": 51.12,
+   "w": 24.26,
+   "h": 24.26,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 55.95,
+   "y": 49.52,
+   "w": 24.26,
+   "h": 24.26,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 45.68,
+   "y": 52.07,
+   "w": 37.9,
+   "h": 37.9,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 45.68,
+   "y": 50.47,
+   "w": 37.9,
+   "h": 37.9,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 96.28,
+   "y": 54.84,
+   "w": 33.57,
+   "h": 33.57,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 96.28,
+   "y": 53.24,
+   "w": 33.57,
+   "h": 33.57,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 145.52,
+   "y": 65.4,
+   "w": 28.89,
+   "h": 28.89,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 145.52,
+   "y": 63.8,
+   "w": 28.89,
+   "h": 28.89,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 111.02,
+   "y": 70.71,
+   "w": 26.31,
+   "h": 26.31,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 111.02,
+   "y": 69.11,
+   "w": 26.31,
+   "h": 26.31,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 135.1,
+   "y": 64.9,
+   "w": 40.45,
+   "h": 40.45,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 135.1,
+   "y": 63.3,
+   "w": 40.45,
+   "h": 40.45,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 116.14,
+   "y": 65.7,
+   "w": 40.48,
+   "h": 40.48,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 116.14,
+   "y": 64.1,
+   "w": 40.48,
+   "h": 40.48,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 76.18,
+   "y": 77.19,
+   "w": 22.04,
+   "h": 22.04,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 76.18,
+   "y": 75.59,
+   "w": 22.04,
+   "h": 22.04,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 149.0,
+   "y": 76.23,
+   "w": 27.98,
+   "h": 27.98,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 149.0,
+   "y": 74.63,
+   "w": 27.98,
+   "h": 27.98,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 131.7,
+   "y": 73.44,
+   "w": 35.56,
+   "h": 35.56,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 131.7,
+   "y": 71.84,
+   "w": 35.56,
+   "h": 35.56,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 55.59,
+   "y": 77.99,
+   "w": 28.34,
+   "h": 28.34,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 55.59,
+   "y": 76.39,
+   "w": 28.34,
+   "h": 28.34,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 91.31,
+   "y": 72.12,
+   "w": 40.92,
+   "h": 40.92,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 91.31,
+   "y": 70.52,
+   "w": 40.92,
+   "h": 40.92,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 112.61,
+   "y": 75.18,
+   "w": 37.11,
+   "h": 37.11,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 112.61,
+   "y": 73.58,
+   "w": 37.11,
+   "h": 37.11,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 149.33,
+   "y": 80.8,
+   "w": 27.79,
+   "h": 27.79,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 149.33,
+   "y": 79.2,
+   "w": 27.79,
+   "h": 27.79,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 84.3,
+   "y": 83.99,
+   "w": 26.33,
+   "h": 26.33,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 84.3,
+   "y": 82.39,
+   "w": 26.33,
+   "h": 26.33,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 104.96,
+   "y": 87.38,
+   "w": 25.62,
+   "h": 25.62,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 104.96,
+   "y": 85.78,
+   "w": 25.62,
+   "h": 25.62,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 142.14,
+   "y": 86.05,
+   "w": 28.76,
+   "h": 28.76,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 142.14,
+   "y": 84.45,
+   "w": 28.76,
+   "h": 28.76,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 56.48,
+   "y": 87.73,
+   "w": 32.88,
+   "h": 32.88,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 56.48,
+   "y": 86.13,
+   "w": 32.88,
+   "h": 32.88,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 126.38,
+   "y": 85.05,
+   "w": 40.87,
+   "h": 40.87,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 126.38,
+   "y": 83.45,
+   "w": 40.87,
+   "h": 40.87,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 119.1,
+   "y": 92.96,
+   "w": 34.06,
+   "h": 34.06,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 119.1,
+   "y": 91.36,
+   "w": 34.06,
+   "h": 34.06,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 99.36,
+   "y": 99.05,
+   "w": 24.98,
+   "h": 24.98,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 99.36,
+   "y": 97.45,
+   "w": 24.98,
+   "h": 24.98,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 148.11,
+   "y": 97.45,
+   "w": 32.67,
+   "h": 32.67,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 148.11,
+   "y": 95.85,
+   "w": 32.67,
+   "h": 32.67,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 74.83,
+   "y": 101.98,
+   "w": 24.91,
+   "h": 24.91,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 74.83,
+   "y": 100.38,
+   "w": 24.91,
+   "h": 24.91,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 118.19,
+   "y": 97.54,
+   "w": 34.22,
+   "h": 34.22,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 118.19,
+   "y": 95.94,
+   "w": 34.22,
+   "h": 34.22,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 151.77,
+   "y": 104.83,
+   "w": 22.46,
+   "h": 22.46,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 151.77,
+   "y": 103.23,
+   "w": 22.46,
+   "h": 22.46,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 127.98,
+   "y": 106.46,
+   "w": 37.94,
+   "h": 37.94,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 127.98,
+   "y": 104.86,
+   "w": 37.94,
+   "h": 37.94,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 56.97,
+   "y": 108.09,
+   "w": 37.51,
+   "h": 37.51,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 56.97,
+   "y": 106.49,
+   "w": 37.51,
+   "h": 37.51,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 68.18,
+   "y": 111.77,
+   "w": 36.09,
+   "h": 36.09,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 68.18,
+   "y": 110.17,
+   "w": 36.09,
+   "h": 36.09,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 122.26,
+   "y": 123.01,
+   "w": 24.78,
+   "h": 24.78,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 122.26,
+   "y": 121.41,
+   "w": 24.78,
+   "h": 24.78,
+   "fill": "#5fae5a",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 66.96,
+   "y": 123.8,
+   "w": 31.61,
+   "h": 31.61,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 66.96,
+   "y": 122.2,
+   "w": 31.61,
+   "h": 31.61,
+   "fill": "#2f7443",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 103.44,
+   "y": 125.98,
+   "w": 35.81,
+   "h": 35.81,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 103.44,
+   "y": 124.38,
+   "w": 35.81,
+   "h": 35.81,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 74.1,
+   "y": 125.69,
+   "w": 37.31,
+   "h": 37.31,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 74.1,
+   "y": 124.09,
+   "w": 37.31,
+   "h": 37.31,
+   "fill": "#3f8f4f",
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "circle",
+   "x": 114.25,
+   "y": 44.15,
+   "w": 22.57,
+   "h": 22.57,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 114.25,
+   "y": 42.55,
+   "w": 22.57,
+   "h": 22.57,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 103.7,
+   "y": 42.22,
+   "w": 31.7,
+   "h": 31.7,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 103.7,
+   "y": 40.62,
+   "w": 31.7,
+   "h": 31.7,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 66.59,
+   "y": 45.07,
+   "w": 28.71,
+   "h": 28.71,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 66.59,
+   "y": 43.47,
+   "w": 28.71,
+   "h": 28.71,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 101.38,
+   "y": 51.13,
+   "w": 31.42,
+   "h": 31.42,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 101.38,
+   "y": 49.53,
+   "w": 31.42,
+   "h": 31.42,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 82.42,
+   "y": 52.86,
+   "w": 32.77,
+   "h": 32.77,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 82.42,
+   "y": 51.26,
+   "w": 32.77,
+   "h": 32.77,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 80.92,
+   "y": 58.5,
+   "w": 23.72,
+   "h": 23.72,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 80.92,
+   "y": 56.9,
+   "w": 23.72,
+   "h": 23.72,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 89.18,
+   "y": 55.94,
+   "w": 38.04,
+   "h": 38.04,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 89.18,
+   "y": 54.34,
+   "w": 38.04,
+   "h": 38.04,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 87.4,
+   "y": 59.21,
+   "w": 31.75,
+   "h": 31.75,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 87.4,
+   "y": 57.61,
+   "w": 31.75,
+   "h": 31.75,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 96.12,
+   "y": 57.51,
+   "w": 38.07,
+   "h": 38.07,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 96.12,
+   "y": 55.91,
+   "w": 38.07,
+   "h": 38.07,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 117.47,
+   "y": 59.94,
+   "w": 38.63,
+   "h": 38.63,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 117.47,
+   "y": 58.34,
+   "w": 38.63,
+   "h": 38.63,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 98.39,
+   "y": 69.1,
+   "w": 22.44,
+   "h": 22.44,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 98.39,
+   "y": 67.5,
+   "w": 22.44,
+   "h": 22.44,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 60.7,
+   "y": 59.85,
+   "w": 41.03,
+   "h": 41.03,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 60.7,
+   "y": 58.25,
+   "w": 41.03,
+   "h": 41.03,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 75.86,
+   "y": 64.05,
+   "w": 33.07,
+   "h": 33.07,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 75.86,
+   "y": 62.45,
+   "w": 33.07,
+   "h": 33.07,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 63.53,
+   "y": 66.78,
+   "w": 29.55,
+   "h": 29.55,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 63.53,
+   "y": 65.18,
+   "w": 29.55,
+   "h": 29.55,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 62.16,
+   "y": 70.79,
+   "w": 35.11,
+   "h": 35.11,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 62.16,
+   "y": 69.19,
+   "w": 35.11,
+   "h": 35.11,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 68.01,
+   "y": 72.23,
+   "w": 39.6,
+   "h": 39.6,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 68.01,
+   "y": 70.63,
+   "w": 39.6,
+   "h": 39.6,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 146.05,
+   "y": 76.05,
+   "w": 35.4,
+   "h": 35.4,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 146.05,
+   "y": 74.45,
+   "w": 35.4,
+   "h": 35.4,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 82.94,
+   "y": 75.78,
+   "w": 37.56,
+   "h": 37.56,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 82.94,
+   "y": 74.18,
+   "w": 37.56,
+   "h": 37.56,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 35.02,
+   "y": 78.11,
+   "w": 35.96,
+   "h": 35.96,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 35.02,
+   "y": 76.51,
+   "w": 35.96,
+   "h": 35.96,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 64.84,
+   "y": 79.4,
+   "w": 35.25,
+   "h": 35.25,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 64.84,
+   "y": 77.8,
+   "w": 35.25,
+   "h": 35.25,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 86.27,
+   "y": 82.98,
+   "w": 35.26,
+   "h": 35.26,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 86.27,
+   "y": 81.38,
+   "w": 35.26,
+   "h": 35.26,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 120.56,
+   "y": 82.49,
+   "w": 40.09,
+   "h": 40.09,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 120.56,
+   "y": 80.89,
+   "w": 40.09,
+   "h": 40.09,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 72.64,
+   "y": 91.54,
+   "w": 25.94,
+   "h": 25.94,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 72.64,
+   "y": 89.94,
+   "w": 25.94,
+   "h": 25.94,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 34.63,
+   "y": 92.57,
+   "w": 29.46,
+   "h": 29.46,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 34.63,
+   "y": 90.97,
+   "w": 29.46,
+   "h": 29.46,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 124.68,
+   "y": 91.4,
+   "w": 36.93,
+   "h": 36.93,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 124.68,
+   "y": 89.8,
+   "w": 36.93,
+   "h": 36.93,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 65.57,
+   "y": 89.47,
+   "w": 42.0,
+   "h": 42.0,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 65.57,
+   "y": 87.87,
+   "w": 42.0,
+   "h": 42.0,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 103.24,
+   "y": 96.57,
+   "w": 39.31,
+   "h": 39.31,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 103.24,
+   "y": 94.97,
+   "w": 39.31,
+   "h": 39.31,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 77.38,
+   "y": 103.24,
+   "w": 31.67,
+   "h": 31.67,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 77.38,
+   "y": 101.64,
+   "w": 31.67,
+   "h": 31.67,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 132.53,
+   "y": 104.05,
+   "w": 38.1,
+   "h": 38.1,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 132.53,
+   "y": 102.45,
+   "w": 38.1,
+   "h": 38.1,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 124.35,
+   "y": 110.56,
+   "w": 29.22,
+   "h": 29.22,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 124.35,
+   "y": 108.96,
+   "w": 29.22,
+   "h": 29.22,
+   "fill": "#c94f34",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 39.95,
+   "y": 114.37,
+   "w": 26.91,
+   "h": 26.91,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 39.95,
+   "y": 112.77,
+   "w": 26.91,
+   "h": 26.91,
+   "fill": "#f0a03c",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 58.08,
+   "y": 113.78,
+   "w": 28.09,
+   "h": 28.09,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 58.08,
+   "y": 112.18,
+   "w": 28.09,
+   "h": 28.09,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 82.03,
+   "y": 111.26,
+   "w": 40.55,
+   "h": 40.55,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 82.03,
+   "y": 109.66,
+   "w": 40.55,
+   "h": 40.55,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 44.52,
+   "y": 114.83,
+   "w": 40.19,
+   "h": 40.19,
+   "fill": "#00000022",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 44.52,
+   "y": 113.23,
+   "w": 40.19,
+   "h": 40.19,
+   "fill": "#e2703a",
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "circle",
+   "x": 67,
+   "y": 110,
+   "w": 14,
+   "h": 14,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 62,
+   "y": 110,
+   "w": 10,
+   "h": 10,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 85,
+   "y": 85,
+   "w": 14,
+   "h": 14,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 134,
+   "y": 104,
+   "w": 16,
+   "h": 16,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 129,
+   "y": 112,
+   "w": 10,
+   "h": 10,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 58,
+   "y": 58,
+   "w": 4,
+   "h": 4,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 87.6,
+   "y": 71.6,
+   "w": 4.8,
+   "h": 4.8,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 148,
+   "y": 64,
+   "w": 4,
+   "h": 4,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 207.6,
+   "y": 51.6,
+   "w": 4.8,
+   "h": 4.8,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 250,
+   "y": 78,
+   "w": 4,
+   "h": 4,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 287.4,
+   "y": 57.4,
+   "w": 5.2,
+   "h": 5.2,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 178,
+   "y": 94,
+   "w": 4,
+   "h": 4,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "circle",
+   "x": 298,
+   "y": 118,
+   "w": 4,
+   "h": 4,
+   "fill": "#ffffff",
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 165.5 C11.8 166.0 47.3 167.5 71.0 168.5 C94.7 169.5 118.3 172.4 142.0 171.6 C165.7 170.9 189.3 164.5 213.0 164.2 C236.7 163.8 272.2 168.6 284.0 169.5 L284.0 182 Z",
+   "fill": "#ffffff",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} = 12 | {time.month} <= 2"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 165.5 C11.8 166.0 47.3 167.5 71.0 168.5 C94.7 169.5 118.3 172.4 142.0 171.6 C165.7 170.9 189.3 164.5 213.0 164.2 C236.7 163.8 272.2 168.6 284.0 169.5 L284.0 182 Z",
+   "fill": "#6fae62",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} >= 3 & {time.month} <= 5"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 165.5 C11.8 166.0 47.3 167.5 71.0 168.5 C94.7 169.5 118.3 172.4 142.0 171.6 C165.7 170.9 189.3 164.5 213.0 164.2 C236.7 163.8 272.2 168.6 284.0 169.5 L284.0 182 Z",
+   "fill": "#4a9350",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} >= 6 & {time.month} <= 8"
+  },
+  {
+   "type": "path",
+   "x": 34,
+   "y": 30,
+   "w": 1,
+   "h": 1,
+   "d": "M0.0 182 L0.0 165.5 C11.8 166.0 47.3 167.5 71.0 168.5 C94.7 169.5 118.3 172.4 142.0 171.6 C165.7 170.9 189.3 164.5 213.0 164.2 C236.7 163.8 272.2 168.6 284.0 169.5 L284.0 182 Z",
+   "fill": "#b5642f",
+   "shadow": "#00000048",
+   "shadow_size": 7,
+   "shadow_drop": -2,
+   "visible": "{time.month} >= 9 & {time.month} <= 11"
+  },
+  {
+   "type": "text",
+   "x": 172,
+   "y": 52,
+   "w": 130,
+   "h": 76,
+   "text": "{time.day}",
+   "size": 78,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "align": "right"
+  },
+  {
+   "type": "text",
+   "x": 160,
+   "y": 124,
+   "w": 142,
+   "h": 26,
+   "text": "{time:MMMM}",
+   "size": 19,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "align": "right",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 160,
+   "y": 146,
+   "w": 142,
+   "h": 22,
+   "text": "{time:dddd}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "right",
+   "opacity": 0.85,
+   "fit": true
+  },
+  {
+   "type": "path",
+   "x": 18,
+   "y": 14,
+   "w": 1,
+   "h": 1,
+   "d": "M8 0 L308 0 C312.4 0 316 3.6 316 8 L316 204 C316 208.4 312.4 212 308 212 L8 212 C3.6 212 0 208.4 0 204 L0 8 C0 3.6 3.6 0 8 0 Z M22 16 L294 16 C297.3 16 300 18.7 300 22 L300 190 C300 193.3 297.3 196 294 196 L22 196 C18.7 196 16 193.3 16 190 L16 22 C16 18.7 18.7 16 22 16 Z",
+   "fill": "{settings.frame}",
+   "shadow": "#00000055",
+   "shadow_size": 9,
+   "shadow_drop": 2
+  },
+  {
+   "type": "path",
+   "x": 18,
+   "y": 14,
+   "w": 1,
+   "h": 1,
+   "d": "M8 0 L308 0 C312.4 0 316 3.6 316 8 L316 204 C316 208.4 312.4 212 308 212 L8 212 C3.6 212 0 208.4 0 204 L0 8 C0 3.6 3.6 0 8 0 Z M22 16 L294 16 C297.3 16 300 18.7 300 22 L300 190 C300 193.3 297.3 196 294 196 L22 196 C18.7 196 16 193.3 16 190 L16 22 C16 18.7 18.7 16 22 16 Z",
+   "fill": {
+    "grain": 0.05
+   }
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 316,
+   "h": 212,
+   "radius": 8,
+   "stroke": "#ffffff38"
+  }
+ ]
+}

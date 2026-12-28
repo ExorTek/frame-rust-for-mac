@@ -12,6 +12,7 @@ members = [
     "crates/ui",
     "crates/tools",
     "crates/mediaremote",
+    "crates/widgets",
     "xtask",
 ]
 

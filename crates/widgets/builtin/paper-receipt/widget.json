@@ -1,0 +1,806 @@
+{
+  "name": "Till receipt",
+  "description": "What the computer has used today, itemised",
+  "category": "system",
+  "set": "Paper",
+  "author": "frame-rust",
+  "size": [
+    262,
+    452
+  ],
+  "settings": [
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Paper",
+      "default": "#e9eaea"
+    },
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#2b2b33"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Stripes when memory or disk runs out",
+      "default": "#e0457b"
+    },
+    {
+      "key": "tilt",
+      "type": "number",
+      "label": "Tilt",
+      "default": 1.5,
+      "min": -5,
+      "max": 5,
+      "step": 0.5
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Thermal",
+      "values": {
+        "back": "#e9eaea",
+        "text": "#2b2b33",
+        "accent": "#e0457b"
+      }
+    },
+    {
+      "name": "Violet ribbon",
+      "values": {
+        "back": "#f0ede6",
+        "text": "#4a3a78",
+        "accent": "#d8434e"
+      }
+    },
+    {
+      "name": "Yellow copy",
+      "values": {
+        "back": "#f3e49b",
+        "text": "#33301f",
+        "accent": "#d8434e"
+      }
+    },
+    {
+      "name": "Pink copy",
+      "values": {
+        "back": "#f0c3c9",
+        "text": "#3a2430",
+        "accent": "#b3123c"
+      }
+    },
+    {
+      "name": "Faded",
+      "values": {
+        "back": "#e8e2d2",
+        "text": "#625a4e",
+        "accent": "#d98a8a"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 31.75,
+      "y": 18.75,
+      "w": 204.5,
+      "h": 420.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 10.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 33.25,
+      "y": 20.25,
+      "w": 201.5,
+      "h": 417.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 8.75,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 34.75,
+      "y": 21.75,
+      "w": 198.5,
+      "h": 414.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 7.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 36.25,
+      "y": 23.25,
+      "w": 195.5,
+      "h": 411.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 5.75,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 37.75,
+      "y": 24.75,
+      "w": 192.5,
+      "h": 408.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 4.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 39.25,
+      "y": 26.25,
+      "w": 189.5,
+      "h": 405.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 2.75,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 40.75,
+      "y": 27.75,
+      "w": 186.5,
+      "h": 402.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 2,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 42.25,
+      "y": 29.25,
+      "w": 183.5,
+      "h": 399.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 2,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 43.75,
+      "y": 30.75,
+      "w": 180.5,
+      "h": 396.5,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "radius": 2,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 452,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "d": "M36 23.6 L38.5 20 L41 23.6 L43.5 20 L46 23.6 L48.5 20 L51 23.6 L53.5 20 L56 23.6 L58.5 20 L61 23.6 L63.5 20 L66 23.6 L68.5 20 L71 23.6 L73.5 20 L76 23.6 L78.5 20 L81 23.6 L83.5 20 L86 23.6 L88.5 20 L91 23.6 L93.5 20 L96 23.6 L98.5 20 L101 23.6 L103.5 20 L106 23.6 L108.5 20 L111 23.6 L113.5 20 L116 23.6 L118.5 20 L121 23.6 L123.5 20 L126 23.6 L128.5 20 L131 23.6 L133.5 20 L136 23.6 L138.5 20 L141 23.6 L143.5 20 L146 23.6 L148.5 20 L151 23.6 L153.5 20 L156 23.6 L158.5 20 L161 23.6 L163.5 20 L166 23.6 L168.5 20 L171 23.6 L173.5 20 L176 23.6 L178.5 20 L181 23.6 L183.5 20 L186 23.6 L188.5 20 L191 23.6 L193.5 20 L196 23.6 L198.5 20 L201 23.6 L203.5 20 L206 23.6 L208.5 20 L211 23.6 L213.5 20 L216 23.6 L218.5 20 L221 23.6 L223.5 20 L226 23.6 L226 424.4 L223.5 428 L221 424.4 L218.5 428 L216 424.4 L213.5 428 L211 424.4 L208.5 428 L206 424.4 L203.5 428 L201 424.4 L198.5 428 L196 424.4 L193.5 428 L191 424.4 L188.5 428 L186 424.4 L183.5 428 L181 424.4 L178.5 428 L176 424.4 L173.5 428 L171 424.4 L168.5 428 L166 424.4 L163.5 428 L161 424.4 L158.5 428 L156 424.4 L153.5 428 L151 424.4 L148.5 428 L146 424.4 L143.5 428 L141 424.4 L138.5 428 L136 424.4 L133.5 428 L131 424.4 L128.5 428 L126 424.4 L123.5 428 L121 424.4 L118.5 428 L116 424.4 L113.5 428 L111 424.4 L108.5 428 L106 424.4 L103.5 428 L101 424.4 L98.5 428 L96 424.4 L93.5 428 L91 424.4 L88.5 428 L86 424.4 L83.5 428 L81 424.4 L78.5 428 L76 424.4 L73.5 428 L71 424.4 L68.5 428 L66 424.4 L63.5 428 L61 424.4 L58.5 428 L56 424.4 L53.5 428 L51 424.4 L48.5 428 L46 424.4 L43.5 428 L41 424.4 L38.5 428 L36 424.4 Z",
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 452,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "d": "M36 23.6 L38.5 20 L41 23.6 L43.5 20 L46 23.6 L48.5 20 L51 23.6 L53.5 20 L56 23.6 L58.5 20 L61 23.6 L63.5 20 L66 23.6 L68.5 20 L71 23.6 L73.5 20 L76 23.6 L78.5 20 L81 23.6 L83.5 20 L86 23.6 L88.5 20 L91 23.6 L93.5 20 L96 23.6 L98.5 20 L101 23.6 L103.5 20 L106 23.6 L108.5 20 L111 23.6 L113.5 20 L116 23.6 L118.5 20 L121 23.6 L123.5 20 L126 23.6 L128.5 20 L131 23.6 L133.5 20 L136 23.6 L138.5 20 L141 23.6 L143.5 20 L146 23.6 L148.5 20 L151 23.6 L153.5 20 L156 23.6 L158.5 20 L161 23.6 L163.5 20 L166 23.6 L168.5 20 L171 23.6 L173.5 20 L176 23.6 L178.5 20 L181 23.6 L183.5 20 L186 23.6 L188.5 20 L191 23.6 L193.5 20 L196 23.6 L198.5 20 L201 23.6 L203.5 20 L206 23.6 L208.5 20 L211 23.6 L213.5 20 L216 23.6 L218.5 20 L221 23.6 L223.5 20 L226 23.6 L226 424.4 L223.5 428 L221 424.4 L218.5 428 L216 424.4 L213.5 428 L211 424.4 L208.5 428 L206 424.4 L203.5 428 L201 424.4 L198.5 428 L196 424.4 L193.5 428 L191 424.4 L188.5 428 L186 424.4 L183.5 428 L181 424.4 L178.5 428 L176 424.4 L173.5 428 L171 424.4 L168.5 428 L166 424.4 L163.5 428 L161 424.4 L158.5 428 L156 424.4 L153.5 428 L151 424.4 L148.5 428 L146 424.4 L143.5 428 L141 424.4 L138.5 428 L136 424.4 L133.5 428 L131 424.4 L128.5 428 L126 424.4 L123.5 428 L121 424.4 L118.5 428 L116 424.4 L113.5 428 L111 424.4 L108.5 428 L106 424.4 L103.5 428 L101 424.4 L98.5 428 L96 424.4 L93.5 428 L91 424.4 L88.5 428 L86 424.4 L83.5 428 L81 424.4 L78.5 428 L76 424.4 L73.5 428 L71 424.4 L68.5 428 L66 424.4 L63.5 428 L61 424.4 L58.5 428 L56 424.4 L53.5 428 L51 424.4 L48.5 428 L46 424.4 L43.5 428 L41 424.4 L38.5 428 L36 424.4 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#0000001e"
+          ],
+          [
+            0.09,
+            "#00000000"
+          ],
+          [
+            0.1,
+            "#ffffff00"
+          ],
+          [
+            0.24,
+            "#ffffff58"
+          ],
+          [
+            0.5,
+            "#ffffff00"
+          ],
+          [
+            0.51,
+            "#00000000"
+          ],
+          [
+            1,
+            "#0000001a"
+          ]
+        ],
+        "angle": 0
+      }
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 452,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "d": "M36 23.6 L38.5 20 L41 23.6 L43.5 20 L46 23.6 L48.5 20 L51 23.6 L53.5 20 L56 23.6 L58.5 20 L61 23.6 L63.5 20 L66 23.6 L68.5 20 L71 23.6 L73.5 20 L76 23.6 L78.5 20 L81 23.6 L83.5 20 L86 23.6 L88.5 20 L91 23.6 L93.5 20 L96 23.6 L98.5 20 L101 23.6 L103.5 20 L106 23.6 L108.5 20 L111 23.6 L113.5 20 L116 23.6 L118.5 20 L121 23.6 L123.5 20 L126 23.6 L128.5 20 L131 23.6 L133.5 20 L136 23.6 L138.5 20 L141 23.6 L143.5 20 L146 23.6 L148.5 20 L151 23.6 L153.5 20 L156 23.6 L158.5 20 L161 23.6 L163.5 20 L166 23.6 L168.5 20 L171 23.6 L173.5 20 L176 23.6 L178.5 20 L181 23.6 L183.5 20 L186 23.6 L188.5 20 L191 23.6 L193.5 20 L196 23.6 L198.5 20 L201 23.6 L203.5 20 L206 23.6 L208.5 20 L211 23.6 L213.5 20 L216 23.6 L218.5 20 L221 23.6 L223.5 20 L226 23.6 L226 424.4 L223.5 428 L221 424.4 L218.5 428 L216 424.4 L213.5 428 L211 424.4 L208.5 428 L206 424.4 L203.5 428 L201 424.4 L198.5 428 L196 424.4 L193.5 428 L191 424.4 L188.5 428 L186 424.4 L183.5 428 L181 424.4 L178.5 428 L176 424.4 L173.5 428 L171 424.4 L168.5 428 L166 424.4 L163.5 428 L161 424.4 L158.5 428 L156 424.4 L153.5 428 L151 424.4 L148.5 428 L146 424.4 L143.5 428 L141 424.4 L138.5 428 L136 424.4 L133.5 428 L131 424.4 L128.5 428 L126 424.4 L123.5 428 L121 424.4 L118.5 428 L116 424.4 L113.5 428 L111 424.4 L108.5 428 L106 424.4 L103.5 428 L101 424.4 L98.5 428 L96 424.4 L93.5 428 L91 424.4 L88.5 428 L86 424.4 L83.5 428 L81 424.4 L78.5 428 L76 424.4 L73.5 428 L71 424.4 L68.5 428 L66 424.4 L63.5 428 L61 424.4 L58.5 428 L56 424.4 L53.5 428 L51 424.4 L48.5 428 L46 424.4 L43.5 428 L41 424.4 L38.5 428 L36 424.4 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#0000001e"
+          ],
+          [
+            0.05,
+            "#00000000"
+          ],
+          [
+            0.56,
+            "#00000000"
+          ],
+          [
+            0.603,
+            "#00000016"
+          ],
+          [
+            0.606,
+            "#ffffff66"
+          ],
+          [
+            0.66,
+            "#ffffff00"
+          ],
+          [
+            0.95,
+            "#00000000"
+          ],
+          [
+            1,
+            "#0000001a"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 44,
+      "y": 24,
+      "w": 12,
+      "h": 400,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "fill": {
+        "stops": [
+          [
+            0,
+            "{settings.accent}00"
+          ],
+          [
+            0.3,
+            "{settings.accent}50"
+          ],
+          [
+            1,
+            "{settings.accent}78"
+          ]
+        ],
+        "angle": 90
+      },
+      "visible": "{disk.usage} > 90 | {memory.usage} > 90"
+    },
+    {
+      "type": "rect",
+      "x": 206,
+      "y": 24,
+      "w": 12,
+      "h": 400,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "fill": {
+        "stops": [
+          [
+            0,
+            "{settings.accent}00"
+          ],
+          [
+            0.3,
+            "{settings.accent}50"
+          ],
+          [
+            1,
+            "{settings.accent}78"
+          ]
+        ],
+        "angle": 90
+      },
+      "visible": "{disk.usage} > 90 | {memory.usage} > 90"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 40,
+      "w": 162,
+      "h": 30,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{system.computer}",
+      "size": 25,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "fit": true,
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 72,
+      "w": 162,
+      "h": 16,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{time:d MMMM yyyy}",
+      "size": 12.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 162,
+      "y": 72,
+      "w": 50,
+      "h": 16,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{time:HH:mm}",
+      "size": 12.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 47,
+      "y": 92,
+      "w": 170,
+      "h": 12,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "----------------------",
+      "size": 12.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 107,
+      "w": 98,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.processor}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 107,
+      "w": 80,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{cpu.usage:0}%",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 128,
+      "w": 98,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.graphics}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 128,
+      "w": 80,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{gpu.usage:0}%",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 149,
+      "w": 98,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.memory}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 149,
+      "w": 80,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{memory.usage:0}%",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "x": 62,
+      "y": 165,
+      "w": 150,
+      "h": 15,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{memory.used:bytes} / {memory.total:bytes}",
+      "size": 11.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 183,
+      "w": 98,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.disk}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 183,
+      "w": 80,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{disk.usage:0}%",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "x": 62,
+      "y": 199,
+      "w": 150,
+      "h": 15,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{disk.used:bytes} / {disk.total:bytes}",
+      "size": 11.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 47,
+      "y": 217,
+      "w": 170,
+      "h": 12,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "----------------------",
+      "size": 12.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 232,
+      "w": 98,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.download}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 232,
+      "w": 80,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{network.down:rate}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 253,
+      "w": 98,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.upload}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 132,
+      "y": 253,
+      "w": 80,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{network.up:rate}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "bold"
+    },
+    {
+      "type": "text",
+      "x": 47,
+      "y": 274,
+      "w": 170,
+      "h": 12,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "----------------------",
+      "size": 12.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 288,
+      "w": 162,
+      "h": 17,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{word.uptime}",
+      "size": 13.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "align": "left"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 305,
+      "w": 162,
+      "h": 36,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{system.uptime:duration}",
+      "size": 36,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "align": "right",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 351,
+      "w": 170,
+      "h": 46,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "*{time:yyyyMMdd}*",
+      "size": 50,
+      "font": "Libre Barcode 39",
+      "color": "{settings.text}",
+      "fit": true,
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 50,
+      "y": 387,
+      "w": 162,
+      "h": 14,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        226.0
+      ],
+      "text": "{time:yyyyMMdd}",
+      "size": 11.5,
+      "font": "Courier Prime",
+      "color": "{settings.text}",
+      "spacing": 4,
+      "align": "center"
+    }
+  ]
+}

@@ -1,0 +1,867 @@
+{
+ "name": "Five panes",
+ "description": "Five days, their warmth as beads on a string",
+ "category": "weather",
+ "set": "Frost",
+ "author": "frame-rust",
+ "size": [
+  354,
+  240
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Glass",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Accent",
+   "default": "#ffd27a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  },
+  {
+   "key": "city",
+   "type": "text",
+   "label": "City",
+   "default": "Istanbul"
+  },
+  {
+   "key": "units",
+   "type": "choice",
+   "label": "Units",
+   "default": "metric",
+   "options": [
+    "metric",
+    "imperial"
+   ]
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Clear",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ffffff",
+    "accent": "#ffd27a"
+   }
+  },
+  {
+   "name": "Smoke",
+   "values": {
+    "text": "#ffffff",
+    "back": "#10141c",
+    "accent": "#8fd3ff"
+   }
+  },
+  {
+   "name": "Milk",
+   "values": {
+    "text": "#1b2330",
+    "back": "#f7f9fc",
+    "accent": "#e2553d"
+   }
+  },
+  {
+   "name": "Rose",
+   "values": {
+    "text": "#ffffff",
+    "back": "#ff9fb2",
+    "accent": "#ffe9c9"
+   }
+  },
+  {
+   "name": "Mint",
+   "values": {
+    "text": "#ffffff",
+    "back": "#7fe3c4",
+    "accent": "#fff2a8"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "fill": {
+    "glass": 24,
+    "tint": "{settings.back}47",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 27,
+   "shadow": "#0000001e",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 22,
+   "w": 54,
+   "h": 107.8,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 27
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "radius": 27,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 18,
+   "y": 32,
+   "w": 54,
+   "h": 22,
+   "text": "{time:ddd}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold"
+  },
+  {
+   "type": "symbol",
+   "x": 31,
+   "y": 56,
+   "w": 28,
+   "h": 28,
+   "name": "{weather.day0.icon}",
+   "color": "{settings.text}",
+   "width": 1.5
+  },
+  {
+   "type": "line",
+   "x": 45,
+   "y": 188,
+   "w": 0,
+   "h": -76,
+   "color": "{settings.text}2e",
+   "width": 2,
+   "round": true
+  },
+  {
+   "type": "circle",
+   "x": 40,
+   "y": 179,
+   "w": 10,
+   "h": 10,
+   "fill": "{settings.accent}",
+   "shift": [
+    "0",
+    "0 - ({weather.day0.highCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 18,
+   "y": 160,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day0.high}°",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "shift": [
+    "0",
+    "0 - ({weather.day0.highCelsius} + 14) * 1.3 - 1"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "circle",
+   "x": 41.5,
+   "y": 180.5,
+   "w": 7.0,
+   "h": 7.0,
+   "fill": "{settings.text}",
+   "shift": [
+    "0",
+    "0 - ({weather.day0.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 18,
+   "y": 189,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day0.low}°",
+   "size": 12.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.75,
+   "shift": [
+    "0",
+    "0 - ({weather.day0.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "rect",
+   "x": 84,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "fill": {
+    "glass": 24,
+    "tint": "{settings.back}2b",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 27,
+   "shadow": "#0000001e",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 84,
+   "y": 22,
+   "w": 54,
+   "h": 107.8,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 27
+  },
+  {
+   "type": "rect",
+   "x": 84,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "radius": 27,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 84,
+   "y": 32,
+   "w": 54,
+   "h": 22,
+   "text": "{time+1d:ddd}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium"
+  },
+  {
+   "type": "symbol",
+   "x": 97,
+   "y": 56,
+   "w": 28,
+   "h": 28,
+   "name": "{weather.day1.icon}",
+   "color": "{settings.text}",
+   "width": 1.5
+  },
+  {
+   "type": "line",
+   "x": 111,
+   "y": 188,
+   "w": 0,
+   "h": -76,
+   "color": "{settings.text}2e",
+   "width": 2,
+   "round": true
+  },
+  {
+   "type": "circle",
+   "x": 106,
+   "y": 179,
+   "w": 10,
+   "h": 10,
+   "fill": "{settings.accent}",
+   "shift": [
+    "0",
+    "0 - ({weather.day1.highCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 84,
+   "y": 160,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day1.high}°",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "shift": [
+    "0",
+    "0 - ({weather.day1.highCelsius} + 14) * 1.3 - 1"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "circle",
+   "x": 107.5,
+   "y": 180.5,
+   "w": 7.0,
+   "h": 7.0,
+   "fill": "{settings.text}",
+   "shift": [
+    "0",
+    "0 - ({weather.day1.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 84,
+   "y": 189,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day1.low}°",
+   "size": 12.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.75,
+   "shift": [
+    "0",
+    "0 - ({weather.day1.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "rect",
+   "x": 150,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "fill": {
+    "glass": 24,
+    "tint": "{settings.back}2b",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 27,
+   "shadow": "#0000001e",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 150,
+   "y": 22,
+   "w": 54,
+   "h": 107.8,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 27
+  },
+  {
+   "type": "rect",
+   "x": 150,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "radius": 27,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 150,
+   "y": 32,
+   "w": 54,
+   "h": 22,
+   "text": "{time+2d:ddd}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium"
+  },
+  {
+   "type": "symbol",
+   "x": 163,
+   "y": 56,
+   "w": 28,
+   "h": 28,
+   "name": "{weather.day2.icon}",
+   "color": "{settings.text}",
+   "width": 1.5
+  },
+  {
+   "type": "line",
+   "x": 177,
+   "y": 188,
+   "w": 0,
+   "h": -76,
+   "color": "{settings.text}2e",
+   "width": 2,
+   "round": true
+  },
+  {
+   "type": "circle",
+   "x": 172,
+   "y": 179,
+   "w": 10,
+   "h": 10,
+   "fill": "{settings.accent}",
+   "shift": [
+    "0",
+    "0 - ({weather.day2.highCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 150,
+   "y": 160,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day2.high}°",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "shift": [
+    "0",
+    "0 - ({weather.day2.highCelsius} + 14) * 1.3 - 1"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "circle",
+   "x": 173.5,
+   "y": 180.5,
+   "w": 7.0,
+   "h": 7.0,
+   "fill": "{settings.text}",
+   "shift": [
+    "0",
+    "0 - ({weather.day2.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 150,
+   "y": 189,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day2.low}°",
+   "size": 12.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.75,
+   "shift": [
+    "0",
+    "0 - ({weather.day2.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "rect",
+   "x": 216,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "fill": {
+    "glass": 24,
+    "tint": "{settings.back}2b",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 27,
+   "shadow": "#0000001e",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 216,
+   "y": 22,
+   "w": 54,
+   "h": 107.8,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 27
+  },
+  {
+   "type": "rect",
+   "x": 216,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "radius": 27,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 216,
+   "y": 32,
+   "w": 54,
+   "h": 22,
+   "text": "{time+3d:ddd}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium"
+  },
+  {
+   "type": "symbol",
+   "x": 229,
+   "y": 56,
+   "w": 28,
+   "h": 28,
+   "name": "{weather.day3.icon}",
+   "color": "{settings.text}",
+   "width": 1.5
+  },
+  {
+   "type": "line",
+   "x": 243,
+   "y": 188,
+   "w": 0,
+   "h": -76,
+   "color": "{settings.text}2e",
+   "width": 2,
+   "round": true
+  },
+  {
+   "type": "circle",
+   "x": 238,
+   "y": 179,
+   "w": 10,
+   "h": 10,
+   "fill": "{settings.accent}",
+   "shift": [
+    "0",
+    "0 - ({weather.day3.highCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 216,
+   "y": 160,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day3.high}°",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "shift": [
+    "0",
+    "0 - ({weather.day3.highCelsius} + 14) * 1.3 - 1"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "circle",
+   "x": 239.5,
+   "y": 180.5,
+   "w": 7.0,
+   "h": 7.0,
+   "fill": "{settings.text}",
+   "shift": [
+    "0",
+    "0 - ({weather.day3.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 216,
+   "y": 189,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day3.low}°",
+   "size": 12.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.75,
+   "shift": [
+    "0",
+    "0 - ({weather.day3.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "rect",
+   "x": 282,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "fill": {
+    "glass": 24,
+    "tint": "{settings.back}2b",
+    "saturation": 1.35,
+    "letters": "{settings.text}"
+   },
+   "radius": 27,
+   "shadow": "#0000001e",
+   "shadow_size": 11
+  },
+  {
+   "type": "rect",
+   "x": 282,
+   "y": 22,
+   "w": 54,
+   "h": 107.8,
+   "fill": {
+    "from": "#ffffff1f",
+    "to": "#ffffff00",
+    "angle": 90
+   },
+   "radius": 27
+  },
+  {
+   "type": "rect",
+   "x": 282,
+   "y": 22,
+   "w": 54,
+   "h": 196,
+   "radius": 27,
+   "stroke": {
+    "stops": [
+     [
+      0,
+      "#ffffffc8"
+     ],
+     [
+      0.32,
+      "#ffffff38"
+     ],
+     [
+      0.7,
+      "#ffffff14"
+     ],
+     [
+      1,
+      "#ffffff70"
+     ]
+    ],
+    "angle": 62
+   },
+   "stroke_width": 1.2
+  },
+  {
+   "type": "text",
+   "x": 282,
+   "y": 32,
+   "w": 54,
+   "h": 22,
+   "text": "{time+4d:ddd}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "medium"
+  },
+  {
+   "type": "symbol",
+   "x": 295,
+   "y": 56,
+   "w": 28,
+   "h": 28,
+   "name": "{weather.day4.icon}",
+   "color": "{settings.text}",
+   "width": 1.5
+  },
+  {
+   "type": "line",
+   "x": 309,
+   "y": 188,
+   "w": 0,
+   "h": -76,
+   "color": "{settings.text}2e",
+   "width": 2,
+   "round": true
+  },
+  {
+   "type": "circle",
+   "x": 304,
+   "y": 179,
+   "w": 10,
+   "h": 10,
+   "fill": "{settings.accent}",
+   "shift": [
+    "0",
+    "0 - ({weather.day4.highCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 282,
+   "y": 160,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day4.high}°",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "shift": [
+    "0",
+    "0 - ({weather.day4.highCelsius} + 14) * 1.3 - 1"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "circle",
+   "x": 305.5,
+   "y": 180.5,
+   "w": 7.0,
+   "h": 7.0,
+   "fill": "{settings.text}",
+   "shift": [
+    "0",
+    "0 - ({weather.day4.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 282,
+   "y": 189,
+   "w": 54,
+   "h": 18,
+   "text": "{weather.day4.low}°",
+   "size": 12.5,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.75,
+   "shift": [
+    "0",
+    "0 - ({weather.day4.lowCelsius} + 14) * 1.3"
+   ],
+   "visible": "{weather.ready}"
+  }
+ ]
+}

@@ -1,0 +1,207 @@
+{
+ "name": "Stacked quarters",
+ "description": "Processor, memory and disk as quarter arcs",
+ "category": "system",
+ "set": "Forms",
+ "author": "frame-rust",
+ "size": [
+  276,
+  268
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#f1e8d6"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Black",
+   "default": "#17171b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "First",
+   "default": "#d9402b"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Second",
+   "default": "#1f4fa3"
+  },
+  {
+   "key": "third",
+   "type": "color",
+   "label": "Third",
+   "default": "#f2b632"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dessau",
+   "values": {
+    "back": "#f1e8d6",
+    "text": "#17171b",
+    "accent": "#d9402b",
+    "second": "#1f4fa3",
+    "third": "#f2b632"
+   }
+  },
+  {
+   "name": "Weimar",
+   "values": {
+    "back": "#e9e4da",
+    "text": "#22262b",
+    "accent": "#c8553d",
+    "second": "#588b8b",
+    "third": "#ffd5c2"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#1b1c22",
+    "text": "#f3ead9",
+    "accent": "#ff5a3c",
+    "second": "#3f7bd9",
+    "third": "#ffc53d"
+   }
+  },
+  {
+   "name": "Pastel",
+   "values": {
+    "back": "#fdf3ea",
+    "text": "#3a3350",
+    "accent": "#ff8a8a",
+    "second": "#8fb8ff",
+    "third": "#ffd98a"
+   }
+  },
+  {
+   "name": "Olive",
+   "values": {
+    "back": "#efe9d2",
+    "text": "#26301f",
+    "accent": "#c65b2e",
+    "second": "#6b7f3a",
+    "third": "#e3b53f"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 240,
+   "h": 236,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000028",
+   "shadow_size": 9
+  },
+  {
+   "type": "ring",
+   "x": -156,
+   "y": 32,
+   "w": 376,
+   "h": 376,
+   "value": "{cpu.usage}",
+   "thickness": 38,
+   "start": 0,
+   "sweep": 90,
+   "color": "{settings.accent}",
+   "track": "{settings.text}1c",
+   "flat": true
+  },
+  {
+   "type": "ring",
+   "x": -113,
+   "y": 75,
+   "w": 290,
+   "h": 290,
+   "value": "{memory.usage}",
+   "thickness": 38,
+   "start": 0,
+   "sweep": 90,
+   "color": "{settings.second}",
+   "track": "{settings.text}1c",
+   "flat": true
+  },
+  {
+   "type": "ring",
+   "x": -70,
+   "y": 118,
+   "w": 204,
+   "h": 204,
+   "value": "{disk.usage}",
+   "thickness": 38,
+   "start": 0,
+   "sweep": 90,
+   "color": "{settings.third}",
+   "track": "{settings.text}1c",
+   "flat": true
+  },
+  {
+   "type": "path",
+   "x": 32,
+   "y": 220,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L0.00 -58.00 C32.03 -58.00 58.00 -32.03 58.00 0.00 Z",
+   "fill": "{settings.text}"
+  },
+  {
+   "type": "text",
+   "x": 168,
+   "y": 24,
+   "w": 78,
+   "h": 24,
+   "text": "{word.processor} {cpu.usage:0}",
+   "size": 16,
+   "color": "{settings.accent}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "align": "right",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 168,
+   "y": 51,
+   "w": 78,
+   "h": 24,
+   "text": "{word.memory} {memory.usage:0}",
+   "size": 16,
+   "color": "{settings.second}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "align": "right",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 168,
+   "y": 78,
+   "w": 78,
+   "h": 24,
+   "text": "{word.disk} {disk.usage:0}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "align": "right",
+   "fit": true
+  }
+ ]
+}

@@ -1,0 +1,633 @@
+{
+  "name": "Sticky note",
+  "description": "Your own words on a yellow note",
+  "category": "misc",
+  "set": "Paper",
+  "author": "frame-rust",
+  "size": [
+    262,
+    262
+  ],
+  "settings": [
+    {
+      "key": "note",
+      "type": "text",
+      "label": "Text",
+      "default": "Milk, bread, eggs. Call Deniz before six!"
+    },
+    {
+      "key": "size",
+      "type": "choice",
+      "label": "Writing",
+      "default": "medium",
+      "options": [
+        "small",
+        "medium",
+        "large"
+      ]
+    },
+    {
+      "key": "date",
+      "type": "toggle",
+      "label": "Date on top",
+      "default": true
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Paper",
+      "default": "#f8e16c"
+    },
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Pen",
+      "default": "#1f2f6b"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Handwriting",
+      "default": "Caveat"
+    },
+    {
+      "key": "tilt",
+      "type": "number",
+      "label": "Tilt",
+      "default": -3,
+      "min": -5,
+      "max": 5,
+      "step": 0.5
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Canary",
+      "values": {
+        "back": "#f8e16c",
+        "text": "#1f2f6b"
+      }
+    },
+    {
+      "name": "Pink",
+      "values": {
+        "back": "#f4a9bd",
+        "text": "#2a1f2d"
+      }
+    },
+    {
+      "name": "Sky",
+      "values": {
+        "back": "#a5d3ea",
+        "text": "#1a2b52"
+      }
+    },
+    {
+      "name": "Lime",
+      "values": {
+        "back": "#cbe07a",
+        "text": "#22331a"
+      }
+    },
+    {
+      "name": "Orange",
+      "values": {
+        "back": "#f7b45c",
+        "text": "#2b1c10"
+      }
+    },
+    {
+      "name": "Scrap paper",
+      "values": {
+        "back": "#ece8df",
+        "text": "#2b2b2e"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "path",
+      "x": -4.37,
+      "y": -3.28,
+      "w": 272.81,
+      "h": 272.81,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M27 26 L234 26 L239 239 L29 235 Z",
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": -2.83,
+      "y": -1.77,
+      "w": 269.72,
+      "h": 269.72,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M27 26 L234 26 L239 239 L29 235 Z",
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": -1.3,
+      "y": -0.26,
+      "w": 266.63,
+      "h": 266.63,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M27 26 L234 26 L239 239 L29 235 Z",
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": 0.23,
+      "y": 1.25,
+      "w": 263.54,
+      "h": 263.54,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M27 26 L234 26 L239 239 L29 235 Z",
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": 1.77,
+      "y": 2.75,
+      "w": 260.46,
+      "h": 260.46,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M27 26 L234 26 L239 239 L29 235 Z",
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": 3.3,
+      "y": 4.26,
+      "w": 257.37,
+      "h": 257.37,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M27 26 L234 26 L239 239 L29 235 Z",
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "path",
+      "x": -9.44,
+      "y": -10.5,
+      "w": 282.32,
+      "h": 284.75,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": -7.07,
+      "y": -7.71,
+      "w": 278.11,
+      "h": 280.04,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": -4.7,
+      "y": -4.91,
+      "w": 273.91,
+      "h": 275.34,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": -2.34,
+      "y": -2.12,
+      "w": 269.71,
+      "h": 270.63,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": 0.03,
+      "y": 0.67,
+      "w": 265.5,
+      "h": 265.92,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": 2.39,
+      "y": 3.47,
+      "w": 261.3,
+      "h": 261.22,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": 4.76,
+      "y": 6.26,
+      "w": 257.1,
+      "h": 256.51,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": 7.13,
+      "y": 9.05,
+      "w": 252.89,
+      "h": 251.8,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "view": [
+        262,
+        262
+      ],
+      "d": "M54 222 L224 72 Q238 174 241 239 Q166 241 54 226 Z",
+      "fill": "#1d140c13"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 262,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "d": "M24 22 L236 22 C236.5 112 237 164 232 219 Q176 233 25 234 Z",
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 262,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "d": "M24 22 L236 22 C236.5 112 237 164 232 219 Q176 233 25 234 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#0000000e"
+          ],
+          [
+            0.13,
+            "#00000008"
+          ],
+          [
+            0.17,
+            "#ffffff10"
+          ],
+          [
+            0.6,
+            "#ffffff00"
+          ],
+          [
+            1,
+            "#5a3c0014"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 262,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "d": "M24 22 L236 22 C236.5 112 237 164 232 219 Q176 233 25 234 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#ffffff00"
+          ],
+          [
+            0.74,
+            "#ffffff00"
+          ],
+          [
+            0.83,
+            "#5a3c0020"
+          ],
+          [
+            0.91,
+            "#ffffff48"
+          ],
+          [
+            1,
+            "#ffffff10"
+          ]
+        ],
+        "angle": 45
+      }
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 262,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "d": "M25 234 Q176 233 232 219",
+      "stroke": "#ffffff70",
+      "stroke_width": 1
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 72,
+      "w": 180,
+      "h": 146,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{settings.note}",
+      "size": 25,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "align": "left",
+      "valign": "top",
+      "wrap": true,
+      "line_height": 0.96,
+      "visible": "{settings.size} = small & {settings.date}"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 40,
+      "w": 180,
+      "h": 178,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{settings.note}",
+      "size": 25,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "align": "left",
+      "valign": "top",
+      "wrap": true,
+      "line_height": 0.96,
+      "visible": "{settings.size} = small & !{settings.date}"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 72,
+      "w": 180,
+      "h": 146,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{settings.note}",
+      "size": 34,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "align": "left",
+      "valign": "top",
+      "wrap": true,
+      "line_height": 0.9,
+      "visible": "{settings.size} = medium & {settings.date}"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 40,
+      "w": 180,
+      "h": 178,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{settings.note}",
+      "size": 34,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "align": "left",
+      "valign": "top",
+      "wrap": true,
+      "line_height": 0.9,
+      "visible": "{settings.size} = medium & !{settings.date}"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 72,
+      "w": 180,
+      "h": 146,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{settings.note}",
+      "size": 43,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "align": "left",
+      "valign": "top",
+      "wrap": true,
+      "line_height": 0.84,
+      "visible": "{settings.size} = large & {settings.date}"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 40,
+      "w": 180,
+      "h": 178,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{settings.note}",
+      "size": 43,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "align": "left",
+      "valign": "top",
+      "wrap": true,
+      "line_height": 0.84,
+      "visible": "{settings.size} = large & !{settings.date}"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 36,
+      "w": 178,
+      "h": 28,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "text": "{time:d MMMM, dddd}",
+      "size": 22,
+      "font": "{settings.font}",
+      "color": "{settings.text}b8",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.date}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 262,
+      "h": 262,
+      "rotate": "{settings.tilt}",
+      "pivot": [
+        131.0,
+        131.0
+      ],
+      "d": "M42 65 q50 -3 92 -1 t70 -1",
+      "visible": "{settings.date}",
+      "stroke": "{settings.text}70",
+      "stroke_width": 1.2
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "name": "Outline",
+  "description": "Hours filled, minutes drawn as an edge",
+  "category": "clock",
+  "set": "Poster",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    500,
+    204
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#f4efe6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#ffc21a"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Big Shoulders Display"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Marigold",
+      "values": {
+        "text": "#f4efe6",
+        "accent": "#ffc21a"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#16181d",
+        "accent": "#d3321d"
+      }
+    },
+    {
+      "name": "Signal red",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ff4b33"
+      }
+    },
+    {
+      "name": "Pool",
+      "values": {
+        "text": "#f2fbff",
+        "accent": "#38c6ee"
+      }
+    },
+    {
+      "name": "One colour",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -6,
+      "w": 244,
+      "h": 220,
+      "text": "{time:HH}",
+      "size": 230,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "align": "right",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 256,
+      "y": -6,
+      "w": 244,
+      "h": 220,
+      "text": "{time:mm}",
+      "size": 230,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "outline": 2.4,
+      "fit": true
+    }
+  ]
+}

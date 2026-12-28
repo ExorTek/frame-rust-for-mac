@@ -1,0 +1,371 @@
+{
+  "name": "Contents page",
+  "description": "The weather as a table of contents, with degrees for page numbers",
+  "category": "weather",
+  "set": "Folio",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    380,
+    318
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second colour",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000060"
+    },
+    {
+      "key": "city",
+      "type": "text",
+      "label": "City",
+      "default": "Istanbul"
+    },
+    {
+      "key": "units",
+      "type": "choice",
+      "label": "Units",
+      "default": "metric",
+      "options": [
+        "metric",
+        "imperial"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White on photograph",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#fbf8f1",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Black plate",
+      "values": {
+        "text": "#16130f",
+        "accent": "#16130f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "Black and masthead red",
+      "values": {
+        "text": "#16130f",
+        "accent": "#b3121f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "White and yellow",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#ffdd2e",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Sepia",
+      "values": {
+        "text": "#3a2417",
+        "accent": "#7d3f1c",
+        "shade": "#fff4dc40"
+      }
+    },
+    {
+      "name": "Winter issue",
+      "values": {
+        "text": "#e4edf4",
+        "accent": "#b9d2e6",
+        "shade": "#0a162460"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -40.0,
+      "w": 130,
+      "h": 195.2,
+      "text": "{weather.temperature:0}",
+      "size": 128,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "right",
+      "fit": true,
+      "valign": "bottom",
+      "spacing": -4,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 154,
+      "y": -2.5,
+      "w": 226,
+      "h": 54.9,
+      "text": "{weather.condition}",
+      "size": 36,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 155,
+      "y": 47.18,
+      "w": 226,
+      "h": 22.14,
+      "text": "{weather.city}, {weather.day0.low:0} / {weather.day0.high:0}°",
+      "size": 20,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 20,
+      "y": 127.5,
+      "w": 110,
+      "h": 54.9,
+      "text": "{weather.day1.high:0}",
+      "size": 36,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 154,
+      "y": 135.5,
+      "w": 226,
+      "h": 30.5,
+      "text": "{weather.day1.condition}",
+      "size": 20,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 155,
+      "y": 161.74,
+      "w": 226,
+      "h": 17.71,
+      "text": "{time+1d:dddd}",
+      "size": 16,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 20,
+      "y": 173.5,
+      "w": 110,
+      "h": 54.9,
+      "text": "{weather.day2.high:0}",
+      "size": 36,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 154,
+      "y": 181.5,
+      "w": 226,
+      "h": 30.5,
+      "text": "{weather.day2.condition}",
+      "size": 20,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 155,
+      "y": 207.74,
+      "w": 226,
+      "h": 17.71,
+      "text": "{time+2d:dddd}",
+      "size": 16,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 20,
+      "y": 219.5,
+      "w": 110,
+      "h": 54.9,
+      "text": "{weather.day3.high:0}",
+      "size": 36,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 154,
+      "y": 227.5,
+      "w": 226,
+      "h": 30.5,
+      "text": "{weather.day3.condition}",
+      "size": 20,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 155,
+      "y": 253.74,
+      "w": 226,
+      "h": 17.71,
+      "text": "{time+3d:dddd}",
+      "size": 16,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 20,
+      "y": 265.5,
+      "w": 110,
+      "h": 54.9,
+      "text": "{weather.day4.high:0}",
+      "size": 36,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "right",
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 154,
+      "y": 273.5,
+      "w": 226,
+      "h": 30.5,
+      "text": "{weather.day4.condition}",
+      "size": 20,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 155,
+      "y": 299.74,
+      "w": 226,
+      "h": 17.71,
+      "text": "{time+4d:dddd}",
+      "size": 16,
+      "font": "Times New Roman",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "bottom",
+      "italic": true,
+      "visible": "{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": -16.0,
+      "w": 380,
+      "h": 97.6,
+      "text": "{settings.city}",
+      "size": 64,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "visible": "!{weather.ready}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 3,
+      "y": 68.18,
+      "w": 380,
+      "h": 22.14,
+      "text": "{word.waiting}",
+      "size": 20,
+      "font": "Times New Roman",
+      "color": "{settings.accent}",
+      "align": "left",
+      "fit": true,
+      "valign": "bottom",
+      "italic": true,
+      "visible": "!{weather.ready}",
+      "shadow": "{settings.shade}"
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+{
+ "name": "Four tiles",
+ "description": "A digit on each tile",
+ "category": "clock",
+ "set": "Forms",
+ "author": "frame-rust",
+ "size": [
+  260,
+  260
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#f1e8d6"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Black",
+   "default": "#17171b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "First",
+   "default": "#d9402b"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Second",
+   "default": "#1f4fa3"
+  },
+  {
+   "key": "third",
+   "type": "color",
+   "label": "Third",
+   "default": "#f2b632"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dessau",
+   "values": {
+    "back": "#f1e8d6",
+    "text": "#17171b",
+    "accent": "#d9402b",
+    "second": "#1f4fa3",
+    "third": "#f2b632"
+   }
+  },
+  {
+   "name": "Weimar",
+   "values": {
+    "back": "#e9e4da",
+    "text": "#22262b",
+    "accent": "#c8553d",
+    "second": "#588b8b",
+    "third": "#ffd5c2"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#1b1c22",
+    "text": "#f3ead9",
+    "accent": "#ff5a3c",
+    "second": "#3f7bd9",
+    "third": "#ffc53d"
+   }
+  },
+  {
+   "name": "Pastel",
+   "values": {
+    "back": "#fdf3ea",
+    "text": "#3a3350",
+    "accent": "#ff8a8a",
+    "second": "#8fb8ff",
+    "third": "#ffd98a"
+   }
+  },
+  {
+   "name": "Olive",
+   "values": {
+    "back": "#efe9d2",
+    "text": "#26301f",
+    "accent": "#c65b2e",
+    "second": "#6b7f3a",
+    "third": "#e3b53f"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 224,
+   "h": 224,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000028",
+   "shadow_size": 9
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 112,
+   "h": 112,
+   "fill": "{settings.accent}",
+   "radius": 0
+  },
+  {
+   "type": "circle",
+   "x": 18,
+   "y": 14,
+   "w": 112,
+   "h": 112,
+   "fill": "{settings.third}"
+  },
+  {
+   "type": "text",
+   "x": 18,
+   "y": 12,
+   "w": 112,
+   "h": 112,
+   "text": "{time.h1}",
+   "size": 84,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "black",
+   "align": "center"
+  },
+  {
+   "type": "rect",
+   "x": 130,
+   "y": 14,
+   "w": 112,
+   "h": 112,
+   "fill": "{settings.back}",
+   "radius": 0
+  },
+  {
+   "type": "path",
+   "x": 130,
+   "y": 126,
+   "w": 1,
+   "h": 1,
+   "d": "M0 0 L0.00 -112.00 C61.86 -112.00 112.00 -61.86 112.00 0.00 Z",
+   "fill": "{settings.second}"
+  },
+  {
+   "type": "text",
+   "x": 130,
+   "y": 12,
+   "w": 112,
+   "h": 112,
+   "text": "{time.h2}",
+   "size": 84,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "black",
+   "align": "center"
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 126,
+   "w": 112,
+   "h": 112,
+   "fill": "{settings.second}",
+   "radius": 0
+  },
+  {
+   "type": "path",
+   "x": 18,
+   "y": 182,
+   "w": 1,
+   "h": 1,
+   "d": "M0 -56 C30.93 -56 56 -30.93 56 0 C56 30.93 30.93 56 0 56 Z",
+   "fill": "{settings.back}"
+  },
+  {
+   "type": "text",
+   "x": 18,
+   "y": 124,
+   "w": 112,
+   "h": 112,
+   "text": "{time.m1}",
+   "size": 84,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "black",
+   "align": "center"
+  },
+  {
+   "type": "rect",
+   "x": 130,
+   "y": 126,
+   "w": 112,
+   "h": 112,
+   "fill": "{settings.third}",
+   "radius": 0
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "d": "M130 238 L242 238 L242 126 Z",
+   "fill": "{settings.accent}"
+  },
+  {
+   "type": "text",
+   "x": 130,
+   "y": 124,
+   "w": 112,
+   "h": 112,
+   "text": "{time.m2}",
+   "size": 84,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "black",
+   "align": "center"
+  }
+ ]
+}

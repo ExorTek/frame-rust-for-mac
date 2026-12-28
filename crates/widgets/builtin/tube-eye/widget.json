@@ -1,0 +1,325 @@
+{
+ "name": "Magic eye",
+ "description": "The tuning eye of an old radio, closing with the sound",
+ "category": "media",
+ "set": "Tube",
+ "author": "frame-rust",
+ "size": [
+  212,
+  252
+ ],
+ "settings": [
+  {
+   "key": "eye",
+   "type": "color",
+   "label": "Eye",
+   "default": "#58ff9b"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Base",
+   "default": "#23201f"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Labels",
+   "default": "#e6dcc8"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Green",
+   "values": {
+    "eye": "#58ff9b",
+    "back": "#23201f",
+    "text": "#e6dcc8"
+   }
+  },
+  {
+   "name": "Blue",
+   "values": {
+    "eye": "#6fd0ff",
+    "back": "#1c2027",
+    "text": "#dfe7f0"
+   }
+  },
+  {
+   "name": "Amber",
+   "values": {
+    "eye": "#ffb13d",
+    "back": "#33241a",
+    "text": "#f0dfc0"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 26,
+   "y": 24,
+   "w": 160,
+   "h": 160,
+   "fill": "{settings.back}",
+   "radius": 80,
+   "shadow": "#00000058",
+   "shadow_size": 11
+  },
+  {
+   "type": "circle",
+   "x": 26,
+   "y": 24,
+   "w": 160,
+   "h": 160,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff3a"
+     ],
+     [
+      0.5,
+      "#00000020"
+     ],
+     [
+      1,
+      "#00000070"
+     ]
+    ],
+    "angle": 60
+   }
+  },
+  {
+   "type": "circle",
+   "x": 34,
+   "y": 32,
+   "w": 144,
+   "h": 144,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#8a6a3c"
+     ],
+     [
+      0.3,
+      "#f1d9a2"
+     ],
+     [
+      0.55,
+      "#a97b3c"
+     ],
+     [
+      1,
+      "#5d3f1b"
+     ]
+    ],
+    "angle": 70
+   }
+  },
+  {
+   "type": "circle",
+   "x": 40,
+   "y": 38,
+   "w": 132,
+   "h": 132,
+   "fill": "#070b08"
+  },
+  {
+   "type": "circle",
+   "x": 44,
+   "y": 42,
+   "w": 124,
+   "h": 124,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.eye}50"
+     ],
+     [
+      0.6,
+      "{settings.eye}2a"
+     ],
+     [
+      1,
+      "{settings.eye}08"
+     ]
+    ],
+    "radial": true
+   }
+  },
+  {
+   "type": "ring",
+   "x": 47,
+   "y": 45,
+   "w": 118,
+   "h": 118,
+   "value": "100",
+   "thickness": 40,
+   "color": "{settings.eye}26",
+   "flat": true
+  },
+  {
+   "type": "ring",
+   "x": 47,
+   "y": 45,
+   "w": 118,
+   "h": 118,
+   "value": "38 + {audio.level} * 0.62",
+   "thickness": 40,
+   "start": 0,
+   "sweep": 172,
+   "color": "{settings.eye}",
+   "flat": true
+  },
+  {
+   "type": "ring",
+   "x": 47,
+   "y": 45,
+   "w": 118,
+   "h": 118,
+   "value": "38 + {audio.level} * 0.62",
+   "thickness": 40,
+   "start": 180,
+   "sweep": 172,
+   "color": "{settings.eye}",
+   "flat": true
+  },
+  {
+   "type": "circle",
+   "x": 48,
+   "y": 46,
+   "w": 116,
+   "h": 116,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#00000000"
+     ],
+     [
+      0.5,
+      "#00000000"
+     ],
+     [
+      0.8,
+      "#04100870"
+     ],
+     [
+      1,
+      "#040f08d0"
+     ]
+    ],
+    "radial": true
+   }
+  },
+  {
+   "type": "line",
+   "x": 106,
+   "y": 104,
+   "w": 0,
+   "h": -58,
+   "color": "#04100850",
+   "width": 0.8,
+   "repeat": {
+    "count": 36,
+    "turn": 10
+   },
+   "pivot": [
+    106,
+    104
+   ]
+  },
+  {
+   "type": "circle",
+   "x": 85,
+   "y": 83,
+   "w": 42,
+   "h": 42,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#3c3530"
+     ],
+     [
+      1,
+      "#0b0908"
+     ]
+    ],
+    "angle": 70
+   }
+  },
+  {
+   "type": "circle",
+   "x": 85,
+   "y": 83,
+   "w": 42,
+   "h": 42,
+   "stroke": "#ffffff22"
+  },
+  {
+   "type": "circle",
+   "x": 40,
+   "y": 38,
+   "w": 132,
+   "h": 132,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "#ffffff30"
+     ],
+     [
+      0.35,
+      "#ffffff1d"
+     ],
+     [
+      0.68,
+      "#ffffff09"
+     ],
+     [
+      1,
+      "#ffffff00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.3",
+     "0.18"
+    ],
+    "reach": 0.7
+   }
+  },
+  {
+   "type": "text",
+   "x": 16,
+   "y": 200,
+   "w": 180,
+   "h": 24,
+   "text": "{media.title}",
+   "size": 16,
+   "font": "Jost",
+   "weight": "medium",
+   "color": "{settings.text}",
+   "align": "center",
+   "visible": "{media.present}"
+  },
+  {
+   "type": "text",
+   "x": 16,
+   "y": 222,
+   "w": 180,
+   "h": 20,
+   "text": "{media.artist}",
+   "size": 13,
+   "font": "Jost",
+   "color": "{settings.text}",
+   "align": "center",
+   "opacity": 0.75,
+   "visible": "{media.present}"
+  }
+ ]
+}

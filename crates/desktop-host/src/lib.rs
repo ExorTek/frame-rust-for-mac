@@ -47,10 +47,13 @@ pub use monitor::{
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use pause::{
     AppPauseRule, AppRuleBehavior, FullscreenPauseScope, PausePolicy, PauseReason, PauseSignals,
-    evaluate_app_rule_mute, evaluate_pause_states,
+    evaluate_app_rule_mute, evaluate_pause_states, evaluate_window_mute,
 };
 #[cfg(windows)]
-pub use pause::{query_battery_saver_active, query_on_battery_power, sample_live_pause_signals};
+pub use pause::{
+    query_battery_saver_active, query_on_battery_power, sample_focused_app,
+    sample_live_pause_signals,
+};
 #[cfg(windows)]
 pub use tray::SystemTrayIcon;
 #[cfg(windows)]
@@ -99,6 +102,8 @@ pub struct HostFrameEvents {
     /// `true` if a user-defined per-app rule requests muting audio while the current foreground
     /// application is active.
     pub app_rule_mute: bool,
+    /// `true` while a fullscreen or maximized window on any monitor silences the wallpaper.
+    pub window_mute: bool,
     /// `true` if `WM_QUIT` was received.
     pub quit_requested: bool,
 }

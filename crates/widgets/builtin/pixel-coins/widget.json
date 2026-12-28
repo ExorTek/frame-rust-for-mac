@@ -1,0 +1,941 @@
+{
+ "name": "Coin counter",
+ "description": "Download speed, counted beside a coin, a stack or a chest",
+ "category": "system",
+ "set": "Pixel",
+ "author": "frame-rust",
+ "size": [
+  264,
+  60
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Letters",
+   "default": "#ffffff"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "White",
+   "values": {
+    "text": "#ffffff"
+   }
+  },
+  {
+   "name": "Gold",
+   "values": {
+    "text": "#ffe08a"
+   }
+  },
+  {
+   "name": "Mint tin",
+   "values": {
+    "text": "#c9f0d0"
+   }
+  },
+  {
+   "name": "Frost",
+   "values": {
+    "text": "#cfe9ff"
+   }
+  },
+  {
+   "name": "Rose",
+   "values": {
+    "text": "#ffc9c4"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M4 2h4v11h-4zM3 3h1v9h-1zM8 3h1v9h-1zM2 4h1v7h-1zM9 4h1v7h-1zM1 5h1v5h-1zM10 5h1v5h-1z",
+   "fill": "#f7c53b",
+   "visible": "{network.down} < 102400"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M4 2h4v1h-4zM3 3h1v1h-1zM8 3h1v1h-1zM2 4h1v1h-1zM9 4h1v1h-1zM1 5h1v5h-1zM10 5h1v5h-1zM2 10h1v1h-1zM9 10h1v1h-1zM3 11h1v1h-1zM8 11h1v1h-1zM4 12h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} < 102400"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M8 4h1v1h-1zM6 5h1v4h-1zM9 5h1v5h-1zM8 9h1v2h-1zM7 10h1v2h-1zM4 11h3v1h-3z",
+   "fill": "#c07a1e",
+   "visible": "{network.down} < 102400"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M4 4h2v1h-2zM3 5h1v3h-1z",
+   "fill": "#fff3b0",
+   "visible": "{network.down} < 102400"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M4 1h6v12h-6zM3 2h1v11h-1zM10 2h1v11h-1zM2 3h1v10h-1zM11 3h1v10h-1zM1 4h1v8h-1zM12 4h1v8h-1z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 102400 & {network.down} < 1048576"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M4 2h6v1h-6zM3 3h1v2h-1zM8 3h2v2h-2zM2 4h1v1h-1zM4 4h4v1h-4zM10 4h1v1h-1zM2 7h9v1h-9zM2 10h9v1h-9z",
+   "fill": "#f7c53b",
+   "visible": "{network.down} >= 102400 & {network.down} < 1048576"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M10 3h1v1h-1zM11 4h1v2h-1zM2 5h9v1h-9zM11 7h1v2h-1zM2 8h9v1h-9zM11 10h1v2h-1zM2 11h9v1h-9z",
+   "fill": "#c07a1e",
+   "visible": "{network.down} >= 102400 & {network.down} < 1048576"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 60,
+   "view": [
+    14,
+    15
+   ],
+   "d": "M4 3h4v1h-4z",
+   "fill": "#fff3b0",
+   "visible": "{network.down} >= 102400 & {network.down} < 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M4 0h2v14h-2zM8 0h2v14h-2zM3 1h1v13h-1zM6 1h2v13h-2zM10 1h3v13h-3zM2 2h1v12h-1zM13 2h1v12h-1zM1 3h1v11h-1zM14 3h1v11h-1zM0 5h1v8h-1zM15 5h1v8h-1z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M2 4h1v1h-1zM13 4h1v1h-1zM1 5h1v2h-1zM14 5h1v2h-1zM2 6h12v1h-12zM1 8h1v5h-1zM6 8h1v2h-1zM9 8h1v2h-1zM14 8h1v5h-1zM7 10h2v1h-2zM2 12h12v1h-12z",
+   "fill": "#5a3422",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M3 5h10v1h-10zM3 8h3v2h-3zM10 8h3v2h-3zM3 11h10v1h-10z",
+   "fill": "#a86c3a",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M3 4h10v1h-10zM2 5h1v1h-1zM13 5h1v1h-1zM2 8h1v4h-1zM13 8h1v4h-1zM3 10h4v1h-4zM9 10h4v1h-4z",
+   "fill": "#8a532d",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M4 1h2v1h-2zM8 1h2v1h-2zM3 2h1v2h-1zM5 2h3v1h-3zM9 2h2v1h-2zM12 2h1v2h-1zM2 3h1v1h-1zM4 3h1v1h-1zM6 3h4v1h-4zM11 3h1v1h-1zM13 3h1v1h-1z",
+   "fill": "#f7c53b",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M1 7h6v1h-6zM9 7h6v1h-6zM7 8h2v1h-2zM8 9h1v1h-1z",
+   "fill": "#d9a441",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M4 2h1v1h-1zM8 2h1v1h-1zM7 7h2v1h-2z",
+   "fill": "#fff3b0",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": -4,
+   "y": 0,
+   "w": 64,
+   "h": 60,
+   "view": [
+    16,
+    15
+   ],
+   "d": "M11 2h1v1h-1zM5 3h1v1h-1zM10 3h1v1h-1z",
+   "fill": "#c07a1e",
+   "visible": "{network.down} >= 1048576"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} < 9728"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} < 9728"
+  },
+  {
+   "type": "path",
+   "x": 100,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M0 0h3v9h-3zM4 0h8v4h-8zM15 0h3v6h-3zM3 1h1v7h-1zM12 1h1v8h-1zM14 2h1v7h-1zM18 2h5v6h-5zM4 4h1v5h-1zM6 4h6v5h-6zM13 4h1v5h-1zM5 5h1v4h-1zM15 6h1v2h-1zM17 6h1v3h-1zM18 8h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} < 9728"
+  },
+  {
+   "type": "path",
+   "x": 100,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M1 1h1v7h-1zM5 1h1v1h-1zM7 1h4v1h-4zM16 1h1v2h-1zM4 2h1v1h-1zM7 2h1v6h-1zM11 2h1v2h-1zM3 3h1v1h-1zM15 3h1v2h-1zM19 3h3v1h-3zM2 4h1v1h-1zM8 4h3v1h-3zM18 4h1v1h-1zM3 5h1v1h-1zM11 5h1v2h-1zM14 5h1v2h-1zM19 5h2v1h-2zM4 6h1v1h-1zM21 6h1v1h-1zM5 7h1v1h-1zM8 7h3v1h-3zM13 7h1v1h-1zM18 7h3v1h-3z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} < 9728"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 9728 & {network.down} < 101888"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 9728 & {network.down} < 101888"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 9728 & {network.down} < 101888"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 9728 & {network.down} < 101888"
+  },
+  {
+   "type": "path",
+   "x": 124,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M0 0h3v9h-3zM4 0h8v4h-8zM15 0h3v6h-3zM3 1h1v7h-1zM12 1h1v8h-1zM14 2h1v7h-1zM18 2h5v6h-5zM4 4h1v5h-1zM6 4h6v5h-6zM13 4h1v5h-1zM5 5h1v4h-1zM15 6h1v2h-1zM17 6h1v3h-1zM18 8h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 9728 & {network.down} < 101888"
+  },
+  {
+   "type": "path",
+   "x": 124,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M1 1h1v7h-1zM5 1h1v1h-1zM7 1h4v1h-4zM16 1h1v2h-1zM4 2h1v1h-1zM7 2h1v6h-1zM11 2h1v2h-1zM3 3h1v1h-1zM15 3h1v2h-1zM19 3h3v1h-3zM2 4h1v1h-1zM8 4h3v1h-3zM18 4h1v1h-1zM3 5h1v1h-1zM11 5h1v2h-1zM14 5h1v2h-1zM19 5h2v1h-2zM4 6h1v1h-1zM21 6h1v1h-1zM5 7h1v1h-1zM8 7h3v1h-3zM13 7h1v1h-1zM18 7h3v1h-3z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} >= 9728 & {network.down} < 101888"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 120,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 120,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1024 + 0.5) - ({network.down} / 1024 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 148,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M0 0h3v9h-3zM4 0h8v4h-8zM15 0h3v6h-3zM3 1h1v7h-1zM12 1h1v8h-1zM14 2h1v7h-1zM18 2h5v6h-5zM4 4h1v5h-1zM6 4h6v5h-6zM13 4h1v5h-1zM5 5h1v4h-1zM15 6h1v2h-1zM17 6h1v3h-1zM18 8h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 148,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M1 1h1v7h-1zM5 1h1v1h-1zM7 1h4v1h-4zM16 1h1v2h-1zM4 2h1v1h-1zM7 2h1v6h-1zM11 2h1v2h-1zM3 3h1v1h-1zM15 3h1v2h-1zM19 3h3v1h-3zM2 4h1v1h-1zM8 4h3v1h-3zM18 4h1v1h-1zM3 5h1v1h-1zM11 5h1v2h-1zM14 5h1v2h-1zM19 5h2v1h-2zM4 6h1v1h-1zM21 6h1v1h-1zM5 7h1v1h-1zM8 7h3v1h-3zM13 7h1v1h-1zM18 7h3v1h-3z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} >= 101888 & {network.down} < 1023488"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 104857.6 + 0.5) - ({network.down} / 104857.6 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 104857.6 + 0.5) - ({network.down} / 104857.6 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 104,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 104857.6 + 0.5) - ({network.down} / 104857.6 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 104,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 104857.6 + 0.5) - ({network.down} / 104857.6 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 92,
+   "y": 36,
+   "w": 12,
+   "h": 12,
+   "view": [
+    3,
+    3
+   ],
+   "d": "M1 0h1v3h-1zM0 1h1v1h-1zM2 1h1v1h-1z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 92,
+   "y": 36,
+   "w": 12,
+   "h": 12,
+   "view": [
+    3,
+    3
+   ],
+   "d": "M1 1h1v1h-1z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 132,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M0 0h3v9h-3zM4 0h8v9h-8zM15 0h3v6h-3zM3 1h1v4h-1zM12 1h1v8h-1zM14 2h1v7h-1zM18 2h5v6h-5zM13 4h1v5h-1zM15 6h1v2h-1zM17 6h1v3h-1zM18 8h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 132,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M1 1h1v7h-1zM5 1h1v7h-1zM7 1h4v1h-4zM16 1h1v2h-1zM2 2h1v1h-1zM4 2h1v1h-1zM7 2h1v6h-1zM11 2h1v2h-1zM3 3h1v1h-1zM15 3h1v2h-1zM19 3h3v1h-3zM8 4h3v1h-3zM18 4h1v1h-1zM11 5h1v2h-1zM14 5h1v2h-1zM19 5h2v1h-2zM21 6h1v1h-1zM8 7h3v1h-3zM13 7h1v1h-1zM18 7h3v1h-3z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} >= 1023488 & {network.down} < 10433331"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 10433331 & {network.down} < 104333312"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 10433331 & {network.down} < 104333312"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 10433331 & {network.down} < 104333312"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 10433331 & {network.down} < 104333312"
+  },
+  {
+   "type": "path",
+   "x": 124,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M0 0h3v9h-3zM4 0h8v9h-8zM15 0h3v6h-3zM3 1h1v4h-1zM12 1h1v8h-1zM14 2h1v7h-1zM18 2h5v6h-5zM13 4h1v5h-1zM15 6h1v2h-1zM17 6h1v3h-1zM18 8h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 10433331 & {network.down} < 104333312"
+  },
+  {
+   "type": "path",
+   "x": 124,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M1 1h1v7h-1zM5 1h1v7h-1zM7 1h4v1h-4zM16 1h1v2h-1zM2 2h1v1h-1zM4 2h1v1h-1zM7 2h1v6h-1zM11 2h1v2h-1zM3 3h1v1h-1zM15 3h1v2h-1zM19 3h3v1h-3zM8 4h3v1h-3zM18 4h1v1h-1zM11 5h1v2h-1zM14 5h1v2h-1zM19 5h2v1h-2zM21 6h1v1h-1zM8 7h3v1h-3zM13 7h1v1h-1zM18 7h3v1h-3z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} >= 10433331 & {network.down} < 104333312"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 72,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 100) / 100 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 96,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 10) / 10 + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 120,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M0 -1h5v3h-5zM-1 0h1v7h-1zM5 0h1v7h-1zM0 2h2v6h-2zM3 2h2v6h-2zM2 5h1v3h-1zM501 -1h3v9h-3zM500 0h1v3h-1zM500 5h1v3h-1zM504 5h1v3h-1zM1000 -1h5v9h-5zM999 0h1v3h-1zM1005 0h1v4h-1zM999 4h1v4h-1zM1005 5h1v3h-1zM1500 -1h5v4h-5zM1499 0h1v3h-1zM1505 0h1v7h-1zM1501 3h4v5h-4zM1499 4h2v3h-2zM1500 7h1v1h-1zM2002 -1h3v9h-3zM2001 0h1v6h-1zM2000 1h1v5h-1zM1999 2h1v4h-1zM2005 3h1v3h-1zM2499 -1h7v5h-7zM2499 4h3v3h-3zM2503 4h3v3h-3zM2502 5h1v3h-1zM2500 7h2v1h-2zM2503 7h2v1h-2zM3000 -1h5v9h-5zM2999 0h1v7h-1zM3005 0h1v7h-1zM3499 -1h7v3h-7zM3502 2h4v1h-4zM3501 3h4v2h-4zM3501 5h3v3h-3zM4000 -1h5v9h-5zM3999 0h1v7h-1zM4005 0h1v7h-1zM4500 -1h5v9h-5zM4499 0h1v7h-1zM4505 0h1v7h-1z",
+   "fill": "#1b1420",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 120,
+   "y": 16,
+   "w": 20,
+   "h": 28,
+   "view": [
+    5,
+    7
+   ],
+   "d": "M1 0h3v1h-3zM0 1h1v5h-1zM4 1h1v5h-1zM1 6h3v1h-3zM502 0h1v7h-1zM501 1h1v1h-1zM501 6h1v1h-1zM503 6h1v1h-1zM1001 0h3v1h-3zM1000 1h1v1h-1zM1004 1h1v2h-1zM1002 3h2v1h-2zM1001 4h1v1h-1zM1000 5h1v2h-1zM1001 6h4v1h-4zM1501 0h3v1h-3zM1500 1h1v1h-1zM1504 1h1v2h-1zM1502 3h2v1h-2zM1504 4h1v2h-1zM1500 5h1v1h-1zM1501 6h3v1h-3zM2003 0h1v7h-1zM2002 1h1v1h-1zM2001 2h1v1h-1zM2000 3h1v2h-1zM2001 4h2v1h-2zM2004 4h1v1h-1zM2500 0h5v1h-5zM2500 1h1v2h-1zM2501 2h3v1h-3zM2504 3h1v3h-1zM2500 5h1v1h-1zM2501 6h3v1h-3zM3001 0h3v1h-3zM3000 1h1v5h-1zM3004 1h1v1h-1zM3001 3h3v1h-3zM3004 4h1v2h-1zM3001 6h3v1h-3zM3500 0h5v1h-5zM3504 1h1v1h-1zM3503 2h1v2h-1zM3502 4h1v3h-1zM4001 0h3v1h-3zM4000 1h1v2h-1zM4004 1h1v2h-1zM4001 3h3v1h-3zM4000 4h1v2h-1zM4004 4h1v2h-1zM4001 6h3v1h-3zM4501 0h3v1h-3zM4500 1h1v2h-1zM4504 1h1v5h-1zM4501 3h3v1h-3zM4500 5h1v1h-1zM4501 6h3v1h-3z",
+   "fill": "{settings.text}",
+   "shift": [
+    "0 - (((({network.down} / 1048576 + 0.5) - ({network.down} / 1048576 + 0.5) % 1) + 0.5) % 10 - 0.5) * 2000",
+    "0"
+   ],
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 148,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M0 0h3v9h-3zM4 0h8v9h-8zM15 0h3v6h-3zM3 1h1v4h-1zM12 1h1v8h-1zM14 2h1v7h-1zM18 2h5v6h-5zM13 4h1v5h-1zM15 6h1v2h-1zM17 6h1v3h-1zM18 8h4v1h-4z",
+   "fill": "#1b1420",
+   "visible": "{network.down} >= 104333312"
+  },
+  {
+   "type": "path",
+   "x": 148,
+   "y": 12,
+   "w": 96,
+   "h": 36,
+   "view": [
+    24,
+    9
+   ],
+   "d": "M1 1h1v7h-1zM5 1h1v7h-1zM7 1h4v1h-4zM16 1h1v2h-1zM2 2h1v1h-1zM4 2h1v1h-1zM7 2h1v6h-1zM11 2h1v2h-1zM3 3h1v1h-1zM15 3h1v2h-1zM19 3h3v1h-3zM8 4h3v1h-3zM18 4h1v1h-1zM11 5h1v2h-1zM14 5h1v2h-1zM19 5h2v1h-2zM21 6h1v1h-1zM8 7h3v1h-3zM13 7h1v1h-1zM18 7h3v1h-3z",
+   "fill": "{settings.text}",
+   "visible": "{network.down} >= 104333312"
+  }
+ ]
+}

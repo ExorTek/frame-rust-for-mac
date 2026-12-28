@@ -1,0 +1,494 @@
+{
+ "name": "Seven strokes",
+ "description": "The week as seven strokes, today's the tallest",
+ "category": "calendar",
+ "set": "Trace",
+ "author": "frame-rust",
+ "on_wallpaper": true,
+ "size": [
+  262,
+  118
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Lines",
+   "default": "#ffffff"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Now",
+   "default": "#ff6b4a"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "White",
+   "values": {
+    "text": "#ffffff",
+    "accent": "#ff6b4a"
+   }
+  },
+  {
+   "name": "Ink",
+   "values": {
+    "text": "#14171c",
+    "accent": "#d8412f"
+   }
+  },
+  {
+   "name": "Chalk",
+   "values": {
+    "text": "#f2efe6",
+    "accent": "#f2efe6"
+   }
+  },
+  {
+   "name": "Lime",
+   "values": {
+    "text": "#ffffff",
+    "accent": "#d7ff5c"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "line",
+   "x": 26,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}",
+   "width": 1.3,
+   "visible": "{time.weekday} != 0"
+  },
+  {
+   "type": "line",
+   "x": 26,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 0"
+  },
+  {
+   "type": "text",
+   "x": 8,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+0:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 0"
+  },
+  {
+   "type": "text",
+   "x": 8,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+0:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 0"
+  },
+  {
+   "type": "line",
+   "x": 61,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}",
+   "width": 1.3,
+   "visible": "{time.weekday} != 1"
+  },
+  {
+   "type": "line",
+   "x": 61,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 1"
+  },
+  {
+   "type": "text",
+   "x": 43,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+1:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 1"
+  },
+  {
+   "type": "text",
+   "x": 43,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+1:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 1"
+  },
+  {
+   "type": "line",
+   "x": 96,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}",
+   "width": 1.3,
+   "visible": "{time.weekday} != 2"
+  },
+  {
+   "type": "line",
+   "x": 96,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 2"
+  },
+  {
+   "type": "text",
+   "x": 78,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+2:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 2"
+  },
+  {
+   "type": "text",
+   "x": 78,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+2:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 2"
+  },
+  {
+   "type": "line",
+   "x": 131,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}",
+   "width": 1.3,
+   "visible": "{time.weekday} != 3"
+  },
+  {
+   "type": "line",
+   "x": 131,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 3"
+  },
+  {
+   "type": "text",
+   "x": 113,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+3:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 3"
+  },
+  {
+   "type": "text",
+   "x": 113,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+3:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 3"
+  },
+  {
+   "type": "line",
+   "x": 166,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}",
+   "width": 1.3,
+   "visible": "{time.weekday} != 4"
+  },
+  {
+   "type": "line",
+   "x": 166,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 4"
+  },
+  {
+   "type": "text",
+   "x": 148,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+4:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 4"
+  },
+  {
+   "type": "text",
+   "x": 148,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+4:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 4"
+  },
+  {
+   "type": "line",
+   "x": 201,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}99",
+   "width": 1.3,
+   "visible": "{time.weekday} != 5"
+  },
+  {
+   "type": "line",
+   "x": 201,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 5"
+  },
+  {
+   "type": "text",
+   "x": 183,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+5:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 5"
+  },
+  {
+   "type": "text",
+   "x": 183,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+5:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 5"
+  },
+  {
+   "type": "line",
+   "x": 236,
+   "y": 74,
+   "w": 0,
+   "h": -18,
+   "color": "{settings.text}99",
+   "width": 1.3,
+   "visible": "{time.weekday} != 6"
+  },
+  {
+   "type": "line",
+   "x": 236,
+   "y": 74,
+   "w": 0,
+   "h": -60,
+   "color": "{settings.accent}",
+   "width": 2.4,
+   "visible": "{time.weekday} = 6"
+  },
+  {
+   "type": "text",
+   "x": 218,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+6:d}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "opacity": 0.65,
+   "visible": "{time.weekday} != 6"
+  },
+  {
+   "type": "text",
+   "x": 218,
+   "y": 80,
+   "w": 36,
+   "h": 22,
+   "text": "{week+6:d}",
+   "size": 15,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "weight": "semibold",
+   "visible": "{time.weekday} = 6"
+  },
+  {
+   "type": "text",
+   "x": 36,
+   "y": 10,
+   "w": 120,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "medium",
+   "visible": "{time.weekday} = 0"
+  },
+  {
+   "type": "text",
+   "x": 71,
+   "y": 10,
+   "w": 120,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "medium",
+   "visible": "{time.weekday} = 1"
+  },
+  {
+   "type": "text",
+   "x": 106,
+   "y": 10,
+   "w": 120,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "medium",
+   "visible": "{time.weekday} = 2"
+  },
+  {
+   "type": "text",
+   "x": 141,
+   "y": 10,
+   "w": 120,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "medium",
+   "visible": "{time.weekday} = 3"
+  },
+  {
+   "type": "text",
+   "x": 56,
+   "y": 10,
+   "w": 100,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "right",
+   "weight": "medium",
+   "visible": "{time.weekday} = 4"
+  },
+  {
+   "type": "text",
+   "x": 91,
+   "y": 10,
+   "w": 100,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "right",
+   "weight": "medium",
+   "visible": "{time.weekday} = 5"
+  },
+  {
+   "type": "text",
+   "x": 126,
+   "y": 10,
+   "w": 100,
+   "h": 24,
+   "text": "{time:dddd}",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "right",
+   "weight": "medium",
+   "visible": "{time.weekday} = 6"
+  }
+ ]
+}

@@ -1,0 +1,876 @@
+{
+  "name": "Tear-off calendar",
+  "description": "A block of days on a nail, today's on top",
+  "category": "calendar",
+  "set": "Paper",
+  "author": "frame-rust",
+  "size": [
+    250,
+    378
+  ],
+  "settings": [
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Paper",
+      "default": "#f3ecd9"
+    },
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Ink",
+      "default": "#1e1b19"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Red ink",
+      "default": "#a8181c"
+    },
+    {
+      "key": "card",
+      "type": "color",
+      "label": "Card",
+      "default": "#77302a"
+    },
+    {
+      "key": "style",
+      "type": "choice",
+      "label": "Shows",
+      "default": "number",
+      "options": [
+        "number",
+        "month"
+      ]
+    },
+    {
+      "key": "reds",
+      "type": "choice",
+      "label": "Red days",
+      "default": "sunday",
+      "options": [
+        "sunday",
+        "weekend",
+        "never"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Red card",
+      "values": {
+        "back": "#f3ecd9",
+        "text": "#1e1b19",
+        "accent": "#a8181c",
+        "card": "#77302a"
+      }
+    },
+    {
+      "name": "Bottle green",
+      "values": {
+        "back": "#f1ecdc",
+        "text": "#14261d",
+        "accent": "#a8181c",
+        "card": "#24463a"
+      }
+    },
+    {
+      "name": "Navy",
+      "values": {
+        "back": "#eeeade",
+        "text": "#16223a",
+        "accent": "#b3261e",
+        "card": "#22314f"
+      }
+    },
+    {
+      "name": "Grey board",
+      "values": {
+        "back": "#f5f3ee",
+        "text": "#222222",
+        "accent": "#8f1d1d",
+        "card": "#8a857b"
+      }
+    },
+    {
+      "name": "Bookkeeper",
+      "values": {
+        "back": "#efe6c4",
+        "text": "#2c2412",
+        "accent": "#7d2416",
+        "card": "#3b2f22"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 13.75,
+      "y": 12.75,
+      "w": 225.5,
+      "h": 355.5,
+      "radius": 11.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 15.25,
+      "y": 14.25,
+      "w": 222.5,
+      "h": 352.5,
+      "radius": 9.75,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 16.75,
+      "y": 15.75,
+      "w": 219.5,
+      "h": 349.5,
+      "radius": 8.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 18.25,
+      "y": 17.25,
+      "w": 216.5,
+      "h": 346.5,
+      "radius": 6.75,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 19.75,
+      "y": 18.75,
+      "w": 213.5,
+      "h": 343.5,
+      "radius": 5.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 21.25,
+      "y": 20.25,
+      "w": 210.5,
+      "h": 340.5,
+      "radius": 3.75,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 22.75,
+      "y": 21.75,
+      "w": 207.5,
+      "h": 337.5,
+      "radius": 2.25,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 24.25,
+      "y": 23.25,
+      "w": 204.5,
+      "h": 334.5,
+      "radius": 2,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 25.75,
+      "y": 24.75,
+      "w": 201.5,
+      "h": 331.5,
+      "radius": 2,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 27.25,
+      "y": 26.25,
+      "w": 198.5,
+      "h": 328.5,
+      "radius": 2,
+      "fill": "#1d140c11"
+    },
+    {
+      "type": "rect",
+      "x": 19.4,
+      "y": 15.4,
+      "w": 206,
+      "h": 336,
+      "radius": 3,
+      "fill": "{settings.card}"
+    },
+    {
+      "type": "rect",
+      "x": 19.4,
+      "y": 15.4,
+      "w": 206,
+      "h": 336,
+      "radius": 3,
+      "fill": "#00000050"
+    },
+    {
+      "type": "rect",
+      "x": 18,
+      "y": 14,
+      "w": 206,
+      "h": 336,
+      "radius": 3,
+      "fill": "{settings.card}"
+    },
+    {
+      "type": "rect",
+      "x": 18,
+      "y": 14,
+      "w": 206,
+      "h": 336,
+      "radius": 3,
+      "stroke": {
+        "stops": [
+          [
+            0,
+            "#ffffff50"
+          ],
+          [
+            0.5,
+            "#ffffff00"
+          ],
+          [
+            1,
+            "#00000050"
+          ]
+        ],
+        "angle": 60
+      },
+      "stroke_width": 1
+    },
+    {
+      "type": "rect",
+      "x": 18,
+      "y": 14,
+      "w": 206,
+      "h": 50,
+      "fill": {
+        "from": "#ffffff18",
+        "to": "#ffffff00",
+        "angle": 90
+      },
+      "radius": 3
+    },
+    {
+      "type": "circle",
+      "x": 114.5,
+      "y": 21.5,
+      "w": 13,
+      "h": 13,
+      "fill": "#00000066"
+    },
+    {
+      "type": "circle",
+      "x": 118,
+      "y": 27,
+      "w": 12,
+      "h": 12,
+      "fill": "#00000040"
+    },
+    {
+      "type": "circle",
+      "x": 116,
+      "y": 22.5,
+      "w": 10,
+      "h": 10,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#f4f2ec"
+          ],
+          [
+            0.35,
+            "#c5c3bd"
+          ],
+          [
+            1,
+            "#6d6a65"
+          ]
+        ],
+        "angle": 55
+      }
+    },
+    {
+      "type": "rect",
+      "x": 26.1,
+      "y": 54.6,
+      "w": 197.8,
+      "h": 298.8,
+      "radius": 5.4,
+      "fill": "#1d140c1d"
+    },
+    {
+      "type": "rect",
+      "x": 27.3,
+      "y": 55.8,
+      "w": 195.4,
+      "h": 296.4,
+      "radius": 4.2,
+      "fill": "#1d140c1d"
+    },
+    {
+      "type": "rect",
+      "x": 28.5,
+      "y": 57.0,
+      "w": 193.0,
+      "h": 294.0,
+      "radius": 3.0,
+      "fill": "#1d140c1d"
+    },
+    {
+      "type": "rect",
+      "x": 29.7,
+      "y": 58.2,
+      "w": 190.6,
+      "h": 291.6,
+      "radius": 2,
+      "fill": "#1d140c1d"
+    },
+    {
+      "type": "rect",
+      "x": 30.9,
+      "y": 59.4,
+      "w": 188.2,
+      "h": 289.2,
+      "radius": 2,
+      "fill": "#1d140c1d"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 57.5,
+      "w": 191.3,
+      "h": 290,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 57.5,
+      "w": 191.3,
+      "h": 290,
+      "fill": "#5b452a1c"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 56.25,
+      "w": 190.75,
+      "h": 290,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 56.25,
+      "w": 190.75,
+      "h": 290,
+      "fill": "#5b452a38"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 55.0,
+      "w": 190.2,
+      "h": 290,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 55.0,
+      "w": 190.2,
+      "h": 290,
+      "fill": "#5b452a1c"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 53.75,
+      "w": 189.65,
+      "h": 290,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 53.75,
+      "w": 189.65,
+      "h": 290,
+      "fill": "#5b452a38"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 52.5,
+      "w": 189.1,
+      "h": 290,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 52.5,
+      "w": 189.1,
+      "h": 290,
+      "fill": "#5b452a1c"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 51.25,
+      "w": 188.55,
+      "h": 290,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 51.25,
+      "w": 188.55,
+      "h": 290,
+      "fill": "#5b452a38"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 77,
+      "w": 188,
+      "h": 263,
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 77,
+      "w": 188,
+      "h": 263,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#00000014"
+          ],
+          [
+            0.05,
+            "#00000000"
+          ],
+          [
+            0.75,
+            "#00000000"
+          ],
+          [
+            1,
+            "#3b250f18"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "path",
+      "x": 0.6,
+      "y": 1.6,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 77.91 L214.59 80.48 L211.85 76.63 L209.71 78.12 L203.98 78.38 L201.36 78.71 L198.54 77.93 L193.35 79.63 L187.68 78.53 L182.65 81.42 L179.46 76.49 L173.73 80.22 L168.02 81.06 L163.28 76.62 L159.45 77.32 L156.1 77.63 L151.67 80.38 L148.71 76.72 L146.22 81.1 L142.01 78.07 L137.09 78.25 L133.95 79.69 L131.08 78.55 L128.24 81.59 L124.84 78.85 L120.72 77.86 L116.26 76.64 L113.99 80.63 L110.74 77.24 L107.01 79.51 L103.34 79.04 L98.04 80.99 L93.78 81.13 L90.54 79.25 L85.17 81.26 L82.73 78.86 L79.96 79.03 L75.32 79.55 L72.89 80.98 L67.56 80.21 L63.09 78.01 L60.26 80.56 L55.11 80.71 L49.51 77.51 L47 77.3 L43.86 79.19 L40.92 80.38 L35.79 81.17 L32.18 76.75 L29.49 78.46 L27 77.63 Z",
+      "fill": "#2a1c1040"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 77.91 L214.59 80.48 L211.85 76.63 L209.71 78.12 L203.98 78.38 L201.36 78.71 L198.54 77.93 L193.35 79.63 L187.68 78.53 L182.65 81.42 L179.46 76.49 L173.73 80.22 L168.02 81.06 L163.28 76.62 L159.45 77.32 L156.1 77.63 L151.67 80.38 L148.71 76.72 L146.22 81.1 L142.01 78.07 L137.09 78.25 L133.95 79.69 L131.08 78.55 L128.24 81.59 L124.84 78.85 L120.72 77.86 L116.26 76.64 L113.99 80.63 L110.74 77.24 L107.01 79.51 L103.34 79.04 L98.04 80.99 L93.78 81.13 L90.54 79.25 L85.17 81.26 L82.73 78.86 L79.96 79.03 L75.32 79.55 L72.89 80.98 L67.56 80.21 L63.09 78.01 L60.26 80.56 L55.11 80.71 L49.51 77.51 L47 77.3 L43.86 79.19 L40.92 80.38 L35.79 81.17 L32.18 76.75 L29.49 78.46 L27 77.63 Z",
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 77.91 L214.59 80.48 L211.85 76.63 L209.71 78.12 L203.98 78.38 L201.36 78.71 L198.54 77.93 L193.35 79.63 L187.68 78.53 L182.65 81.42 L179.46 76.49 L173.73 80.22 L168.02 81.06 L163.28 76.62 L159.45 77.32 L156.1 77.63 L151.67 80.38 L148.71 76.72 L146.22 81.1 L142.01 78.07 L137.09 78.25 L133.95 79.69 L131.08 78.55 L128.24 81.59 L124.84 78.85 L120.72 77.86 L116.26 76.64 L113.99 80.63 L110.74 77.24 L107.01 79.51 L103.34 79.04 L98.04 80.99 L93.78 81.13 L90.54 79.25 L85.17 81.26 L82.73 78.86 L79.96 79.03 L75.32 79.55 L72.89 80.98 L67.56 80.21 L63.09 78.01 L60.26 80.56 L55.11 80.71 L49.51 77.51 L47 77.3 L43.86 79.19 L40.92 80.38 L35.79 81.17 L32.18 76.75 L29.49 78.46 L27 77.63 Z",
+      "fill": "#5b452a30"
+    },
+    {
+      "type": "path",
+      "x": 0.6,
+      "y": 1.6,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 75.12 L210.59 74.45 L205.17 76.26 L199.75 77.47 L194.59 74 L189.17 73.47 L183.59 73.42 L180.66 78.22 L175.74 76.36 L171.24 74.27 L168.91 76.87 L163.15 74.06 L157.65 73.63 L153.02 78.4 L147.25 73.79 L141.54 78.2 L138.43 76.97 L133.85 76.15 L128.67 76.74 L123.55 76.82 L120.18 78.21 L114.67 77.94 L111.78 73.88 L107.81 77.27 L102.72 76.8 L97.21 75.5 L91.37 76.34 L85.76 73.67 L83.13 77.92 L80.15 74.48 L77.14 74.72 L74.92 75.99 L69.67 78.02 L66.63 75.59 L64.39 75.54 L61.38 75.88 L55.55 75.53 L50.52 76.15 L47.96 78.59 L44.92 75.95 L42.66 74.18 L38.01 74.28 L35.7 73.71 L32.81 75.6 L27 73.9 Z",
+      "fill": "#2a1c1040"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 75.12 L210.59 74.45 L205.17 76.26 L199.75 77.47 L194.59 74 L189.17 73.47 L183.59 73.42 L180.66 78.22 L175.74 76.36 L171.24 74.27 L168.91 76.87 L163.15 74.06 L157.65 73.63 L153.02 78.4 L147.25 73.79 L141.54 78.2 L138.43 76.97 L133.85 76.15 L128.67 76.74 L123.55 76.82 L120.18 78.21 L114.67 77.94 L111.78 73.88 L107.81 77.27 L102.72 76.8 L97.21 75.5 L91.37 76.34 L85.76 73.67 L83.13 77.92 L80.15 74.48 L77.14 74.72 L74.92 75.99 L69.67 78.02 L66.63 75.59 L64.39 75.54 L61.38 75.88 L55.55 75.53 L50.52 76.15 L47.96 78.59 L44.92 75.95 L42.66 74.18 L38.01 74.28 L35.7 73.71 L32.81 75.6 L27 73.9 Z",
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 75.12 L210.59 74.45 L205.17 76.26 L199.75 77.47 L194.59 74 L189.17 73.47 L183.59 73.42 L180.66 78.22 L175.74 76.36 L171.24 74.27 L168.91 76.87 L163.15 74.06 L157.65 73.63 L153.02 78.4 L147.25 73.79 L141.54 78.2 L138.43 76.97 L133.85 76.15 L128.67 76.74 L123.55 76.82 L120.18 78.21 L114.67 77.94 L111.78 73.88 L107.81 77.27 L102.72 76.8 L97.21 75.5 L91.37 76.34 L85.76 73.67 L83.13 77.92 L80.15 74.48 L77.14 74.72 L74.92 75.99 L69.67 78.02 L66.63 75.59 L64.39 75.54 L61.38 75.88 L55.55 75.53 L50.52 76.15 L47.96 78.59 L44.92 75.95 L42.66 74.18 L38.01 74.28 L35.7 73.71 L32.81 75.6 L27 73.9 Z",
+      "fill": "#5b452a18"
+    },
+    {
+      "type": "path",
+      "x": 0.6,
+      "y": 1.6,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 72.96 L214.17 73.44 L212 70.47 L208.76 71.45 L204.19 70.97 L198.55 71.69 L196.1 72.39 L192.67 72.24 L189.17 73.29 L186.39 72.99 L183.75 70.66 L181.15 72.52 L177.68 72.87 L175.05 71.81 L170.63 72.92 L165.25 71.38 L159.7 71.89 L154.15 71.4 L149.75 72.57 L145.28 73.55 L140.28 71.54 L134.98 71.19 L132.59 71.95 L127.79 71.96 L123.63 71.4 L121.51 72.67 L115.99 72.13 L112.61 71.98 L109.95 70.96 L104.54 70.94 L99.42 71.75 L94.16 71.37 L91.32 73.22 L88.97 72.89 L83.63 71.79 L79.59 73.23 L75.14 70.77 L72.68 73.49 L68.74 71.15 L65.47 72.92 L61.93 72.14 L59.5 73.05 L54.24 70.43 L50.16 72.86 L46.69 70.84 L42.29 73.17 L38.34 72.3 L36.11 70.48 L32.02 71.91 L27 73.25 Z",
+      "fill": "#2a1c1040"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 250,
+      "h": 378,
+      "d": "M27 50 L215 50 L215 72.96 L214.17 73.44 L212 70.47 L208.76 71.45 L204.19 70.97 L198.55 71.69 L196.1 72.39 L192.67 72.24 L189.17 73.29 L186.39 72.99 L183.75 70.66 L181.15 72.52 L177.68 72.87 L175.05 71.81 L170.63 72.92 L165.25 71.38 L159.7 71.89 L154.15 71.4 L149.75 72.57 L145.28 73.55 L140.28 71.54 L134.98 71.19 L132.59 71.95 L127.79 71.96 L123.63 71.4 L121.51 72.67 L115.99 72.13 L112.61 71.98 L109.95 70.96 L104.54 70.94 L99.42 71.75 L94.16 71.37 L91.32 73.22 L88.97 72.89 L83.63 71.79 L79.59 73.23 L75.14 70.77 L72.68 73.49 L68.74 71.15 L65.47 72.92 L61.93 72.14 L59.5 73.05 L54.24 70.43 L50.16 72.86 L46.69 70.84 L42.29 73.17 L38.34 72.3 L36.11 70.48 L32.02 71.91 L27 73.25 Z",
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "rect",
+      "x": 27,
+      "y": 50,
+      "w": 188,
+      "h": 22,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#00000022"
+          ],
+          [
+            0.3,
+            "#ffffff20"
+          ],
+          [
+            1,
+            "#00000010"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 61.8,
+      "y": 59.6,
+      "w": 26,
+      "h": 2.6,
+      "radius": 1.3,
+      "fill": "#00000055"
+    },
+    {
+      "type": "rect",
+      "x": 61,
+      "y": 58,
+      "w": 26,
+      "h": 2.6,
+      "radius": 1.3,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#eceae6"
+          ],
+          [
+            0.5,
+            "#a9a7a3"
+          ],
+          [
+            1,
+            "#73716d"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 155.8,
+      "y": 59.6,
+      "w": 26,
+      "h": 2.6,
+      "radius": 1.3,
+      "fill": "#00000055"
+    },
+    {
+      "type": "rect",
+      "x": 155,
+      "y": 58,
+      "w": 26,
+      "h": 2.6,
+      "radius": 1.3,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#eceae6"
+          ],
+          [
+            0.5,
+            "#a9a7a3"
+          ],
+          [
+            1,
+            "#73716d"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "text",
+      "x": 39,
+      "y": 90,
+      "w": 122,
+      "h": 26,
+      "text": "{time:MMMM}",
+      "size": 21,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.reds} = never | {time.weekday} < 5 | {settings.reds} = sunday & {time.weekday} = 5"
+    },
+    {
+      "type": "text",
+      "x": 153,
+      "y": 90,
+      "w": 50,
+      "h": 26,
+      "text": "{time:yyyy}",
+      "size": 21,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "right",
+      "visible": "{settings.reds} = never | {time.weekday} < 5 | {settings.reds} = sunday & {time.weekday} = 5"
+    },
+    {
+      "type": "rect",
+      "x": 39,
+      "y": 120,
+      "w": 164,
+      "h": 2.4,
+      "fill": "{settings.text}",
+      "visible": "{settings.reds} = never | {time.weekday} < 5 | {settings.reds} = sunday & {time.weekday} = 5"
+    },
+    {
+      "type": "rect",
+      "x": 39,
+      "y": 124.4,
+      "w": 164,
+      "h": 0.8,
+      "fill": "{settings.text}",
+      "visible": "{settings.reds} = never | {time.weekday} < 5 | {settings.reds} = sunday & {time.weekday} = 5"
+    },
+    {
+      "type": "text",
+      "x": 38,
+      "y": 119,
+      "w": 166,
+      "h": 158,
+      "text": "{time:d}",
+      "size": 178,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "weight": "black",
+      "visible": "{settings.reds} = never & {settings.style} = number | {time.weekday} < 5 & {settings.style} = number | {settings.reds} = sunday & {time.weekday} = 5 & {settings.style} = number",
+      "spacing": -3,
+      "fit": true,
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 39,
+      "y": 280,
+      "w": 164,
+      "h": 37.92,
+      "text": "{time:dddd}",
+      "size": 30,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "fit": true,
+      "visible": "{settings.reds} = never & {settings.style} = number | {time.weekday} < 5 & {settings.style} = number | {settings.reds} = sunday & {time.weekday} = 5 & {settings.style} = number",
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 38,
+      "y": 130,
+      "w": 166,
+      "h": 80,
+      "text": "{time:d}",
+      "size": 100,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "weight": "black",
+      "visible": "{settings.reds} = never & {settings.style} = month | {time.weekday} < 5 & {settings.style} = month | {settings.reds} = sunday & {time.weekday} = 5 & {settings.style} = month",
+      "spacing": -3,
+      "fit": true,
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 39,
+      "y": 211,
+      "w": 164,
+      "h": 19.2,
+      "text": "{time:dddd}",
+      "size": 19,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "weight": "medium",
+      "fit": true,
+      "visible": "{settings.reds} = never & {settings.style} = month | {time.weekday} < 5 & {settings.style} = month | {settings.reds} = sunday & {time.weekday} = 5 & {settings.style} = month",
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 39,
+      "y": 90,
+      "w": 122,
+      "h": 26,
+      "text": "{time:MMMM}",
+      "size": 21,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "weight": "bold",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 | {settings.reds} = sunday & {time.weekday} = 6"
+    },
+    {
+      "type": "text",
+      "x": 153,
+      "y": 90,
+      "w": 50,
+      "h": 26,
+      "text": "{time:yyyy}",
+      "size": 21,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "right",
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 | {settings.reds} = sunday & {time.weekday} = 6"
+    },
+    {
+      "type": "rect",
+      "x": 39,
+      "y": 120,
+      "w": 164,
+      "h": 2.4,
+      "fill": "{settings.accent}",
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 | {settings.reds} = sunday & {time.weekday} = 6"
+    },
+    {
+      "type": "rect",
+      "x": 39,
+      "y": 124.4,
+      "w": 164,
+      "h": 0.8,
+      "fill": "{settings.accent}",
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 | {settings.reds} = sunday & {time.weekday} = 6"
+    },
+    {
+      "type": "text",
+      "x": 38,
+      "y": 119,
+      "w": 166,
+      "h": 158,
+      "text": "{time:d}",
+      "size": 178,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "weight": "black",
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 & {settings.style} = number | {settings.reds} = sunday & {time.weekday} = 6 & {settings.style} = number",
+      "spacing": -3,
+      "fit": true,
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 39,
+      "y": 280,
+      "w": 164,
+      "h": 37.92,
+      "text": "{time:dddd}",
+      "size": 30,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "weight": "medium",
+      "fit": true,
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 & {settings.style} = number | {settings.reds} = sunday & {time.weekday} = 6 & {settings.style} = number",
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 38,
+      "y": 130,
+      "w": 166,
+      "h": 80,
+      "text": "{time:d}",
+      "size": 100,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "weight": "black",
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 & {settings.style} = month | {settings.reds} = sunday & {time.weekday} = 6 & {settings.style} = month",
+      "spacing": -3,
+      "fit": true,
+      "align": "center"
+    },
+    {
+      "type": "text",
+      "x": 39,
+      "y": 211,
+      "w": 164,
+      "h": 19.2,
+      "text": "{time:dddd}",
+      "size": 19,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "weight": "medium",
+      "fit": true,
+      "visible": "{settings.reds} = weekend & {time.weekday} >= 5 & {settings.style} = month | {settings.reds} = sunday & {time.weekday} = 6 & {settings.style} = month",
+      "align": "center"
+    },
+    {
+      "type": "calendar",
+      "x": 40,
+      "y": 235,
+      "w": 162,
+      "h": 98,
+      "size": 11,
+      "font": "Bodoni Moda",
+      "weight": "medium",
+      "color": "{settings.text}",
+      "muted": "{settings.text}90",
+      "accent": "#00000000",
+      "accent_text": "{settings.accent}",
+      "mark": "ring",
+      "visible": "{settings.style} = month"
+    }
+  ]
+}

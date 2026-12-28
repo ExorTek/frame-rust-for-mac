@@ -3995,6 +3995,7 @@ impl SceneRenderer {
                 };
 
                 let mut submeshes = Vec::new();
+                let mut blended_submeshes = Vec::new();
                 for (sub_idx, sub) in mdl.submeshes.iter().enumerate() {
                     if sub.submesh_kind != 0 || sub.vertices.is_empty() || sub.indices.is_empty() {
                         continue;
@@ -4110,12 +4111,19 @@ impl SceneRenderer {
                         &fallback_white,
                         &mut stats,
                     ) {
-                        Ok(pass) => submeshes.push(PreparedModelSubmesh {
-                            vertex_buffer: vb,
-                            index_buffer: ib,
-                            index_count: sub.indices.len() as u32,
-                            pass,
-                        }),
+                        Ok(pass) => {
+                            let part = PreparedModelSubmesh {
+                                vertex_buffer: vb,
+                                index_buffer: ib,
+                                index_count: sub.indices.len() as u32,
+                                pass,
+                            };
+                            if blends_with_what_is_behind(&mat_pass) {
+                                blended_submeshes.push(part);
+                            } else {
+                                submeshes.push(part);
+                            }
+                        }
                         Err(err) => {
                             tracing::warn!(
                                 layer = %obj.name,
@@ -4127,6 +4135,10 @@ impl SceneRenderer {
                         }
                     }
                 }
+
+                // What shows through a part has to be drawn before it: the eyes behind the holes of
+                // a face, whichever of them the file has first.
+                submeshes.append(&mut blended_submeshes);
 
                 if submeshes.is_empty() {
                     skipped_layers.push(format!(
@@ -9919,6 +9931,17 @@ impl SceneRenderer {
     }
 }
 
+fn shared_scene_format(
+    preferred: wgpu::TextureFormat,
+    formats: &[Vec<wgpu::TextureFormat>],
+) -> Option<wgpu::TextureFormat> {
+    use wgpu::TextureFormat::{Bgra8Unorm, Rgba8Unorm};
+    [preferred, Bgra8Unorm, Rgba8Unorm]
+        .into_iter()
+        .chain(formats.first()?.iter().copied())
+        .find(|format| formats.iter().all(|supported| supported.contains(format)))
+}
+
 enum SceneSurfaceInner {
     #[cfg(target_os = "linux")]
     Plasma(Box<crate::plasma::PlasmaSurface>),
@@ -10013,6 +10036,56 @@ impl SceneMonitorSurface {
             #[cfg(windows)]
             SceneSurfaceInner::D3d11Blt(blt) => blt.format(),
         }
+    }
+
+    /// All outputs drawn by one scene renderer must match its pipeline targets.
+    /// Drivers can advertise the same formats in different orders per surface.
+    pub fn align_formats<'a>(
+        gpu: &GpuContext,
+        surfaces: impl Iterator<Item = &'a mut Self>,
+        preferred: wgpu::TextureFormat,
+    ) -> Result<wgpu::TextureFormat> {
+        let surfaces: Vec<_> = surfaces.collect();
+        if surfaces.iter().all(|s| s.format() == preferred) {
+            return Ok(preferred);
+        }
+        let formats: Vec<_> = surfaces
+            .iter()
+            .map(|s| match &s.inner {
+                SceneSurfaceInner::Wgpu { surface, .. } => {
+                    surface.get_capabilities(gpu.adapter()).formats
+                }
+                #[cfg(any(windows, target_os = "linux"))]
+                _ => vec![s.format()],
+            })
+            .collect();
+        let format = shared_scene_format(preferred, &formats).ok_or_else(|| {
+            RenderError::SurfaceCreation(format!("No common scene output format: {formats:?}"))
+        })?;
+        for surface in surfaces {
+            surface.match_format(gpu, format)?;
+        }
+        Ok(format)
+    }
+
+    /// Match a newly attached output to the running scene before its first draw.
+    pub fn match_format(&mut self, gpu: &GpuContext, format: wgpu::TextureFormat) -> Result<()> {
+        if self.format() == format {
+            return Ok(());
+        }
+        if let SceneSurfaceInner::Wgpu { surface, config } = &mut self.inner
+            && surface
+                .get_capabilities(gpu.adapter())
+                .formats
+                .contains(&format)
+        {
+            config.format = format;
+            surface.configure(gpu.device(), config);
+            return Ok(());
+        }
+        Err(RenderError::SurfaceCreation(format!(
+            "Output does not support the running scene's format {format:?}"
+        )))
     }
 
     /// Reconfigures the swapchain after a resize or DPI change.
@@ -12247,6 +12320,15 @@ fn make_depth_stencil(
         depth_compare: Some(compare),
         stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
+    })
+}
+
+/// Whether a part of a 3D model lets through what was drawn before it.
+fn blends_with_what_is_behind(pass: &MaterialPass) -> bool {
+    pass.blending.as_deref().is_some_and(|blending| {
+        !["normal", "opaque", "none", "alphatocoverage"]
+            .iter()
+            .any(|solid| blending.eq_ignore_ascii_case(solid))
     })
 }
 
@@ -15725,6 +15807,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scene_outputs_share_a_format_despite_different_driver_preferences() {
+        use wgpu::TextureFormat::{Bgra8Unorm as B, Rgba8Unorm as R};
+        let outputs = [vec![B, R], vec![R, B]];
+        assert_eq!(shared_scene_format(B, &outputs), Some(B));
+        assert_eq!(shared_scene_format(R, &outputs), Some(R));
+        assert_eq!(shared_scene_format(B, &[vec![B, R], vec![R]]), Some(R));
+        assert_eq!(shared_scene_format(B, &[vec![B], vec![R]]), None);
+    }
+
+    #[test]
     fn a_solid_colour_layer_has_no_brightness() {
         assert_eq!(layer_brightness(Some("flat"), Some(0.0)), 1.0);
         assert_eq!(layer_brightness(Some("genericimage2"), Some(0.5)), 0.5);
@@ -16460,6 +16552,18 @@ void main() {
             "expected particle motion between t=0 and t=1, got mae={}",
             diff.mae
         );
+    }
+
+    #[test]
+    fn parts_that_let_the_eyes_through_are_drawn_after_them() {
+        let blends = |blending: Option<&str>| {
+            blends_with_what_is_behind(&MaterialPass {
+                blending: blending.map(str::to_string),
+                ..Default::default()
+            })
+        };
+        assert!(blends(Some("translucent")) && blends(Some("Additive")));
+        assert!(!blends(None) && !blends(Some("normal")) && !blends(Some("alphatocoverage")));
     }
 
     #[test]

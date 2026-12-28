@@ -1,0 +1,437 @@
+{
+  "name": "Bare clock",
+  "description": "Two hands and twelve marks, without a face",
+  "category": "clock",
+  "set": "Dial",
+  "author": "frame-rust",
+  "size": [
+    132,
+    132
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Hands and marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second hand",
+      "default": "#ffcf3f"
+    },
+    {
+      "key": "marks",
+      "type": "choice",
+      "label": "Marks",
+      "default": "twelve",
+      "options": [
+        "twelve",
+        "four",
+        "sixty",
+        "none"
+      ]
+    },
+    {
+      "key": "hands",
+      "type": "choice",
+      "label": "Hands",
+      "default": "straight",
+      "options": [
+        "straight",
+        "leaf"
+      ]
+    },
+    {
+      "key": "seconds",
+      "type": "toggle",
+      "label": "Seconds",
+      "default": false
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffcf3f"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#15171a",
+        "accent": "#c4281f"
+      }
+    },
+    {
+      "name": "Brass",
+      "values": {
+        "text": "#d9b978",
+        "accent": "#f4e7c5"
+      }
+    },
+    {
+      "name": "Steel",
+      "values": {
+        "text": "#b9c3ca",
+        "accent": "#e2574c"
+      }
+    },
+    {
+      "name": "Bone",
+      "values": {
+        "text": "#efe6d2",
+        "accent": "#8fb4c9"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 12,
+      "length": 9,
+      "width": 3.4000000000000004,
+      "color": "#0000002e",
+      "skip": 3,
+      "visible": "{settings.marks} = twelve",
+      "shift": [
+        "0.6",
+        "1"
+      ]
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 12,
+      "length": 9,
+      "width": 1.8,
+      "color": "{settings.text}",
+      "skip": 3,
+      "visible": "{settings.marks} = twelve"
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 4,
+      "length": 15,
+      "width": 4.6,
+      "color": "#0000002e",
+      "visible": "{settings.marks} = twelve",
+      "shift": [
+        "0.6",
+        "1"
+      ]
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 4,
+      "length": 15,
+      "width": 3,
+      "color": "{settings.text}",
+      "visible": "{settings.marks} = twelve"
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 4,
+      "length": 15,
+      "width": 4.6,
+      "color": "#0000002e",
+      "visible": "{settings.marks} = four",
+      "shift": [
+        "0.6",
+        "1"
+      ]
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 4,
+      "length": 15,
+      "width": 3,
+      "color": "{settings.text}",
+      "visible": "{settings.marks} = four"
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 60,
+      "length": 5,
+      "width": 2.6,
+      "color": "#0000002e",
+      "skip": 5,
+      "visible": "{settings.marks} = sixty",
+      "shift": [
+        "0.6",
+        "1"
+      ]
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 60,
+      "length": 5,
+      "width": 1,
+      "color": "{settings.text}",
+      "skip": 5,
+      "visible": "{settings.marks} = sixty"
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 12,
+      "length": 11,
+      "width": 3.8000000000000003,
+      "color": "#0000002e",
+      "visible": "{settings.marks} = sixty",
+      "shift": [
+        "0.6",
+        "1"
+      ]
+    },
+    {
+      "type": "ticks",
+      "x": 5,
+      "y": 5,
+      "w": 122,
+      "h": 122,
+      "count": 12,
+      "length": 11,
+      "width": 2.2,
+      "color": "{settings.text}",
+      "visible": "{settings.marks} = sixty"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 32,
+      "w": 14,
+      "h": 46,
+      "d": "M4.4 46L4.4 3L9.6 3L9.6 46Z",
+      "fill": "#00000044",
+      "stroke": "#00000044",
+      "stroke_width": 1.6,
+      "shift": [
+        "0.8",
+        "1.4"
+      ],
+      "opacity": 0.55,
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = straight"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 32,
+      "w": 14,
+      "h": 46,
+      "d": "M4.4 46L4.4 3L9.6 3L9.6 46Z",
+      "fill": "{settings.text}",
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = straight"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 15,
+      "w": 14,
+      "h": 65,
+      "d": "M5.3 65L5.3 3L8.7 3L8.7 65Z",
+      "fill": "#00000044",
+      "stroke": "#00000044",
+      "stroke_width": 1.6,
+      "shift": [
+        "1",
+        "2"
+      ],
+      "opacity": 0.55,
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = straight"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 15,
+      "w": 14,
+      "h": 65,
+      "d": "M5.3 65L5.3 3L8.7 3L8.7 65Z",
+      "fill": "{settings.text}",
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = straight"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 32,
+      "w": 14,
+      "h": 46,
+      "d": "M5.8 46L5.8 30Q0.6 18 7 0Q13.4 18 8.2 30L8.2 46Z",
+      "fill": "#00000044",
+      "stroke": "#00000044",
+      "stroke_width": 1.6,
+      "shift": [
+        "0.8",
+        "1.4"
+      ],
+      "opacity": 0.55,
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = leaf"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 32,
+      "w": 14,
+      "h": 46,
+      "d": "M5.8 46L5.8 30Q0.6 18 7 0Q13.4 18 8.2 30L8.2 46Z",
+      "fill": "{settings.text}",
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = leaf"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 15,
+      "w": 14,
+      "h": 65,
+      "d": "M6 65L6 45Q2.4 29 7 0Q11.6 29 8 45L8 65Z",
+      "fill": "#00000044",
+      "stroke": "#00000044",
+      "stroke_width": 1.6,
+      "shift": [
+        "1",
+        "2"
+      ],
+      "opacity": 0.55,
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = leaf"
+    },
+    {
+      "type": "path",
+      "x": 59,
+      "y": 15,
+      "w": 14,
+      "h": 65,
+      "d": "M6 65L6 45Q2.4 29 7 0Q11.6 29 8 45L8 65Z",
+      "fill": "{settings.text}",
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.hands} = leaf"
+    },
+    {
+      "type": "path",
+      "x": 63,
+      "y": 12,
+      "w": 6,
+      "h": 70,
+      "d": "M2.4 70L2.4 0L3.6 0L3.6 70Z",
+      "fill": "#00000030",
+      "stroke": "#00000030",
+      "stroke_width": 1,
+      "shift": [
+        "1",
+        "2"
+      ],
+      "opacity": 0.55,
+      "rotate": "{time.secondAngle}",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.seconds} = true"
+    },
+    {
+      "type": "path",
+      "x": 63,
+      "y": 12,
+      "w": 6,
+      "h": 70,
+      "d": "M2.4 70L2.4 0L3.6 0L3.6 70Z",
+      "fill": "{settings.accent}",
+      "rotate": "{time.secondAngle}",
+      "pivot": [
+        66,
+        66
+      ],
+      "visible": "{settings.seconds} = true"
+    },
+    {
+      "type": "circle",
+      "x": 61.8,
+      "y": 61.8,
+      "w": 8.4,
+      "h": 8.4,
+      "fill": "{settings.text}"
+    },
+    {
+      "type": "circle",
+      "x": 64.5,
+      "y": 64.5,
+      "w": 3.0,
+      "h": 3.0,
+      "fill": "#00000090"
+    }
+  ]
+}

@@ -1,0 +1,420 @@
+{
+ "name": "Clock, elevation",
+ "description": "A clock drawn to measure, with the angles of its hands",
+ "category": "clock",
+ "set": "Blueprint",
+ "author": "frame-rust",
+ "size": [
+  316,
+  352
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#1b4b8a"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Lines",
+   "default": "#e9f1fb"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Marks",
+   "default": "#ffd45e"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Blueprint",
+   "values": {
+    "back": "#1b4b8a",
+    "text": "#e9f1fb",
+    "accent": "#ffd45e"
+   }
+  },
+  {
+   "name": "Tracing",
+   "values": {
+    "back": "#ece6d8",
+    "text": "#2b3440",
+    "accent": "#c8432e"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#15181d",
+    "text": "#cfd8e3",
+    "accent": "#5fd4a8"
+   }
+  },
+  {
+   "name": "Sepia",
+   "values": {
+    "back": "#6b3f22",
+    "text": "#f6e6cf",
+    "accent": "#ffbf69"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 280,
+   "h": 316,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000030",
+   "shadow_size": 10
+  },
+  {
+   "type": "line",
+   "x": 30,
+   "y": 14,
+   "w": 0,
+   "h": 316,
+   "color": "{settings.text}14",
+   "width": 0.8,
+   "repeat": {
+    "count": 22,
+    "dx": 12
+   }
+  },
+  {
+   "type": "line",
+   "x": 18,
+   "y": 26,
+   "w": 280,
+   "h": 0,
+   "color": "{settings.text}14",
+   "width": 0.8,
+   "repeat": {
+    "count": 25,
+    "dy": 12
+   }
+  },
+  {
+   "type": "line",
+   "x": 78,
+   "y": 14,
+   "w": 0,
+   "h": 316,
+   "color": "{settings.text}22",
+   "width": 0.8,
+   "repeat": {
+    "count": 4,
+    "dx": 60
+   }
+  },
+  {
+   "type": "line",
+   "x": 18,
+   "y": 74,
+   "w": 280,
+   "h": 0,
+   "color": "{settings.text}22",
+   "width": 0.8,
+   "repeat": {
+    "count": 5,
+    "dy": 60
+   }
+  },
+  {
+   "type": "rect",
+   "x": 24,
+   "y": 20,
+   "w": 268,
+   "h": 304,
+   "radius": 0,
+   "stroke": "{settings.text}cc",
+   "stroke_width": 1.2
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 280,
+   "h": 316,
+   "fill": {
+    "grain": 0.035
+   },
+   "radius": 0
+  },
+  {
+   "type": "circle",
+   "x": 54,
+   "y": 44,
+   "w": 208,
+   "h": 208,
+   "stroke": "{settings.text}",
+   "stroke_width": 2
+  },
+  {
+   "type": "circle",
+   "x": 62,
+   "y": 52,
+   "w": 192,
+   "h": 192,
+   "stroke": "{settings.text}b0",
+   "stroke_width": 0.8
+  },
+  {
+   "type": "line",
+   "x": 36,
+   "y": 148,
+   "w": 244,
+   "h": 0,
+   "color": "{settings.text}b0",
+   "width": 0.8,
+   "dash": [
+    12,
+    4
+   ]
+  },
+  {
+   "type": "line",
+   "x": 158,
+   "y": 30,
+   "w": 0,
+   "h": 236,
+   "color": "{settings.text}b0",
+   "width": 0.8,
+   "dash": [
+    12,
+    4
+   ]
+  },
+  {
+   "type": "ticks",
+   "x": 62,
+   "y": 52,
+   "w": 192,
+   "h": 192,
+   "count": 60,
+   "length": 5,
+   "width": 0.8,
+   "color": "{settings.text}b0"
+  },
+  {
+   "type": "ticks",
+   "x": 62,
+   "y": 52,
+   "w": 192,
+   "h": 192,
+   "count": 12,
+   "length": 12,
+   "width": 1.8,
+   "color": "{settings.text}"
+  },
+  {
+   "type": "path",
+   "x": 158,
+   "y": 148,
+   "w": 1,
+   "h": 1,
+   "d": "M-5 10 L-5 -46 L0 -58 L5 -46 L5 10 Z",
+   "fill": "{settings.back}",
+   "stroke": "{settings.text}",
+   "stroke_width": 1.6,
+   "rotate": "{time.hourAngle}",
+   "pivot": [
+    158,
+    148
+   ]
+  },
+  {
+   "type": "path",
+   "x": 158,
+   "y": 148,
+   "w": 1,
+   "h": 1,
+   "d": "M-3.5 14 L-3.5 -76 L0 -88 L3.5 -76 L3.5 14 Z",
+   "fill": "{settings.back}",
+   "stroke": "{settings.accent}",
+   "stroke_width": 1.6,
+   "rotate": "{time.minuteAngle}",
+   "pivot": [
+    158,
+    148
+   ]
+  },
+  {
+   "type": "circle",
+   "x": 151,
+   "y": 141,
+   "w": 14,
+   "h": 14,
+   "fill": "{settings.back}",
+   "stroke": "{settings.text}",
+   "stroke_width": 1.6
+  },
+  {
+   "type": "circle",
+   "x": 156.4,
+   "y": 146.4,
+   "w": 3.2,
+   "h": 3.2,
+   "fill": "{settings.text}"
+  },
+  {
+   "type": "ring",
+   "x": 128,
+   "y": 118,
+   "w": 60,
+   "h": 60,
+   "value": "{time.hourAngle}",
+   "max": 360,
+   "thickness": 0.9,
+   "color": "{settings.text}",
+   "flat": true
+  },
+  {
+   "type": "ring",
+   "x": 118,
+   "y": 108,
+   "w": 80,
+   "h": 80,
+   "value": "{time.minuteAngle}",
+   "max": 360,
+   "thickness": 0.9,
+   "color": "{settings.accent}",
+   "flat": true
+  },
+  {
+   "type": "text",
+   "x": 32,
+   "y": 26,
+   "w": 100,
+   "h": 16,
+   "text": "h {time.hourAngle:0}°",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 32,
+   "y": 40,
+   "w": 100,
+   "h": 16,
+   "text": "m {time.minuteAngle:0}°",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.accent}",
+   "align": "left"
+  },
+  {
+   "type": "text",
+   "x": 206,
+   "y": 26,
+   "w": 78,
+   "h": 16,
+   "text": "Ø 208",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "right"
+  },
+  {
+   "type": "text",
+   "x": 206,
+   "y": 40,
+   "w": 78,
+   "h": 16,
+   "text": "1 : 1",
+   "size": 10.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "right"
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 268,
+   "w": 130,
+   "h": 48,
+   "text": "{time:HH:mm}",
+   "size": 46,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}"
+  },
+  {
+   "type": "rect",
+   "x": 166,
+   "y": 278,
+   "w": 120,
+   "h": 40,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "stroke": "{settings.text}cc",
+   "stroke_width": 1.2
+  },
+  {
+   "type": "line",
+   "x": 166,
+   "y": 300,
+   "w": 120,
+   "h": 0,
+   "color": "{settings.text}cc",
+   "width": 0.8
+  },
+  {
+   "type": "line",
+   "x": 252,
+   "y": 300,
+   "w": 0,
+   "h": 18,
+   "color": "{settings.text}cc",
+   "width": 0.8
+  },
+  {
+   "type": "text",
+   "x": 173,
+   "y": 280,
+   "w": 106,
+   "h": 19,
+   "text": "{time:dddd}",
+   "size": 15,
+   "font": "Barlow Condensed",
+   "weight": "bold",
+   "color": "{settings.text}",
+   "uppercase": true,
+   "fit": true,
+   "spacing": 0.5
+  },
+  {
+   "type": "text",
+   "x": 173,
+   "y": 301,
+   "w": 76,
+   "h": 16,
+   "text": "{time:dd.MM.yyyy}",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "left",
+   "fit": true
+  },
+  {
+   "type": "text",
+   "x": 252,
+   "y": 301,
+   "w": 34,
+   "h": 16,
+   "text": "1/6",
+   "size": 9.5,
+   "font": "DM Mono",
+   "color": "{settings.text}",
+   "align": "center"
+  }
+ ]
+}

@@ -1,0 +1,165 @@
+{
+  "name": "Month page",
+  "description": "A month with its number set as the picture",
+  "category": "calendar",
+  "set": "Folio",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    380,
+    396
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second colour",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000060"
+    },
+    {
+      "key": "sunday",
+      "type": "toggle",
+      "label": "Week starts on Sunday",
+      "default": false
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White on photograph",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#fbf8f1",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Black plate",
+      "values": {
+        "text": "#16130f",
+        "accent": "#16130f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "Black and masthead red",
+      "values": {
+        "text": "#16130f",
+        "accent": "#b3121f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "White and yellow",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#ffdd2e",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Sepia",
+      "values": {
+        "text": "#3a2417",
+        "accent": "#7d3f1c",
+        "shade": "#fff4dc40"
+      }
+    },
+    {
+      "name": "Winter issue",
+      "values": {
+        "text": "#e4edf4",
+        "accent": "#b9d2e6",
+        "shade": "#0a162460"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": -4,
+      "y": -80.75,
+      "w": 400,
+      "h": 350.75,
+      "text": "{time:M}",
+      "size": 230,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "left",
+      "valign": "bottom",
+      "spacing": -8,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 222,
+      "y": 140.58,
+      "w": 154,
+      "h": 46.49,
+      "text": "{time:MMMM}",
+      "size": 42,
+      "font": "Times New Roman",
+      "color": "{settings.accent}",
+      "align": "right",
+      "fit": true,
+      "valign": "bottom",
+      "italic": true,
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": 276,
+      "y": -3.38,
+      "w": 100,
+      "h": 28.97,
+      "text": "{time:yyyy}",
+      "size": 19,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "right",
+      "valign": "bottom",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "calendar",
+      "x": 0.5,
+      "y": 201,
+      "w": 380,
+      "h": 196,
+      "color": "{settings.shade}",
+      "muted": "{settings.shade}",
+      "accent": "#00000000",
+      "accent_text": "{settings.shade}",
+      "size": 17,
+      "font": "Bodoni Moda",
+      "mark": "underline",
+      "sunday_first": "{settings.sunday}"
+    },
+    {
+      "type": "calendar",
+      "x": 0,
+      "y": 200,
+      "w": 380,
+      "h": 196,
+      "color": "{settings.text}",
+      "muted": "{settings.text}cc",
+      "accent": "{settings.accent}",
+      "accent_text": "{settings.accent}",
+      "size": 17,
+      "font": "Bodoni Moda",
+      "mark": "underline",
+      "sunday_first": "{settings.sunday}"
+    }
+  ]
+}

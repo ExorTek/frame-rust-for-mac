@@ -1,0 +1,116 @@
+{
+  "name": "Song title",
+  "description": "What is playing, set like a gig poster",
+  "category": "media",
+  "set": "Poster",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    560,
+    170
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#f4efe6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#ffc21a"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Big Shoulders Display"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Marigold",
+      "values": {
+        "text": "#f4efe6",
+        "accent": "#ffc21a"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#16181d",
+        "accent": "#d3321d"
+      }
+    },
+    {
+      "name": "Signal red",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ff4b33"
+      }
+    },
+    {
+      "name": "Pool",
+      "values": {
+        "text": "#f2fbff",
+        "accent": "#38c6ee"
+      }
+    },
+    {
+      "name": "One colour",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "w": 560,
+      "h": 110,
+      "text": "{media.title}",
+      "size": 108,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "uppercase": true,
+      "fit": true,
+      "valign": "bottom",
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 2,
+      "y": 110,
+      "w": 560,
+      "h": 44,
+      "text": "{media.artist}",
+      "size": 40,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true,
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": 30,
+      "w": 560,
+      "h": 110,
+      "text": "{time:HH:mm}",
+      "size": 108,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "visible": "!{media.present}",
+      "fit": true
+    }
+  ]
+}

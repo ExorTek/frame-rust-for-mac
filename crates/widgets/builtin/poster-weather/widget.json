@@ -1,0 +1,139 @@
+{
+  "name": "Degrees",
+  "description": "Temperature with the sky in words",
+  "category": "weather",
+  "set": "Poster",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    430,
+    220
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Letters",
+      "default": "#f4efe6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Accent",
+      "default": "#ffc21a"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Big Shoulders Display"
+    },
+    {
+      "key": "city",
+      "type": "text",
+      "label": "City",
+      "default": "Istanbul"
+    },
+    {
+      "key": "units",
+      "type": "choice",
+      "label": "Units",
+      "default": "metric",
+      "options": [
+        "metric",
+        "imperial"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Marigold",
+      "values": {
+        "text": "#f4efe6",
+        "accent": "#ffc21a"
+      }
+    },
+    {
+      "name": "Ink",
+      "values": {
+        "text": "#16181d",
+        "accent": "#d3321d"
+      }
+    },
+    {
+      "name": "Signal red",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ff4b33"
+      }
+    },
+    {
+      "name": "Pool",
+      "values": {
+        "text": "#f2fbff",
+        "accent": "#38c6ee"
+      }
+    },
+    {
+      "name": "One colour",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -10,
+      "w": 280,
+      "h": 230,
+      "text": "{weather.temperature:0}°",
+      "size": 230,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "black",
+      "spacing": -6,
+      "fit": true
+    },
+    {
+      "type": "symbol",
+      "x": 300,
+      "y": 20,
+      "w": 112,
+      "h": 112,
+      "name": "{weather.icon}",
+      "color": "{settings.accent}",
+      "width": 1.5
+    },
+    {
+      "type": "text",
+      "x": 300,
+      "y": 132,
+      "w": 130,
+      "h": 34,
+      "text": "{weather.condition}",
+      "size": 30,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 300,
+      "y": 164,
+      "w": 130,
+      "h": 34,
+      "text": "{weather.city}",
+      "size": 30,
+      "font": "{settings.font}",
+      "color": "{settings.accent}",
+      "weight": "bold",
+      "uppercase": true,
+      "fit": true
+    }
+  ]
+}

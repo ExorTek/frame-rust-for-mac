@@ -63,6 +63,8 @@ pub enum MusicControlButton {
     PlayPause,
     /// Skip to next track.
     Next,
+    /// Toggle repeat current track / video.
+    Repeat,
 }
 
 /// Computed stage geometry in physical pixels for the current viewport size.
@@ -100,6 +102,8 @@ impl StageLayout {
             Some(MusicControlButton::Previous)
         } else if dist2(cx + gap, cy) <= r_side * r_side {
             Some(MusicControlButton::Next)
+        } else if dist2(cx + gap * 2.0, cy) <= r_side * r_side {
+            Some(MusicControlButton::Repeat)
         } else {
             None
         }
@@ -169,7 +173,13 @@ pub(crate) fn compute_stage_layout(
         if prog_h > 0.0 {
             cy += prog_h + gap_if(ctrl_h > 0.0, 14.0);
         }
-        let controls = [w * 0.5, cy + ctrl_r * 1.15, ctrl_r, ctrl_r * 3.1];
+        let ctrl_gap = ctrl_r * 3.1;
+        let controls = [
+            w * 0.5 - ctrl_gap * 0.5,
+            cy + ctrl_r * 1.15,
+            ctrl_r,
+            ctrl_gap,
+        ];
         if ctrl_h > 0.0 {
             cy += ctrl_h + gap_if(viz_h > 0.0, 30.0);
         }
@@ -251,12 +261,13 @@ pub(crate) fn compute_stage_layout(
     let progress = [info_x, prog_y, info_w, 5.0];
     let time = [info_x, prog_y + 12.0, info_w, 28.0];
     let ctrl_y = prog_y + prog_block_h + gap_if(info_h > 0.0 || prog_block_h > 0.0, 14.0);
+    let ctrl_gap = ctrl_r * 3.05;
     let ctrl_cx = if centered_text {
-        info_x + info_w * 0.5
+        info_x + info_w * 0.5 - ctrl_gap * 0.5
     } else {
         info_x + ctrl_r * 4.35
     };
-    let controls = [ctrl_cx, ctrl_y + ctrl_r * 1.12, ctrl_r, ctrl_r * 3.05];
+    let controls = [ctrl_cx, ctrl_y + ctrl_r * 1.12, ctrl_r, ctrl_gap];
 
     let viz_y = if show_center {
         top_y + top_h + gap_viz
@@ -560,6 +571,10 @@ mod tests {
         assert_eq!(
             layout.hit_test_control(cx + gap, cy, true),
             Some(MusicControlButton::Next)
+        );
+        assert_eq!(
+            layout.hit_test_control(cx + gap * 2.0, cy, true),
+            Some(MusicControlButton::Repeat)
         );
         assert_eq!(layout.hit_test_control(10.0, 10.0, true), None);
         assert_eq!(layout.hit_test_control(cx, cy, false), None);

@@ -1,0 +1,334 @@
+{
+ "name": "Built weather",
+ "description": "The sky put together from circles, halves and stripes",
+ "category": "weather",
+ "set": "Forms",
+ "author": "frame-rust",
+ "size": [
+  256,
+  296
+ ],
+ "settings": [
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Paper",
+   "default": "#f1e8d6"
+  },
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Black",
+   "default": "#17171b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "First",
+   "default": "#d9402b"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Second",
+   "default": "#1f4fa3"
+  },
+  {
+   "key": "third",
+   "type": "color",
+   "label": "Third",
+   "default": "#f2b632"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  },
+  {
+   "key": "city",
+   "type": "text",
+   "label": "City",
+   "default": "Istanbul"
+  },
+  {
+   "key": "units",
+   "type": "choice",
+   "label": "Units",
+   "default": "metric",
+   "options": [
+    "metric",
+    "imperial"
+   ]
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dessau",
+   "values": {
+    "back": "#f1e8d6",
+    "text": "#17171b",
+    "accent": "#d9402b",
+    "second": "#1f4fa3",
+    "third": "#f2b632"
+   }
+  },
+  {
+   "name": "Weimar",
+   "values": {
+    "back": "#e9e4da",
+    "text": "#22262b",
+    "accent": "#c8553d",
+    "second": "#588b8b",
+    "third": "#ffd5c2"
+   }
+  },
+  {
+   "name": "Night",
+   "values": {
+    "back": "#1b1c22",
+    "text": "#f3ead9",
+    "accent": "#ff5a3c",
+    "second": "#3f7bd9",
+    "third": "#ffc53d"
+   }
+  },
+  {
+   "name": "Pastel",
+   "values": {
+    "back": "#fdf3ea",
+    "text": "#3a3350",
+    "accent": "#ff8a8a",
+    "second": "#8fb8ff",
+    "third": "#ffd98a"
+   }
+  },
+  {
+   "name": "Olive",
+   "values": {
+    "back": "#efe9d2",
+    "text": "#26301f",
+    "accent": "#c65b2e",
+    "second": "#6b7f3a",
+    "third": "#e3b53f"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 220,
+   "h": 264,
+   "fill": "{settings.back}",
+   "radius": 0,
+   "shadow": "#00000028",
+   "shadow_size": 9
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 220,
+   "h": 170,
+   "fill": "{settings.second}",
+   "radius": 0
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 14,
+   "w": 220,
+   "h": 170,
+   "fill": "{settings.text}",
+   "radius": 0,
+   "visible": "{weather.icon} = moon | {weather.icon} = storm"
+  },
+  {
+   "type": "circle",
+   "x": 106,
+   "y": 30,
+   "w": 104,
+   "h": 104,
+   "fill": "{settings.third}",
+   "visible": "{weather.icon} = sun | {weather.icon} = partly | {weather.icon} = fog"
+  },
+  {
+   "type": "circle",
+   "x": 100,
+   "y": 34,
+   "w": 100,
+   "h": 100,
+   "fill": "{settings.back}",
+   "visible": "{weather.icon} = moon"
+  },
+  {
+   "type": "circle",
+   "x": 128,
+   "y": 26,
+   "w": 88,
+   "h": 88,
+   "fill": "{settings.text}",
+   "visible": "{weather.icon} = moon"
+  },
+  {
+   "type": "path",
+   "x": 104,
+   "y": 118,
+   "w": 1,
+   "h": 1,
+   "d": "M0 -40 C22.09 -40 40 -22.09 40 0 C40 22.09 22.09 40 0 40 Z",
+   "fill": "{settings.back}",
+   "rotate": -90,
+   "pivot": [
+    104,
+    118
+   ],
+   "visible": "{weather.icon} = partly | {weather.icon} = cloudy | {weather.icon} = rain | {weather.icon} = snow | {weather.icon} = storm"
+  },
+  {
+   "type": "path",
+   "x": 150,
+   "y": 118,
+   "w": 1,
+   "h": 1,
+   "d": "M0 -28 C15.46 -28 28 -15.46 28 0 C28 15.46 15.46 28 0 28 Z",
+   "fill": "{settings.back}d0",
+   "rotate": -90,
+   "pivot": [
+    150,
+    118
+   ],
+   "visible": "{weather.icon} = partly | {weather.icon} = cloudy | {weather.icon} = rain | {weather.icon} = snow | {weather.icon} = storm"
+  },
+  {
+   "type": "line",
+   "x": 66,
+   "y": 128,
+   "w": -16,
+   "h": 44,
+   "color": "{settings.third}",
+   "width": 7,
+   "visible": "{weather.icon} = rain",
+   "repeat": {
+    "count": 5,
+    "dx": 26
+   }
+  },
+  {
+   "type": "circle",
+   "x": 62,
+   "y": 132,
+   "w": 13,
+   "h": 13,
+   "fill": "{settings.back}",
+   "visible": "{weather.icon} = snow",
+   "repeat": {
+    "count": 5,
+    "dx": 24,
+    "dy": 5
+   }
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "d": "M118 122 L92 156 L112 156 Z",
+   "fill": "{settings.third}",
+   "visible": "{weather.icon} = storm"
+  },
+  {
+   "type": "path",
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "d": "M118 146 L98 180 L126 146 Z",
+   "fill": "{settings.third}",
+   "visible": "{weather.icon} = storm"
+  },
+  {
+   "type": "rect",
+   "x": 18,
+   "y": 104,
+   "w": 220,
+   "h": 9,
+   "fill": "{settings.back}",
+   "visible": "{weather.icon} = fog",
+   "repeat": {
+    "count": 4,
+    "dy": 19
+   }
+  },
+  {
+   "type": "text",
+   "x": 28,
+   "y": 182,
+   "w": 112,
+   "h": 90,
+   "text": "{weather.temperature}°",
+   "size": 62,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "black",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 140,
+   "y": 198,
+   "w": 88,
+   "h": 24,
+   "text": "{weather.city}",
+   "size": 17,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "align": "right",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 140,
+   "y": 222,
+   "w": 88,
+   "h": 24,
+   "text": "{weather.high}° / {weather.low}°",
+   "size": 16,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "medium",
+   "align": "right",
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "rect",
+   "x": 208,
+   "y": 256,
+   "w": 30,
+   "h": 22,
+   "fill": "{settings.accent}",
+   "radius": 0
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 196,
+   "w": 160,
+   "h": 60,
+   "text": "{word.waiting}",
+   "size": 20,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "bold",
+   "wrap": true,
+   "line_height": 1.05,
+   "visible": "!{weather.ready}"
+  }
+ ]
+}

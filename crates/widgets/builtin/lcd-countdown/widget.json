@@ -1,0 +1,323 @@
+{
+  "name": "Kitchen timer",
+  "description": "Days, hours and minutes to a date",
+  "category": "misc",
+  "set": "LCD",
+  "author": "frame-rust",
+  "size": [
+    300,
+    124
+  ],
+  "settings": [
+    {
+      "key": "ink",
+      "type": "color",
+      "label": "Segments",
+      "default": "#1f2a1c"
+    },
+    {
+      "key": "glass",
+      "type": "color",
+      "label": "Glass",
+      "default": "#a9b59a"
+    },
+    {
+      "key": "title",
+      "type": "text",
+      "label": "Title",
+      "default": ""
+    },
+    {
+      "key": "date",
+      "type": "text",
+      "label": "Date (YYYY-MM-DD, empty: New Year)",
+      "default": ""
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Grey glass",
+      "values": {
+        "ink": "#1f2a1c",
+        "glass": "#a9b59a"
+      }
+    },
+    {
+      "name": "Backlight",
+      "values": {
+        "ink": "#0c2b3a",
+        "glass": "#5fd0e8"
+      }
+    },
+    {
+      "name": "Amber",
+      "values": {
+        "ink": "#3a1d00",
+        "glass": "#f0a030"
+      }
+    },
+    {
+      "name": "Negative",
+      "values": {
+        "ink": "#cfe3d2",
+        "glass": "#1a221d"
+      }
+    },
+    {
+      "name": "Red lamps",
+      "values": {
+        "ink": "#ff3b2b",
+        "glass": "#1a0807"
+      }
+    },
+    {
+      "name": "Green lamps",
+      "values": {
+        "ink": "#5dff7a",
+        "glass": "#07170b"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 300,
+      "h": 124,
+      "radius": 14,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#3a3d42"
+          ],
+          [
+            0.08,
+            "#2a2c30"
+          ],
+          [
+            1,
+            "#1b1c1f"
+          ]
+        ],
+        "angle": 90
+      },
+      "stroke": "#00000080"
+    },
+    {
+      "type": "rect",
+      "x": 1,
+      "y": 1,
+      "w": 298,
+      "h": 122,
+      "radius": 13,
+      "stroke": {
+        "from": "#ffffff38",
+        "to": "#ffffff05",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 12,
+      "y": 12,
+      "w": 276,
+      "h": 100,
+      "radius": 5,
+      "fill": "{settings.glass}",
+      "stroke": "#00000099",
+      "stroke_width": 2
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 272,
+      "h": 10,
+      "fill": {
+        "from": "#00000038",
+        "to": "#00000000",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 4,
+      "h": 96,
+      "fill": {
+        "from": "#00000022",
+        "to": "#00000000",
+        "angle": 0
+      }
+    },
+    {
+      "type": "text",
+      "x": 28,
+      "y": 24,
+      "w": 244,
+      "h": 20,
+      "text": "{settings.title}",
+      "size": 16,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.title} != "
+    },
+    {
+      "type": "text",
+      "x": 28,
+      "y": 24,
+      "w": 244,
+      "h": 20,
+      "text": "{word.newYear}",
+      "size": 16,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.title} = "
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 46,
+      "w": 104,
+      "h": 40,
+      "text": "888",
+      "size": 34,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 46,
+      "w": 104,
+      "h": 40,
+      "text": "{countdown.days:0}",
+      "size": 34,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 142,
+      "y": 46,
+      "w": 60,
+      "h": 40,
+      "text": "88",
+      "size": 34,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 142,
+      "y": 46,
+      "w": 60,
+      "h": 40,
+      "text": "{countdown.hours:00}",
+      "size": 34,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 214,
+      "y": 46,
+      "w": 60,
+      "h": 40,
+      "text": "88",
+      "size": 34,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}14",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "text",
+      "x": 214,
+      "y": 46,
+      "w": 60,
+      "h": 40,
+      "text": "{countdown.minutes:00}",
+      "size": 34,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right"
+    },
+    {
+      "type": "rect",
+      "x": 205,
+      "y": 56,
+      "w": 5,
+      "h": 5,
+      "fill": "{settings.ink}e8"
+    },
+    {
+      "type": "rect",
+      "x": 205,
+      "y": 70,
+      "w": 5,
+      "h": 5,
+      "fill": "{settings.ink}e8"
+    },
+    {
+      "type": "text",
+      "x": 24,
+      "y": 90,
+      "w": 104,
+      "h": 17,
+      "text": "{word.days}",
+      "size": 13,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "right",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 142,
+      "y": 90,
+      "w": 60,
+      "h": 17,
+      "text": "{word.hours}",
+      "size": 13,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "right",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 214,
+      "y": 90,
+      "w": 60,
+      "h": 17,
+      "text": "{word.minutes}",
+      "size": 13,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "right",
+      "fit": true
+    }
+  ]
+}

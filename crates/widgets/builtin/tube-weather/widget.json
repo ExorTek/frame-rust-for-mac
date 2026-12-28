@@ -1,0 +1,267 @@
+{
+ "name": "Neon weather",
+ "description": "The sky and the temperature as a neon sign",
+ "category": "weather",
+ "set": "Tube",
+ "author": "frame-rust",
+ "size": [
+  300,
+  176
+ ],
+ "settings": [
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Sky",
+   "default": "#ffb13d"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Temperature",
+   "default": "#ff5a7a"
+  },
+  {
+   "key": "city",
+   "type": "text",
+   "label": "City",
+   "default": "Istanbul"
+  },
+  {
+   "key": "units",
+   "type": "choice",
+   "label": "Units",
+   "default": "metric",
+   "options": [
+    "metric",
+    "imperial"
+   ]
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Sunset",
+   "values": {
+    "accent": "#ffb13d",
+    "second": "#ff5a7a"
+   }
+  },
+  {
+   "name": "Ice",
+   "values": {
+    "accent": "#6fe3ff",
+    "second": "#b48cff"
+   }
+  },
+  {
+   "name": "Lime",
+   "values": {
+    "accent": "#b8ff5c",
+    "second": "#ffe14f"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "symbol",
+   "x": 26,
+   "y": 26,
+   "w": 96,
+   "h": 96,
+   "name": "{weather.icon}",
+   "color": "{settings.accent}0c",
+   "width": 7
+  },
+  {
+   "type": "symbol",
+   "x": 26,
+   "y": 26,
+   "w": 96,
+   "h": 96,
+   "name": "{weather.icon}",
+   "color": "{settings.accent}12",
+   "width": 5.6
+  },
+  {
+   "type": "symbol",
+   "x": 26,
+   "y": 26,
+   "w": 96,
+   "h": 96,
+   "name": "{weather.icon}",
+   "color": "{settings.accent}1c",
+   "width": 4.4
+  },
+  {
+   "type": "symbol",
+   "x": 26,
+   "y": 26,
+   "w": 96,
+   "h": 96,
+   "name": "{weather.icon}",
+   "color": "{settings.accent}2a",
+   "width": 3.3
+  },
+  {
+   "type": "symbol",
+   "x": 26,
+   "y": 26,
+   "w": 96,
+   "h": 96,
+   "name": "{weather.icon}",
+   "color": "{settings.accent}ff",
+   "width": 1.9
+  },
+  {
+   "type": "symbol",
+   "x": 26,
+   "y": 26,
+   "w": 96,
+   "h": 96,
+   "name": "{weather.icon}",
+   "color": "#ffffffe0",
+   "width": 0.8
+  },
+  {
+   "type": "text",
+   "x": 128,
+   "y": 25,
+   "w": 150,
+   "h": 104,
+   "text": "{weather.temperature}°",
+   "size": 104,
+   "color": "#00000050",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 126,
+   "y": 20,
+   "w": 150,
+   "h": 104,
+   "text": "{weather.temperature}°",
+   "size": 104,
+   "color": "{settings.second}",
+   "glow": "{settings.second}5c",
+   "glow_size": 17,
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 126,
+   "y": 20,
+   "w": 150,
+   "h": 104,
+   "text": "{weather.temperature}°",
+   "size": 104,
+   "color": "#ffffffb8",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 32,
+   "y": 129,
+   "w": 240,
+   "h": 38,
+   "text": "{weather.city}",
+   "size": 30,
+   "color": "#00000050",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 32,
+   "y": 129,
+   "w": 240,
+   "h": 38,
+   "text": "{word.waiting}",
+   "size": 30,
+   "color": "#00000050",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "!{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 124,
+   "w": 240,
+   "h": 38,
+   "text": "{weather.city}",
+   "size": 30,
+   "color": "{settings.accent}",
+   "glow": "{settings.accent}5c",
+   "glow_size": 17,
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 124,
+   "w": 240,
+   "h": 38,
+   "text": "{word.waiting}",
+   "size": 30,
+   "color": "{settings.accent}",
+   "glow": "{settings.accent}5c",
+   "glow_size": 17,
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "!{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 124,
+   "w": 240,
+   "h": 38,
+   "text": "{weather.city}",
+   "size": 30,
+   "color": "#ffffffb8",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "{weather.ready}"
+  },
+  {
+   "type": "text",
+   "x": 30,
+   "y": 124,
+   "w": 240,
+   "h": 38,
+   "text": "{word.waiting}",
+   "size": 30,
+   "color": "#ffffffb8",
+   "font": "Caveat",
+   "weight": "bold",
+   "align": "center",
+   "fit": true,
+   "visible": "!{weather.ready}"
+  }
+ ]
+}

@@ -30,11 +30,13 @@ fn render_config(saved: &MusicWallpaperConfig) -> MusicRenderConfig {
     }
 }
 
-fn transport(button: MusicControlButton) -> MediaTransportCommand {
+/// The command for `button`. Repeat is not sent to the macOS players yet.
+fn transport(button: MusicControlButton) -> Option<MediaTransportCommand> {
     match button {
-        MusicControlButton::Previous => MediaTransportCommand::Previous,
-        MusicControlButton::PlayPause => MediaTransportCommand::PlayPause,
-        MusicControlButton::Next => MediaTransportCommand::Next,
+        MusicControlButton::Previous => Some(MediaTransportCommand::Previous),
+        MusicControlButton::PlayPause => Some(MediaTransportCommand::PlayPause),
+        MusicControlButton::Next => Some(MediaTransportCommand::Next),
+        MusicControlButton::Repeat => None,
     }
 }
 
@@ -195,8 +197,9 @@ pub(super) fn run(settings: &AppSettings, fps: u32, options: &RunOptions) -> Res
                     && !is_paused(events, &event.monitor)
                     && let Some(button) =
                         button_at(renderer, host, shared, &event.monitor, event.at)
+                    && let Some(command) = transport(button)
                 {
-                    media.send_transport(transport(button));
+                    media.send_transport(command);
                 }
             }
         }

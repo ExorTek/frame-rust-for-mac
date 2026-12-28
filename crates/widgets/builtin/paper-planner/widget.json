@@ -1,0 +1,1662 @@
+{
+  "name": "Wall planner",
+  "description": "The month on a taped-up sheet, past days crossed out by hand",
+  "category": "calendar",
+  "set": "Paper",
+  "author": "frame-rust",
+  "size": [
+    610,
+    452
+  ],
+  "settings": [
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Paper",
+      "default": "#f3f6f7"
+    },
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Printing ink",
+      "default": "#1c4478"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Felt pen",
+      "default": "#c8201c"
+    },
+    {
+      "key": "pencil",
+      "type": "color",
+      "label": "Pencil",
+      "default": "#4b4a4c"
+    },
+    {
+      "key": "tape",
+      "type": "color",
+      "label": "Tape",
+      "default": "#e3cf98e0"
+    },
+    {
+      "key": "past",
+      "type": "choice",
+      "label": "Past days",
+      "default": "crosses",
+      "options": [
+        "crosses",
+        "strokes",
+        "none"
+      ]
+    },
+    {
+      "key": "sunday",
+      "type": "toggle",
+      "label": "Weeks start on Sunday",
+      "default": false
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Office blue",
+      "values": {
+        "back": "#f3f6f7",
+        "text": "#1c4478",
+        "accent": "#c8201c",
+        "pencil": "#4b4a4c",
+        "tape": "#e3cf98e0"
+      }
+    },
+    {
+      "name": "Black print",
+      "values": {
+        "back": "#f2f1ee",
+        "text": "#26262a",
+        "accent": "#c8201c",
+        "pencil": "#5a585a",
+        "tape": "#d9d6cae0"
+      }
+    },
+    {
+      "name": "School green",
+      "values": {
+        "back": "#edf0e6",
+        "text": "#1f5a40",
+        "accent": "#c4351a",
+        "pencil": "#4b4a4c",
+        "tape": "#e3cf98e0"
+      }
+    },
+    {
+      "name": "Burgundy",
+      "values": {
+        "back": "#f3ede8",
+        "text": "#6d1f32",
+        "accent": "#1d4fa0",
+        "pencil": "#4b4a4c",
+        "tape": "#c9d3d6e0"
+      }
+    },
+    {
+      "name": "Buff",
+      "values": {
+        "back": "#f0e2bd",
+        "text": "#46301c",
+        "accent": "#b3261e",
+        "pencil": "#4b4a4c",
+        "tape": "#dcd8cae0"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 18.9,
+      "y": 21.9,
+      "w": 579.2,
+      "h": 422.2,
+      "radius": 13.1,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 20.7,
+      "y": 23.7,
+      "w": 575.6,
+      "h": 418.6,
+      "radius": 11.3,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 22.5,
+      "y": 25.5,
+      "w": 572.0,
+      "h": 415.0,
+      "radius": 9.5,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 24.3,
+      "y": 27.3,
+      "w": 568.4,
+      "h": 411.4,
+      "radius": 7.7,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 26.1,
+      "y": 29.1,
+      "w": 564.8,
+      "h": 407.8,
+      "radius": 5.9,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 27.9,
+      "y": 30.9,
+      "w": 561.2,
+      "h": 404.2,
+      "radius": 4.1,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 29.7,
+      "y": 32.7,
+      "w": 557.6,
+      "h": 400.6,
+      "radius": 2.3,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 31.5,
+      "y": 34.5,
+      "w": 554.0,
+      "h": 397.0,
+      "radius": 2,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 33.3,
+      "y": 36.3,
+      "w": 550.4,
+      "h": 393.4,
+      "radius": 2,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "rect",
+      "x": 35.1,
+      "y": 38.1,
+      "w": 546.8,
+      "h": 389.8,
+      "radius": 2,
+      "fill": "#1d140c0f"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M24 26 L584 26 L583 425 Q444.0 432 304.0 429 T25 428 Z",
+      "fill": "{settings.back}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M24 26 L584 26 L583 425 Q444.0 432 304.0 429 T25 428 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#ffffff40"
+          ],
+          [
+            0.3,
+            "#ffffff00"
+          ],
+          [
+            0.31,
+            "#00000000"
+          ],
+          [
+            0.4975,
+            "#00000008"
+          ],
+          [
+            0.4995,
+            "#0000001c"
+          ],
+          [
+            0.501,
+            "#ffffff70"
+          ],
+          [
+            0.6,
+            "#ffffff00"
+          ],
+          [
+            0.61,
+            "#00000000"
+          ],
+          [
+            1,
+            "#0000000c"
+          ]
+        ],
+        "angle": 0
+      }
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M24 26 L584 26 L583 425 Q444.0 432 304.0 429 T25 428 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#ffffff20"
+          ],
+          [
+            0.3,
+            "#ffffff00"
+          ],
+          [
+            0.31,
+            "#00000000"
+          ],
+          [
+            0.498,
+            "#00000006"
+          ],
+          [
+            0.5005,
+            "#00000018"
+          ],
+          [
+            0.503,
+            "#ffffff66"
+          ],
+          [
+            0.62,
+            "#ffffff00"
+          ],
+          [
+            0.63,
+            "#00000000"
+          ],
+          [
+            1,
+            "#00000010"
+          ]
+        ],
+        "angle": 90
+      }
+    },
+    {
+      "type": "text",
+      "x": 47,
+      "y": 40,
+      "w": 360,
+      "h": 54,
+      "text": "{calendar.month}",
+      "size": 46,
+      "font": "Jost",
+      "color": "{settings.text}",
+      "weight": "semibold",
+      "align": "left",
+      "fit": true
+    },
+    {
+      "type": "text",
+      "x": 389.98,
+      "y": 40,
+      "w": 122,
+      "h": 54,
+      "text": "{calendar.year}",
+      "size": 46,
+      "font": "Jost",
+      "color": "{settings.text}",
+      "weight": "light",
+      "align": "right"
+    },
+    {
+      "type": "button",
+      "x": 515.98,
+      "y": 56,
+      "w": 24,
+      "h": 26,
+      "action": "calendar.previous",
+      "icon": "left",
+      "color": "{settings.text}"
+    },
+    {
+      "type": "button",
+      "x": 537.98,
+      "y": 56,
+      "w": 24,
+      "h": 26,
+      "action": "calendar.next",
+      "icon": "right",
+      "color": "{settings.text}"
+    },
+    {
+      "type": "rect",
+      "x": 413.7,
+      "y": 124,
+      "w": 146.28,
+      "h": 282,
+      "fill": "{settings.text}12",
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "rect",
+      "x": 48,
+      "y": 124,
+      "w": 73.14,
+      "h": 282,
+      "fill": "{settings.text}12",
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "rect",
+      "x": 486.84000000000003,
+      "y": 124,
+      "w": 73.14,
+      "h": 282,
+      "fill": "{settings.text}12",
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "rect",
+      "x": 48,
+      "y": 101,
+      "w": 511.98,
+      "h": 23,
+      "fill": "{settings.text}"
+    },
+    {
+      "type": "text",
+      "x": 52.0,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+0:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 125.14,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+1:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 198.28,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+2:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 271.42,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+3:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 344.56,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+4:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 417.7,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+5:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 490.84000000000003,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+6:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "!{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 52.0,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+-1:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 125.14,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+0:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 198.28,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+1:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 271.42,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+2:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 344.56,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+3:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 417.7,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+4:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "text",
+      "x": 490.84000000000003,
+      "y": 101,
+      "w": 65.14,
+      "h": 22,
+      "text": "{week+5:dddd}",
+      "size": 12.5,
+      "font": "Jost",
+      "color": "{settings.back}",
+      "weight": "medium",
+      "align": "left",
+      "fit": true,
+      "visible": "{settings.sunday}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M48 171 h511.98 M48 218 h511.98 M48 265 h511.98 M48 312 h511.98 M48 359 h511.98 M48 406 h511.98 M48 124 v282 M121.14 124 v282 M194.28 124 v282 M267.42 124 v282 M340.56 124 v282 M413.7 124 v282 M486.84 124 v282 M559.98 124 v282",
+      "stroke": "{settings.text}90",
+      "stroke_width": 0.8
+    },
+    {
+      "type": "calendar",
+      "x": 24.5952,
+      "y": 112.72,
+      "w": 511.98,
+      "h": 282,
+      "size": 15,
+      "font": "Jost",
+      "weight": "medium",
+      "heads": false,
+      "color": "{settings.text}",
+      "muted": "{settings.text}",
+      "others": "{settings.text}50",
+      "accent": "#00000000",
+      "accent_text": "{settings.text}",
+      "mark": "ring",
+      "sunday_first": "{settings.sunday}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M104.62 132.07 Q85.87 149.84 57.75 162.82",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 1 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 1 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 1 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 1 & {settings.past} = crosses | {calendar.current} & {time.day} > 1 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M59.62 132.36 Q88.81 147.23 110.2 163.52",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 1 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 1 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 1 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 1 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M108.37 132.69 Q81.14 143.62 61.23 161.36",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 2 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 2 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 2 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 2 & {settings.past} = crosses | {calendar.current} & {time.day} > 2 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M56.73 133.86 Q86.5 143.84 114 165.79",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 2 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 2 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 2 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 2 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M107.29 132.84 Q84.57 148.8 60.66 162.67",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 3 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 3 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 3 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 3 & {settings.past} = crosses | {calendar.current} & {time.day} > 3 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M57.52 130.45 Q79.87 147.21 109.66 165.05",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 3 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 3 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 3 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 3 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M105.45 129.42 Q87.23 146.7 63.77 163.32",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 4 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 4 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 4 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 4 & {settings.past} = crosses | {calendar.current} & {time.day} > 4 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M63.98 134.97 Q87.97 149.16 108.66 161.38",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 4 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 4 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 4 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 4 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.98 131.38 Q80.3 148.54 63.23 162.62",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 5 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 5 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 5 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 5 & {settings.past} = crosses | {calendar.current} & {time.day} > 5 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M63.66 134.08 Q79.58 145.18 113.42 162.82",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 5 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 5 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 5 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 5 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M103.95 129.36 Q87.54 144.92 61.47 163.68",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 6 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 6 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 6 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 6 & {settings.past} = crosses | {calendar.current} & {time.day} > 6 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M56.7 131 Q89.21 149.56 107.08 161.48",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 6 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 6 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 6 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 6 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M104.84 130.62 Q89.28 149.93 59.43 166.31",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 7 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 7 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 7 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 7 & {settings.past} = crosses | {calendar.current} & {time.day} > 7 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M57.53 133.39 Q80.88 148.65 107.07 162.52",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 7 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 7 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 7 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 7 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M104.85 130.55 Q87.3 146.13 59.37 161.44",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 8 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 8 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 8 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 8 & {settings.past} = crosses | {calendar.current} & {time.day} > 8 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M57.69 131.37 Q88.11 148.63 106.94 165.94",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 8 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 8 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 8 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 8 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.81 131.9 Q85.32 150.43 58.46 161.92",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 9 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 9 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 9 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 9 & {settings.past} = crosses | {calendar.current} & {time.day} > 9 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M56.72 132.5 Q82 148.31 109.11 162.72",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 9 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 9 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 9 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 9 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M104.71 134.7 Q88.39 148.33 60.37 161.62",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 10 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 10 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 10 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 10 & {settings.past} = crosses | {calendar.current} & {time.day} > 10 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M63.27 133.91 Q82.06 145.02 112.06 165.64",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 10 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 10 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 10 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 10 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M107.91 130.76 Q81.32 149.26 57.55 162.37",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 11 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 11 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 11 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 11 & {settings.past} = crosses | {calendar.current} & {time.day} > 11 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M56.31 134.78 Q81.95 149.14 108.2 164.94",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 11 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 11 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 11 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 11 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M103.27 130.62 Q84.03 143.98 58.41 163.21",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 12 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 12 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 12 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 12 & {settings.past} = crosses | {calendar.current} & {time.day} > 12 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M60.47 134.11 Q85.71 145.74 113.48 161.22",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 12 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 12 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 12 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 12 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M108.67 132.51 Q80.97 143.78 57.14 166.46",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 13 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 13 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 13 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 13 & {settings.past} = crosses | {calendar.current} & {time.day} > 13 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M60.58 129.79 Q83.19 150.63 113.98 163.94",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 13 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 13 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 13 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 13 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M105.69 135 Q80.32 147.87 62.9 166.4",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 14 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 14 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 14 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 14 & {settings.past} = crosses | {calendar.current} & {time.day} > 14 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M61.61 134.78 Q79.78 148.59 110 164.38",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 14 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 14 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 14 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 14 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.35 134.23 Q83.74 149.82 63.91 164.44",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 15 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 15 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 15 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 15 & {settings.past} = crosses | {calendar.current} & {time.day} > 15 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M61.9 133.22 Q87.5 150.82 108.95 164.11",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 15 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 15 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 15 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 15 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M111.09 134.28 Q86.85 146.61 62.88 164.49",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 16 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 16 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 16 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 16 & {settings.past} = crosses | {calendar.current} & {time.day} > 16 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M61 131.29 Q85.4 148.37 106.78 163.84",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 16 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 16 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 16 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 16 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M106.99 130.38 Q86.55 147.48 61.92 166.52",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 17 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 17 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 17 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 17 & {settings.past} = crosses | {calendar.current} & {time.day} > 17 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M59.52 134.03 Q80.41 149.5 106.38 163.61",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 17 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 17 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 17 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 17 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.39 132.96 Q83.99 150.63 59.62 165",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 18 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 18 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 18 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 18 & {settings.past} = crosses | {calendar.current} & {time.day} > 18 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M58.05 129.07 Q82.58 148.93 107.76 161.02",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 18 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 18 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 18 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 18 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M107.8 130.9 Q80.93 147.47 63.7 166.09",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 19 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 19 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 19 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 19 & {settings.past} = crosses | {calendar.current} & {time.day} > 19 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M57.59 131.59 Q87.63 150.81 113.18 162.31",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 19 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 19 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 19 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 19 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M104.85 131.48 Q85.83 147.45 59.52 166.03",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 20 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 20 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 20 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 20 & {settings.past} = crosses | {calendar.current} & {time.day} > 20 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M61.69 134.7 Q82.34 144.85 109.75 161.65",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 20 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 20 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 20 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 20 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M108.81 132.42 Q82.66 149.83 57.15 161.82",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 21 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 21 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 21 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 21 & {settings.past} = crosses | {calendar.current} & {time.day} > 21 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M63.86 131.71 Q80.32 143.75 113.12 160.25",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 21 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 21 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 21 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 21 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M108.17 131.68 Q85.87 148.74 63.46 166.75",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 22 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 22 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 22 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 22 & {settings.past} = crosses | {calendar.current} & {time.day} > 22 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M59.64 129.15 Q87.87 145.4 107.27 160.28",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 22 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 22 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 22 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 22 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M108.85 130.07 Q82.29 146.27 62.58 164.12",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 23 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 23 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 23 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 23 & {settings.past} = crosses | {calendar.current} & {time.day} > 23 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M61.48 130.2 Q84.32 144.93 106.23 162.83",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 23 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 23 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 23 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 23 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.6 133.33 Q80.87 147.13 62 166.46",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 24 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 24 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 24 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 24 & {settings.past} = crosses | {calendar.current} & {time.day} > 24 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M60.92 133.54 Q83.51 149.84 113.39 160.52",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 24 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 24 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 24 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 24 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M108.35 130.23 Q86.79 150.05 62.13 165.31",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 25 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 25 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 25 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 25 & {settings.past} = crosses | {calendar.current} & {time.day} > 25 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M59.01 132.41 Q88.36 149.87 113.69 162.78",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 25 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 25 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 25 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 25 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M105.7 134.46 Q88.13 146.29 57.66 163.65",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 26 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 26 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 26 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 26 & {settings.past} = crosses | {calendar.current} & {time.day} > 26 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M57.71 134.4 Q89.37 151.32 110.44 164.74",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 26 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 26 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 26 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 26 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M109.54 130.04 Q82.92 149.8 58.12 161.89",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 27 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 27 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 27 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 27 & {settings.past} = crosses | {calendar.current} & {time.day} > 27 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M60.4 133.61 Q84.44 143.73 112.61 160.38",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 27 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 27 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 27 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 27 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.73 129.52 Q81.78 147.71 59.32 165.37",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 28 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 28 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 28 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 28 & {settings.past} = crosses | {calendar.current} & {time.day} > 28 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M60.13 133.34 Q87.97 149.01 113.71 162.96",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 28 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 28 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 28 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 28 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M109.9 134.4 Q81.65 150.31 64.75 164.15",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 29 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 29 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 29 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 29 & {settings.past} = crosses | {calendar.current} & {time.day} > 29 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M61.11 132.14 Q88.01 147.98 108.63 162.29",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 29 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 29 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 29 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 29 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": " M110.9 132.1 Q83.58 149.91 61.5 163.95",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 30 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 30 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 30 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 30 & {settings.past} = crosses | {calendar.current} & {time.day} > 30 & {settings.past} = strokes",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M60.58 130.21 Q84.93 147.53 110.98 160.17",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 30 - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 30 - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + 30 - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current} & {time.day} > 30 & {settings.past} = crosses",
+      "stroke": "{settings.pencil}86",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 0,
+      "w": 610,
+      "h": 452,
+      "d": "M64.57 124.5 C38.57 130.5 40.57 170.5 80.57 171.5 C126.57 172.5 132.57 127.5 92.57 122.5 C70.57 119.5 46.57 127.5 43.57 143.5",
+      "shift": [
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + {time.day} - 1) % 7) * 73.14",
+        "(((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + {time.day} - 1) - ((({time.weekday} + {settings.sunday} - {time.day} + 1) % 7) + {time.day} - 1) % 7) / 7 * 47"
+      ],
+      "visible": "{calendar.current}",
+      "stroke": "{settings.accent}d8",
+      "stroke_width": 3
+    },
+    {
+      "type": "path",
+      "x": 1,
+      "y": 19,
+      "w": 70,
+      "h": 24,
+      "rotate": -41,
+      "d": "M-1.17 0 L1.11 2.67 L0.84 5.33 L-0.78 8 L-0.01 10.67 L-0.16 13.33 L0.49 16 L0.92 18.67 L-1.3 21.33 L-1.51 24 L68.5 24 L71.28 21.33 L71.42 18.67 L69.13 16 L70.71 13.33 L69.83 10.67 L68.41 8 L70.84 5.33 L69.78 2.67 L71.07 0 Z",
+      "fill": "#1d140c30"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 17,
+      "w": 70,
+      "h": 24,
+      "rotate": -41,
+      "d": "M-1.17 0 L1.11 2.67 L0.84 5.33 L-0.78 8 L-0.01 10.67 L-0.16 13.33 L0.49 16 L0.92 18.67 L-1.3 21.33 L-1.51 24 L68.5 24 L71.28 21.33 L71.42 18.67 L69.13 16 L70.71 13.33 L69.83 10.67 L68.41 8 L70.84 5.33 L69.78 2.67 L71.07 0 Z",
+      "fill": "{settings.tape}"
+    },
+    {
+      "type": "path",
+      "x": 0,
+      "y": 17,
+      "w": 70,
+      "h": 24,
+      "rotate": -41,
+      "d": "M-1.17 0 L1.11 2.67 L0.84 5.33 L-0.78 8 L-0.01 10.67 L-0.16 13.33 L0.49 16 L0.92 18.67 L-1.3 21.33 L-1.51 24 L68.5 24 L71.28 21.33 L71.42 18.67 L69.13 16 L70.71 13.33 L69.83 10.67 L68.41 8 L70.84 5.33 L69.78 2.67 L71.07 0 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#ffffff38"
+          ],
+          [
+            0.2,
+            "#ffffff00"
+          ],
+          [
+            0.45,
+            "#00000010"
+          ],
+          [
+            0.5,
+            "#ffffff20"
+          ],
+          [
+            0.8,
+            "#00000008"
+          ],
+          [
+            1,
+            "#00000018"
+          ]
+        ],
+        "angle": 0
+      }
+    },
+    {
+      "type": "path",
+      "x": 539,
+      "y": 19,
+      "w": 70,
+      "h": 24,
+      "rotate": 38,
+      "d": "M1.46 0 L1.43 2.67 L-1.42 5.33 L-1.33 8 L1.07 10.67 L0.76 13.33 L0.54 16 L-0.61 18.67 L0.34 21.33 L0.34 24 L69.26 24 L69.82 21.33 L70.14 18.67 L71.44 16 L71.58 13.33 L70.71 10.67 L69.66 8 L69.78 5.33 L68.91 2.67 L70.26 0 Z",
+      "fill": "#1d140c30"
+    },
+    {
+      "type": "path",
+      "x": 538,
+      "y": 17,
+      "w": 70,
+      "h": 24,
+      "rotate": 38,
+      "d": "M1.46 0 L1.43 2.67 L-1.42 5.33 L-1.33 8 L1.07 10.67 L0.76 13.33 L0.54 16 L-0.61 18.67 L0.34 21.33 L0.34 24 L69.26 24 L69.82 21.33 L70.14 18.67 L71.44 16 L71.58 13.33 L70.71 10.67 L69.66 8 L69.78 5.33 L68.91 2.67 L70.26 0 Z",
+      "fill": "{settings.tape}"
+    },
+    {
+      "type": "path",
+      "x": 538,
+      "y": 17,
+      "w": 70,
+      "h": 24,
+      "rotate": 38,
+      "d": "M1.46 0 L1.43 2.67 L-1.42 5.33 L-1.33 8 L1.07 10.67 L0.76 13.33 L0.54 16 L-0.61 18.67 L0.34 21.33 L0.34 24 L69.26 24 L69.82 21.33 L70.14 18.67 L71.44 16 L71.58 13.33 L70.71 10.67 L69.66 8 L69.78 5.33 L68.91 2.67 L70.26 0 Z",
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#ffffff38"
+          ],
+          [
+            0.2,
+            "#ffffff00"
+          ],
+          [
+            0.45,
+            "#00000010"
+          ],
+          [
+            0.5,
+            "#ffffff20"
+          ],
+          [
+            0.8,
+            "#00000008"
+          ],
+          [
+            1,
+            "#00000018"
+          ]
+        ],
+        "angle": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "name": "Date",
+  "description": "The date on one line, with the seven days of the week as marks",
+  "category": "calendar",
+  "set": "Plain",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    300,
+    44
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Marks",
+      "default": "#ffffff"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000070"
+    },
+    {
+      "key": "font",
+      "type": "font",
+      "label": "Font",
+      "default": "Jost"
+    },
+    {
+      "key": "side",
+      "type": "choice",
+      "label": "Side",
+      "default": "left",
+      "options": [
+        "left",
+        "right"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black",
+      "values": {
+        "text": "#111315",
+        "accent": "#111315",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "White, red hand",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#e5372c",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Black, red hand",
+      "values": {
+        "text": "#111315",
+        "accent": "#c4211a",
+        "shade": "#ffffff40"
+      }
+    },
+    {
+      "name": "Ivory dial",
+      "values": {
+        "text": "#f3ead3",
+        "accent": "#d9b765",
+        "shade": "#00000070"
+      }
+    },
+    {
+      "name": "Night red",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#d9402e",
+        "shade": "#00000080"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": -3.14,
+      "w": 300,
+      "h": 33.0,
+      "text": "{time:dddd}, {time:d MMMM}",
+      "size": 22,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "left",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = left",
+      "fit": true
+    },
+    {
+      "type": "rect",
+      "x": 1.6,
+      "y": 33,
+      "w": 1.3,
+      "h": 7,
+      "fill": "{settings.shade}",
+      "repeat": {
+        "count": 7,
+        "dx": 10,
+        "dy": 0
+      },
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 1.0,
+      "y": 32,
+      "w": 1.3,
+      "h": 7,
+      "fill": "{settings.text}d8",
+      "repeat": {
+        "count": 7,
+        "dx": 10,
+        "dy": 0
+      },
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "rect",
+      "x": 0.6,
+      "y": 29,
+      "w": 2.2,
+      "h": 13,
+      "fill": "{settings.accent}",
+      "shift": [
+        "{time.weekday} * 10",
+        "0"
+      ],
+      "visible": "{settings.side} = left"
+    },
+    {
+      "type": "text",
+      "x": 0,
+      "y": -3.14,
+      "w": 300,
+      "h": 33.0,
+      "text": "{time:dddd}, {time:d MMMM}",
+      "size": 22,
+      "font": "{settings.font}",
+      "color": "{settings.text}",
+      "align": "right",
+      "weight": "regular",
+      "shadow": "{settings.shade}",
+      "visible": "{settings.side} = right",
+      "fit": true
+    },
+    {
+      "type": "rect",
+      "x": 238.8,
+      "y": 33,
+      "w": 1.3,
+      "h": 7,
+      "fill": "{settings.shade}",
+      "repeat": {
+        "count": 7,
+        "dx": 10,
+        "dy": 0
+      },
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 238.2,
+      "y": 32,
+      "w": 1.3,
+      "h": 7,
+      "fill": "{settings.text}d8",
+      "repeat": {
+        "count": 7,
+        "dx": 10,
+        "dy": 0
+      },
+      "visible": "{settings.side} = right"
+    },
+    {
+      "type": "rect",
+      "x": 237.8,
+      "y": 29,
+      "w": 2.2,
+      "h": 13,
+      "fill": "{settings.accent}",
+      "shift": [
+        "{time.weekday} * 10",
+        "0"
+      ],
+      "visible": "{settings.side} = right"
+    }
+  ]
+}

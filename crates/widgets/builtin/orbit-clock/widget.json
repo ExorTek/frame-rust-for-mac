@@ -1,0 +1,1086 @@
+{
+  "name": "Three orbits",
+  "description": "Hour, minute and second as bodies going round a sun",
+  "category": "clock",
+  "set": "Orbit",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    420,
+    420
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Lines",
+      "default": "#f3ead6"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Bodies",
+      "default": "#f0c668"
+    },
+    {
+      "key": "back",
+      "type": "color",
+      "label": "Shade",
+      "default": "#141b2d"
+    },
+    {
+      "key": "numerals",
+      "type": "choice",
+      "label": "Numerals",
+      "default": "arabic",
+      "options": [
+        "arabic",
+        "roman"
+      ]
+    },
+    {
+      "key": "seconds",
+      "type": "toggle",
+      "label": "Seconds",
+      "default": true
+    },
+    {
+      "key": "lines",
+      "type": "toggle",
+      "label": "Lines to the bodies",
+      "default": true
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Star atlas",
+      "values": {
+        "text": "#f3ead6",
+        "accent": "#f0c668",
+        "back": "#141b2d"
+      }
+    },
+    {
+      "name": "Admiralty chart",
+      "values": {
+        "text": "#1d2a36",
+        "accent": "#a81f6c",
+        "back": "#f2e6bf"
+      }
+    },
+    {
+      "name": "Cyanotype",
+      "values": {
+        "text": "#eaf3fb",
+        "accent": "#ffffff",
+        "back": "#1a4478"
+      }
+    },
+    {
+      "name": "Brass",
+      "values": {
+        "text": "#dcb665",
+        "accent": "#fbe6b4",
+        "back": "#38280f"
+      }
+    },
+    {
+      "name": "Bridge at night",
+      "values": {
+        "text": "#d9402e",
+        "accent": "#ff9a7a",
+        "back": "#260806"
+      }
+    },
+    {
+      "name": "Steel plate",
+      "values": {
+        "text": "#ffffff",
+        "accent": "#ffffff",
+        "back": "#2a2f37"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "circle",
+      "x": 2,
+      "y": 3,
+      "w": 416,
+      "h": 416,
+      "stroke": "{settings.back}70",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "circle",
+      "x": 2,
+      "y": 2,
+      "w": 416,
+      "h": 416,
+      "stroke": "{settings.text}",
+      "stroke_width": 1.4
+    },
+    {
+      "type": "circle",
+      "x": 7,
+      "y": 7,
+      "w": 406,
+      "h": 406,
+      "stroke": "{settings.text}",
+      "stroke_width": 0.8
+    },
+    {
+      "type": "circle",
+      "x": 14,
+      "y": 14,
+      "w": 392,
+      "h": 392,
+      "stroke": "{settings.text}",
+      "stroke_width": 0.8
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 210,
+      "w": 1,
+      "h": 1,
+      "d": "M0 -203A203 203 0 0 1 26.5 -201.26L25.58 -194.32A196 196 0 0 0 0 -196ZM52.54 -196.08A203 203 0 0 1 77.68 -187.55L75.01 -181.08A196 196 0 0 0 50.73 -189.32ZM101.5 -175.8A203 203 0 0 1 123.58 -161.05L119.32 -155.5A196 196 0 0 0 98 -169.74ZM143.54 -143.54A203 203 0 0 1 161.05 -123.58L155.5 -119.32A196 196 0 0 0 138.59 -138.59ZM175.8 -101.5A203 203 0 0 1 187.55 -77.68L181.08 -75.01A196 196 0 0 0 169.74 -98ZM196.08 -52.54A203 203 0 0 1 201.26 -26.5L194.32 -25.58A196 196 0 0 0 189.32 -50.73ZM203 0A203 203 0 0 1 201.26 26.5L194.32 25.58A196 196 0 0 0 196 0ZM196.08 52.54A203 203 0 0 1 187.55 77.68L181.08 75.01A196 196 0 0 0 189.32 50.73ZM175.8 101.5A203 203 0 0 1 161.05 123.58L155.5 119.32A196 196 0 0 0 169.74 98ZM143.54 143.54A203 203 0 0 1 123.58 161.05L119.32 155.5A196 196 0 0 0 138.59 138.59ZM101.5 175.8A203 203 0 0 1 77.68 187.55L75.01 181.08A196 196 0 0 0 98 169.74ZM52.54 196.08A203 203 0 0 1 26.5 201.26L25.58 194.32A196 196 0 0 0 50.73 189.32ZM0 203A203 203 0 0 1 -26.5 201.26L-25.58 194.32A196 196 0 0 0 0 196ZM-52.54 196.08A203 203 0 0 1 -77.68 187.55L-75.01 181.08A196 196 0 0 0 -50.73 189.32ZM-101.5 175.8A203 203 0 0 1 -123.58 161.05L-119.32 155.5A196 196 0 0 0 -98 169.74ZM-143.54 143.54A203 203 0 0 1 -161.05 123.58L-155.5 119.32A196 196 0 0 0 -138.59 138.59ZM-175.8 101.5A203 203 0 0 1 -187.55 77.68L-181.08 75.01A196 196 0 0 0 -169.74 98ZM-196.08 52.54A203 203 0 0 1 -201.26 26.5L-194.32 25.58A196 196 0 0 0 -189.32 50.73ZM-203 0A203 203 0 0 1 -201.26 -26.5L-194.32 -25.58A196 196 0 0 0 -196 0ZM-196.08 -52.54A203 203 0 0 1 -187.55 -77.68L-181.08 -75.01A196 196 0 0 0 -189.32 -50.73ZM-175.8 -101.5A203 203 0 0 1 -161.05 -123.58L-155.5 -119.32A196 196 0 0 0 -169.74 -98ZM-143.54 -143.54A203 203 0 0 1 -123.58 -161.05L-119.32 -155.5A196 196 0 0 0 -138.59 -138.59ZM-101.5 -175.8A203 203 0 0 1 -77.68 -187.55L-75.01 -181.08A196 196 0 0 0 -98 -169.74ZM-52.54 -196.08A203 203 0 0 1 -26.5 -201.26L-25.58 -194.32A196 196 0 0 0 -50.73 -189.32Z",
+      "fill": "{settings.text}d8"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 16.0,
+      "w": 60,
+      "h": 36,
+      "text": "12",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 16.0,
+      "w": 60,
+      "h": 36,
+      "text": "12",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 16.0,
+      "w": 60,
+      "h": 36,
+      "text": "XII",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 16.0,
+      "w": 60,
+      "h": 36,
+      "text": "XII",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "1",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "1",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "I",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "I",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "2",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "2",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "II",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "II",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 356.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "3",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 356.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "3",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 356.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "III",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 356.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "III",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "4",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "4",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "IV",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 332.42,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "IV",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "5",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "5",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "V",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 268.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "V",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 368.0,
+      "w": 60,
+      "h": 36,
+      "text": "6",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 368.0,
+      "w": 60,
+      "h": 36,
+      "text": "6",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 368.0,
+      "w": 60,
+      "h": 36,
+      "text": "VI",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 180.0,
+      "y": 368.0,
+      "w": 60,
+      "h": 36,
+      "text": "VI",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "7",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "7",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "VII",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 344.42,
+      "w": 60,
+      "h": 36,
+      "text": "VII",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "8",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "8",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "VIII",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 280.0,
+      "w": 60,
+      "h": 36,
+      "text": "VIII",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 4.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "9",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 4.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "9",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 4.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "IX",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 4.0,
+      "y": 192.0,
+      "w": 60,
+      "h": 36,
+      "text": "IX",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "10",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "10",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "X",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 27.58,
+      "y": 104.0,
+      "w": 60,
+      "h": 36,
+      "text": "X",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "11",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = arabic",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "11",
+      "size": 34,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = arabic"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "XI",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "visible": "{settings.numerals} = roman",
+      "shadow": "{settings.back}80"
+    },
+    {
+      "type": "text",
+      "x": 92.0,
+      "y": 39.58,
+      "w": 60,
+      "h": 36,
+      "text": "XI",
+      "size": 20,
+      "font": "Gruppo",
+      "color": "{settings.text}",
+      "align": "center",
+      "outline": 0.7,
+      "visible": "{settings.numerals} = roman"
+    },
+    {
+      "type": "circle",
+      "x": 65,
+      "y": 65,
+      "w": 290,
+      "h": 290,
+      "stroke": "{settings.text}b0",
+      "stroke_width": 1
+    },
+    {
+      "type": "circle",
+      "x": 109,
+      "y": 109,
+      "w": 202,
+      "h": 202,
+      "stroke": "{settings.text}b0",
+      "stroke_width": 1
+    },
+    {
+      "type": "ticks",
+      "x": 103,
+      "y": 103,
+      "w": 214,
+      "h": 214,
+      "count": 60,
+      "length": 5,
+      "width": 0.8,
+      "color": "{settings.text}b0",
+      "skip": 5
+    },
+    {
+      "type": "ticks",
+      "x": 99,
+      "y": 99,
+      "w": 222,
+      "h": 222,
+      "count": 12,
+      "length": 9,
+      "width": 1.2,
+      "color": "{settings.text}"
+    },
+    {
+      "type": "circle",
+      "x": 152,
+      "y": 152,
+      "w": 116,
+      "h": 116,
+      "stroke": "{settings.text}90",
+      "stroke_width": 1,
+      "dash": [
+        0,
+        6.072745796940267
+      ],
+      "visible": "{settings.seconds}"
+    },
+    {
+      "type": "line",
+      "x": 210,
+      "y": 65,
+      "w": 0,
+      "h": 121,
+      "color": "{settings.text}c0",
+      "width": 1,
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        210,
+        210
+      ],
+      "visible": "{settings.lines}"
+    },
+    {
+      "type": "line",
+      "x": 210,
+      "y": 109,
+      "w": 0,
+      "h": 77,
+      "color": "{settings.text}c0",
+      "width": 1,
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        210,
+        210
+      ],
+      "visible": "{settings.lines}"
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 210,
+      "w": 1,
+      "h": 1,
+      "d": "M-37.55 140.13L-45.88 137.63L-54.06 134.65L-62.04 131.18L-69.81 127.24L-77.33 122.85L-84.57 118.02L-91.52 112.76L-98.14 107.1L-104.42 101.05L-110.32 94.64L-115.84 87.88L-120.94 80.81L-125.62 73.44L-129.85 65.8L-133.61 57.92L-136.91 49.83L-139.71 41.55L-142.02 33.11L-143.82 24.55L-145.11 15.89L-145.88 7.17L-146.13 -1.59L-145.85 -10.36L-145.05 -19.1L-143.74 -27.78L-141.9 -36.37L-139.55 -44.84L-136.7 -53.16L-133.36 -61.3L-129.53 -69.24L-125.23 -76.93L-120.48 -84.36L-115.29 -91.5L-109.68 -98.32L-103.67 -104.8L-97.27 -110.92L-90.52 -116.64L-83.43 -121.96L-76.03 -126.85L-68.34 -131.29L-60.4 -135.26L-52.23 -138.76L-43.85 -141.77L-35.3 -144.27L-26.61 -146.26L-17.81 -147.73L-8.93 -148.67L0 -149.07L0 -140.93L-8.46 -140.81L-16.9 -140.19L-25.3 -139.06L-33.63 -137.42L-41.84 -135.28L-49.93 -132.65L-57.84 -129.54L-65.56 -125.95L-73.06 -121.9L-80.31 -117.4L-87.28 -112.46L-93.94 -107.12L-100.27 -101.37L-106.25 -95.25L-111.86 -88.78L-117.07 -81.97L-121.87 -74.86L-126.23 -67.47L-130.14 -59.82L-133.58 -51.95L-136.55 -43.87L-139.02 -35.63L-141 -27.25L-142.46 -18.76L-143.42 -10.19L-143.85 -1.57L-143.77 7.06L-143.17 15.68L-142.04 24.25L-140.4 32.74L-138.26 41.12L-135.6 49.36L-132.46 57.42L-128.83 65.29L-124.74 72.93L-120.19 80.31L-115.2 87.4L-109.79 94.18L-103.97 100.63L-97.78 106.71L-91.23 112.41L-84.35 117.71L-77.15 122.58L-69.68 127.01L-61.95 130.98L-53.99 134.47L-45.83 137.48L-37.51 139.99Z",
+      "fill": "{settings.back}60",
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        210,
+        210
+      ],
+      "shift": [
+        "0",
+        "1.2"
+      ]
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 210,
+      "w": 1,
+      "h": 1,
+      "d": "M-8.81 100.69L-15.19 99.93L-21.52 98.77L-27.76 97.21L-33.89 95.27L-39.89 92.94L-45.73 90.23L-51.38 87.16L-56.84 83.74L-62.06 79.98L-67.05 75.89L-71.76 71.5L-76.19 66.82L-80.31 61.86L-84.12 56.65L-87.59 51.21L-90.7 45.55L-93.46 39.71L-95.84 33.7L-97.84 27.55L-99.44 21.29L-100.65 14.93L-101.45 8.5L-101.84 2.04L-101.82 -4.45L-101.4 -10.92L-100.56 -17.35L-99.31 -23.73L-97.67 -30.02L-95.62 -36.19L-93.19 -42.22L-90.38 -48.1L-87.2 -53.79L-83.67 -59.27L-79.79 -64.51L-75.58 -69.51L-71.06 -74.23L-66.25 -78.66L-61.16 -82.78L-55.82 -86.57L-50.24 -90.02L-44.45 -93.11L-38.48 -95.83L-32.33 -98.17L-26.05 -100.11L-19.65 -101.66L-13.15 -102.79L-6.6 -103.52L0 -103.83L0 -98.17L-6.25 -98.07L-12.48 -97.57L-18.68 -96.67L-24.81 -95.38L-30.86 -93.69L-36.79 -91.62L-42.58 -89.18L-48.2 -86.37L-53.64 -83.2L-58.87 -79.69L-63.88 -75.84L-68.62 -71.69L-73.1 -67.23L-77.29 -62.5L-81.17 -57.5L-84.72 -52.26L-87.94 -46.8L-90.8 -41.14L-93.3 -35.31L-95.42 -29.32L-97.16 -23.21L-98.5 -17L-99.44 -10.71L-99.98 -4.37L-100.12 2L-99.84 8.37L-99.17 14.71L-98.08 21L-96.6 27.21L-94.72 33.31L-92.45 39.28L-89.81 45.1L-86.8 50.75L-83.43 56.19L-79.72 61.4L-75.68 66.37L-71.34 71.08L-66.69 75.49L-61.78 79.61L-56.61 83.4L-51.2 86.85L-45.59 89.95L-39.78 92.69L-33.81 95.05L-27.71 97.02L-21.48 98.6L-15.17 99.77L-8.8 100.54Z",
+      "fill": "{settings.back}60",
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        210,
+        210
+      ],
+      "shift": [
+        "0",
+        "1.2"
+      ]
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 210,
+      "w": 1,
+      "h": 1,
+      "d": "M-37.55 140.13L-45.88 137.63L-54.06 134.65L-62.04 131.18L-69.81 127.24L-77.33 122.85L-84.57 118.02L-91.52 112.76L-98.14 107.1L-104.42 101.05L-110.32 94.64L-115.84 87.88L-120.94 80.81L-125.62 73.44L-129.85 65.8L-133.61 57.92L-136.91 49.83L-139.71 41.55L-142.02 33.11L-143.82 24.55L-145.11 15.89L-145.88 7.17L-146.13 -1.59L-145.85 -10.36L-145.05 -19.1L-143.74 -27.78L-141.9 -36.37L-139.55 -44.84L-136.7 -53.16L-133.36 -61.3L-129.53 -69.24L-125.23 -76.93L-120.48 -84.36L-115.29 -91.5L-109.68 -98.32L-103.67 -104.8L-97.27 -110.92L-90.52 -116.64L-83.43 -121.96L-76.03 -126.85L-68.34 -131.29L-60.4 -135.26L-52.23 -138.76L-43.85 -141.77L-35.3 -144.27L-26.61 -146.26L-17.81 -147.73L-8.93 -148.67L0 -149.07L0 -140.93L-8.46 -140.81L-16.9 -140.19L-25.3 -139.06L-33.63 -137.42L-41.84 -135.28L-49.93 -132.65L-57.84 -129.54L-65.56 -125.95L-73.06 -121.9L-80.31 -117.4L-87.28 -112.46L-93.94 -107.12L-100.27 -101.37L-106.25 -95.25L-111.86 -88.78L-117.07 -81.97L-121.87 -74.86L-126.23 -67.47L-130.14 -59.82L-133.58 -51.95L-136.55 -43.87L-139.02 -35.63L-141 -27.25L-142.46 -18.76L-143.42 -10.19L-143.85 -1.57L-143.77 7.06L-143.17 15.68L-142.04 24.25L-140.4 32.74L-138.26 41.12L-135.6 49.36L-132.46 57.42L-128.83 65.29L-124.74 72.93L-120.19 80.31L-115.2 87.4L-109.79 94.18L-103.97 100.63L-97.78 106.71L-91.23 112.41L-84.35 117.71L-77.15 122.58L-69.68 127.01L-61.95 130.98L-53.99 134.47L-45.83 137.48L-37.51 139.99Z",
+      "fill": "{settings.text}",
+      "rotate": "{time.hourAngle}",
+      "pivot": [
+        210,
+        210
+      ]
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 210,
+      "w": 1,
+      "h": 1,
+      "d": "M-8.81 100.69L-15.19 99.93L-21.52 98.77L-27.76 97.21L-33.89 95.27L-39.89 92.94L-45.73 90.23L-51.38 87.16L-56.84 83.74L-62.06 79.98L-67.05 75.89L-71.76 71.5L-76.19 66.82L-80.31 61.86L-84.12 56.65L-87.59 51.21L-90.7 45.55L-93.46 39.71L-95.84 33.7L-97.84 27.55L-99.44 21.29L-100.65 14.93L-101.45 8.5L-101.84 2.04L-101.82 -4.45L-101.4 -10.92L-100.56 -17.35L-99.31 -23.73L-97.67 -30.02L-95.62 -36.19L-93.19 -42.22L-90.38 -48.1L-87.2 -53.79L-83.67 -59.27L-79.79 -64.51L-75.58 -69.51L-71.06 -74.23L-66.25 -78.66L-61.16 -82.78L-55.82 -86.57L-50.24 -90.02L-44.45 -93.11L-38.48 -95.83L-32.33 -98.17L-26.05 -100.11L-19.65 -101.66L-13.15 -102.79L-6.6 -103.52L0 -103.83L0 -98.17L-6.25 -98.07L-12.48 -97.57L-18.68 -96.67L-24.81 -95.38L-30.86 -93.69L-36.79 -91.62L-42.58 -89.18L-48.2 -86.37L-53.64 -83.2L-58.87 -79.69L-63.88 -75.84L-68.62 -71.69L-73.1 -67.23L-77.29 -62.5L-81.17 -57.5L-84.72 -52.26L-87.94 -46.8L-90.8 -41.14L-93.3 -35.31L-95.42 -29.32L-97.16 -23.21L-98.5 -17L-99.44 -10.71L-99.98 -4.37L-100.12 2L-99.84 8.37L-99.17 14.71L-98.08 21L-96.6 27.21L-94.72 33.31L-92.45 39.28L-89.81 45.1L-86.8 50.75L-83.43 56.19L-79.72 61.4L-75.68 66.37L-71.34 71.08L-66.69 75.49L-61.78 79.61L-56.61 83.4L-51.2 86.85L-45.59 89.95L-39.78 92.69L-33.81 95.05L-27.71 97.02L-21.48 98.6L-15.17 99.77L-8.8 100.54Z",
+      "fill": "{settings.text}",
+      "rotate": "{time.minute} * 6",
+      "pivot": [
+        210,
+        210
+      ]
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 210,
+      "w": 1,
+      "h": 1,
+      "d": "M-1.72 -13.98L0 -28L1.72 -13.98ZM5.68 -13.72L7.07 -14.96L8.05 -16.38L8.4 -18.09L8.29 -20L8.16 -21.88L8.52 -23.56L9.51 -25L10.89 -26.28M8.67 -11.1L19.8 -19.8L11.1 -8.67ZM13.72 -5.68L15.58 -5.58L17.27 -5.89L18.74 -6.85L20 -8.29L21.24 -9.7L22.68 -10.64L24.4 -10.95L26.28 -10.89M13.98 -1.72L28 0L13.98 1.72ZM13.72 5.68L14.96 7.07L16.38 8.05L18.09 8.4L20 8.29L21.88 8.16L23.56 8.52L25 9.51L26.28 10.89M11.1 8.67L19.8 19.8L8.67 11.1ZM5.68 13.72L5.58 15.58L5.89 17.27L6.85 18.74L8.29 20L9.7 21.24L10.64 22.68L10.95 24.4L10.89 26.28M1.72 13.98L0 28L-1.72 13.98ZM-5.68 13.72L-7.07 14.96L-8.05 16.38L-8.4 18.09L-8.29 20L-8.16 21.88L-8.52 23.56L-9.51 25L-10.89 26.28M-8.67 11.1L-19.8 19.8L-11.1 8.67ZM-13.72 5.68L-15.58 5.58L-17.27 5.89L-18.74 6.85L-20 8.29L-21.24 9.7L-22.68 10.64L-24.4 10.95L-26.28 10.89M-13.98 1.72L-28 0L-13.98 -1.72ZM-13.72 -5.68L-14.96 -7.07L-16.38 -8.05L-18.09 -8.4L-20 -8.29L-21.88 -8.16L-23.56 -8.52L-25 -9.51L-26.28 -10.89M-11.1 -8.67L-19.8 -19.8L-8.67 -11.1ZM-5.68 -13.72L-5.58 -15.58L-5.89 -17.27L-6.85 -18.74L-8.29 -20L-9.7 -21.24L-10.64 -22.68L-10.95 -24.4L-10.89 -26.28",
+      "stroke": "{settings.accent}",
+      "stroke_width": 1
+    },
+    {
+      "type": "circle",
+      "x": 199,
+      "y": 199,
+      "w": 22,
+      "h": 22,
+      "fill": "{settings.accent}"
+    },
+    {
+      "type": "circle",
+      "x": 195,
+      "y": 50,
+      "w": 30,
+      "h": 30,
+      "fill": "{settings.accent}",
+      "pivot": [
+        210,
+        210
+      ],
+      "rotate": "{time.hourAngle}"
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 65,
+      "w": 1,
+      "h": 1,
+      "d": "M-15 0A15 15 0 0 1 15 0A15 5.25 0 0 1 -15 0Z",
+      "fill": "{settings.back}",
+      "pivot": [
+        210,
+        210
+      ],
+      "rotate": "{time.hourAngle}"
+    },
+    {
+      "type": "circle",
+      "x": 195,
+      "y": 50,
+      "w": 30,
+      "h": 30,
+      "stroke": "{settings.text}",
+      "stroke_width": 1,
+      "pivot": [
+        210,
+        210
+      ],
+      "rotate": "{time.hourAngle}"
+    },
+    {
+      "type": "circle",
+      "x": 200,
+      "y": 99,
+      "w": 20,
+      "h": 20,
+      "fill": "{settings.accent}",
+      "pivot": [
+        210,
+        210
+      ],
+      "rotate": "{time.minute} * 6"
+    },
+    {
+      "type": "path",
+      "x": 210,
+      "y": 109,
+      "w": 1,
+      "h": 1,
+      "d": "M-10 0A10 10 0 0 1 10 0A10 3.5 0 0 1 -10 0Z",
+      "fill": "{settings.back}",
+      "pivot": [
+        210,
+        210
+      ],
+      "rotate": "{time.minute} * 6"
+    },
+    {
+      "type": "circle",
+      "x": 200,
+      "y": 99,
+      "w": 20,
+      "h": 20,
+      "stroke": "{settings.text}",
+      "stroke_width": 1,
+      "pivot": [
+        210,
+        210
+      ],
+      "rotate": "{time.minute} * 6"
+    },
+    {
+      "type": "circle",
+      "x": 206.2,
+      "y": 148.2,
+      "w": 7.6,
+      "h": 7.6,
+      "fill": "{settings.accent}",
+      "rotate": "{time.secondAngle}",
+      "pivot": [
+        210,
+        210
+      ],
+      "visible": "{settings.seconds}"
+    }
+  ]
+}

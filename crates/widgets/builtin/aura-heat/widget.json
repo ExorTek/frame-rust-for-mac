@@ -1,0 +1,458 @@
+{
+ "name": "Rising heat",
+ "description": "Warmth rises in each with the load of processor, memory and graphics",
+ "category": "system",
+ "set": "Aura",
+ "author": "frame-rust",
+ "size": [
+  330,
+  280
+ ],
+ "settings": [
+  {
+   "key": "text",
+   "type": "color",
+   "label": "Text",
+   "default": "#ffffff"
+  },
+  {
+   "key": "back",
+   "type": "color",
+   "label": "Ground",
+   "default": "#2b2a6b"
+  },
+  {
+   "key": "accent",
+   "type": "color",
+   "label": "Light",
+   "default": "#ffd68a"
+  },
+  {
+   "key": "second",
+   "type": "color",
+   "label": "Second",
+   "default": "#ff6a5c"
+  },
+  {
+   "key": "third",
+   "type": "color",
+   "label": "Third",
+   "default": "#c14bd6"
+  },
+  {
+   "key": "font",
+   "type": "font",
+   "label": "Font",
+   "default": "Jost"
+  }
+ ],
+ "palettes": [
+  {
+   "name": "Dusk",
+   "values": {
+    "text": "#ffffff",
+    "back": "#2b2a6b",
+    "accent": "#ffd68a",
+    "second": "#ff6a5c",
+    "third": "#c14bd6"
+   }
+  },
+  {
+   "name": "Reef",
+   "values": {
+    "text": "#ffffff",
+    "back": "#0d4a6b",
+    "accent": "#eafcc9",
+    "second": "#36d1a8",
+    "third": "#ff8a7a"
+   }
+  },
+  {
+   "name": "Ash",
+   "values": {
+    "text": "#ffffff",
+    "back": "#2d3036",
+    "accent": "#ffffff",
+    "second": "#e8a15c",
+    "third": "#9aa7b8"
+   }
+  }
+ ],
+ "elements": [
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "radius": 42,
+   "shadow": "#0000001c",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": "{settings.back}",
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.second}ff"
+     ],
+     [
+      0.3,
+      "{settings.second}a8"
+     ],
+     [
+      0.62,
+      "{settings.second}3c"
+     ],
+     [
+      1,
+      "{settings.second}00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "1.08 - {cpu.usage} * 0.0100 + 0.10"
+    ],
+    "reach": 1.25
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.accent}ff"
+     ],
+     [
+      0.3,
+      "{settings.accent}a8"
+     ],
+     [
+      0.62,
+      "{settings.accent}3c"
+     ],
+     [
+      1,
+      "{settings.accent}00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "1.08 - {cpu.usage} * 0.0100 + 0.16"
+    ],
+    "reach": 0.62
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 20,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "grain": 0.1
+   },
+   "radius": 42
+  },
+  {
+   "type": "text",
+   "x": 20,
+   "y": 30,
+   "w": 84,
+   "h": 34,
+   "text": "{cpu.usage:0}",
+   "size": 26,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 10,
+   "y": 246,
+   "w": 104,
+   "h": 22,
+   "text": "{word.processor}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "shadow": "#00000060",
+   "fit": true
+  },
+  {
+   "type": "rect",
+   "x": 123,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "radius": 42,
+   "shadow": "#0000001c",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 123,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": "{settings.back}",
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 123,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.third}ff"
+     ],
+     [
+      0.3,
+      "{settings.third}a8"
+     ],
+     [
+      0.62,
+      "{settings.third}3c"
+     ],
+     [
+      1,
+      "{settings.third}00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "1.08 - {memory.usage} * 0.0100 + 0.10"
+    ],
+    "reach": 1.25
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 123,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.accent}ff"
+     ],
+     [
+      0.3,
+      "{settings.accent}a8"
+     ],
+     [
+      0.62,
+      "{settings.accent}3c"
+     ],
+     [
+      1,
+      "{settings.accent}00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "1.08 - {memory.usage} * 0.0100 + 0.16"
+    ],
+    "reach": 0.62
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 123,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "grain": 0.1
+   },
+   "radius": 42
+  },
+  {
+   "type": "text",
+   "x": 123,
+   "y": 30,
+   "w": 84,
+   "h": 34,
+   "text": "{memory.usage:0}",
+   "size": 26,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 113,
+   "y": 246,
+   "w": 104,
+   "h": 22,
+   "text": "{word.memory}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "shadow": "#00000060",
+   "fit": true
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "radius": 42,
+   "shadow": "#0000001c",
+   "shadow_size": 12
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": "{settings.back}",
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.second}ff"
+     ],
+     [
+      0.3,
+      "{settings.second}a8"
+     ],
+     [
+      0.62,
+      "{settings.second}3c"
+     ],
+     [
+      1,
+      "{settings.second}00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "1.08 - {gpu.usage} * 0.0100 + 0.10"
+    ],
+    "reach": 1.25
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "stops": [
+     [
+      0,
+      "{settings.accent}ff"
+     ],
+     [
+      0.3,
+      "{settings.accent}a8"
+     ],
+     [
+      0.62,
+      "{settings.accent}3c"
+     ],
+     [
+      1,
+      "{settings.accent}00"
+     ]
+    ],
+    "radial": true,
+    "center": [
+     "0.5",
+     "1.08 - {gpu.usage} * 0.0100 + 0.16"
+    ],
+    "reach": 0.62
+   },
+   "radius": 42
+  },
+  {
+   "type": "rect",
+   "x": 226,
+   "y": 18,
+   "w": 84,
+   "h": 218,
+   "fill": {
+    "grain": 0.1
+   },
+   "radius": 42
+  },
+  {
+   "type": "text",
+   "x": 226,
+   "y": 30,
+   "w": 84,
+   "h": 34,
+   "text": "{gpu.usage:0}",
+   "size": 26,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "weight": "semibold",
+   "align": "center"
+  },
+  {
+   "type": "text",
+   "x": 216,
+   "y": 246,
+   "w": 104,
+   "h": 22,
+   "text": "{word.graphics}",
+   "size": 14,
+   "color": "{settings.text}",
+   "font": "{settings.font}",
+   "align": "center",
+   "shadow": "#00000060",
+   "fit": true
+  }
+ ]
+}

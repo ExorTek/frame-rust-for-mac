@@ -1,0 +1,258 @@
+{
+  "name": "Portable player",
+  "description": "Title in letters of segments, with level and buttons",
+  "category": "media",
+  "set": "LCD",
+  "author": "frame-rust",
+  "size": [
+    400,
+    132
+  ],
+  "settings": [
+    {
+      "key": "ink",
+      "type": "color",
+      "label": "Segments",
+      "default": "#1f2a1c"
+    },
+    {
+      "key": "glass",
+      "type": "color",
+      "label": "Glass",
+      "default": "#a9b59a"
+    }
+  ],
+  "palettes": [
+    {
+      "name": "Grey glass",
+      "values": {
+        "ink": "#1f2a1c",
+        "glass": "#a9b59a"
+      }
+    },
+    {
+      "name": "Backlight",
+      "values": {
+        "ink": "#0c2b3a",
+        "glass": "#5fd0e8"
+      }
+    },
+    {
+      "name": "Amber",
+      "values": {
+        "ink": "#3a1d00",
+        "glass": "#f0a030"
+      }
+    },
+    {
+      "name": "Negative",
+      "values": {
+        "ink": "#cfe3d2",
+        "glass": "#1a221d"
+      }
+    },
+    {
+      "name": "Red lamps",
+      "values": {
+        "ink": "#ff3b2b",
+        "glass": "#1a0807"
+      }
+    },
+    {
+      "name": "Green lamps",
+      "values": {
+        "ink": "#5dff7a",
+        "glass": "#07170b"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "w": 400,
+      "h": 132,
+      "radius": 14,
+      "fill": {
+        "stops": [
+          [
+            0,
+            "#3a3d42"
+          ],
+          [
+            0.08,
+            "#2a2c30"
+          ],
+          [
+            1,
+            "#1b1c1f"
+          ]
+        ],
+        "angle": 90
+      },
+      "stroke": "#00000080"
+    },
+    {
+      "type": "rect",
+      "x": 1,
+      "y": 1,
+      "w": 398,
+      "h": 130,
+      "radius": 13,
+      "stroke": {
+        "from": "#ffffff38",
+        "to": "#ffffff05",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 12,
+      "y": 12,
+      "w": 376,
+      "h": 108,
+      "radius": 5,
+      "fill": "{settings.glass}",
+      "stroke": "#00000099",
+      "stroke_width": 2
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 372,
+      "h": 10,
+      "fill": {
+        "from": "#00000038",
+        "to": "#00000000",
+        "angle": 90
+      }
+    },
+    {
+      "type": "rect",
+      "x": 14,
+      "y": 14,
+      "w": 4,
+      "h": 104,
+      "fill": {
+        "from": "#00000022",
+        "to": "#00000000",
+        "angle": 0
+      }
+    },
+    {
+      "type": "text",
+      "x": 26,
+      "y": 24,
+      "w": 348,
+      "h": 32,
+      "text": "{media.title}",
+      "size": 24,
+      "font": "DSEG14 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "regular",
+      "align": "left",
+      "uppercase": true,
+      "plain": true,
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 26,
+      "y": 58,
+      "w": 250,
+      "h": 20,
+      "text": "{media.artist}",
+      "size": 16,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true,
+      "visible": "{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 26,
+      "y": 30,
+      "w": 300,
+      "h": 23,
+      "text": "{word.nothingPlaying}",
+      "size": 19,
+      "font": "Barlow Condensed",
+      "weight": "bold",
+      "color": "{settings.ink}d8",
+      "align": "left",
+      "fit": true,
+      "visible": "!{media.present}"
+    },
+    {
+      "type": "text",
+      "x": 276,
+      "y": 58,
+      "w": 98,
+      "h": 20,
+      "text": "{media.position:duration}",
+      "size": 15,
+      "font": "DSEG7 Classic",
+      "color": "{settings.ink}e8",
+      "weight": "bold",
+      "align": "right",
+      "visible": "{media.present}"
+    },
+    {
+      "type": "bar",
+      "x": 26,
+      "y": 82,
+      "w": 348,
+      "h": 7,
+      "value": "{media.progress}",
+      "color": "{settings.ink}e0",
+      "track": "{settings.ink}18"
+    },
+    {
+      "type": "spectrum",
+      "x": 26,
+      "y": 94,
+      "w": 244,
+      "h": 22,
+      "style": "blocks",
+      "bars": 28,
+      "gap": 1.5,
+      "segment": 3,
+      "color": "{settings.ink}d8",
+      "off": "{settings.ink}14"
+    },
+    {
+      "type": "button",
+      "x": 286,
+      "y": 94,
+      "w": 26,
+      "h": 22,
+      "action": "media.previous",
+      "icon": "previous",
+      "color": "{settings.ink}e8"
+    },
+    {
+      "type": "button",
+      "x": 317,
+      "y": 94,
+      "w": 26,
+      "h": 22,
+      "action": "media.toggle",
+      "icon": "toggle",
+      "color": "{settings.ink}e8"
+    },
+    {
+      "type": "button",
+      "x": 348,
+      "y": 94,
+      "w": 26,
+      "h": 22,
+      "action": "media.next",
+      "icon": "next",
+      "color": "{settings.ink}e8"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "name": "Two numerals",
+  "description": "Hours and minutes as overlapping figures",
+  "category": "clock",
+  "set": "Folio",
+  "author": "frame-rust",
+  "on_wallpaper": true,
+  "size": [
+    546,
+    316
+  ],
+  "settings": [
+    {
+      "key": "text",
+      "type": "color",
+      "label": "Print",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "label": "Second colour",
+      "default": "#fbf8f1"
+    },
+    {
+      "key": "shade",
+      "type": "color",
+      "label": "Shadow",
+      "default": "#00000060"
+    },
+    {
+      "key": "minutes",
+      "type": "choice",
+      "label": "Minutes",
+      "default": "outline",
+      "options": [
+        "outline",
+        "solid"
+      ]
+    },
+    {
+      "key": "h12",
+      "type": "toggle",
+      "label": "12-hour clock",
+      "default": false
+    }
+  ],
+  "palettes": [
+    {
+      "name": "White on photograph",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#fbf8f1",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Black plate",
+      "values": {
+        "text": "#16130f",
+        "accent": "#16130f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "Black and masthead red",
+      "values": {
+        "text": "#16130f",
+        "accent": "#b3121f",
+        "shade": "#ffffff38"
+      }
+    },
+    {
+      "name": "White and yellow",
+      "values": {
+        "text": "#fbf8f1",
+        "accent": "#ffdd2e",
+        "shade": "#00000060"
+      }
+    },
+    {
+      "name": "Sepia",
+      "values": {
+        "text": "#3a2417",
+        "accent": "#7d3f1c",
+        "shade": "#fff4dc40"
+      }
+    },
+    {
+      "name": "Winter issue",
+      "values": {
+        "text": "#e4edf4",
+        "accent": "#b9d2e6",
+        "shade": "#0a162460"
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "text",
+      "x": 218,
+      "y": 5.25,
+      "w": 560,
+      "h": 411.75,
+      "text": "{time:mm}",
+      "size": 270,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "left",
+      "valign": "bottom",
+      "spacing": -10,
+      "outline": 2.2,
+      "visible": "{settings.minutes} = outline"
+    },
+    {
+      "type": "text",
+      "x": 218,
+      "y": 5.25,
+      "w": 560,
+      "h": 411.75,
+      "text": "{time:mm}",
+      "size": 270,
+      "font": "Bodoni Moda",
+      "color": "{settings.accent}",
+      "align": "left",
+      "valign": "bottom",
+      "spacing": -10,
+      "visible": "{settings.minutes} = solid",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": -234,
+      "y": -95.75,
+      "w": 560,
+      "h": 411.75,
+      "text": "{time:h}",
+      "size": 270,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "right",
+      "valign": "bottom",
+      "spacing": -10,
+      "visible": "{settings.h12}",
+      "shadow": "{settings.shade}"
+    },
+    {
+      "type": "text",
+      "x": -234,
+      "y": -95.75,
+      "w": 560,
+      "h": 411.75,
+      "text": "{time:HH}",
+      "size": 270,
+      "font": "Bodoni Moda",
+      "color": "{settings.text}",
+      "align": "right",
+      "valign": "bottom",
+      "spacing": -10,
+      "visible": "!{settings.h12}",
+      "shadow": "{settings.shade}"
+    }
+  ]
+}

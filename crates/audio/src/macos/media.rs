@@ -353,6 +353,13 @@ impl SmtcMediaMonitor {
     /// its outcome at once and sends that outcome as the target state; clicks queued before the
     /// thread runs them collapse to the last target.
     pub fn send_transport(&self, command: MediaTransportCommand) {
+        // Repeat and seek are not sent to the macOS players yet.
+        if matches!(
+            command,
+            MediaTransportCommand::SetRepeat(_) | MediaTransportCommand::SeekToStart
+        ) {
+            return;
+        }
         // Lock order: `shared`, then `wake`. The worker never holds both.
         let Ok(mut shared) = self.shared.lock() else {
             return;
@@ -369,6 +376,7 @@ impl SmtcMediaMonitor {
                     pending.set_state(before, shared.snapshot.state);
                 }
                 MediaTransportCommand::PlayPause => pending.commands.push_back(Command::Toggle),
+                MediaTransportCommand::SetRepeat(_) | MediaTransportCommand::SeekToStart => {}
             }
             self.wake.1.notify_all();
         }
