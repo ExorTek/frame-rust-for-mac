@@ -9,14 +9,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/badge/Download%20for%20macOS-2ea043?style=for-the-badge" alt="Download for macOS" /></a>
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg"><img src="https://img.shields.io/badge/Download%20for%20macOS-Apple%20Silicon%20%26%20Intel-2ea043?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Apple Silicon and Intel)" /></a>
+  <br />
+  <sub><a href="https://github.com/ExorTek/frame-rust-for-mac/releases">All releases</a></sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&color=2ea043&label=release" alt="Latest release" /></a>
   <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/downloads/ExorTek/frame-rust-for-mac/total?color=2ea043&label=downloads" alt="Total downloads" /></a>
+  <img src="https://img.shields.io/badge/macOS-14.2%2B%20%C2%B7%20Universal-000000?logo=apple&logoColor=white" alt="macOS 14.2 or newer, universal (Apple Silicon and Intel)" />
+  <img src="https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white" alt="Rust, edition 2024" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
-  <img src="https://img.shields.io/badge/macOS-14.2%2B-black.svg" alt="macOS 14.2 or newer" />
+  <a href="https://github.com/ExorTek/frame-rust-for-mac/stargazers"><img src="https://img.shields.io/github/stars/ExorTek/frame-rust-for-mac?color=e3b341&logo=github" alt="GitHub stars" /></a>
   <a href="https://github.com/aliumutidiz/frame-rust"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?color=0078D4&label=upstream" alt="Upstream: aliumutidiz/frame-rust" /></a>
 </p>
 
