@@ -1065,28 +1065,38 @@ item needs an installed `v3.4.0` and the owner's `v3.5.0` tag after the PR is me
 - [ ] **Menu bar notice**: with the window closed, the running `v3.4.0` announces `v3.5.0` from the
   menu bar.
 
-## macOS v3.6.0
+## macOS v3.7.0
 
-Fork release `3.6.0` on branch `feat/mac-universal`: one universal (arm64 and x86_64) DMG, built on
-PR #53's Intel steps (ADR 0007), and release notes that start with "What's Changed". Owner decision
-2026-12-28: no hand test on an Intel Mac before the release; the Intel half is checked by
-`cargo xtask ci` (Clippy for `x86_64-apple-darwin`) and the release build only.
+Fork release `3.7.0` on branch `chore/release-3.7.0`. Version 3.6.0 was never published (its tag
+was deleted), so 3.7.0 carries its content: one universal (arm64 and x86_64) DMG, built on PR #53's
+Intel steps (ADR 0007), and release notes that start with "What's Changed". Also in 3.7.0: the rich
+menu bar menu (PR #58), the desktop picture matched to a still of the live wallpaper (PR #60) and
+the lock screen spike (ADR 0011, PR #61). Owner decision 2026-12-28: no hand test on an Intel Mac
+before the release; the Intel half is checked by `cargo xtask ci` (Clippy for
+`x86_64-apple-darwin`) and the release build only.
 
 ### Checklist
 
-- [ ] **Release assets**: the `v3.6.0` release holds `frame-rust-macos-universal.dmg`,
-  `frame-rust-v3.6.0-macos-arm64.dmg` (same SHA-256) and `SHA256SUMS-macos.txt` listing both;
+- [ ] **Release assets**: the `v3.7.0` release holds `frame-rust-macos-universal.dmg`,
+  `frame-rust-v3.7.0-macos-arm64.dmg` (same SHA-256) and `SHA256SUMS-macos.txt` listing both;
   `shasum -a 256 -c SHA256SUMS-macos.txt` passes. Its notes start with "What's Changed".
 - [ ] **Universal**: in the mounted DMG,
   `lipo -archs "Frame Rust.app/Contents/MacOS/frame-rust"` prints `x86_64 arm64`, and the same for
   `Contents/Helpers/frame-tools`, `Contents/Frameworks/libmpv.2.dylib` and
   `Contents/Frameworks/libframe_mediaremote.dylib`; `codesign --verify --deep --strict` passes.
-- [ ] **Updater from v3.5.0**: the installed `v3.5.0` offers `v3.6.0`, its notes show the
+- [ ] **Updater from v3.5.0**: the installed `v3.5.0` offers `v3.7.0`, its notes show the
   "What's Changed" list (not the install steps), **Download & Open** opens
-  `frame-rust-v3.6.0-macos-arm64.dmg` and quits; after copying, Settings > Updates & About shows
-  `3.6.0`.
+  `frame-rust-v3.7.0-macos-arm64.dmg` and quits; after copying, Settings > Updates & About shows
+  `3.7.0`.
 - [ ] **Each type plays** (Apple Silicon): an image, a video, a scene, a web wallpaper, a Live2D
   model and the Music wallpaper each start; Now Playing shows the playing track.
 - [ ] **Steam sign-in** (Apple Silicon): DepotDownloader installs and downloads one Workshop item.
 - [ ] **Latest link**: `https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg`
-  downloads the `v3.6.0` DMG.
+  downloads the `v3.7.0` DMG.
+- [ ] **Menu bar menu**: the menu shows a preview of the wallpaper, the icon row (reload, previous,
+  pause/play, next, shuffle, mute) acts, playback speed changes, Recents and Playlists open a
+  wallpaper, CPU, RAM and GPU rows update only while the menu is open, Settings and Quit work.
+- [ ] **Match desktop picture**: turned on, the desktop picture becomes a still of the live
+  wallpaper for an image, a video and a scene; turned off or on Quit, the original picture is back.
+- [x] **Lock screen**: with "Match desktop picture" on, the lock screen shows the still (owner,
+  2026-12-28, on `main` after PR #60; ADR 0011 finding 7).

@@ -41,7 +41,7 @@ Status: accepted.
   Automation permissions again after an update.
 - Replacing `libmpv.2.dylib` inside the app (LGPL) breaks the signature; the user re-signs ad hoc.
 - A hosted runner may stay queued; the release then waits for capacity.
-- Since v3.6.0 there is one universal DMG (about twice the arm64 size), published as
+- Since v3.7.0 there is one universal DMG (about twice the arm64 size), published as
   `frame-rust-macos-universal.dmg` (a stable name for `releases/latest/download/`) and, the same
   file, as `frame-rust-<tag>-macos-arm64.dmg`, the name installs up to v3.5.0 update from.
   `SHA256SUMS-macos.txt` lists both. A release is published only when both architectures build.

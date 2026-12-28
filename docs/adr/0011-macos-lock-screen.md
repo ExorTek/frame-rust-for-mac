@@ -53,9 +53,10 @@ backup hashes. The wallpaper choices in `Index.plist` match the backup.
    `$TMPDIR/StaticWallpaper/*_static.jpg` from another app. The file no longer exists. The system
    keeps such choices even when the file is gone. Phase B already keeps its stills in the app data
    dir, not in `$TMPDIR`, and restores the original picture on Quit or when turned off.
-7. **Phase B still on the lock screen: not checked in this spike.** The lock screen shows the
-   desktop choice of the image provider, so the Phase B still is expected to show there. The owner
-   checks this on the PR #60 build before the v3.7.0 release.
+7. **Phase B still on the lock screen: confirmed.** The lock screen shows the desktop choice of
+   the image provider. Owner check on `main` after PR #60 (2026-12-28): with "Match desktop
+   picture" on, the lock screen shows the still of the live wallpaper; turning it off or Quit
+   restores the original picture.
 
 ## Decision
 - **No-go for a live (video) lock screen in v3.8.** No public path was found:
@@ -63,7 +64,7 @@ backup hashes. The wallpaper choices in `Index.plist` match the backup.
   - The extension point needs a private entitlement.
   - The image provider does not play movies.
 - **The lock screen shows a still.** Phase B (`setDesktopImageURL` with a still of the live
-  wallpaper) is the supported way, subject to the check in finding 7. The hidden
+  wallpaper) is the supported way (finding 7). The hidden
   `sync_windows_lockscreen` setting stays hidden on macOS.
 - **No writes to system wallpaper stores.** The app does not edit `com.apple.wallpaper` files
   (`aerials/`, `Store/Index.plist`) or wallpaper defaults.
