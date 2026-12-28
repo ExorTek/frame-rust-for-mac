@@ -51,8 +51,20 @@ jobs:
 
       - name: Build the LGPL libmpv
         if: steps.libmpv-cache.outputs.cache-hit != 'true'
+        # The Intel runner gets no Homebrew bottles (Tier 3): `brew install meson` built cmake and
+        # Python from source for over an hour. meson and ninja come as prebuilt wheels instead, and
+        # Homebrew only fills in a missing pkgconf or nasm without updating anything.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install meson ninja pkgconf nasm
+          python3 -m venv "$RUNNER_TEMP/buildtools"
+          "$RUNNER_TEMP/buildtools/bin/pip" install --disable-pip-version-check meson==1.13.1 ninja==1.13.2
+          export PATH="$RUNNER_TEMP/buildtools/bin:$PATH"
+          command -v pkg-config >/dev/null || brew install pkgconf
+          [[ "$(uname -m)" != x86_64 ]] || command -v nasm >/dev/null || brew install nasm
           scripts/build-libmpv-macos.sh
 
       - name: Build the app bundle
