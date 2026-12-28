@@ -1186,6 +1186,8 @@ impl WallpaperSupervisor {
     /// replacement crashes before frame 1, #86). Returns `true` if any state changed.
     #[cfg(any(windows, target_os = "macos"))]
     pub fn poll(&mut self) -> bool {
+        #[cfg(target_os = "macos")]
+        self.static_syncer.poll();
         let mut changed = false;
         let mut failed_before_ready: Vec<String> = Vec::new();
         for (mon_key, slot) in &mut self.workers {

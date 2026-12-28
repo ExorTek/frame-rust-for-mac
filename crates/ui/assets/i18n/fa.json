@@ -931,6 +931,8 @@
   "mac.settings.setupWizard": "راهنمای راه‌اندازی",
   "mac.settings.startAtLogin": "اجرا هنگام ورود به سیستم",
   "mac.settings.startAtLoginDesc": "اجرا به‌صورت کوچک‌شده در نوار منو هنگام ورود به سیستم",
+  "mac.settings.syncDesktop": "هماهنگ‌سازی تصویر دسکتاپ",
+  "mac.settings.syncDesktopDesc": "تصویر دسکتاپ را روی یک فریم ثابت از والپیپر زنده می‌گذارد. با خاموش کردن این گزینه یا خروج، تصویر خودتان برمی‌گردد.",
   "mac.update.downloadOpen": "دانلود و باز کردن",
   "mac.update.dragToApplications": "از Frame Rust خارج شوید و سپس آن را به پوشه Applications بکشید",
   "mac.update.opened": "ایمیج دیسک باز شد",

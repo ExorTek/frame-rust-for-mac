@@ -893,6 +893,8 @@
   "toast.audioSilent": "Sistem sesi duvar kağıdına ulaşmıyor. Sistem Ayarları > Gizlilik ve Güvenlik > Ekran ve Sistem Sesi Kaydı bölümünden frame-rust için izin verin.",
   "mac.settings.startAtLogin": "Oturum açılışında başlat",
   "mac.settings.startAtLoginDesc": "Giriş yapınca menü çubuğunda küçültülmüş olarak başlat",
+  "mac.settings.syncDesktop": "Masaüstü resmini eşleştir",
+  "mac.settings.syncDesktopDesc": "Masaüstü resmini canlı duvar kağıdının bir karesine ayarlar. Kapattığında ya da çıktığında kendi resmin geri gelir.",
   "mac.inspector.showInFinder": "Finder'da Göster",
   "mac.inspector.playHint": "Ctrl+Option+R baştan oynatır (başka bir program kullanıyorsa Ctrl+Option+Shift+R).",
   "mac.music.subtitle": "Music, Spotify veya YouTube Music'e tepki veren, yerel albüm kapağı kullanan düşük güç tüketimli yerel duvar kağıdı: ağ ve WebView yükü yok.",

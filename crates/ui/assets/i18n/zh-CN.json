@@ -893,6 +893,8 @@
   "toast.audioSilent": "壁纸收不到系统声音。请在“系统设置 > 隐私与安全性 > 录屏与系统录音”中允许 frame-rust。",
   "mac.settings.startAtLogin": "登录时启动",
   "mac.settings.startAtLoginDesc": "登录时在菜单栏中最小化启动",
+  "mac.settings.syncDesktop": "同步桌面图片",
+  "mac.settings.syncDesktopDesc": "将桌面图片设为动态壁纸的一帧静态画面。关闭此项或退出时恢复你原来的图片。",
   "mac.inspector.showInFinder": "在访达中显示",
   "mac.inspector.playHint": "按 Ctrl+Option+R 重新播放（如果被其他程序占用，请按 Ctrl+Option+Shift+R）。",
   "mac.music.subtitle": "原生低功耗壁纸，跟随 Music、Spotify 或 YouTube Music，使用本地专辑封面：无网络请求，无 WebView 开销。",

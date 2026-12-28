@@ -895,6 +895,8 @@
   "toast.audioSilent": "صوت النظام لا يصل إلى الخلفية. اسمح لـ frame-rust من إعدادات النظام > الخصوصية والأمان > تسجيل الشاشة وصوت النظام.",
   "mac.settings.startAtLogin": "التشغيل عند تسجيل الدخول",
   "mac.settings.startAtLoginDesc": "التشغيل مصغّرًا في شريط القوائم عند تسجيل الدخول",
+  "mac.settings.syncDesktop": "مطابقة صورة سطح المكتب",
+  "mac.settings.syncDesktopDesc": "تعيّن صورة سطح المكتب إلى لقطة ثابتة من خلفيتك الحية. تعود صورتك عند إيقاف هذا الخيار أو الخروج.",
   "mac.inspector.showInFinder": "إظهار في Finder",
   "mac.inspector.playHint": "يعيد Ctrl+Option+R التشغيل من البداية (أو Ctrl+Option+Shift+R إذا كان برنامج آخر يستخدمه).",
   "mac.music.subtitle": "خلفية أصلية منخفضة الاستهلاك تتفاعل مع Music أو Spotify أو YouTube Music باستخدام غلاف الألبوم المحلي: بلا شبكة ولا WebView.",

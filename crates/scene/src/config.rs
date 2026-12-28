@@ -665,7 +665,7 @@ impl Default for AppSettings {
             wallpapers_stopped: false,
             hide_desktop_icons_minutes: 0,
             start_with_windows: false,
-            sync_windows_wallpaper: true,
+            sync_windows_wallpaper: cfg!(not(target_os = "macos")),
             sync_windows_lockscreen: false,
             check_for_updates: true,
             include_prereleases: false,
@@ -1543,6 +1543,12 @@ mod tests {
         );
         cfg.set_wallpaper_music(wp, None);
         assert!(cfg.wallpaper_audio.is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_desktop_picture_sync_defaults_off() {
+        assert!(!AppSettings::default().sync_windows_wallpaper);
     }
 
     #[cfg(target_os = "macos")]
