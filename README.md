@@ -5,7 +5,7 @@
 <h1 align="center">Frame Rust for macOS</h1>
 
 <p align="center">
-  Open-source live wallpapers for macOS on Apple Silicon, in Rust: Wallpaper Engine scenes, Live2D, video, web and music wallpapers behind your desktop icons.
+  Open-source live wallpapers for macOS on Apple Silicon and Intel, in Rust: Wallpaper Engine scenes, Live2D, video, web and music wallpapers behind your desktop icons.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/v/release/ExorTek/frame-rust-for-mac?include_prereleases&color=2ea043&label=release" alt="Latest release" /></a>
   <a href="https://github.com/ExorTek/frame-rust-for-mac/releases"><img src="https://img.shields.io/github/downloads/ExorTek/frame-rust-for-mac/total?color=2ea043&label=downloads" alt="Total downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
-  <img src="https://img.shields.io/badge/macOS-14.2%2B%20(Apple%20Silicon)-black.svg" alt="macOS 14.2 or newer on Apple Silicon" />
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-black.svg" alt="macOS 14.2 or newer" />
   <a href="https://github.com/aliumutidiz/frame-rust"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?color=0078D4&label=upstream" alt="Upstream: aliumutidiz/frame-rust" /></a>
 </p>
 
@@ -49,7 +49,7 @@ Frame Rust for macOS is the macOS port of [`aliumutidiz/frame-rust`](https://git
 
 - **Light.** Closing the window frees the whole interface; only the wallpaper and a menu bar item stay. Wallpapers pause when a window covers them, when the screen is locked, and on battery or Low Power Mode, as you set it.
 - **Plays what you already have.** Wallpaper Engine is not on Steam for Mac, so Frame Rust downloads your Workshop items itself after a QR sign-in. Videos, pictures, web pages, Live2D models and the Music wallpaper work without Steam.
-- **Native on Apple Silicon.** Scenes render with `wgpu` on Metal, videos decode with VideoToolbox, web wallpapers run in `WKWebView`.
+- **Native on Apple Silicon and Intel.** Scenes render with `wgpu` on Metal, videos decode with VideoToolbox, web wallpapers run in `WKWebView`.
 - **Open and local.** Free, GPL-3.0, no account and no telemetry.
 
 ## The app
@@ -103,18 +103,18 @@ The Music wallpaper follows Music, Spotify and YouTube Music in your browser, wi
 
 ## Requirements
 
-- macOS 14.2 or later on Apple Silicon (M1 or newer). Intel Macs are not supported.
+- macOS 14.2 or later, on Apple Silicon or Intel.
 - Steam Workshop scenes need a Steam account that owns Wallpaper Engine. Everything else works without Steam.
 
 ## Install
 
-1. Download `frame-rust-<version>-macos-arm64.dmg` from [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases), open it and drag **Frame Rust** into **Applications**.
+1. Download `frame-rust-<version>-macos-arm64.dmg` (Apple Silicon) or `frame-rust-<version>-macos-x86_64.dmg` (Intel) from [Releases](https://github.com/ExorTek/frame-rust-for-mac/releases), open it and drag **Frame Rust** into **Applications**.
 2. Open Frame Rust. The app is not notarized by Apple, so macOS shows **"Frame Rust.app" Not Opened**. Click **Done** (not Move to Trash).
 3. Open **System Settings > Privacy & Security**, scroll down to the Frame Rust message, click **Open Anyway** and confirm with your password or Touch ID. Click **Open Anyway** once more in the next dialog.
 
    Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`
 
-This is needed once per new version. Optional check: `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-<version>-macos-arm64.dmg --repo ExorTek/frame-rust-for-mac`.
+This is needed once per new version. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-<version>-macos-<arm64|x86_64>.dmg --repo ExorTek/frame-rust-for-mac`.
 
 ## Updating
 
@@ -154,11 +154,11 @@ Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (G
 
 ## Building from source
 
-Needs Xcode, Rust stable (edition 2024), and `meson`, `ninja` and `pkgconf` (for example `brew install meson ninja pkgconf`).
+Needs Xcode, Rust stable (edition 2024), and `meson`, `ninja` and `pkgconf` (for example `brew install meson ninja pkgconf`), plus `nasm` on Intel.
 
 ```sh
 scripts/build-libmpv-macos.sh       # LGPL libmpv from pinned sources -> third_party/mpv/macos/
-scripts/package-macos.sh            # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-arm64.dmg
+scripts/package-macos.sh            # "dist/Frame Rust.app" and dist/frame-rust-<tag>-macos-<arch>.dmg
 cargo xtask ci                      # fmt, clippy -D warnings, tests
 ```
 

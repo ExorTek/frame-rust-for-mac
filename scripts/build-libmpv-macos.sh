@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Builds the LGPL libmpv that frame-rust loads on macOS (Apple Silicon).
+# Builds the LGPL libmpv that frame-rust loads on macOS, for the host's architecture
+# (Apple Silicon or Intel).
 #
 # Every dependency is linked statically into one libmpv.2.dylib, so the result only needs system
-# libraries. Sources are fetched by commit hash. Needs Xcode, meson, ninja and pkgconf.
+# libraries. Sources are fetched by commit hash. Needs Xcode, meson, ninja and pkgconf, plus nasm
+# on Intel.
 #
 # Output: third_party/mpv/macos/{libmpv.2.dylib,licenses/}
 set -euo pipefail
 
-[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || {
-    echo "error: this script builds on Apple Silicon macOS only" >&2
+arch="$(uname -m)"
+[[ "$(uname -s)" == Darwin && ( "$arch" == arm64 || "$arch" == x86_64 ) ]] || {
+    echo "error: this script builds on macOS (arm64 or x86_64) only" >&2
     exit 1
 }
-for tool in git meson ninja pkg-config xcrun python3; do
+tools=(git meson ninja pkg-config xcrun python3)
+# FFmpeg and dav1d assemble their x86 code with nasm.
+[[ "$arch" != x86_64 ]] || tools+=(nasm)
+for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "error: \`$tool\` not found" >&2; exit 1; }
 done
 
@@ -146,7 +152,7 @@ done
 grep -q "#define CONFIG_MJPEG_ENCODER 1" "$work/build/ffmpeg/config_components.h" ||
     fail "FFmpeg has no mjpeg encoder (video thumbnails need it)"
 grep -q "#define HAVE_GPL 0" "$work/build/mpv/config.h" || fail "mpv was built with GPL code"
-[[ "$(lipo -archs "$dylib")" == arm64 ]] || fail "dylib is not arm64 only"
+[[ "$(lipo -archs "$dylib")" == "$arch" ]] || fail "dylib is not $arch only"
 vtool -show-build "$dylib" | grep -q "minos 14.0" || fail "minimum macOS version is not 14.0"
 foreign="$(otool -L "$dylib" | tail -n +3 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/)' || true)"
 [[ -z "$foreign" ]] || fail "non-system dependencies: $foreign"

@@ -1,7 +1,7 @@
 # Manual Test Checklists
 
 Checks that need a real Mac: the desktop, displays, the GPU, Core Audio, Automation permissions
-and the signed app. Run them from Terminal in the repository root on Apple Silicon (macOS 14 or
+and the signed app. Run them from Terminal in the repository root on Apple Silicon or Intel (macOS 14 or
 later) and mark each item Pass or Fail. Windows and Linux are tested upstream
 ([`aliumutidiz/frame-rust`](https://github.com/aliumutidiz/frame-rust)).
 
@@ -240,7 +240,7 @@ download it from a `v<version>` release (`v<version>-mac.<N>` before ADR 0010). 
 frame-rust, so no settings, LaunchAgent or permission grants exist.
 
 ### Checklist
-- [ ] **Checksum**: `shasum -a 256 -c SHA256SUMS-macos.txt` passes next to the DMG.
+- [ ] **Checksum**: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` passes next to the DMG.
 - [ ] **Install**: the DMG shows `Frame Rust.app` and an `Applications` link; dragging works.
 - [ ] **First launch**: macOS blocks it; **Open Anyway** in System Settings > Privacy & Security
   starts the manager. The app icon shows in Finder and the Dock.
@@ -405,7 +405,7 @@ Passed (owner, 2026-12-23), except the memory table.
   `.pkg`: the item is refused or shown as invalid. A symlink to a file inside the folder still works.
 - [x] **Release**: the owner pushes `v2.5.3-mac.1`. "Release (macOS)" finishes, the Windows job in
   `release.yml` is skipped, the prerelease holds the DMG and `SHA256SUMS-macos.txt`, and
-  `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify <dmg> --repo
+  `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify <dmg> --repo
   ExorTek/frame-rust-for-mac` pass. The DMG from the release installs and runs.
 - [x] **Memory table**: dropped (owner, 2026-12-23, macOS Phase 14).
 ## macOS Phase 14: inspector polish, property labels, worker memory
@@ -786,7 +786,7 @@ push the tag after the PR is merged.
   and `CFBundleVersion` both set to `3.2.0`.
 - [ ] **Release**: the owner pushes `v3.2.0`. "Release (macOS)" finishes. The release is **not**
   marked as a pre-release and holds `frame-rust-v3.2.0-macos-arm64.dmg` and
-  `SHA256SUMS-macos.txt`. `shasum -a 256 -c SHA256SUMS-macos.txt` and `gh attestation verify
+  `SHA256SUMS-macos.txt`. `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify
   <dmg> --repo ExorTek/frame-rust-for-mac` pass. The DMG installs and runs.
 - [ ] **Up to date**: the installed `v3.2.0` shows "Up to date" with **Include pre-releases** off
   and on.

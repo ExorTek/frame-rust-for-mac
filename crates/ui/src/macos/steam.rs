@@ -14,11 +14,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
+#[cfg(target_arch = "aarch64")]
 const RELEASE_URL: &str = "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-macos-arm64.zip";
-/// SHA-256 of `DepotDownloader-macos-arm64.zip` (release `DepotDownloader_3.4.0`).
+#[cfg(target_arch = "x86_64")]
+const RELEASE_URL: &str = "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_3.4.0/DepotDownloader-macos-x64.zip";
+/// SHA-256 of the release zip (release `DepotDownloader_3.4.0`).
+#[cfg(target_arch = "aarch64")]
 const ZIP_SHA256: &str = "60e80c7c496f3f9a079cd3c62036b35d088c27bc0149baf38f009eb57a52f6a5";
+#[cfg(target_arch = "x86_64")]
+const ZIP_SHA256: &str = "3214b689564d73e9342a8a4aef693de6ad3d293801b0f300a4466f60ec75befb";
 /// SHA-256 of the `DepotDownloader` binary inside that zip.
+#[cfg(target_arch = "aarch64")]
 const BIN_SHA256: &str = "e5588dff802b7395b22b308ee796dd57bacbbbb2decddb12fd94101cb4f40fa5";
+#[cfg(target_arch = "x86_64")]
+const BIN_SHA256: &str = "8433ea659f93fffb3c0da3400c2fd71393238db35d7780cf5a449fe8b8b10dba";
 const BIN_NAME: &str = "DepotDownloader";
 const WE_APP_ID: &str = "431960";
 /// Wallpaper Engine's Steam store page.
@@ -116,7 +125,7 @@ fn install(dir: &Path, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
     std::fs::create_dir_all(staging.join("bin"))
         .map_err(|e| format!("cannot create {}: {e}", staging.display()))?;
     let result = (|| {
-        let zip = staging.join("DepotDownloader-macos-arm64.zip");
+        let zip = staging.join("DepotDownloader.zip");
         crate::curl::download(RELEASE_URL, &zip, Duration::from_secs(600), cancelled)?;
         check_hash(&zip, ZIP_SHA256)?;
         let status = Command::new("/usr/bin/ditto")

@@ -19,7 +19,7 @@ Include steps to reproduce and the affected version.
 ## Release integrity
 
 - The DMG is built and uploaded by GitHub Actions (`release-macos.yml`) from a `v<x.y.z>` tag (ADR 0010).
-- Every release has `SHA256SUMS-macos.txt`: `shasum -a 256 -c SHA256SUMS-macos.txt`.
+- Every release has `SHA256SUMS-macos.txt`: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt`.
 - Every DMG has a build provenance attestation:
   `gh attestation verify <dmg> --repo ExorTek/frame-rust-for-mac`.
 - The bundled `libmpv.2.dylib` is built by `scripts/build-libmpv-macos.sh` from pinned source

@@ -22,7 +22,7 @@ Status: accepted.
 - Release tags are `v<upstream version>-mac.<N>[-suffix]`. The version must equal the workspace
   version. `CFBundleShortVersionString` is the upstream version, `CFBundleVersion` is
   `<version>.<N>`.
-- `.github/workflows/release-macos.yml` builds on these tags on `macos-latest`, attests the DMG and
+- `.github/workflows/release-macos.yml` builds on these tags on `macos-latest` (arm64) and `macos-26-intel` (x86_64), attests each DMG and
   publishes a prerelease. libmpv is built by `scripts/build-libmpv-macos.sh` in CI and cached by the
   script's hash. `release.yml` skips its Windows job for `-mac.` tags.
 
@@ -37,4 +37,6 @@ Status: accepted.
 - The ad-hoc identity changes with every build, so macOS may ask for the audio recording and
   Automation permissions again after an update.
 - Replacing `libmpv.2.dylib` inside the app (LGPL) breaks the signature; the user re-signs ad hoc.
-- An arm64 hosted runner may stay queued; the release then waits for capacity.
+- A hosted runner may stay queued; the release then waits for capacity.
+- Intel (x86_64) has its own DMG, built natively on `macos-26-intel`; there is no universal binary.
+  A release is published only when both DMGs build, with one `SHA256SUMS-macos.txt` for both.
