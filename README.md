@@ -20,6 +20,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-30363d?style=flat-square" alt="GPL-3.0 licence" /></a>
   <a href="https://github.com/ExorTek/frame-rust-for-mac/stargazers"><img src="https://img.shields.io/github/stars/ExorTek/frame-rust-for-mac?style=flat-square&color=30363d&labelColor=30363d&logo=github" alt="GitHub stars" /></a>
   <a href="https://github.com/aliumutidiz/frame-rust"><img src="https://img.shields.io/github/v/release/aliumutidiz/frame-rust?style=flat-square&color=30363d&labelColor=30363d&label=upstream" alt="Upstream: aliumutidiz/frame-rust" /></a>
+  <a href="https://rustyard.store/apps/frame-rust/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard" /></a>
 </p>
 
 Pick a wallpaper, apply it, and it takes over the desktop. The scenes are drawn by Frame Rust itself, with `wgpu` on Metal, videos decode with VideoToolbox and web wallpapers run in `WKWebView`. [Credits](#wallpapers-shown)
