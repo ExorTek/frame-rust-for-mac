@@ -149,9 +149,7 @@
       const file = item.musicBackgroundFile || item.path;
       if (/\.(png|jpe?g|webp)$/i.test(file)) {
         pictures.appendChild(new Option(item.title, file));
-      } else if (item.musicBackgroundFile && file !== item.path && item.wallpaperType === "Scene"
-          // The macOS Music wallpaper cannot show a scene behind it yet.
-          && document.documentElement.dataset.platform !== "macos") {
+      } else if (item.musicBackgroundFile && file !== item.path && item.wallpaperType === "Scene") {
         const option = new Option(item.title, item.path);
         option.dataset.musicKind = "wallpaper";
         scenes.appendChild(option);

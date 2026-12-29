@@ -230,6 +230,22 @@ impl SpanCanvas {
         renderer.render_to_view(gpu, &self.view, w, h, time_sec);
     }
 
+    /// Draws one scene frame into the canvas with the transparent Music layer over it. `cursor`
+    /// is `0..1` of the whole canvas.
+    pub fn render_scene_music(
+        &self,
+        gpu: &GpuContext,
+        scene: &SceneRenderer,
+        music: &mut MusicRenderer,
+        scene_time_sec: f32,
+        music_time_sec: f32,
+        cursor: Option<(f32, f32)>,
+    ) {
+        let (w, h) = self.size;
+        scene.render_to_view(gpu, &self.view, w, h, scene_time_sec, cursor);
+        music.render_overlay_to_view(gpu, &self.view, w, h, music_time_sec);
+    }
+
     /// Draws a still image over the whole canvas, as `ImageSurface::present` draws it on one
     /// display. The image must have been loaded for the canvas format.
     pub fn draw_image(&self, gpu: &GpuContext, image: &ImageWallpaper, placement: ImagePlacement) {

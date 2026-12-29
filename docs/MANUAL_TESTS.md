@@ -1215,3 +1215,31 @@ Packaged app, a few Frost widgets (Levels, Song, Weather, Pill, Month, Day) on t
   works.
 - [ ] **Cost**: six Frost widgets: `frame-tools` memory and CPU in Activity Monitor about as in W1
   (17 MB, 0.2% for three clocks).
+
+## macOS Music scene background
+
+Branch `feat/mac-music-scene`: the Music wallpaper over a Wallpaper Engine scene, as upstream
+v3.7.0 has it on Windows. The scene is drawn first and the Music layer (cover, texts, buttons,
+visualizer) over it; the scene's own sounds never play.
+
+### Checklist
+
+- [ ] **Library list**: Music tab > Background lists "Wallpaper Engine scenes" next to the
+  pictures.
+- [ ] **Scene behind Music**: choose a scene; the Music wallpaper restarts with the scene moving
+  behind the cover and the buttons, no built-in backdrop in between.
+- [ ] **Buttons**: previous, play/pause and next work over the scene; one click is one command.
+- [ ] **Scene pointer**: in an interactive or parallax scene, the pointer and clicks outside the
+  Music buttons reach the scene; a click on a button does not.
+- [ ] **Reacting scene**: an audio-reactive scene moves with the music; with "Wallpapers react to
+  sound" off it stands still and, with the visualizer off too, macOS shows no recording indicator.
+- [ ] **No scene sound**: a scene with its own sound layers stays silent under Music.
+- [ ] **All displays**: with "All displays" (span) the scene runs across the displays as one
+  picture and the Music layer sits on it as without a scene.
+- [ ] **Pause**: a fullscreen app on the display stops the frames (CPU near 0 in Activity
+  Monitor); leaving it, the scene and the progress bar go on.
+- [ ] **Back to a picture**: choosing a picture or "Built-in background" replaces the scene.
+- [ ] **Broken scene**: a scene folder that was deleted or does not load falls back to the
+  built-in background; the Music wallpaper still starts.
+- [ ] **Cost**: note `frame-tools` CPU and memory with a scene behind Music next to the same
+  scene alone.
