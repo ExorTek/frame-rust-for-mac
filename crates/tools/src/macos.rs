@@ -1280,6 +1280,24 @@ impl<R> GpuBundle<R> {
         })
     }
 
+    /// The same surfaces and device with another renderer, made by `make` from the old one.
+    fn with_renderer<S>(self, make: impl FnOnce(&GpuContext, R) -> S) -> GpuBundle<S> {
+        let Self {
+            shared,
+            share,
+            targets,
+            renderer,
+            gpu,
+        } = self;
+        GpuBundle {
+            renderer: make(&gpu, renderer),
+            shared,
+            share,
+            targets,
+            gpu,
+        }
+    }
+
     /// Follows display changes: the surfaces, and the shared picture.
     fn sync(&mut self, host: &DesktopHost, events: &HostFrameEvents) -> Result<(), String> {
         let diff = &events.topology_diff;
@@ -2110,7 +2128,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
     let mut options = RunOptions::from_args(args);
     options.pause_policy = build_pause_policy(&settings, FullscreenPauseScope::PerMonitor);
     options.icon_cover_after = icon_cover_after(settings.hide_desktop_icons_minutes);
-    music_wallpaper::run(&settings, target_fps(args, &settings), &options)
+    music_wallpaper::run(&settings, target_fps(args, &settings), &options, args)
 }
 
 /// Player settings of a video wallpaper from its display override.
@@ -2245,7 +2263,9 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             };
             run_live2d(&setup, &options)
         }
-        Media::Music => music_wallpaper::run(&settings, target_fps(args, &settings), &options),
+        Media::Music => {
+            music_wallpaper::run(&settings, target_fps(args, &settings), &options, args)
+        }
         Media::Web { root, entry } => {
             let fps = target_fps(args, &settings);
             let config = web_config(&root, &entry, &settings, &path, fps, !unmute);
