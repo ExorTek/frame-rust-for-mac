@@ -338,7 +338,8 @@ pub(super) fn run(
                 ),
             );
             match event.kind {
-                PointerKind::Move(_) => scene.dispatch_cursor_move(x, y),
+                // The scene keeps the last point the cursor was seen at.
+                PointerKind::Move(_) | PointerKind::Leave => scene.dispatch_cursor_move(x, y),
                 PointerKind::Button(true) => {
                     scene.set_pointer_buttons(true, true);
                     scene.dispatch_cursor_down(x, y);

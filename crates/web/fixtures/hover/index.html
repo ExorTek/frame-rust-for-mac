@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- Synthetic page for the macOS web hover checklist (docs/MANUAL_TESTS.md). It has no
+     mousemove or pointermove listener on purpose: hover must work without one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hover test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2330; color: #e8ecf4;
+    font: 20px -apple-system, sans-serif; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; padding: 80px; }
+  .box { height: 220px; border-radius: 16px; background: #3a4458; display: flex;
+    align-items: center; justify-content: center; text-align: center; transition: none; }
+  .box:hover { background: #2fa36b; }
+  .box.entered { outline: 6px solid #f0c040; }
+  iframe { width: 100%; height: 220px; border: 0; border-radius: 16px; }
+  #log { position: fixed; left: 80px; bottom: 60px; font: 18px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <div class="box" id="a">CSS :hover<br>(turns green)</div>
+  <div class="box" id="b">mouseenter / mouseleave<br>(yellow outline)</div>
+  <iframe src="frame.html" title="same-origin frame"></iframe>
+</main>
+<div id="log">enter 0 · leave 0 · over 0 · out 0 · trusted -</div>
+<script>
+  const counts = { enter: 0, leave: 0, over: 0, out: 0 };
+  let trusted = "-";
+  const log = document.getElementById("log");
+  function show() {
+    log.textContent = "enter " + counts.enter + " · leave " + counts.leave + " · over "
+      + counts.over + " · out " + counts.out + " · trusted " + trusted;
+  }
+  const b = document.getElementById("b");
+  b.addEventListener("mouseenter", function (e) {
+    counts.enter++; trusted = String(e.isTrusted); b.classList.add("entered"); show();
+  });
+  b.addEventListener("mouseleave", function (e) {
+    counts.leave++; trusted = String(e.isTrusted); b.classList.remove("entered"); show();
+  });
+  document.addEventListener("mouseover", function () { counts.over++; show(); });
+  document.addEventListener("mouseout", function () { counts.out++; show(); });
+</script>
+</body>
+</html>
