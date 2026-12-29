@@ -3,8 +3,10 @@
 # (arm64 or x86_64), inside a DMG. Releases build one app per architecture with --app-only and
 # join them with scripts/merge-universal-macos.sh (ADR 0007).
 #
-# Usage: scripts/package-macos.sh [--app-only] [tag]
+# Usage: scripts/package-macos.sh [--app-only] [--arch arm64|x86_64] [tag]
 #   --app-only: stop after the signed app, no DMG.
+#   --arch: build for this architecture instead of the host's; an Apple Silicon Mac builds the
+#           Intel app with `--target x86_64-apple-darwin` (needs that Rust target installed).
 #   tag: v<version>[-suffix], e.g. v3.2.0 or v3.2.0-rc1 (ADR 0010). A suffix marks a prerelease.
 #        Defaults to v<workspace version>-dev.
 #
@@ -19,14 +21,22 @@ set -euo pipefail
 source "$(dirname "$0")/lib-macos.sh"
 
 app_only=false
-if [[ "${1:-}" == --app-only ]]; then
-    app_only=true
-    shift
-fi
-
 arch="$(uname -m)"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --app-only) app_only=true; shift ;;
+        --arch) arch="${2:-}"; shift 2 ;;
+        *) break ;;
+    esac
+done
+
 [[ "$(uname -s)" == Darwin && ( "$arch" == arm64 || "$arch" == x86_64 ) ]] ||
-    die "this script packages on macOS (arm64 or x86_64) only"
+    die "this script packages on macOS for arm64 or x86_64 only"
+# Rust names the architectures by their triples.
+case "$arch" in
+    arm64) triple=aarch64-apple-darwin ;;
+    x86_64) triple=x86_64-apple-darwin ;;
+esac
 for tool in cargo sips iconutil plutil codesign hdiutil lipo otool install_name_tool shasum; do
     command -v "$tool" >/dev/null || die "\`$tool\` not found"
 done
@@ -55,7 +65,9 @@ mpv_dir="$root/third_party/mpv/macos"
 
 echo "==> building release binaries"
 # The update check compares releases with the tag this build was packaged from.
-FRAME_MAC_TAG="$tag" cargo build --release --locked -p frame-ui -p frame-tools -p frame-mediaremote
+FRAME_MAC_TAG="$tag" cargo build --release --locked --target "$triple" \
+    -p frame-ui -p frame-tools -p frame-mediaremote
+built="target/$triple/release"
 
 dist="$root/dist"
 app_name="Frame Rust.app"
@@ -67,13 +79,13 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "==> assembling $app"
-cp target/release/frame-ui "$contents/MacOS/frame-rust"
+cp "$built/frame-ui" "$contents/MacOS/frame-rust"
 # The worker stays out of Contents/MacOS, so it does not run as the app itself (ADR 0007).
-cp target/release/frame-tools "$contents/Helpers/frame-tools"
+cp "$built/frame-tools" "$contents/Helpers/frame-tools"
 cp "$mpv_dir/libmpv.2.dylib" "$contents/Frameworks/libmpv.2.dylib"
 # Loaded into /usr/bin/perl by the worker for now playing (ADR 0003); its id must not name the
 # build folder.
-cp target/release/libframe_mediaremote.dylib "$contents/Frameworks/libframe_mediaremote.dylib"
+cp "$built/libframe_mediaremote.dylib" "$contents/Frameworks/libframe_mediaremote.dylib"
 install_name_tool -id @rpath/libframe_mediaremote.dylib "$contents/Frameworks/libframe_mediaremote.dylib"
 cp LICENSE "$contents/Resources/LICENSE"
 cp THIRD_PARTY_NOTICES.txt "$contents/Resources/THIRD_PARTY_NOTICES.txt"

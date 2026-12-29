@@ -14,43 +14,56 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # One app per architecture on a native runner; the universal job joins them (ADR 0007).
-  build-macos-app:
-    name: Build macOS app (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-latest
-          - arch: x86_64
-            runner: macos-26-intel
-    runs-on: ${{ matrix.runner }}
+  # libmpv changes only with its build script, so each build is kept as an asset of a prerelease
+  # named `libmpv-<script hash>` and reused by later releases. A cache would not do: a cache saved
+  # on one tag cannot be read from the next, and unused caches go after seven days. The updater
+  # skips this release: its tag is no `v<x.y.z>` and prereleases are not `releases/latest`.
+  libmpv-check:
+    name: Find the libmpv build
+    runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+      missing: ${{ steps.find.outputs.missing }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: List the architectures without a build
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag="libmpv-$(sha256sum scripts/build-libmpv-macos.sh | cut -c1-16)"
+          assets="$(gh release view "$tag" --repo "$REPO" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          missing="[]"
+          grep -qx libmpv-arm64.tar.gz <<<"$assets" ||
+            missing="$(jq -c '. + [{"arch":"arm64","runner":"macos-latest"}]' <<<"$missing")"
+          grep -qx libmpv-x86_64.tar.gz <<<"$assets" ||
+            missing="$(jq -c '. + [{"arch":"x86_64","runner":"macos-26-intel"}]' <<<"$missing")"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "missing=$missing" >>"$GITHUB_OUTPUT"
+          echo "$tag, to build: $missing"
 
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
-
-      - name: Read the macOS SDK version
-        id: sdk
-        run: echo "version=$(xcrun --show-sdk-version)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the LGPL libmpv build
-        id: libmpv-cache
-        uses: actions/cache@v5
-        with:
-          path: third_party/mpv/macos
-          key: libmpv-${{ runner.os }}-${{ runner.arch }}-sdk${{ steps.sdk.outputs.version }}-${{ hashFiles('scripts/build-libmpv-macos.sh') }}
+  # Only when the build script changed: libmpv is built natively, Intel on the Intel runner.
+  libmpv:
+    name: Build libmpv (${{ matrix.arch }})
+    needs: libmpv-check
+    if: needs.libmpv-check.outputs.missing != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.libmpv-check.outputs.missing) }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
 
       - name: Build the LGPL libmpv
-        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         # The Intel runner gets no Homebrew bottles (Tier 3): `brew install meson` built cmake and
         # Python from source for over an hour. meson and ninja come as prebuilt wheels instead, and
         # Homebrew only fills in a missing pkgconf or nasm without updating anything.
@@ -67,10 +80,66 @@ jobs:
           [[ "$(uname -m)" != x86_64 ]] || command -v nasm >/dev/null || brew install nasm
           scripts/build-libmpv-macos.sh
 
+      - name: Keep the build for later releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.libmpv-check.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          tar -C third_party/mpv/macos -czf "libmpv-$ARCH.tar.gz" libmpv.2.dylib licenses
+          # Both architectures may get here at once: the second create fails and only uploads.
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$REPO" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "$TAG (build input)" \
+              --notes "LGPL libmpv built by scripts/build-libmpv-macos.sh for the macOS releases. Not an app release." ||
+            true
+          gh release upload "$TAG" --repo "$REPO" --clobber "libmpv-$ARCH.tar.gz"
+
+  # Both apps build on Apple Silicon: the Intel one with `--target x86_64-apple-darwin`, which is
+  # several times faster than the Intel runner (ADR 0007).
+  build-macos-app:
+    name: Build macOS app (${{ matrix.arch }})
+    needs: [libmpv-check, libmpv]
+    if: ${{ !cancelled() && needs.libmpv-check.result == 'success' && needs.libmpv.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+
+      - name: Fetch the LGPL libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.libmpv-check.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh release download "$TAG" --repo "$REPO" --pattern "libmpv-$ARCH.tar.gz" --dir "$RUNNER_TEMP"
+          mkdir -p third_party/mpv/macos
+          tar -C third_party/mpv/macos -xzf "$RUNNER_TEMP/libmpv-$ARCH.tar.gz"
+          [[ "$(lipo -archs third_party/mpv/macos/libmpv.2.dylib)" == "$ARCH" ]]
+
       - name: Build the app bundle
         env:
           TAG: ${{ github.ref_name }}
-        run: scripts/package-macos.sh --app-only "$TAG"
+          ARCH: ${{ matrix.arch }}
+        run: scripts/package-macos.sh --app-only --arch "$ARCH" "$TAG"
 
       # Artifacts drop file modes and symlinks, so the app travels as a tarball.
       - name: Pack the app
@@ -83,10 +152,11 @@ jobs:
           path: app-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
 
-  # Needs both apps: a failed or queued Intel build holds back the release.
+  # Needs both apps: a failed Intel build holds back the release.
   universal:
     name: Universal DMG and release
     needs: build-macos-app
+    if: ${{ !cancelled() && needs.build-macos-app.result == 'success' }}
     runs-on: macos-latest
     permissions:
       contents: write
@@ -118,6 +188,7 @@ jobs:
           subject-path: |
             dist/frame-rust-macos-universal.dmg
             dist/frame-rust-*-macos-arm64.dmg
+            dist/frame-rust-*-macos-x86_64.dmg
 
       # The generated "What's Changed" list goes first: the in-app updater shows the start of the
       # notes. The tag comes in through env and is substituted with a parameter expansion, so it is
@@ -140,7 +211,7 @@ jobs:
 
              Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/Frame Rust.app"`
 
-          This is needed once per new version. `frame-rust-@TAG@-macos-arm64.dmg` is the same file under the name that earlier versions update from. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac`.
+          This is needed once per new version. `frame-rust-@TAG@-macos-x86_64.dmg` is a smaller download with the Intel app only. `frame-rust-@TAG@-macos-arm64.dmg` is the universal file under the name that earlier versions update from. Optional check: `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` and `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac`.
           EOF
           )"
           printf '%s\n' "${template//@TAG@/$TAG}" >>"$NOTES"
@@ -153,6 +224,7 @@ jobs:
           files: |
             dist/frame-rust-macos-universal.dmg
             dist/frame-rust-*-macos-arm64.dmg
+            dist/frame-rust-*-macos-x86_64.dmg
             dist/SHA256SUMS-macos.txt
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
