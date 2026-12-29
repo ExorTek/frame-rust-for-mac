@@ -1192,6 +1192,8 @@ dependencies = [
  "frame-scene",
  "gtk",
  "libloading 0.9.1",
+ "objc2-app-kit",
+ "objc2-foundation",
  "raw-window-handle",
  "rustix",
  "serde_json",
