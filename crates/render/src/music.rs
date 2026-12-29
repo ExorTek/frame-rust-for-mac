@@ -195,6 +195,7 @@ struct MusicUniforms {
     spectrum_l: [[f32; 4]; 16],
     spectrum_r: [[f32; 4]; 16],
     peaks: [[f32; 4]; 16],
+    shade: [f32; 4],
 }
 
 impl MusicUniforms {
@@ -508,7 +509,7 @@ impl MusicRenderer {
                 entry_point: Some("fs_main"),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: target_format,
-                    blend: None,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
@@ -606,6 +607,7 @@ impl MusicRenderer {
             spectrum_l: [[0.0; 4]; 16],
             spectrum_r: [[0.0; 4]; 16],
             peaks: [[0.0; 4]; 16],
+            shade: [0.0; 4],
         };
         let stage_uniforms = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("music-stage-uniforms"),
@@ -861,6 +863,67 @@ impl MusicRenderer {
         height: u32,
         time_sec: f32,
     ) {
+        self.render_to_view_mode(gpu, target_view, width, height, time_sec, false);
+    }
+
+    /// Renders only the Music controls and visualizer over an already rendered wallpaper frame.
+    ///
+    /// The stage shader switches to transparent output in this mode, so the Wallpaper Engine
+    /// scene remains visible underneath the album art and controls.
+    pub fn render_overlay_to_view(
+        &mut self,
+        gpu: &GpuContext,
+        target_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        time_sec: f32,
+    ) {
+        self.render_to_view_mode(gpu, target_view, width, height, time_sec, true);
+    }
+
+    /// The center and half the size of what is written beside the cover: the texts, the progress
+    /// and the buttons, as far as they are shown. Over a bright scene it is darkened behind them.
+    fn words_rect(&self, layout: &StageLayout, progress: bool, controls: bool) -> [f32; 4] {
+        let [x, y, radius, gap] = layout.controls;
+        let shown = [
+            (self.config.show_track_info, layout.info),
+            (progress, layout.progress),
+            (progress, layout.time),
+            // From the first button to the fourth.
+            (
+                controls,
+                [
+                    x - gap - radius,
+                    y - radius,
+                    gap * 3.0 + radius * 2.0,
+                    radius * 2.0,
+                ],
+            ),
+        ];
+        let mut around: Option<[f32; 4]> = None;
+        for (_, [x, y, w, h]) in shown.into_iter().filter(|(on, _)| *on) {
+            let [left, top, right, bottom] = around.unwrap_or([x, y, x + w, y + h]);
+            around = Some([left.min(x), top.min(y), right.max(x + w), bottom.max(y + h)]);
+        }
+        around.map_or([0.0; 4], |[left, top, right, bottom]| {
+            [
+                (left + right) * 0.5,
+                (top + bottom) * 0.5,
+                (right - left) * 0.5,
+                (bottom - top) * 0.5,
+            ]
+        })
+    }
+
+    fn render_to_view_mode(
+        &mut self,
+        gpu: &GpuContext,
+        target_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        time_sec: f32,
+        overlay: bool,
+    ) {
         let is_playing = self.media.state == MediaPlaybackState::Playing;
         let w = width.max(1);
         let h = height.max(1);
@@ -929,8 +992,10 @@ impl MusicRenderer {
             1.0
         };
 
+        let mut custom = self.custom_params;
+        custom[1] = if overlay { 1.0 } else { 0.0 };
         let uniforms = MusicUniforms {
-            custom: self.custom_params,
+            custom,
             res_time_fade: [w as f32, h as f32, time_sec, bg_fade],
             art_rect: layout.art,
             prog_rect: layout.progress,
@@ -986,6 +1051,11 @@ impl MusicRenderer {
             spectrum_l: spec_l,
             spectrum_r: spec_r,
             peaks,
+            shade: if overlay {
+                self.words_rect(&layout, show_progress, controls_flag > 0.5)
+            } else {
+                [0.0; 4]
+            },
         };
         gpu.queue()
             .write_buffer(&self.stage_uniforms, 0, uniforms.as_bytes());
@@ -1021,7 +1091,11 @@ impl MusicRenderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        load: if overlay {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                        },
                         store: wgpu::StoreOp::Store,
                     },
                 })],

@@ -122,6 +122,9 @@ pub const AR_JSON: &str = include_str!("../assets/i18n/ar.json");
 /// Embedded Persian translation catalog (served only when `fa` is selected).
 pub const FA_JSON: &str = include_str!("../assets/i18n/fa.json");
 
+/// Embedded French translation catalog (served only when `fr` is selected).
+pub const FR_JSON: &str = include_str!("../assets/i18n/fr.json");
+
 /// Embedded Russian translation catalog (served only when `ru` is selected).
 pub const RU_JSON: &str = include_str!("../assets/i18n/ru.json");
 
@@ -233,6 +236,9 @@ pub fn serve_ui_request(
         }
         "i18n/fa.json" if language == "fa" => {
             text_response(StatusCode::OK, "application/json; charset=utf-8", FA_JSON)
+        }
+        "i18n/fr.json" if language == "fr" => {
+            text_response(StatusCode::OK, "application/json; charset=utf-8", FR_JSON)
         }
         "i18n/ru.json" if language == "ru" => {
             text_response(StatusCode::OK, "application/json; charset=utf-8", RU_JSON)
@@ -1692,6 +1698,30 @@ mod tests {
                 .get("tray.exit")
                 .and_then(serde_json::Value::as_str),
             Some("Выход")
+        );
+
+        let fr_req = Request::builder()
+            .uri("https://frameui.localhost/i18n/fr.json")
+            .body(Vec::new())
+            .unwrap();
+        for language in ["en", "es", "tr"] {
+            assert_eq!(
+                serve_ui_request(&registry, language, &fr_req).status(),
+                StatusCode::NOT_FOUND
+            );
+        }
+        let fr_resp = serve_ui_request(&registry, "fr", &fr_req);
+        assert_eq!(fr_resp.status(), StatusCode::OK);
+        assert_eq!(
+            fr_resp.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/json; charset=utf-8"
+        );
+        let fr_value: serde_json::Value = serde_json::from_slice(fr_resp.body()).unwrap();
+        assert_eq!(
+            fr_value
+                .get("tray.exit")
+                .and_then(serde_json::Value::as_str),
+            Some("Quitter")
         );
 
         let es_req = Request::builder()

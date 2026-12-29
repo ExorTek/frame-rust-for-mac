@@ -664,7 +664,7 @@
               <div class="action-buttons">
                 <button class="win-btn-accent" id="ws-btn-subscribe" data-i18n="workshop.subscribeSteam">Subscribe in Steam</button>
                 <button class="win-btn" id="ws-btn-browser" title="Open Workshop item page in your web browser" data-i18n-title="workshop.browserTitle" data-i18n="workshop.browser">Browser</button>
-                <button class="win-btn" id="ws-btn-steam-downloads" title="Open Steam Downloads queue if Steam paused Workshop downloads" data-i18n-title="workshop.downloadsTitle" data-i18n="workshop.downloads">Downloads</button>
+                <button class="win-btn" id="ws-btn-steam-downloads" title="Open Steam Downloads queue if Steam paused Workshop downloads" data-i18n-title="workshop.downloadsTitle" data-i18n="workshop.downloads">Steam download queue</button>
               </div>
               <button class="win-btn btn-try" id="ws-btn-try" data-i18n="try.button" hidden>Try on desktop</button>
               <div class="ws-dl-progress" id="ws-dl-progress" hidden>
@@ -778,7 +778,7 @@
                 <button class="win-seg" data-music-backdrop="minimal" data-i18n="music.backdropMinimal">Plain</button>
               </div>
               <button class="win-btn" id="music-browse" data-i18n="music.browseBackground">Choose a picture…</button>
-              <select class="win-select" id="music-library" aria-label="Pictures from your library" data-i18n-aria-label="music.libraryBackground"></select>
+              <select class="win-select" id="music-library" aria-label="Pictures or Wallpaper Engine scenes from your library" data-i18n-aria-label="music.libraryBackground"></select>
               <div class="music-custom" id="music-custom" hidden>
                 <label class="music-slider"><span data-i18n="music.backgroundBlur">Blur</span><input type="range" class="win-slider" id="music-blur" min="0" max="24"></label>
                 <label class="music-slider"><span data-i18n="music.backgroundBrightness">Brightness</span><input type="range" class="win-slider" id="music-brightness" min="0" max="150"></label>
@@ -1346,7 +1346,29 @@
               <label class="win-toggle"><input type="checkbox" id="set-wallpaper-cache" /><span class="win-toggle-track"></span></label>
             </div>
 
-            <div class="win-setting-card" data-windows-only>
+            <div class="win-setting-card">
+              <div class="setting-lead">
+                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v13M2.5 9h13M7 4.5l2-2 2 2M7 13.5l2 2 2-2M4.5 7l-2 2 2 2M13.5 7l2 2-2 2"/></svg>
+                <div>
+                  <div class="setting-title" data-i18n="settings.parallax">Scenes follow the mouse</div>
+                  <div class="setting-desc" data-i18n="settings.parallaxDesc">Off, no scene moves with the pointer, whatever its own settings say.</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input type="checkbox" id="set-parallax" /><span class="win-toggle-track"></span></label>
+            </div>
+
+            <div class="win-setting-card">
+              <div class="setting-lead">
+                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5v3M6 5v8M9 3v12M12 6v6M15 7.5v3"/></svg>
+                <div>
+                  <div class="setting-title" data-i18n="settings.soundReaction">Wallpapers react to sound</div>
+                  <div class="setting-desc" data-i18n="settings.soundReactionDesc">Off, scenes and web wallpapers do not listen to what is playing.</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input type="checkbox" id="set-sound-reaction" /><span class="win-toggle-track"></span></label>
+            </div>
+
+            <div class="win-setting-card">
               <div class="setting-lead">
                 <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="2.5" y="3.5" width="9" height="7" rx="1.2"/><path d="M13.5 7.5h.8c.7 0 1.2.5 1.2 1.2v4.6c0 .7-.5 1.2-1.2 1.2H7.7c-.7 0-1.2-.5-1.2-1.2v-.8" stroke-linecap="round"/></svg>
                 <div>
@@ -1523,6 +1545,7 @@
                 <option value="es" data-i18n="language.es">Español</option>
                 <option value="ar" data-i18n="language.ar">العربية</option>
                 <option value="fa" data-i18n="language.fa">فارسی</option>
+                <option value="fr" data-i18n="language.fr">Français</option>
                 <option value="tr" data-i18n="language.tr">Türkçe</option>
                 <option value="ru" data-i18n="language.ru">Русский</option>
                 <option value="zh-CN" data-i18n="language.zhCn">简体中文</option>
@@ -1560,6 +1583,17 @@
                 <option value="10" data-i18n="settings.hideIcons10">After 10 minutes</option>
                 <option value="30" data-i18n="settings.hideIcons30">After 30 minutes</option>
               </select>
+            </div>
+
+            <div class="win-setting-card" data-windows-only>
+              <div class="setting-lead">
+                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="13" height="11" rx="1.4"/><path d="M2.5 11.5h13M5 13h2"/></svg>
+                <div>
+                  <div class="setting-title" data-i18n="settings.hideTaskbar">Hide the taskbar with them</div>
+                  <div class="setting-desc" data-i18n="settings.hideTaskbarDesc">The taskbar goes and comes back together with the icons.</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input type="checkbox" id="set-hide-taskbar" /><span class="win-toggle-track"></span></label>
             </div>
 
             <div class="win-setting-card" data-linux-only hidden>
@@ -1989,27 +2023,28 @@
         <h2 class="upd-dialog-title" id="pl-dialog-title" data-i18n="settings.playlists">Playlists</h2>
         <button class="upd-close-btn" id="btn-playlists-close" aria-label="Close" data-i18n-aria-label="common.close">&times;</button>
       </div>
-      <div class="settings-group-label" data-i18n="settings.group.playlists">Custom Playlists</div>
-      <div class="settings-stack">
-        <div class="win-setting-card is-column">
-          <div class="setting-row-top">
-            <div>
-              <div class="setting-title" data-i18n="settings.playlists">Playlists</div>
-              <div class="setting-desc" data-i18n="settings.playlistsDesc">Add wallpapers from the inspector or right-click menu</div>
-            </div>
-            <button class="win-btn" id="btn-next-wallpaper-now" data-i18n="settings.nextWallpaperNow">Next Wallpaper Now</button>
+      <p class="pl-now" id="pl-now" role="status"></p>
+      <div class="pl-body">
+        <nav class="pl-lists" id="pl-lists" aria-label="Playlists" data-i18n-aria-label="settings.playlists"></nav>
+        <section class="pl-view">
+          <div class="pl-view-head" id="pl-view-head"></div>
+          <div class="pl-bar" id="pl-bar">
+            <button class="win-btn-accent" id="pl-play"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.5 1.2v9.6L10.6 6z"/></svg><span data-i18n="playlists.play">Play</span></button>
+            <select id="pl-display" class="win-select" aria-label="Display" data-i18n-aria-label="inspector.display" hidden></select>
+            <label class="pl-field"><span data-i18n="playlists.change">Change</span><select id="set-playlist-interval" class="win-select"></select></label>
+            <label class="pl-field pl-check"><input type="checkbox" id="set-playlist-shuffle" /><span data-i18n="settings.shuffleOrder">Shuffle order</span></label>
+            <button class="win-btn" id="btn-next-wallpaper-now" data-i18n="tray.nextWallpaper">Next wallpaper</button>
           </div>
-          <div class="rule-add-row">
-            <input type="text" id="playlist-new-name" class="win-input" placeholder="New playlist name (e.g. Night Chill, 4K Nature)…" data-i18n-placeholder="settings.playlistPlaceholder" spellcheck="false" />
-            <button class="win-btn-accent" id="btn-create-playlist" data-i18n="settings.createPlaylist">Create Playlist</button>
-          </div>
-          <div class="playlist-active-row">
-            <label for="set-active-playlist" class="setting-desc" data-i18n="settings.activeRotationSource">Active rotation source:</label>
-            <select id="set-active-playlist" class="win-select"></select>
-          </div>
-          <ul class="dir-list" id="playlists-list"></ul>
-        </div>
+          <p class="pl-hint" id="pl-hint" hidden></p>
+          <input type="text" class="win-input pl-search" id="pl-search" hidden placeholder="Search wallpapers" data-i18n-placeholder="playlists.search" spellcheck="false" />
+          <div class="pl-items" id="pl-items"></div>
+          <div class="pl-times" id="pl-times" hidden></div>
+        </section>
+      </div>
 
+      <details class="pl-more">
+        <summary data-i18n="playlists.more">Displays, start and OLED care</summary>
+      <div class="settings-stack">
         <div class="win-setting-card is-column" id="per-display-playlists-card" hidden>
           <div class="setting-row-top">
             <div>
@@ -2019,46 +2054,6 @@
           </div>
           <div class="per-display-playlists-list" id="per-display-playlists-list"></div>
         </div>
-      </div>
-
-      <div class="settings-group-label" data-i18n="settings.group.autoCycle">Playlist Auto-Cycle</div>
-      <div class="settings-stack">
-        <div class="win-setting-card">
-          <div class="setting-lead">
-            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-              <circle cx="9" cy="9" r="6.2"/><path d="M9 5.5V9.2L11.8 10.8" stroke-linecap="round"/>
-            </svg>
-            <div>
-              <div class="setting-title" data-i18n="settings.rotateAuto">Rotate wallpaper automatically</div>
-            </div>
-          </div>
-          <select id="set-playlist-interval" class="win-select"></select>
-        </div>
-
-        <div class="win-setting-card">
-          <div class="setting-lead">
-            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-              <path d="M9 2.6L11 6.7L15.4 7.3L12.2 10.4L13 14.8L9 12.7L5 14.8L5.8 10.4L2.6 7.3L7 6.7L9 2.6Z" stroke-linejoin="round"/>
-            </svg>
-            <div>
-              <div class="setting-title" data-i18n="settings.favoritesOnly">Favorites only when no playlist is active</div>
-            </div>
-          </div>
-          <label class="win-toggle"><input type="checkbox" id="set-playlist-fav" /><span class="win-toggle-track"></span></label>
-        </div>
-
-        <div class="win-setting-card">
-          <div class="setting-lead">
-            <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-              <path d="M3 5.5H6L12 12.5H15M15 5.5H12L10.2 7.6M3 12.5H6L7.8 10.4" stroke-linecap="round"/>
-            </svg>
-            <div>
-              <div class="setting-title" data-i18n="settings.shuffleOrder">Shuffle order</div>
-            </div>
-          </div>
-          <label class="win-toggle"><input type="checkbox" id="set-playlist-shuffle" /><span class="win-toggle-track"></span></label>
-        </div>
-
         <div class="win-setting-card">
           <div class="setting-lead">
             <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
@@ -2101,6 +2096,7 @@
           <div class="per-display-playlists-list" id="oled-displays"></div>
         </div>
       </div>
+      </details>
     </div>
   </div>
 

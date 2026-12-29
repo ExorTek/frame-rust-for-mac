@@ -475,11 +475,11 @@ fn take_adapter() -> Option<ChosenAdapter> {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-struct SceneRenderBundle {
+pub(crate) struct SceneRenderBundle {
     // Field declaration order matters: drop surfaces & renderer before gpu!
-    surfaces: HashMap<String, SceneMonitorSurface>,
-    renderer: SceneRenderer,
-    gpu: GpuContext,
+    pub(crate) surfaces: HashMap<String, SceneMonitorSurface>,
+    pub(crate) renderer: SceneRenderer,
+    pub(crate) gpu: GpuContext,
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -491,8 +491,32 @@ impl SceneRenderBundle {
         we_assets: Option<&Path>,
         preset_dir: Option<&Path>,
     ) -> Result<Self, String> {
-        let build =
-            |chosen| Self::build_on(chosen, host, gpu_cfg, scene_path, we_assets, preset_dir);
+        let settings =
+            frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())
+                .ok();
+        Self::build_with_settings(
+            host,
+            gpu_cfg,
+            scene_path,
+            we_assets,
+            preset_dir,
+            settings.as_ref(),
+        )
+    }
+
+    pub(crate) fn build_with_settings(
+        host: &DesktopHost,
+        gpu_cfg: GpuContextConfig,
+        scene_path: &Path,
+        we_assets: Option<&Path>,
+        preset_dir: Option<&Path>,
+        settings: Option<&frame_scene::AppSettings>,
+    ) -> Result<Self, String> {
+        let build = |chosen| {
+            Self::build_on(
+                chosen, host, gpu_cfg, scene_path, we_assets, preset_dir, settings,
+            )
+        };
         // An adapter that is of no use any more is let go here and chosen again.
         let bundle = match take_adapter().map(|chosen| build(Some(chosen))) {
             Some(Ok(bundle)) => bundle,
@@ -511,6 +535,7 @@ impl SceneRenderBundle {
         scene_path: &Path,
         we_assets: Option<&Path>,
         preset_dir: Option<&Path>,
+        settings: Option<&frame_scene::AppSettings>,
     ) -> Result<Self, String> {
         let started = Instant::now();
         let instance = chosen.as_ref().map_or_else(
@@ -604,10 +629,8 @@ impl SceneRenderBundle {
         {
             merged_overrides.extend(pproj.preset_overrides());
         }
-        if let Ok(settings) =
-            frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())
-        {
-            quality = SceneQualityConfig::from_settings(&settings);
+        if let Some(settings) = settings {
+            quality = SceneQualityConfig::from_settings(settings);
             let disp = settings.display_override_for_path(preset_dir.unwrap_or(scene_path));
             quality.alignment = SceneAlignment::parse(&disp.alignment);
             quality.position = [disp.position_x, disp.position_y];
@@ -955,9 +978,7 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
     );
     println!("Press Ctrl-C to exit cleanly.");
 
-    let mut audio_capture = bundle
-        .renderer
-        .uses_audio()
+    let mut audio_capture = (bundle.renderer.uses_audio() && !saved_settings.sound_reaction_off)
         .then(WasapiLoopbackCapture::start);
     let mut smtc_monitor = bundle.renderer.uses_media().then(start_media_monitor);
     let mut media_rev = 0u64;

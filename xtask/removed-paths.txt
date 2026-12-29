@@ -96,3 +96,7 @@ crates/tools/src/sound_rules.rs
 docs/assets/button-linux.svg
 docs/assets/button-windows.svg
 docs/assets/library.webp
+
+# Upstream v3.7.0: Windows-only parts and docs of features macOS does not have yet
+crates/desktop-host/src/icon_hit.rs
+docs/music/README.md

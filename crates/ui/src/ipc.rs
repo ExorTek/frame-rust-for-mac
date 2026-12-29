@@ -119,7 +119,7 @@ pub enum UiRequest {
     WidgetsOpenFolder,
     /// Persist and apply the selected UI language immediately.
     SetLanguage {
-        /// Language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, or `"ru"`).
+        /// Language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
         language: String,
     },
     /// Re-scan Steam Workshop, WE default presets, and custom directories.
@@ -265,6 +265,27 @@ pub enum UiRequest {
         shuffle: Option<bool>,
         #[serde(default)]
         change_on_start: Option<bool>,
+    },
+    /// Show the first wallpaper of a playlist or folder now, and go on through it.
+    #[serde(rename_all = "camelCase")]
+    PlayPlaylist {
+        /// `None` for the whole library, or the favorites.
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        favorites: bool,
+        /// Device name of one display, `None` for all of them.
+        #[serde(default)]
+        monitor: Option<String>,
+        /// Minutes between wallpapers (`0` = only by hand).
+        interval_minutes: u32,
+    },
+    /// The Widgets tab was pointed out or opened: never point it out again.
+    WidgetsTabSeen,
+    /// Change which playlist plays from when in the day.
+    SaveDayPlaylists {
+        enabled: bool,
+        times: Vec<frame_scene::PlaylistTime>,
     },
     /// Change how long one wallpaper may stay on an OLED display.
     #[serde(rename_all = "camelCase")]
@@ -413,6 +434,12 @@ pub enum UiRequest {
         /// Hide the desktop icons after this many idle minutes (`0` = never).
         #[serde(default)]
         hide_desktop_icons_minutes: Option<u32>,
+        #[serde(default)]
+        hide_taskbar_when_idle: Option<bool>,
+        #[serde(default)]
+        parallax_off: Option<bool>,
+        #[serde(default)]
+        sound_reaction_off: Option<bool>,
         /// Start `frame-ui --minimized` automatically when signing into Windows.
         start_with_windows: Option<bool>,
         /// Let web wallpapers redirect to `https://` websites (Linux only; absent elsewhere).
@@ -438,7 +465,7 @@ pub enum UiRequest {
         playlist_favorites_only: Option<bool>,
         /// Shuffle playlist rotation order.
         playlist_shuffle: Option<bool>,
-        /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, or `"ru"`).
+        /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
         #[serde(default)]
         language: Option<String>,
         /// Optional manual WE `assets/` path override.
@@ -775,6 +802,8 @@ pub struct UiStateSnapshot {
     pub we_installed: bool,
     /// Whether this binary is running from a portable ZIP extraction rather than an MSI install.
     pub is_portable_install: bool,
+    /// Point out the Widgets tab, which is new to this user.
+    pub widgets_hint: bool,
     /// Built-in 100% free MIT live wallpaper catalog entries.
     pub catalog: Vec<CatalogItem>,
     /// Latest auto-update check snapshot, if completed.
@@ -954,7 +983,7 @@ pub struct UiComboOption {
 pub struct UiMusicSettingsDto {
     /// OS media session filter: `"all"`, `"spotify"`, or `"apple_music"`.
     pub source_filter: String,
-    /// Enable live WASAPI loopback FFT visualizer (`false` disables audio capture entirely).
+    /// Enable the visualizer. Audio-reactive scenes can also request loopback capture.
     pub visualizer_enabled: bool,
     /// Visualizer style: `"bars"`, `"mirror"`, or `"wave"`.
     pub visualizer_style: String,
@@ -962,6 +991,8 @@ pub struct UiMusicSettingsDto {
     pub backdrop_style: String,
     /// Local picture shown behind the Music overlay.
     pub background_path: Option<String>,
+    /// Project directory of the Wallpaper Engine scene rendered behind Music.
+    pub background_wallpaper_path: Option<String>,
     /// Sampling radius in pixels.
     pub background_blur: u8,
     /// Background brightness percentage.
@@ -994,6 +1025,7 @@ impl From<&MusicWallpaperConfig> for UiMusicSettingsDto {
             visualizer_style: m.visualizer_style.clone(),
             backdrop_style: m.backdrop_style.clone(),
             background_path: m.background_path.clone(),
+            background_wallpaper_path: m.background_wallpaper_path.clone(),
             background_blur: m.background_blur,
             background_brightness: m.background_brightness,
             background_opacity: m.background_opacity,
@@ -1016,6 +1048,7 @@ impl UiMusicSettingsDto {
             visualizer_style: self.visualizer_style.clone(),
             backdrop_style: self.backdrop_style.clone(),
             background_path: self.background_path.clone(),
+            background_wallpaper_path: self.background_wallpaper_path.clone(),
             background_blur: self.background_blur,
             background_brightness: self.background_brightness,
             background_opacity: self.background_opacity,
@@ -1036,7 +1069,9 @@ impl UiMusicSettingsDto {
 pub struct UiSettingsDto {
     /// Host operating system (`"windows"` or `"linux"`), used by the UI for platform wording.
     pub platform: &'static str,
-    /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, or `"ru"`).
+    #[cfg(target_os = "linux")]
+    pub plasma: bool,
+    /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
     pub quality_preset: String,
@@ -1107,6 +1142,7 @@ pub struct UiSettingsDto {
     pub monitor_playlists: BTreeMap<String, MonitorPlaylistConfig>,
     /// Longest time one wallpaper stays on an OLED display.
     pub oled_care: frame_scene::OledCare,
+    pub day_playlists: frame_scene::DayPlaylists,
     /// Number of wallpapers currently hidden from the Installed library (#77).
     pub hidden_count: usize,
     /// Prefer discrete/high-performance GPU.
@@ -1119,6 +1155,9 @@ pub struct UiSettingsDto {
     /// Minimize UI window to system tray on close (`X`).
     pub close_to_tray: bool,
     pub hide_desktop_icons_minutes: u32,
+    pub hide_taskbar_when_idle: bool,
+    pub parallax_off: bool,
+    pub sound_reaction_off: bool,
     /// Launch minimized in tray when signing into Windows.
     pub start_with_windows: bool,
     /// Match static Windows desktop wallpaper to a still of the active live wallpaper (#57).
@@ -1155,6 +1194,8 @@ impl From<&AppSettings> for UiSettingsDto {
     fn from(s: &AppSettings) -> Self {
         Self {
             platform: std::env::consts::OS,
+            #[cfg(target_os = "linux")]
+            plasma: frame_desktop_host::DesktopHost::is_plasma_session(),
             language: s.language.clone(),
             quality_preset: s.quality_preset.clone(),
             target_fps: s.target_fps,
@@ -1191,6 +1232,7 @@ impl From<&AppSettings> for UiSettingsDto {
             active_playlist_id: s.active_playlist_id.clone(),
             monitor_playlists: s.monitor_playlists.clone(),
             oled_care: s.oled_care.clone(),
+            day_playlists: s.day_playlists.clone(),
             hidden_count: s.hidden_wallpapers.len(),
             high_perf_gpu: s.high_perf_gpu,
             single_decode_clone: s.single_decode_clone,
@@ -1198,6 +1240,9 @@ impl From<&AppSettings> for UiSettingsDto {
             allow_web_pointer_input: s.allow_web_pointer_input,
             close_to_tray: s.close_to_tray,
             hide_desktop_icons_minutes: s.hide_desktop_icons_minutes,
+            hide_taskbar_when_idle: s.hide_taskbar_when_idle,
+            parallax_off: s.parallax_off,
+            sound_reaction_off: s.sound_reaction_off,
             start_with_windows: s.start_with_windows,
             sync_windows_wallpaper: s.sync_windows_wallpaper,
             sync_windows_lockscreen: s.sync_windows_lockscreen,
@@ -2031,6 +2076,27 @@ fn music_name(settings: &AppSettings, wallpaper: &std::path::Path) -> Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_background_round_trips_through_the_ui() {
+        let dto: UiMusicSettingsDto = serde_json::from_value(serde_json::json!({
+            "backgroundWallpaperPath": "My wallpapers/Waves",
+            "backgroundPath": "old.png"
+        }))
+        .unwrap();
+        let saved = dto.to_config();
+        let snapshot = serde_json::to_value(UiMusicSettingsDto::from(&saved)).unwrap();
+        assert_eq!(snapshot["backgroundWallpaperPath"], "My wallpapers/Waves");
+        assert!(snapshot["backgroundPath"].is_null());
+
+        let picture: UiMusicSettingsDto =
+            serde_json::from_str(r#"{"backgroundPath":"cover.png"}"#).unwrap();
+        assert_eq!(picture.to_config().background_wallpaper_path, None);
+        assert_eq!(
+            picture.to_config().background_path.as_deref(),
+            Some("cover.png")
+        );
+    }
 
     #[test]
     fn preview_and_entry_paths_cannot_leave_the_wallpaper_folder() {

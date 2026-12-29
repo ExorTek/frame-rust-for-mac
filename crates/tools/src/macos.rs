@@ -1103,6 +1103,7 @@ fn log_view_error(result: frame_web::Result<()>) {
 fn run_web(
     config: &WebWallpaperConfig,
     other_audio: &OtherAudioSettings,
+    hears_sound: bool,
     options: &RunOptions,
 ) -> Result<(), String> {
     let stop = options.stop_flag()?;
@@ -1128,7 +1129,7 @@ fn run_web(
     print_monitors(&host);
 
     let mut other = OtherAudioMute::new(other_audio, !config.muted);
-    let mut feeds = Feeds::with_frame_interval(WEB_POLL);
+    let mut feeds = Feeds::with_frame_interval(WEB_POLL, hears_sound);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut wheel_at: Option<CursorSnapshot> = None;
@@ -1559,7 +1560,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
     let mut time = 0.0f32;
     let mut last_frame: Option<Instant> = None;
     let mut clock = FrameClock::new(&host, setup.fps.max(1));
-    let mut feeds = Feeds::with_frame_interval(frame);
+    let mut feeds = Feeds::with_frame_interval(frame, !setup.settings.sound_reaction_off);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
     let mut budget = RebuildBudget::default();
@@ -2249,7 +2250,12 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             let fps = target_fps(args, &settings);
             let config = web_config(&root, &entry, &settings, &path, fps, !unmute);
             let other_audio = OtherAudioSettings::from_settings(&settings);
-            run_web(&config, &other_audio, &options)
+            run_web(
+                &config,
+                &other_audio,
+                !settings.sound_reaction_off,
+                &options,
+            )
         }
     }
 }

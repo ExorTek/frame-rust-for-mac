@@ -33,19 +33,23 @@ pub(crate) struct Feeds {
     settled: HashSet<String>,
     /// The runner's frame interval, which the capture analyzes at.
     frame: Duration,
+    /// `false` when the user turned off "Wallpapers react to sound": nothing is recorded.
+    hears_sound: bool,
 }
 
 impl Feeds {
-    /// Feeds for a runner that reads the spectrum once per `frame`.
-    pub(crate) fn with_frame_interval(frame: Duration) -> Self {
+    /// Feeds for a runner that reads the spectrum once per `frame`. Without `hears_sound`
+    /// (`AppSettings::sound_reaction_off`) the system audio is never recorded.
+    pub(crate) fn with_frame_interval(frame: Duration, hears_sound: bool) -> Self {
         Self {
             frame,
+            hears_sound,
             ..Self::default()
         }
     }
 
     fn want(&mut self, audio: bool, media: bool) {
-        if audio && self.capture.is_none() {
+        if audio && self.hears_sound && self.capture.is_none() {
             let capture = WasapiLoopbackCapture::start();
             capture.set_frame_interval(self.frame);
             self.capture = Some(capture);
