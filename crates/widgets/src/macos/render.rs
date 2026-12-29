@@ -1,7 +1,7 @@
 //! Draws a widget with Core Graphics and Core Text, in software: no GPU device is created.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::ptr;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use objc2_core_graphics::{
     CGInterpolationQuality, CGLineCap, CGLineJoin, CGMutablePath, CGPath,
 };
 
+use super::glass::{self, GlassRegion};
 use super::glyphs;
 use super::surface::Surface;
 use super::text::{self, Style, Typesetter, without_marks};
@@ -69,6 +70,218 @@ pub struct Renderer {
     glass: RefCell<HashMap<(u64, String), CFRetained<CGImage>>>,
     /// Specks by their strength.
     grain: RefCell<HashMap<u32, CFRetained<CGImage>>>,
+    /// Glass left for the system to draw, while the host asks for that.
+    native: RefCell<Option<NativeGlass>>,
+    /// The element being drawn.
+    current: Cell<usize>,
+}
+
+/// Glass the system draws under the picture, and what it leaves out of the picture.
+#[derive(Default)]
+struct NativeGlass {
+    regions: Vec<GlassRegion>,
+    plan: GlassPlan,
+}
+
+/// Which elements of a widget the system draws as glass, and which are left out because that glass
+/// draws them itself: the design's shadow, sheen and rim around it.
+#[derive(Debug, Default, PartialEq)]
+pub struct GlassPlan {
+    pub native: HashSet<usize>,
+    pub decor: HashSet<usize>,
+}
+
+/// How an element is moved and turned, about its pivot.
+fn transform_of(element: &Element, values: &Values) -> CGAffineTransform {
+    // SAFETY: `CGAffineTransformIdentity` is a Core Graphics static constant.
+    let mut transform = unsafe { CGAffineTransformIdentity };
+    if let Some(angle) = &element.rotate {
+        let [px, py] = element
+            .pivot
+            .unwrap_or([element.x + element.w / 2.0, element.y + element.h / 2.0]);
+        let rad = bind::value(angle, values).to_radians();
+        // Rotate around pivot: T(px, py) * R(rad) * T(-px, -py).
+        // `CGAffineTransformConcat(a, b)` computes `a * b` in row-vector convention (`p * a * b`).
+        let to_origin = CGAffineTransformMakeTranslation(-f64::from(px), -f64::from(py));
+        let rot = CGAffineTransformMakeRotation(rad);
+        let back = CGAffineTransformMakeTranslation(f64::from(px), f64::from(py));
+        transform = CGAffineTransformConcat(CGAffineTransformConcat(to_origin, rot), back);
+    }
+    if let Some([right, down]) = &element.shift {
+        let shift =
+            CGAffineTransformMakeTranslation(bind::value(right, values), bind::value(down, values));
+        transform = CGAffineTransformConcat(transform, shift);
+    }
+    transform
+}
+
+/// The box and corner of glass the system can draw for `element`: a box or circle filled with glass
+/// that is not turned.
+fn glass_shape(element: &Element, values: &Values) -> Option<([f32; 4], f32)> {
+    let t = transform_of(element, values);
+    if !only_moves(t) {
+        return None;
+    }
+    let Element { x, y, w, h, .. } = *element;
+    let (area, radius) = match &element.kind {
+        Kind::Rect {
+            fill: Some(Paint::Glass { .. }),
+            radius,
+            ..
+        } => ([x, y, w, h], *radius),
+        Kind::Circle {
+            fill: Some(Paint::Glass { .. }),
+            ..
+        } => {
+            let r = w.min(h) / 2.0;
+            ([x + w / 2.0 - r, y + h / 2.0 - r, r * 2.0, r * 2.0], r)
+        }
+        _ => return None,
+    };
+    let area = moved_box(t, area);
+    Some((area, glass::corner(radius, area[2], area[3])))
+}
+
+/// Whether a colour is light enough to be a sheen or rim of glass, or faint enough not to matter.
+fn light(paint: &str, values: &Values) -> bool {
+    let [r, g, b, a] = bind::color(paint, values);
+    a < 0.15 || (r > 0.8 && g > 0.8 && b > 0.8)
+}
+
+/// Whether a paint is only light: the sheen or rim a glass design draws.
+fn only_light(paint: &Paint, values: &Values) -> bool {
+    match paint {
+        Paint::Solid(c) => light(c, values),
+        Paint::Gradient { from, to, .. } => light(from, values) && light(to, values),
+        Paint::Stops { stops, .. } => stops.iter().all(|(_, c)| light(c, values)),
+        _ => false,
+    }
+}
+
+/// The glass `element` decorates: a box at its left, top and width with its corners, holding only a
+/// shadow, light or a light rim.
+fn decorates(
+    element: &Element,
+    values: &Values,
+    glass: &[(usize, [f32; 4], f32)],
+) -> Option<usize> {
+    let Kind::Rect {
+        fill,
+        radius,
+        stroke,
+        ..
+    } = &element.kind
+    else {
+        return None;
+    };
+    if fill.as_ref().is_some_and(|f| !only_light(f, values))
+        || stroke.as_ref().is_some_and(|s| !only_light(s, values))
+    {
+        return None;
+    }
+    let t = transform_of(element, values);
+    if !only_moves(t) {
+        return None;
+    }
+    let [x, y, w, h] = moved_box(t, [element.x, element.y, element.w, element.h]);
+    let near = |a: f32, b: f32| (a - b).abs() < 0.5;
+    glass
+        .iter()
+        .find(|(_, [gx, gy, gw, gh], gr)| {
+            near(x, *gx)
+                && near(y, *gy)
+                && near(w, *gw)
+                && h <= gh + 0.5
+                && near(glass::corner(*radius, w, *gh), *gr)
+        })
+        .map(|(i, ..)| *i)
+}
+
+/// Which glass of `widget` the system draws. Glass under something drawn into the picture before it
+/// stays in the picture, so that what lies over it still does.
+#[must_use]
+pub fn plan_glass(widget: &Widget, values: &Values) -> GlassPlan {
+    let shown = |e: &Element| e.visible.as_ref().is_none_or(|c| bind::holds(c, values));
+    let candidates: Vec<(usize, [f32; 4], f32)> = widget
+        .elements
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| shown(e))
+        .filter_map(|(i, e)| glass_shape(e, values).map(|(area, r)| (i, area, r)))
+        .collect();
+    let decor_of: Vec<Option<usize>> = widget
+        .elements
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            if candidates.iter().any(|(g, ..)| *g == i) {
+                return None;
+            }
+            decorates(e, values, &candidates)
+        })
+        .collect();
+    // Glass first counts as the system's; glass that is not leaves its decoration in the picture,
+    // which may cover other glass, so the count is made again until it holds.
+    let mut native: HashSet<usize> = candidates.iter().map(|(i, ..)| *i).collect();
+    loop {
+        let mut boxes: Vec<[f32; 4]> = Vec::new();
+        let mut next = HashSet::new();
+        for (i, element) in widget.elements.iter().enumerate() {
+            if !shown(element) {
+                continue;
+            }
+            if let Some((_, area, _)) = candidates.iter().find(|(g, ..)| *g == i)
+                && native.contains(&i)
+                && !boxes.iter().any(|b| glass::overlap(*b, *area))
+            {
+                next.insert(i);
+                continue;
+            }
+            if decor_of[i].is_some_and(|g| native.contains(&g)) {
+                continue;
+            }
+            let t = transform_of(element, values);
+            boxes.push(moved_box(t, [element.x, element.y, element.w, element.h]));
+        }
+        if next == native {
+            break;
+        }
+        native = next;
+    }
+    let decor = decor_of
+        .iter()
+        .enumerate()
+        .filter_map(|(i, g)| g.filter(|g| native.contains(g)).map(|_| i))
+        .collect();
+    GlassPlan { native, decor }
+}
+
+/// The box `[x, y, w, h]` takes once `t` moves and turns it.
+fn moved_box(t: CGAffineTransform, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    let corners = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)].map(|(px, py)| {
+        let (px, py) = (f64::from(px), f64::from(py));
+        (
+            (t.a * px + t.c * py + t.tx) as f32,
+            (t.b * px + t.d * py + t.ty) as f32,
+        )
+    });
+    let left = corners.iter().map(|c| c.0).fold(f32::INFINITY, f32::min);
+    let right = corners
+        .iter()
+        .map(|c| c.0)
+        .fold(f32::NEG_INFINITY, f32::max);
+    let top = corners.iter().map(|c| c.1).fold(f32::INFINITY, f32::min);
+    let bottom = corners
+        .iter()
+        .map(|c| c.1)
+        .fold(f32::NEG_INFINITY, f32::max);
+    [left, top, right - left, bottom - top]
+}
+
+/// Whether `t` only moves, without turning or scaling.
+fn only_moves(t: CGAffineTransform) -> bool {
+    const E: f64 = 1e-6;
+    t.b.abs() < E && t.c.abs() < E && (t.a - 1.0).abs() < E && (t.d - 1.0).abs() < E
 }
 
 #[derive(Clone, Copy)]
@@ -276,25 +489,7 @@ fn apply_stroke(ctx: &CGContext, opts: StrokeOptions) {
 /// Computes the element's local transform in widget design units (rotation around pivot, then shift)
 /// and applies it to `ctx`.
 fn place(ctx: &CGContext, element: &Element, values: &Values) -> CGAffineTransform {
-    // SAFETY: `CGAffineTransformIdentity` is a Core Graphics static constant.
-    let mut transform = unsafe { CGAffineTransformIdentity };
-    if let Some(angle) = &element.rotate {
-        let [px, py] = element
-            .pivot
-            .unwrap_or([element.x + element.w / 2.0, element.y + element.h / 2.0]);
-        let rad = bind::value(angle, values).to_radians();
-        // Rotate around pivot: T(px, py) * R(rad) * T(-px, -py).
-        // `CGAffineTransformConcat(a, b)` computes `a * b` in row-vector convention (`p * a * b`).
-        let to_origin = CGAffineTransformMakeTranslation(-f64::from(px), -f64::from(py));
-        let rot = CGAffineTransformMakeRotation(rad);
-        let back = CGAffineTransformMakeTranslation(f64::from(px), f64::from(py));
-        transform = CGAffineTransformConcat(CGAffineTransformConcat(to_origin, rot), back);
-    }
-    if let Some([right, down]) = &element.shift {
-        let shift =
-            CGAffineTransformMakeTranslation(bind::value(right, values), bind::value(down, values));
-        transform = CGAffineTransformConcat(transform, shift);
-    }
+    let transform = transform_of(element, values);
     CGContext::concat_ctm(Some(ctx), transform);
     transform
 }
@@ -312,7 +507,65 @@ impl Renderer {
             duotones: HashMap::new(),
             glass: RefCell::default(),
             grain: RefCell::default(),
+            native: RefCell::default(),
+            current: Cell::new(0),
         })
+    }
+
+    /// Whether glass that the system can draw is left out and reported by `take_glass`.
+    pub fn collect_glass(&self, on: bool) {
+        let mut native = self.native.borrow_mut();
+        match (on, native.is_some()) {
+            (true, false) => *native = Some(NativeGlass::default()),
+            (false, true) => *native = None,
+            _ => {}
+        }
+    }
+
+    /// The glass left out since this was last asked.
+    pub fn take_glass(&self) -> Vec<GlassRegion> {
+        self.native
+            .borrow_mut()
+            .as_mut()
+            .map(|n| std::mem::take(&mut n.regions))
+            .unwrap_or_default()
+    }
+
+    /// Leaves the glass of the element being drawn for the system, when the plan says so.
+    fn leave_glass(
+        &self,
+        element: &Element,
+        tint: Option<&String>,
+        values: &Values,
+        opacity: f32,
+    ) -> bool {
+        let mut native = self.native.borrow_mut();
+        let Some(native) = native.as_mut() else {
+            return false;
+        };
+        let index = self.current.get();
+        if !native.plan.native.contains(&index) {
+            return false;
+        }
+        let Some((rect, radius)) = glass_shape(element, values) else {
+            return false;
+        };
+        native.regions.push(GlassRegion {
+            element: index,
+            rect,
+            radius,
+            tint: tint.map(|t| bind::color(t, values)),
+            opacity: opacity.clamp(0.0, 1.0),
+        });
+        true
+    }
+
+    /// Whether the element being drawn is decoration of glass the system draws.
+    fn left_as_decor(&self) -> bool {
+        self.native
+            .borrow()
+            .as_ref()
+            .is_some_and(|n| n.plan.decor.contains(&self.current.get()))
     }
 
     /// Draws `widget` into `surface`, which is `scale` pixels per design unit.
@@ -350,6 +603,9 @@ impl Renderer {
         if part.start == 0 {
             surface.clear();
         }
+        if let Some(native) = self.native.borrow_mut().as_mut() {
+            native.plan = plan_glass(widget, values);
+        }
         let ctx = surface.context();
         CGContext::save_g_state(Some(ctx));
         CGContext::scale_ctm(Some(ctx), f64::from(scale), f64::from(scale));
@@ -375,7 +631,10 @@ impl Renderer {
                 scale,
                 element_transform,
             };
-            if let Err(err) = self.element(ctx, dc, element, values, pictures, state, hovered) {
+            self.current.set(index);
+            if !self.left_as_decor()
+                && let Err(err) = self.element(ctx, dc, element, values, pictures, state, hovered)
+            {
                 tracing::debug!("widget element {index} was not drawn: {err}");
             }
             CGContext::restore_g_state(Some(ctx));
@@ -813,7 +1072,14 @@ impl Renderer {
                 shadow,
                 shadow_size,
             } => {
-                if let Some(shadow) = shadow {
+                let left = match fill {
+                    Some(Paint::Glass { tint, .. }) => {
+                        self.leave_glass(element, tint.as_ref(), values, opacity)
+                    }
+                    _ => false,
+                };
+                // Glass the system draws casts its own shadow.
+                if let Some(shadow) = shadow.as_ref().filter(|_| !left) {
                     // Many faint boxes, one inside the other, fall off like a blur.
                     let steps = (shadow_size.clamp(1.0, 60.0) / 1.5).ceil();
                     let step_opacity = opacity * 1.6 / steps;
@@ -840,7 +1106,7 @@ impl Renderer {
                         }
                     }
                 }
-                if let Some(fill) = fill
+                if let Some(fill) = fill.as_ref().filter(|_| !left)
                     && let Some(shape) = rounded_rect_path(area, *radius)
                 {
                     self.fill_path(ctx, dc, &shape, false, fill, area, values, opacity)?;
@@ -983,7 +1249,13 @@ impl Renderer {
                 let radius = w.min(h) / 2.0;
                 let cx = center.x as f32;
                 let cy = center.y as f32;
-                if let Some(fill) = fill
+                let left = match fill {
+                    Some(Paint::Glass { tint, .. }) => {
+                        self.leave_glass(element, tint.as_ref(), values, opacity)
+                    }
+                    _ => false,
+                };
+                if let Some(fill) = fill.as_ref().filter(|_| !left)
                     && let Some(shape) =
                         ellipse_path(rect(cx - radius, cy - radius, radius * 2.0, radius * 2.0))
                 {
@@ -2089,6 +2361,87 @@ mod tests {
                 "{id} rendered fully transparent"
             );
         }
+    }
+
+    fn plan_of(id: &str) -> GlassPlan {
+        let library = Library::load(Path::new("no-such-folder"));
+        let entry = &library.entries[id];
+        let mut values = Values::default();
+        Instance::default().apply_settings(&entry.widget, &mut values);
+        plan_glass(&entry.widget, &values)
+    }
+
+    fn set(items: &[usize]) -> HashSet<usize> {
+        items.iter().copied().collect()
+    }
+
+    #[test]
+    fn the_system_draws_upright_glass_and_its_shadow_sheen_and_rim_are_left_out() {
+        // Shadow 0, glass 1, bar 2, streak 3, rim 4, then the same at 7 and 14.
+        let plan = plan_of("frost-levels");
+        assert_eq!(plan.native, set(&[1, 8, 15]));
+        assert_eq!(plan.decor, set(&[0, 4, 7, 11, 14, 18]));
+        // Glass 0 with its own shadow, sheen 1 and rim 2; a circle 11 with no decoration.
+        let plan = plan_of("frost-song");
+        assert!(plan.native.contains(&0) && plan.native.contains(&11));
+        assert!(plan.decor.contains(&1) && plan.decor.contains(&2));
+    }
+
+    #[test]
+    fn turned_glass_and_glass_under_it_stay_in_the_picture() {
+        // 0 to 2 are turned; 3 lies partly under them, so it is blurred with them.
+        let plan = plan_of("frost-day");
+        assert!(plan.native.is_empty(), "{plan:?}");
+        assert!(plan.decor.is_empty(), "{plan:?}");
+    }
+
+    #[test]
+    fn glass_letters_stay_in_the_picture() {
+        assert!(plan_of("frost-numerals").native.is_empty());
+    }
+
+    #[test]
+    fn native_glass_is_reported_and_its_decoration_not_drawn() {
+        let library = Library::load(Path::new("no-such-folder"));
+        let entry = &library.entries["frost-pill"];
+        let mut values = Values::default();
+        Instance::default().apply_settings(&entry.widget, &mut values);
+        let (w, h) = (entry.widget.size[0] as u32, entry.widget.size[1] as u32);
+        let mut renderer = Renderer::new().unwrap();
+        renderer.collect_glass(true);
+        let surface = Surface::new(w, h).unwrap();
+        renderer
+            .draw(
+                &surface,
+                &entry.widget,
+                &values,
+                &Pictures::new(),
+                1.0,
+                ViewState::default(),
+            )
+            .unwrap();
+        let regions = renderer.take_glass();
+        assert_eq!(regions.len(), 1);
+        let glass = &regions[0];
+        assert_eq!((glass.element, glass.rect), (0, [20.0, 16.0, 150.0, 336.0]));
+        assert_eq!(glass.radius, 75.0);
+        // The middle of the pill is left clear for the system's glass.
+        let at = ((16 + 30) as usize * w as usize + 95) * 4;
+        assert_eq!(surface.pixels()[at + 3], 0);
+        assert!(renderer.take_glass().is_empty());
+        renderer.collect_glass(false);
+        renderer
+            .draw(
+                &surface,
+                &entry.widget,
+                &values,
+                &Pictures::new(),
+                1.0,
+                ViewState::default(),
+            )
+            .unwrap();
+        assert!(renderer.take_glass().is_empty());
+        assert!(surface.pixels()[at + 3] > 0);
     }
 
     #[test]

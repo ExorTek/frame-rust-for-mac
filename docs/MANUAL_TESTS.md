@@ -1153,3 +1153,34 @@ memory, disk, network, battery, system. Media, sound levels, GPU, weather and Li
   clock shows that city's time.
 - [ ] **Quit**: quitting the app removes the widgets; a crash of the app does too within seconds.
 - [ ] **Cost**: three clocks: `frame-tools` uses a few MB and about 0% CPU (Activity Monitor).
+
+## macOS widgets W2
+
+Phase W2 on branch `feat/mac-widgets-w2`: Liquid Glass (ADR 0012), the still of the running
+wallpaper behind blurred glass, GPU usage, and media, sound and weather checked on real sources.
+Packaged app, a few Frost widgets (Levels, Song, Weather, Pill, Month, Day) on the desktop.
+
+### Checklist
+
+- [ ] **Liquid Glass (macOS 26+)**: Frost glass is the system's Liquid Glass, as in Control
+  Center: one rim of light, one shadow, no white band at the top. Frost Day's turned card stays
+  blurred. Moving a widget moves its glass with it; opacity, hover fade and "Keep on top" apply
+  to the glass too.
+- [ ] **Blurred glass**: with `FRAME_WIDGETS_GLASS_BLUR=1` (or on macOS 14.2 to 25) the glass
+  shows the running wallpaper, blurred and lined up with what is behind it.
+- [ ] **Desk picture**: change the wallpaper with widgets on (desktop picture setting off): within
+  a few seconds of the still (a scene takes longer) the blurred glass and the Widgets tab's desktop
+  show the new wallpaper. An image, a video and a scene give their own still; a web wallpaper its
+  preview picture. Turning the first widget on while a wallpaper runs does the same. The macOS
+  desktop picture does not change while its setting is off.
+- [ ] **Tab previews**: library and desktop pictures of glass widgets show the wallpaper blurred.
+- [ ] **GPU**: a GPU widget follows Activity Monitor's GPU History (Window > GPU History).
+- [ ] **Media**: with Music, Spotify or a browser playing, a song widget shows title, artist,
+  cover and progress; play/pause and next work from the widget. Paused shows paused.
+- [ ] **Sound**: level and spectrum widgets move with sound and rest in silence (CPU near 0%).
+- [ ] **Weather**: a weather widget with a city shows the readings Open-Meteo gives within a few
+  seconds; offline it shows dashes and fills in once the network is back.
+- [ ] **Menu (macOS 26+)**: the right-click menu has the system's Liquid Glass look; every item
+  works.
+- [ ] **Cost**: six Frost widgets: `frame-tools` memory and CPU in Activity Monitor about as in W1
+  (17 MB, 0.2% for three clocks).

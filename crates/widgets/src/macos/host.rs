@@ -32,12 +32,15 @@ use objc2_foundation::{
 };
 use objc2_quartz_core::{CALayer, CATransaction};
 
+use super::glass::{self, GlassRegion, GlassViews};
 use super::placement::{self, Area};
 use super::preview::pictures;
 use super::render::{Pictures, Renderer, ViewState};
+use super::scenery::{self, Scenery};
 use super::sources::{Sources, names, set_cities};
 use super::surface::Surface;
 use super::weather;
+use crate::backdrop::Backdrop;
 use crate::bind;
 use crate::config::{self, Config, Hover, Instance, MAX_SCALE, MIN_SCALE, Paths, Place, Places};
 use crate::format::{Action, Kind};
@@ -280,6 +283,11 @@ fn resolve_place(
         },
         true,
     ))
+}
+
+/// Whether some of the widget shows the wallpaper through glass.
+fn has_glass(widget: &Widget) -> bool {
+    widget.entry.widget.elements.iter().any(bind::has_glass)
 }
 
 /// The monitor holding the centre of `at`, else the primary one.
@@ -555,8 +563,11 @@ fn with_host(f: impl FnOnce(&mut Host)) {
 struct WidgetWindow {
     id: u64,
     panel: Retained<NSPanel>,
+    /// Holds the glass views and, over them, the picture.
+    container: Retained<NSView>,
     view: Retained<WidgetView>,
     tracking: Retained<NSTrackingArea>,
+    glass: GlassViews,
 }
 
 impl WidgetWindow {
@@ -611,12 +622,16 @@ impl WidgetWindow {
             )
         };
         view.addTrackingArea(&tracking);
-        panel.setContentView(Some(&view));
+        let container = NSView::initWithFrame(mtm.alloc(), initial);
+        container.addSubview(&view);
+        panel.setContentView(Some(&container));
         Self {
             id,
             panel,
+            container,
             view,
             tracking,
+            glass: GlassViews::default(),
         }
     }
 
@@ -627,8 +642,9 @@ impl WidgetWindow {
     fn set_area(&self, rect: Area, primary_height: f64) {
         let frame = area_to_appkit(rect, primary_height);
         self.panel.setFrame_display(frame, false);
-        self.view
-            .setFrame(NSRect::new(NSPoint::new(0.0, 0.0), frame.size));
+        let inside = NSRect::new(NSPoint::new(0.0, 0.0), frame.size);
+        self.container.setFrame(inside);
+        self.view.setFrame(inside);
     }
 
     fn set_image(&self, surface: &Surface, backing_scale: f32) -> bool {
@@ -653,6 +669,7 @@ impl WidgetWindow {
 
 impl Drop for WidgetWindow {
     fn drop(&mut self) {
+        self.glass.clear();
         SHARED.with_borrow_mut(|shared| shared.remove(&self.id));
         self.view.removeTrackingArea(&self.tracking);
         self.panel.orderOut(None);
@@ -1075,6 +1092,8 @@ struct Widget {
     /// For one that moves with the sound: what stands before the first part that does, with the
     /// signature it was drawn for.
     still: Option<(u64, Vec<u8>)>,
+    /// Glass the system draws under the picture (macOS 26 and later).
+    glass: Vec<GlassRegion>,
     state: ViewState,
     /// User scale clamped to `[MIN_SCALE, MAX_SCALE]`.
     user_scale: f32,
@@ -1125,6 +1144,8 @@ struct Host {
     runtime: HostRuntime,
     renderer: Renderer,
     sources: Sources,
+    /// The wallpaper behind glass the system does not draw.
+    scenery: Scenery,
     values: Values,
     widgets: Vec<Widget>,
     screens: Vec<MonitorArea>,
@@ -1268,6 +1289,7 @@ impl Host {
             surface: None,
             drawn: None,
             still: None,
+            glass: Vec::new(),
             state: ViewState::default(),
             user_scale,
             backing_scale: 1.0,
@@ -1361,6 +1383,9 @@ impl Host {
             .apply_settings(&widget.entry.widget, &mut values);
         set_cities(&widget.entry.widget, &mut values);
         values.show_month(widget.state.month_offset);
+        if has_glass(widget) {
+            values.backdrop = self.behind(widget);
+        }
         if widget.paths.iter().any(|p| p.starts_with("countdown.")) {
             let target = match values.get("settings.date") {
                 Some(crate::value::Value::Text(text)) => text,
@@ -1379,6 +1404,30 @@ impl Host {
             weather::write(reading.as_ref(), imperial, &mut values);
         }
         values
+    }
+
+    /// The wallpaper where the widget is.
+    fn behind(&self, widget: &Widget) -> Option<Backdrop> {
+        let here = widget.window.area(self.primary_height);
+        let screen = monitor_of(&self.screens, here)?;
+        let scene = self.scenery.of(&screen.name)?;
+        let share = scene.width as f32 / screen.bounds.width().max(1) as f32;
+        Some(Backdrop {
+            scene: std::sync::Arc::clone(scene),
+            at: [
+                (here.left - screen.bounds.left) as f32 * share,
+                (here.top - screen.bounds.top) as f32 * share,
+            ],
+            scale: widget.user_scale * share,
+        })
+    }
+
+    /// Keeps the pictures behind glass up to date; `true` when one changed.
+    fn follow_wallpaper(&mut self) -> bool {
+        if !self.scenery.due() || !self.widgets.iter().any(has_glass) {
+            return false;
+        }
+        self.scenery.follow(&scenery::displays(self.mtm))
     }
 
     fn draw_due(&mut self) {
@@ -1435,12 +1484,17 @@ impl Host {
         let count = widget.entry.widget.elements.len();
         let still = first_loud(&widget.entry.widget).filter(|first| *first > 0);
         let mut from = 0;
+        // Elements drawn now, whose glass is reported again.
+        let mut redrawn = 0..count;
+        self.renderer.collect_glass(glass::native());
+        self.renderer.take_glass();
         if let Some(first) = still {
             let now = signature_of(widget, values, 0..first);
             match &widget.still {
                 Some((then, pixels)) if *then == now => {
                     surface.restore(pixels);
                     from = first;
+                    redrawn = first..count;
                 }
                 _ => {
                     let drawn = self.renderer.draw_part(
@@ -1474,6 +1528,19 @@ impl Host {
             }
             return false;
         }
+        let fresh = self.renderer.take_glass();
+        widget.glass.retain(|g| !redrawn.contains(&g.element));
+        widget.glass.extend(fresh);
+        widget.glass.sort_by_key(|g| g.element);
+        let mtm = MainThreadMarker::from(&*widget.window.view);
+        let window = &mut widget.window;
+        window.glass.sync(
+            mtm,
+            &window.container,
+            &window.view,
+            &widget.glass,
+            widget.user_scale,
+        );
         // Which buttons are there can change with what is drawn.
         let shown_buttons = buttons(widget, values);
         SHARED.with_borrow_mut(|shared| {
@@ -1530,7 +1597,7 @@ impl Host {
         let paused = self.is_paused();
         if !paused {
             let changed = self.sources.read(&mut self.values);
-            if changed.readings {
+            if self.follow_wallpaper() || changed.readings {
                 self.draw_due();
             } else if changed.sound {
                 self.draw(|widget| widget.paths.iter().any(|p| p.starts_with("audio.")));
@@ -1906,6 +1973,7 @@ pub fn run(options: Options) -> Result<(), String> {
     let runtime = HostRuntime::new(mtm);
     let mut host = Host {
         mtm,
+        scenery: Scenery::new(options.paths.config.parent().unwrap_or(Path::new("."))),
         paths: options.paths,
         language: options.language,
         runtime,

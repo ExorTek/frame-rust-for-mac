@@ -1,15 +1,19 @@
 //! The Widgets tab's pictures on macOS: widgets drawn with sample readings, the app's typefaces,
-//! and each display's desktop picture. Upstream's are in `protocol.rs` behind `cfg(windows)`.
+//! and what each display shows under the widgets: the still of its running wallpaper
+//! (`widget-scenery/`), else macOS's desktop picture. Glass in the pictures shows the same, blurred.
+//! Upstream's are in `protocol.rs` behind `cfg(windows)`.
 
 use std::borrow::Cow;
 use std::path::PathBuf;
 
+use std::sync::Arc;
+
+use frame_widgets::backdrop::{Backdrop, Scene};
 use frame_widgets::config::{Config, Instance, Paths};
 use frame_widgets::macos::preview::{self, Sitting};
 use frame_widgets::macos::render::Renderer;
+use frame_widgets::macos::scenery;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSScreen, NSWorkspace};
-use objc2_foundation::{NSNumber, NSString};
 use wry::RequestAsyncResponder;
 use wry::http::{Request, Response, StatusCode, header};
 
@@ -24,11 +28,25 @@ thread_local! {
     static RENDERER: std::cell::RefCell<Option<Renderer>> = const { std::cell::RefCell::new(None) };
     static DESKS: std::cell::RefCell<std::collections::HashMap<String, DeskPicture>> =
         std::cell::RefCell::default();
+    /// The small pictures behind glass, by display, with the file, its time and the display size.
+    static SCENES: std::cell::RefCell<std::collections::HashMap<String, Behind>> =
+        std::cell::RefCell::default();
     /// Pictures already drawn, by everything that makes them: the library asks for all 119 each
     /// time it opens, and drawing them again held the window.
     static DRAWN: std::cell::RefCell<std::collections::HashMap<String, Vec<u8>>> =
         std::cell::RefCell::default();
 }
+
+/// The picture behind a display's glass, read from `.0` written at `.1` for a display of `.2`.
+type Behind = (
+    PathBuf,
+    Option<std::time::SystemTime>,
+    (u32, u32),
+    Arc<Scene>,
+);
+
+/// What a display shows under the widgets, read on the main thread: the file and display size.
+type Desk = (PathBuf, (u32, u32));
 
 /// Most pictures kept in `DRAWN`; a few MB of PNGs.
 const MAX_DRAWN: usize = 400;
@@ -68,6 +86,7 @@ pub(crate) fn forget_renderer() {
         on_worker(Box::new(|| {
             RENDERER.with_borrow_mut(|renderer| *renderer = None);
             DESKS.with_borrow_mut(std::collections::HashMap::clear);
+            SCENES.with_borrow_mut(std::collections::HashMap::clear);
             DRAWN.with_borrow_mut(std::collections::HashMap::clear);
         }));
     }
@@ -89,8 +108,21 @@ pub(crate) fn serve_async(
         .or_else(|| path.strip_prefix("widget-instance/").map(|id| (id, true)))
     {
         let (id, previews, language) = (percent_decode(id), previews.clone(), language.to_string());
+        // `NSScreen` is read here, on the main thread; the picture on the drawing thread.
+        let desk = query
+            .as_deref()
+            .filter(|q| q.contains("at="))
+            .and_then(|q| desk_of(&previews, &monitor_of(Some(q))));
         on_worker(Box::new(move || {
-            let response = serve_widget(&previews, &id, instance, query.as_deref(), &language);
+            let behind = desk.and_then(|desk| behind_widget(&desk, query.as_deref()));
+            let response = serve_widget(
+                &previews,
+                &id,
+                instance,
+                query.as_deref(),
+                &language,
+                behind,
+            );
             responder.respond(response);
         }));
         return None;
@@ -98,7 +130,7 @@ pub(crate) fn serve_async(
     if path == "widget-desk" {
         let monitor = monitor_of(query.as_deref());
         // `NSScreen` is read here, on the main thread; the file is read on the drawing thread.
-        let picture = desktop_picture(&monitor);
+        let picture = desk_of(previews, &monitor).map(|(path, _)| path);
         on_worker(Box::new(move || {
             responder.respond(desk_response(&monitor, picture));
         }));
@@ -121,6 +153,7 @@ pub(super) fn serve(
             false,
             query,
             language,
+            None,
         ));
     }
     if let Some(id) = path.strip_prefix("widget-instance/") {
@@ -130,12 +163,13 @@ pub(super) fn serve(
             true,
             query,
             language,
+            None,
         ));
     }
     if let Some(family) = path.strip_prefix("widget-font/") {
         return Some(serve_font(&percent_decode(family)));
     }
-    (path == "widget-desk").then(|| serve_desk(query))
+    (path == "widget-desk").then(|| serve_desk(previews, query))
 }
 
 fn file(bytes: Vec<u8>, kind: &str) -> Response<Cow<'static, [u8]>> {
@@ -156,6 +190,7 @@ fn serve_widget(
     instance: bool,
     query: Option<&str>,
     language: &str,
+    behind: Option<Backdrop>,
 ) -> Response<Cow<'static, [u8]>> {
     let Some(data) = previews.widgets_data.read().ok().and_then(|d| d.clone()) else {
         return not_found("No widgets folder");
@@ -193,9 +228,9 @@ fn serve_widget(
             *kept = Renderer::new().ok();
         }
         let renderer = kept.as_mut().ok_or("Core Graphics is not available")?;
-        // The wallpaper behind glass comes with the desktop's glass (Phase W2).
         let sitting = Sitting {
             language: language.to_string(),
+            backdrop: behind,
             ..Default::default()
         };
         let picture = preview::draw(renderer, entry, &shown, scale, &sitting)?;
@@ -238,21 +273,55 @@ fn serve_font(family: &str) -> Response<Cow<'static, [u8]>> {
     }
 }
 
-/// The desktop picture macOS shows on the display `m` of the query (its display id).
-fn desktop_picture(monitor: &str) -> Option<PathBuf> {
+/// What display `monitor` shows under the widgets, and its size. Main thread only.
+fn desk_of(previews: &PreviewRegistry, monitor: &str) -> Option<Desk> {
     let mtm = MainThreadMarker::new()?;
-    let key = NSString::from_str("NSScreenNumber");
-    let screen = NSScreen::screens(mtm).iter().find(|screen| {
-        screen
-            .deviceDescription()
-            .objectForKey(&key)
-            .and_then(|value| value.downcast::<NSNumber>().ok())
-            .is_some_and(|number| number.as_u32().to_string() == monitor)
-    })?;
-    let url = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?;
-    url.isFileURL()
-        .then(|| url.path().map(|p| PathBuf::from(p.to_string())))
-        .flatten()
+    let data = previews.widgets_data.read().ok().and_then(|d| d.clone())?;
+    let display = scenery::displays(mtm)
+        .into_iter()
+        .find(|d| d.key == monitor)?;
+    let path = scenery::picture_of(&data.join(scenery::DIR), &display)?;
+    Some((path, display.pixels))
+}
+
+/// What is behind a widget, by the `at` of `query`: its left and top as shares of the display,
+/// and the share of the display's width a design unit is.
+fn behind_widget(desk: &Desk, query: Option<&str>) -> Option<Backdrop> {
+    let at = query?.split('&').find_map(|kv| kv.strip_prefix("at="))?;
+    let mut at = percent_decode(at)
+        .split(',')
+        .map(|v| v.parse::<f32>().ok())
+        .collect::<Vec<_>>()
+        .into_iter();
+    let (left, top, unit) = (at.next()??, at.next()??, at.next()??);
+    if ![left, top, unit].iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let (path, pixels) = desk;
+    let time = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let monitor = format!("{}x{}|{}", pixels.0, pixels.1, path.display());
+    let kept = SCENES.with_borrow(|scenes| {
+        scenes
+            .get(&monitor)
+            .filter(|(p, t, size, _)| p == path && *t == time && size == pixels)
+            .map(|(.., scene)| Arc::clone(scene))
+    });
+    let scene = match kept {
+        Some(scene) => scene,
+        None => {
+            let scene = Arc::new(scenery::load(path, pixels.0, pixels.1)?);
+            SCENES.with_borrow_mut(|scenes| {
+                scenes.insert(monitor, (path.clone(), time, *pixels, Arc::clone(&scene)));
+            });
+            scene
+        }
+    };
+    let (width, height) = (scene.width as f32, scene.height as f32);
+    Some(Backdrop {
+        at: [left * width, top * height],
+        scale: (unit * width).clamp(1e-3, 10.0),
+        scene,
+    })
 }
 
 /// The picture at `path`, at most 2560 pixels wide or high, as a JPEG. ImageIO first: it decodes a
@@ -288,9 +357,9 @@ fn monitor_of(query: Option<&str>) -> String {
 }
 
 /// What a display shows under the widgets, for the tab's picture of the desktop.
-fn serve_desk(query: Option<&str>) -> Response<Cow<'static, [u8]>> {
+fn serve_desk(previews: &PreviewRegistry, query: Option<&str>) -> Response<Cow<'static, [u8]>> {
     let monitor = monitor_of(query);
-    let picture = desktop_picture(&monitor);
+    let picture = desk_of(previews, &monitor).map(|(path, _)| path);
     desk_response(&monitor, picture)
 }
 

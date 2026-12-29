@@ -11,8 +11,11 @@
 //!   `settings.json` before the first still replaces it.
 //! - `setDesktopImageURL` changes the picture of the active Space of each display only.
 //! - The lock screen is not synced on macOS: `sync_windows_lockscreen` stays hidden.
+//! - While desktop widgets are on, every still is also copied to `widget-scenery/<display>.<ext>`
+//!   for their glass (`frame_widgets::macos::scenery`), with the setting on or off. A wallpaper
+//!   without a still (web, Live2D) gives its project's preview picture there instead.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -277,6 +280,45 @@ fn migrate_settings_in(backup_path: &Path, settings: &mut AppSettings) -> bool {
     changed
 }
 
+/// Whether a desktop widget is on, which wants stills for its glass.
+fn widgets_on(dir: &Path) -> bool {
+    let paths = frame_widgets::config::Paths::in_data_folder(dir);
+    let config: frame_widgets::config::Config = frame_widgets::config::load(&paths.config);
+    config.instances.iter().any(|i| i.enabled)
+}
+
+/// The preview picture of the wallpaper project at `path` (its folder, or the folder of its file).
+fn preview_picture(path: &Path) -> Option<PathBuf> {
+    let dir = if path.is_dir() { path } else { path.parent()? };
+    [
+        "preview.jpg",
+        "preview.png",
+        "preview.gif",
+        "preview.jpeg",
+        "preview.webp",
+    ]
+    .iter()
+    .map(|name| dir.join(name))
+    .find(|p| p.is_file())
+}
+
+/// Copies `still` to `<dir>/<display>.<ext>` through a temporary file, so the widgets never read
+/// half of it, and removes the display's still of another ending.
+fn give_widget_still(dir: &Path, display: &str, still: &Path, ext: &str) -> std::io::Result<()> {
+    let name = display_slug(display);
+    let part = dir.join(format!(".{name}.part"));
+    fs::copy(still, &part)?;
+    fs::rename(&part, dir.join(format!("{name}.{ext}")))?;
+    for entry in fs::read_dir(dir)?.flatten() {
+        let path = entry.path();
+        let same = path.file_stem().and_then(|s| s.to_str()) == Some(name.as_str());
+        if same && lower_ext(&path) != ext {
+            let _ = fs::remove_file(&path);
+        }
+    }
+    Ok(())
+}
+
 fn display_slug(key: &str) -> String {
     key.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
@@ -304,6 +346,10 @@ struct CaptureJob {
     generation: u64,
     key: String,
     plan: StillPlan,
+    /// The project's preview picture, for the widgets when the plan gives no still.
+    preview: Option<PathBuf>,
+    /// Whether the still becomes the desktop picture, or is for the widgets only.
+    desktop: bool,
     size: (u32, u32),
     worker_exe: PathBuf,
     we_assets: Option<PathBuf>,
@@ -314,6 +360,7 @@ struct CaptureDone {
     generation: u64,
     key: String,
     still: PathBuf,
+    desktop: bool,
 }
 
 /// Which stills are still wanted: the newest generation per display key, and a floor below
@@ -375,7 +422,16 @@ fn capture(job: &CaptureJob, dir: &Path) -> Result<Option<PathBuf>, String> {
         }
     };
     match &job.plan {
-        StillPlan::Skip => Ok(None),
+        StillPlan::Skip => match &job.preview {
+            Some(src) => {
+                let dest = out("png");
+                image::open(src)
+                    .and_then(|img| img.save(&dest))
+                    .map_err(|e| format!("could not convert `{}`: {e}", src.display()))?;
+                Ok(Some(dest))
+            }
+            None => Ok(None),
+        },
         StillPlan::Copy(src) => {
             let dest = out(&lower_ext(src));
             fs::copy(src, &dest).map_err(|e| format!("could not copy `{}`: {e}", src.display()))?;
@@ -447,6 +503,8 @@ fn worker_loop(
                     generation: job.generation,
                     key: job.key,
                     still,
+                    // A preview picture is no still of the wallpaper: the desktop keeps its own.
+                    desktop: job.desktop && !matches!(job.plan, StillPlan::Skip),
                 });
             }
             Ok(None) => {}
@@ -463,6 +521,23 @@ pub struct StaticWallpaperSyncer {
     generations: Arc<Mutex<Generations>>,
     dir: PathBuf,
     restore_pending: Cell<bool>,
+    /// The wallpaper last asked for on each display, made into a still for the widgets once they
+    /// are turned on.
+    running: RefCell<BTreeMap<String, Running>>,
+    /// Whether a widget was on when last looked at, and when that was.
+    widgets_were_on: Cell<bool>,
+    widgets_looked: Cell<Option<Instant>>,
+}
+
+/// A wallpaper that runs, as `schedule_apply` was given it.
+#[derive(Clone)]
+struct Running {
+    path: PathBuf,
+    worker_exe: PathBuf,
+    we_assets: Option<PathBuf>,
+    high_perf: bool,
+    /// Whether its still became the desktop picture.
+    desktop: bool,
 }
 
 impl StaticWallpaperSyncer {
@@ -488,6 +563,9 @@ impl StaticWallpaperSyncer {
             generations,
             dir,
             restore_pending: Cell::new(true),
+            running: RefCell::default(),
+            widgets_were_on: Cell::new(false),
+            widgets_looked: Cell::new(None),
         };
         if let Some(mtm) = MainThreadMarker::new() {
             syncer.restore_now(mtm);
@@ -514,17 +592,37 @@ impl StaticWallpaperSyncer {
         settings: &AppSettings,
         _update_lockscreen: bool,
     ) {
-        if !settings.sync_windows_wallpaper {
-            return;
-        }
-        let Some(mtm) = MainThreadMarker::new() else {
-            tracing::warn!("desktop picture sync was asked for off the main thread");
-            return;
-        };
         let key = match monitor_key.trim() {
             "" => "default".to_string(),
             k => k.to_string(),
         };
+        let running = Running {
+            path: wallpaper_path,
+            worker_exe,
+            we_assets: settings.we_assets_override.clone(),
+            high_perf: settings.high_perf_gpu,
+            desktop: settings.sync_windows_wallpaper,
+        };
+        {
+            let mut known = self.running.borrow_mut();
+            if key == "default" {
+                known.clear();
+            }
+            known.insert(key.clone(), running.clone());
+        }
+        if !running.desktop && !widgets_on(&self.dir) {
+            return;
+        }
+        self.make_still(&key, &running);
+    }
+
+    /// Asks the still thread for a still of `running` on display `key`.
+    fn make_still(&self, key: &str, running: &Running) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            tracing::warn!("desktop picture sync was asked for off the main thread");
+            return;
+        };
+        let key = key.to_string();
         let Some(size) = native::screens(mtm)
             .into_iter()
             .filter(|s| key == "default" || s.id == key)
@@ -540,15 +638,48 @@ impl StaticWallpaperSyncer {
             }
             g.latest.insert(key.clone(), generation);
         }
+        let plan = still_plan(&running.path);
+        let preview = (plan == StillPlan::Skip)
+            .then(|| preview_picture(&running.path))
+            .flatten();
         let _ = self.jobs.send(CaptureJob {
             generation,
             key,
-            plan: still_plan(&wallpaper_path),
+            plan,
+            preview,
+            desktop: running.desktop,
             size,
-            worker_exe,
-            we_assets: settings.we_assets_override.clone(),
-            high_perf: settings.high_perf_gpu,
+            worker_exe: running.worker_exe.clone(),
+            we_assets: running.we_assets.clone(),
+            high_perf: running.high_perf,
         });
+    }
+
+    /// Makes stills of the running wallpapers once a widget is turned on, looked at every few
+    /// seconds.
+    fn follow_widgets(&self) {
+        if self
+            .widgets_looked
+            .get()
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(2))
+        {
+            return;
+        }
+        self.widgets_looked.set(Some(Instant::now()));
+        let on = widgets_on(&self.dir);
+        let turned_on = on && !self.widgets_were_on.replace(on);
+        if !turned_on {
+            return;
+        }
+        let known: Vec<(String, Running)> = self
+            .running
+            .borrow()
+            .iter()
+            .map(|(k, r)| (k.clone(), r.clone()))
+            .collect();
+        for (key, running) in known {
+            self.make_still(&key, &running);
+        }
     }
 
     /// Gives back the user's own desktop pictures and drops stills still being made.
@@ -571,6 +702,7 @@ impl StaticWallpaperSyncer {
         if self.restore_pending.get() {
             self.restore_now(mtm);
         }
+        self.follow_widgets();
         while let Ok(done) = self.done.try_recv() {
             let current = self
                 .generations
@@ -578,9 +710,30 @@ impl StaticWallpaperSyncer {
                 .map(|g| g.is_current(&done.key, done.generation))
                 .unwrap_or(true);
             if current {
+                self.give_widgets(mtm, &done);
+            }
+            if current && done.desktop {
                 self.apply_still(mtm, &done);
             } else {
                 let _ = fs::remove_file(&done.still);
+            }
+        }
+    }
+
+    /// Copies a still to the widgets' folder, under the id of each display it is for.
+    fn give_widgets(&self, mtm: MainThreadMarker, done: &CaptureDone) {
+        let dir = self.dir.join(frame_widgets::macos::scenery::DIR);
+        if let Err(err) = fs::create_dir_all(&dir) {
+            tracing::warn!("no pictures for the widgets' glass: {err}");
+            return;
+        }
+        let ext = lower_ext(&done.still);
+        for screen in native::screens(mtm)
+            .into_iter()
+            .filter(|s| done.key == "default" || s.id == done.key)
+        {
+            if let Err(err) = give_widget_still(&dir, &screen.id, &done.still, &ext) {
+                tracing::warn!("no picture for the widgets' glass on {}: {err}", screen.id);
             }
         }
     }
@@ -621,6 +774,10 @@ impl StaticWallpaperSyncer {
 
     fn restore_now(&self, mtm: MainThreadMarker) {
         self.restore_pending.set(false);
+        // The user's own pictures are back: later stills are for the widgets only.
+        for running in self.running.borrow_mut().values_mut() {
+            running.desktop = false;
+        }
         let floor = self.next_generation.fetch_add(1, Ordering::AcqRel) + 1;
         if let Ok(mut g) = self.generations.lock() {
             g.floor = floor;
@@ -975,6 +1132,8 @@ mod tests {
             generation: 9,
             key: "default".into(),
             plan: StillPlan::Copy(src),
+            preview: None,
+            desktop: true,
             size: (10, 10),
             worker_exe: PathBuf::new(),
             we_assets: None,
@@ -985,6 +1144,51 @@ mod tests {
         assert_eq!(still, still_dir.join("still_default_9.png"));
         remove_stills(&still_dir, &[]);
         assert!(!still.exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_wallpaper_without_a_still_gives_the_widgets_its_preview() {
+        let dir = temp_dir("preview");
+        let project = dir.join("web");
+        fs::create_dir_all(&project).unwrap();
+        let preview = project.join("preview.png");
+        image::RgbaImage::from_pixel(4, 2, image::Rgba([10, 200, 30, 255]))
+            .save(&preview)
+            .unwrap();
+        assert_eq!(preview_picture(&project), Some(preview.clone()));
+        assert_eq!(
+            preview_picture(&project.join("index.html")),
+            Some(preview.clone())
+        );
+        let job = CaptureJob {
+            generation: 3,
+            key: "7".into(),
+            plan: StillPlan::Skip,
+            preview: Some(preview),
+            desktop: true,
+            size: (10, 10),
+            worker_exe: PathBuf::new(),
+            we_assets: None,
+            high_perf: false,
+        };
+        let still_dir = dir.join(STILL_DIR);
+        let still = capture(&job, &still_dir).unwrap().unwrap();
+        assert_eq!(still, still_dir.join("still_7_3.png"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_widget_still_replaces_the_one_of_another_ending() {
+        let dir = temp_dir("widget-still");
+        let still = dir.join("still_7_1.jpg");
+        fs::write(&still, b"jpg").unwrap();
+        fs::write(dir.join("7.png"), b"old").unwrap();
+        give_widget_still(&dir, "7", &still, "jpg").unwrap();
+        assert_eq!(fs::read(dir.join("7.jpg")).unwrap(), b"jpg");
+        assert!(!dir.join("7.png").exists());
+        assert!(!dir.join(".7.part").exists());
+        assert!(still.exists());
         fs::remove_dir_all(dir).unwrap();
     }
 }
