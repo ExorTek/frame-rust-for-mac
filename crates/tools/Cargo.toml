@@ -31,7 +31,7 @@ rustix = { version = "1.1.6", default-features = false, features = ["process", "
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
 
 [target."cfg(windows)".dependencies]
-frame-widgets = { version = "3.6.0", path = "../widgets" }
+frame-widgets = { version = "3.7.0", path = "../widgets" }
 image = { version = "0.25.10", default-features = false, features = ["webp", "png"] }
 
 [build-dependencies]

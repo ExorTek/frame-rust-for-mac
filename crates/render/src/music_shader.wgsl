@@ -1,5 +1,5 @@
 struct MusicUniforms {
-    custom: vec4<f32>, // enabled, unused, brightness, opacity
+    custom: vec4<f32>, // enabled, overlay_mode, brightness, opacity
     res_time_fade: vec4<f32>,   // vw, vh, time_sec, bg_fade
     art_rect: vec4<f32>,        // x, y, size, radius
     prog_rect: vec4<f32>,       // x, y, width, height
@@ -16,6 +16,7 @@ struct MusicUniforms {
     spectrum_l: array<vec4<f32>, 16>,
     spectrum_r: array<vec4<f32>, 16>,
     peaks: array<vec4<f32>, 16>,
+    shade: vec4<f32>,           // center and half size of the words, over a scene
 };
 
 @group(0) @binding(8) var t_custom: texture_2d<f32>;
@@ -338,6 +339,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let repeat_on = u.flags_d.z > 1.5;
     let hovered_btn = u.flags_d.w;
 
+    let overlay_mode = u.custom.y > 0.5;
     let base_c = u.color_base.rgb;
     let avg_lum = u.color_base.w;
     let mid_c = u.color_mid.rgb;
@@ -345,61 +347,75 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let hi_c = u.color_highlight.rgb;
     let is_playing_raw = u.color_accent.w;
 
-    // 1. Living Spatial Cover-Art Spread Backdrop (preserves top/bottom/side album hues!)
-    var col = draw_liquid_mesh(in.uv, time_sec, base_c, mid_c, acc_c, hi_c, motion_active);
-    if (backdrop_mode < 0.5) {
-        let zoom = 0.88 - 0.02 * sin(time_sec * 0.14) * motion_active;
-        let bg_uv_base = (in.uv - vec2<f32>(0.5)) * zoom + vec2<f32>(0.5);
-        let b_prev = select(col, textureSample(t_bg_prev, s_lin, cover_uv(bg_uv_base, view_aspect, art_aspect_prev)).rgb, has_art_prev);
-        let b_curr = select(col, textureSample(t_bg_curr, s_lin, cover_uv(bg_uv_base, view_aspect, art_aspect_curr)).rgb, has_art_curr);
-        let art_spread = boost_saturation(mix(b_prev, b_curr, bg_fade), 1.42);
-        // Keep the actual spatial cover colors dominant instead of muddying into one tone.
-        col = mix(col, art_spread, 0.84);
+    // Keep the scene already in the render target when Music is an overlay.
+    var stage = vec4<f32>(0.0);
+    if (!overlay_mode) {
+        // 1. Living Spatial Cover-Art Spread Backdrop (preserves top/bottom/side album hues!)
+        var col = draw_liquid_mesh(in.uv, time_sec, base_c, mid_c, acc_c, hi_c, motion_active);
+        if (backdrop_mode < 0.5) {
+            let zoom = 0.88 - 0.02 * sin(time_sec * 0.14) * motion_active;
+            let bg_uv_base = (in.uv - vec2<f32>(0.5)) * zoom + vec2<f32>(0.5);
+            let b_prev = select(col, textureSample(t_bg_prev, s_lin, cover_uv(bg_uv_base, view_aspect, art_aspect_prev)).rgb, has_art_prev);
+            let b_curr = select(col, textureSample(t_bg_curr, s_lin, cover_uv(bg_uv_base, view_aspect, art_aspect_curr)).rgb, has_art_curr);
+            let art_spread = boost_saturation(mix(b_prev, b_curr, bg_fade), 1.42);
+            // Keep the actual spatial cover colors dominant instead of muddying into one tone.
+            col = mix(col, art_spread, 0.84);
 
-        // Directional spatial glow bleeding directly outward from the cover edges
-        // (e.g. purple/blue top bleeds upward, fiery orange bottom bleeds downward).
-        if (u.art_rect.z > 8.0) {
-            let art_c = u.art_rect.xy + vec2<f32>(u.art_rect.z * 0.5);
-            let rel_px = (px - art_c) / max(u.art_rect.z * 1.15, 1.0);
-            let bleed_uv = clamp(rel_px * 0.44 + vec2<f32>(0.5), vec2<f32>(0.05), vec2<f32>(0.95));
-            let e_prev = select(col, textureSample(t_bg_prev, s_lin, bleed_uv).rgb, has_art_prev);
-            let e_curr = select(col, textureSample(t_bg_curr, s_lin, bleed_uv).rgb, has_art_curr);
-            let edge_col = boost_saturation(mix(e_prev, e_curr, bg_fade), 1.50);
-            let d_spread = length((in.uv - art_c / max(res, vec2<f32>(1.0))) * vec2<f32>(view_aspect, 1.0));
-            let spread_mask = exp(-d_spread * d_spread * 2.2);
-            col += edge_col * spread_mask * (0.28 + 0.08 * sub_bass * play_ease);
+            // Directional spatial glow bleeding directly outward from the cover edges
+            // (e.g. purple/blue top bleeds upward, fiery orange bottom bleeds downward).
+            if (u.art_rect.z > 8.0) {
+                let art_c = u.art_rect.xy + vec2<f32>(u.art_rect.z * 0.5);
+                let rel_px = (px - art_c) / max(u.art_rect.z * 1.15, 1.0);
+                let bleed_uv = clamp(rel_px * 0.44 + vec2<f32>(0.5), vec2<f32>(0.05), vec2<f32>(0.95));
+                let e_prev = select(col, textureSample(t_bg_prev, s_lin, bleed_uv).rgb, has_art_prev);
+                let e_curr = select(col, textureSample(t_bg_curr, s_lin, bleed_uv).rgb, has_art_curr);
+                let edge_col = boost_saturation(mix(e_prev, e_curr, bg_fade), 1.50);
+                let d_spread = length((in.uv - art_c / max(res, vec2<f32>(1.0))) * vec2<f32>(view_aspect, 1.0));
+                let spread_mask = exp(-d_spread * d_spread * 2.2);
+                col += edge_col * spread_mask * (0.28 + 0.08 * sub_bass * play_ease);
+            }
+        } else if (backdrop_mode >= 1.5) {
+            let halo_c = vec2<f32>(0.34, 0.45);
+            let d_h = length((in.uv - halo_c) * vec2<f32>(view_aspect, 1.0));
+            col = vec3<f32>(0.028, 0.032, 0.044) + acc_c * exp(-d_h * d_h * 3.4) * 0.18;
         }
-    } else if (backdrop_mode >= 1.5) {
-        let halo_c = vec2<f32>(0.34, 0.45);
-        let d_h = length((in.uv - halo_c) * vec2<f32>(view_aspect, 1.0));
-        col = vec3<f32>(0.028, 0.032, 0.044) + acc_c * exp(-d_h * d_h * 3.4) * 0.18;
+
+        // Velvety dark scrim that keeps distinct cover hues vivid while preserving crisp white text.
+        if (backdrop_mode < 1.5) {
+            let bg_lum = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let adaptive_scrim = smoothstep(0.28, 0.80, max(avg_lum, bg_lum)) * 0.44;
+            let vign = smoothstep(1.38, 0.16, length((in.uv - vec2<f32>(0.5)) * vec2<f32>(1.06, 0.96)));
+            col = col * (0.28 + 0.46 * vign) * (1.0 - adaptive_scrim);
+            // Very subtle readability tint behind the text/controls column without flattening hues.
+            let band_y = (in.uv.y - 0.48) / 0.34;
+            let stage_band = exp(-(band_y * band_y));
+            col *= 1.0 - 0.14 * stage_band;
+            col = max(col, vec3<f32>(0.020, 0.022, 0.032));
+        }
+
+        if (u.custom.x > 0.5) {
+            let size = vec2<f32>(textureDimensions(t_custom, 0));
+            let uv = cover_uv(in.uv, view_aspect, size.x / size.y);
+            let bg = textureSampleLevel(t_custom, s_lin, uv, 0.0);
+            col = mix(col, bg.rgb * u.custom.z, bg.a * u.custom.w);
+        }
+
+        // Subtle tileable 128x128 monochrome film grain (~2.2% opacity) eliminates 8-bit banding.
+        let grain_uv = px / 128.0;
+        let grain = textureSample(t_grain, s_grain, grain_uv).r - 0.5;
+        stage = vec4<f32>(col + vec3<f32>(grain * 0.022), 1.0);
     }
 
-    // Velvety dark scrim that keeps distinct cover hues vivid while preserving crisp white text.
-    if (backdrop_mode < 1.5) {
-        let bg_lum = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
-        let adaptive_scrim = smoothstep(0.28, 0.80, max(avg_lum, bg_lum)) * 0.44;
-        let vign = smoothstep(1.38, 0.16, length((in.uv - vec2<f32>(0.5)) * vec2<f32>(1.06, 0.96)));
-        col = col * (0.28 + 0.46 * vign) * (1.0 - adaptive_scrim);
-        // Very subtle readability tint behind the text/controls column without flattening hues.
-        let band_y = (in.uv.y - 0.48) / 0.34;
-        let stage_band = exp(-(band_y * band_y));
-        col *= 1.0 - 0.14 * stage_band;
-        col = max(col, vec3<f32>(0.020, 0.022, 0.032));
+    // A scene may be bright behind the words: a soft shade without an edge keeps them readable.
+    if (overlay_mode && u.shade.z > 0.0) {
+        let soft = u.shade.w * 1.5;
+        let d = sd_round_box(px - u.shade.xy, u.shade.zw, u.shade.w * 0.5);
+        let k = clamp(1.0 - max(d, 0.0) / soft, 0.0, 1.0);
+        stage = vec4<f32>(0.0, 0.0, 0.0, k * k * (3.0 - 2.0 * k) * 0.46);
     }
 
-    if (u.custom.x > 0.5) {
-        let size = vec2<f32>(textureDimensions(t_custom, 0));
-        let uv = cover_uv(in.uv, view_aspect, size.x / size.y);
-        let bg = textureSampleLevel(t_custom, s_lin, uv, 0.0);
-        col = mix(col, bg.rgb * u.custom.z, bg.a * u.custom.w);
-    }
-
-    // Subtle tileable 128x128 monochrome film grain (~2.2% opacity) eliminates 8-bit banding.
-    let grain_uv = px / 128.0;
-    let grain = textureSample(t_grain, s_grain, grain_uv).r - 0.5;
-    col += vec3<f32>(grain * 0.022);
-
+    // Mixing towards opaque colours accumulates premultiplied RGBA. Additive glows
+    // contribute light without covering the scene, so their alpha is zero.
     // 2. Album Art Card (ambient halo + sub-bass micro-pulse + 1.04->1.00 settle + specular rim)
     if (show_art && u.art_rect.z > 8.0) {
         let settle = 1.0 + (1.0 - art_fade) * 0.04;
@@ -414,11 +430,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let d_halo = sd_round_box(px - center, half_sz, rad);
         let halo_a = (0.20 + sub_bass * 0.10 * play_ease) * (0.65 + 0.35 * play_ease);
         let halo_glow = exp(-max(d_halo, 0.0) / max(sz * 0.28, 1.0)) * halo_a;
-        col += acc_c * halo_glow;
+        stage += vec4<f32>(acc_c, 0.0) * halo_glow;
 
         // Tight physical contact shadow underneath the cover.
         let d_shadow = sd_round_box(px - (center + vec2<f32>(0.0, sz * 0.048)), half_sz, rad);
-        col *= 1.0 - smoothstep(sz * 0.11, -2.0, d_shadow) * 0.58;
+        stage = mix(stage, vec4<f32>(0.0, 0.0, 0.0, 1.0), smoothstep(sz * 0.11, -2.0, d_shadow) * 0.58);
 
         if (d_halo < 2.0) {
             let local_uv = clamp((px - (center - half_sz)) / sz, vec2<f32>(0.0), vec2<f32>(1.0));
@@ -431,7 +447,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let rim_band = smoothstep(1.5, 0.0, abs(d_halo + 0.6));
             let dir_grad = clamp(1.15 - (local_uv.x * 0.55 + local_uv.y * 0.55), 0.12, 1.0);
             card = mix(card, vec3<f32>(1.0), rim_band * dir_grad * 0.42);
-            col = mix(col, card, smoothstep(1.0, -0.7, d_halo));
+            stage = mix(stage, vec4<f32>(card, 1.0), smoothstep(1.0, -0.7, d_halo));
         }
     }
 
@@ -441,7 +457,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let pw = u.prog_rect.z;
         let pc = u.prog_rect.xy + vec2<f32>(pw * 0.5, ph * 0.5);
         let d_track = sd_round_box(px - pc, vec2<f32>(pw * 0.5, ph * 0.5), ph * 0.5);
-        col = mix(col, vec3<f32>(1.0), smoothstep(0.8, -0.6, d_track) * 0.22);
+        stage = mix(stage, vec4<f32>(1.0), smoothstep(0.8, -0.6, d_track) * 0.22);
 
         let fill_w = max(ph, pw * prog_val);
         let fc = u.prog_rect.xy + vec2<f32>(fill_w * 0.5, ph * 0.5);
@@ -449,12 +465,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let prog_t = clamp((px.x - u.prog_rect.x) / max(fill_w, 1.0), 0.0, 1.0);
         let pearl_start = mix(vec3<f32>(0.88, 0.90, 0.95), acc_c, 0.30);
         let fill_col = mix(pearl_start, vec3<f32>(0.98, 0.99, 1.0), prog_t);
-        col = mix(col, fill_col, smoothstep(0.8, -0.6, d_fill) * (0.78 + 0.20 * play_ease));
+        stage = mix(stage, vec4<f32>(fill_col, 1.0), smoothstep(0.8, -0.6, d_fill) * (0.78 + 0.20 * play_ease));
 
         let knob_p = u.prog_rect.xy + vec2<f32>(clamp(pw * prog_val, ph * 0.5, pw - ph * 0.5), ph * 0.5);
         let d_knob = length(px - knob_p);
-        col += vec3<f32>(0.96, 0.97, 1.0) * exp(-d_knob * 0.22) * 0.30 * play_ease;
-        col = mix(col, vec3<f32>(1.0), smoothstep(ph * 1.1, ph * 0.62, d_knob) * (0.72 + 0.28 * play_ease));
+        stage += vec4<f32>(0.96, 0.97, 1.0, 0.0) * exp(-d_knob * 0.22) * 0.30 * play_ease;
+        stage = mix(stage, vec4<f32>(1.0), smoothstep(ph * 1.1, ph * 0.62, d_knob) * (0.72 + 0.28 * play_ease));
     }
 
     // 4. Minimalist Desktop Transport Controls (Prev / Play-Pause / Next / Repeat)
@@ -467,10 +483,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let b_play = draw_control_button(px, vec2<f32>(cx, cy), rad * 1.12, 1, select(0.0, 1.0, abs(hovered_btn - 1.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_next = draw_control_button(px, vec2<f32>(cx + gap, cy), rad * 0.90, 2, select(0.0, 1.0, abs(hovered_btn - 2.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_rep  = draw_control_button(px, vec2<f32>(cx + gap * 2.0, cy), rad * 0.90, 3, select(0.0, 1.0, abs(hovered_btn - 3.0) < 0.25), is_playing_raw, select(0.0, 1.0, repeat_on), acc_c);
-        col = mix(col, b_prev.rgb, b_prev.a);
-        col = mix(col, b_play.rgb, b_play.a);
-        col = mix(col, b_next.rgb, b_next.a);
-        col = mix(col, b_rep.rgb, b_rep.a);
+        stage = mix(stage, vec4<f32>(b_prev.rgb, 1.0), b_prev.a);
+        stage = mix(stage, vec4<f32>(b_play.rgb, 1.0), b_play.a);
+        stage = mix(stage, vec4<f32>(b_next.rgb, 1.0), b_next.a);
+        stage = mix(stage, vec4<f32>(b_rep.rgb, 1.0), b_rep.a);
     }
 
     // 5. Peak-Craft Audio Visualizer (pearlescent frosted-white core + gentle tinted glow — never muddy!)
@@ -512,16 +528,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                     let db = sd_round_box(px - bc, vec2<f32>(half_r, bar_h * 0.5), half_r);
                     // Clean subtle bloom pass (never muddy).
                     let bloom = exp(-max(db, 0.0) * 0.22) * amp * 0.16;
-                    col += glow_tint * bloom;
+                    stage += vec4<f32>(glow_tint, 0.0) * bloom;
                     let vgrad = clamp((base_y - px.y) / max(bar_h, 1.0), 0.0, 1.0);
-                    col = mix(col, mix(grad_col * 0.84, tip_col, vgrad), smoothstep(0.9, -0.6, db) * (0.48 + 0.48 * amp));
+                    stage = mix(stage, vec4<f32>(mix(grad_col * 0.84, tip_col, vgrad), 1.0), smoothstep(0.9, -0.6, db) * (0.48 + 0.48 * amp));
 
                     // Crisp 2.4px peak-hold micro-dot.
                     if (peak_v > amp + 0.06) {
                         let py_dot = base_y - (peak_v * vh * 0.72 + 6.0);
                         let dd = length(px - vec2<f32>(center_x, py_dot));
-                        col += tip_col * exp(-dd * 0.42) * 0.18 * play_ease;
-                        col = mix(col, vec3<f32>(1.0), smoothstep(2.4, 0.9, dd) * 0.92 * play_ease);
+                        stage += vec4<f32>(tip_col, 0.0) * exp(-dd * 0.42) * 0.18 * play_ease;
+                        stage = mix(stage, vec4<f32>(1.0), smoothstep(2.4, 0.9, dd) * 0.92 * play_ease);
                     }
 
                     // Soft low-opacity reflection below baseline.
@@ -529,26 +545,26 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                     let rc = vec2<f32>(center_x, base_y + 4.0 + ref_h * 0.5);
                     let dr = sd_round_box(px - rc, vec2<f32>(half_r, ref_h * 0.5), half_r);
                     let fade_r = clamp(1.0 - (px.y - base_y - 4.0) / max(ref_h, 1.0), 0.0, 1.0);
-                    col = mix(col, grad_col, smoothstep(0.9, -0.6, dr) * fade_r * 0.16 * (0.4 + 0.6 * amp));
+                    stage = mix(stage, vec4<f32>(grad_col, 1.0), smoothstep(0.9, -0.6, dr) * fade_r * 0.16 * (0.4 + 0.6 * amp));
                 } else {
                     // Center Pulse / Mirror Capsules + hairline spine + dual peak dots.
                     let cy = u.viz_rect.y + vh * 0.50;
                     let bar_h = max(bar_w * 0.55, amp * vh * 0.84);
                     let db = sd_round_box(px - vec2<f32>(center_x, cy), vec2<f32>(half_r, bar_h * 0.5), half_r);
                     let bloom = exp(-max(db, 0.0) * 0.22) * amp * 0.16;
-                    col += glow_tint * bloom;
+                    stage += vec4<f32>(glow_tint, 0.0) * bloom;
                     let dist_from_mid = clamp(abs(px.y - cy) / max(bar_h * 0.5, 1.0), 0.0, 1.0);
-                    col = mix(col, mix(grad_col * 0.86, tip_col, dist_from_mid), smoothstep(0.9, -0.6, db) * (0.46 + 0.50 * amp));
+                    stage = mix(stage, vec4<f32>(mix(grad_col * 0.86, tip_col, dist_from_mid), 1.0), smoothstep(0.9, -0.6, db) * (0.46 + 0.50 * amp));
 
                     if (peak_v > amp + 0.06) {
                         let off_p = peak_v * vh * 0.42 + 6.0;
                         let dt = length(px - vec2<f32>(center_x, cy - off_p));
                         let db_dot = length(px - vec2<f32>(center_x, cy + off_p));
                         let dm = min(dt, db_dot);
-                        col = mix(col, vec3<f32>(1.0), smoothstep(2.3, 0.85, dm) * 0.88 * play_ease);
+                        stage = mix(stage, vec4<f32>(1.0), smoothstep(2.3, 0.85, dm) * 0.88 * play_ease);
                     }
                     let spine = smoothstep(1.0, 0.0, abs(px.y - cy)) * smoothstep(0.0, 0.05, rel.x) * smoothstep(1.0, 0.95, rel.x);
-                    col += vec3<f32>(1.0) * spine * 0.16;
+                    stage += vec4<f32>(1.0, 1.0, 1.0, 0.0) * spine * 0.16;
                 }
             } else {
                 // Silk Ribbon: lush 3-layer translucent aurora waveforms with vertical fill gradients.
@@ -581,34 +597,36 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 let f1_mask = smoothstep(-1.0, 2.0, px.y - y1) * smoothstep(-1.0, 2.0, cy - px.y);
                 let f1_grad = pow(clamp((px.y - y1) / max(cy - y1, 1.0), 0.0, 1.0), 0.75);
                 let f1_col = mix(tip_col, mix(acc_c, cool_pearl, 0.45), f1_grad);
-                col = mix(col, f1_col, f1_mask * (1.0 - f1_grad * 0.78) * (0.26 + 0.20 * a1));
+                let f1_alpha = f1_mask * (1.0 - f1_grad * 0.78) * (0.26 + 0.20 * a1);
+                stage = mix(stage, vec4<f32>(f1_col, 1.0), f1_alpha);
 
                 let f2_mask = smoothstep(-1.0, 2.0, y2 - px.y) * smoothstep(-1.0, 2.0, px.y - cy);
                 let f2_grad = pow(clamp((y2 - px.y) / max(y2 - cy, 1.0), 0.0, 1.0), 0.75);
                 let f2_col = mix(warm_pearl, mix(mid_c, cool_pearl, 0.65), f2_grad);
-                col = mix(col, f2_col, f2_mask * (1.0 - f2_grad * 0.78) * (0.24 + 0.18 * a2));
+                let f2_alpha = f2_mask * (1.0 - f2_grad * 0.78) * (0.24 + 0.18 * a2);
+                stage = mix(stage, vec4<f32>(f2_col, 1.0), f2_alpha);
 
                 let f3_mask = smoothstep(-1.0, 2.0, px.y - y3) * smoothstep(-1.0, 2.0, cy - px.y);
-                col = mix(col, cool_pearl, f3_mask * 0.12 * a3);
+                stage = mix(stage, vec4<f32>(cool_pearl, 1.0), f3_mask * 0.12 * a3);
 
                 // Luminous multi-layer crests with clean, restrained glow halos.
                 let d1 = abs(px.y - y1);
                 let d2 = abs(px.y - y2);
                 let d3 = abs(px.y - y3);
-                col += glow_tint * exp(-d1 * 0.18) * (0.14 + 0.26 * a1);
-                col += cool_pearl * exp(-d2 * 0.18) * (0.11 + 0.22 * a2);
-                col += warm_pearl * exp(-d3 * 0.22) * (0.08 + 0.16 * a3);
+                stage += vec4<f32>(glow_tint, 0.0) * exp(-d1 * 0.18) * (0.14 + 0.26 * a1);
+                stage += vec4<f32>(cool_pearl, 0.0) * exp(-d2 * 0.18) * (0.11 + 0.22 * a2);
+                stage += vec4<f32>(warm_pearl, 0.0) * exp(-d3 * 0.22) * (0.08 + 0.16 * a3);
 
-                col = mix(col, vec3<f32>(1.0), smoothstep(2.3, 0.5, d1) * (0.78 + 0.20 * a1));
-                col = mix(col, mix(cool_pearl, vec3<f32>(1.0), 0.55), smoothstep(2.1, 0.5, d2) * 0.84);
-                col = mix(col, mix(warm_pearl, vec3<f32>(1.0), 0.35), smoothstep(1.8, 0.45, d3) * 0.62);
+                stage = mix(stage, vec4<f32>(1.0), smoothstep(2.3, 0.5, d1) * (0.78 + 0.20 * a1));
+                stage = mix(stage, vec4<f32>(mix(cool_pearl, vec3<f32>(1.0), 0.55), 1.0), smoothstep(2.1, 0.5, d2) * 0.84);
+                stage = mix(stage, vec4<f32>(mix(warm_pearl, vec3<f32>(1.0), 0.35), 1.0), smoothstep(1.8, 0.45, d3) * 0.62);
 
                 // Delicate center spine fading softly toward the outer edges.
                 let baseline = smoothstep(1.1, 0.0, abs(px.y - cy)) * env;
-                col += vec3<f32>(1.0) * baseline * (0.18 + 0.12 * sub_bass * play_ease);
+                stage += vec4<f32>(1.0, 1.0, 1.0, 0.0) * baseline * (0.18 + 0.12 * sub_bass * play_ease);
             }
         }
     }
 
-    return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    return clamp(stage, vec4<f32>(0.0), vec4<f32>(1.0));
 }

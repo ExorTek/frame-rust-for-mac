@@ -53,6 +53,15 @@ impl WidgetHost {
         config
     }
 
+    /// Whether there ever was a widget: these files are written with the first one, and stay when
+    /// it is removed.
+    pub(super) fn ever_used(&self) -> bool {
+        let paths = &self.paths;
+        [&paths.config, &paths.places, &paths.layouts]
+            .into_iter()
+            .any(|file| file.exists())
+    }
+
     fn running(&mut self) -> bool {
         match &mut self.child {
             Some(child) => matches!(child.try_wait(), Ok(None)),

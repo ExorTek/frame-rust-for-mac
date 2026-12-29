@@ -531,6 +531,12 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             let mut music_args = Vec::new();
             music_args.push("--fps".into());
             music_args.push(fps.to_string());
+            for flag in ["--music-background-wallpaper", "--we-assets", "--config"] {
+                if let Some(value) = parse_str_flag(flag_args, flag) {
+                    music_args.push(flag.into());
+                    music_args.push(value.to_string());
+                }
+            }
             if explicit_mon.is_none()
                 && !has_flag(flag_args, "--span")
                 && settings.display_mode != "span"

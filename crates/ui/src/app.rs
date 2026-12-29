@@ -663,6 +663,7 @@ fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
         0x000a => "es",
         0x0001 => "ar",
         0x0029 => "fa",
+        0x000c => "fr",
         0x0019 => "ru",
         _ => "en",
     }
@@ -689,6 +690,7 @@ fn language_from_locale(var: impl Fn(&str) -> Option<String>) -> &'static str {
             Some("zh") => return "zh-CN",
             Some("tr") => return "tr",
             Some("fa") => return "fa",
+            Some("fr") => return "fr",
             Some("ru") => return "ru",
             Some("en" | "C" | "POSIX") => return "en",
             _ => {}
@@ -1597,7 +1599,7 @@ impl UiApp {
                 let minutes = self.settings.hide_desktop_icons_minutes;
                 let after =
                     (minutes > 0).then(|| Duration::from_secs(u64::from(minutes.min(1440)) * 60));
-                if self.icons.tick(after) {
+                if self.icons.tick(after, self.settings.hide_taskbar_when_idle) {
                     timeout_ms.min(100)
                 } else {
                     timeout_ms
@@ -2112,6 +2114,7 @@ impl UiApp {
             app_version: crate::updater::current_mac_version(),
             we_installed: self.we_installed,
             is_portable_install: is_portable_install(),
+            widgets_hint: self.points_out_widgets(),
             catalog: list_free_catalog(&installed_ids),
             update_info: self.latest_update.clone(),
             toast,
@@ -2123,6 +2126,27 @@ impl UiApp {
         #[cfg(target_os = "linux")]
         if let Some(setup) = &self.setup {
             session.push_setup(setup.notice());
+        }
+    }
+
+    /// Whether to point out the Widgets tab. Only while the version that brought attention to it is
+    /// the current one, once, and not to someone who has had widgets.
+    fn points_out_widgets(&self) -> bool {
+        #[cfg(windows)]
+        {
+            is_widgets_release(CURRENT_VERSION)
+                && !self.settings.widgets_tab_seen
+                && !self.widgets.ever_used()
+        }
+        #[cfg(target_os = "macos")]
+        {
+            is_mac_widgets_release(crate::updater::CURRENT_VERSION)
+                && !self.settings.widgets_tab_seen
+                && !self.widgets.ever_used()
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            false
         }
     }
 
@@ -2231,6 +2255,7 @@ impl UiApp {
                     "es" => "es",
                     "ar" => "ar",
                     "fa" => "fa",
+                    "fr" => "fr",
                     "ru" => "ru",
                     _ => "en",
                 }
@@ -2717,6 +2742,59 @@ impl UiApp {
                 };
                 self.push_state_to_ui(toast);
             }
+            UiRequest::PlayPlaylist {
+                id,
+                favorites,
+                monitor,
+                interval_minutes,
+            } => {
+                if id.is_none() {
+                    self.settings.playlist_favorites_only = favorites;
+                }
+                let per_monitor = self
+                    .settings
+                    .display_mode
+                    .eq_ignore_ascii_case("per_monitor");
+                match monitor.filter(|_| per_monitor) {
+                    Some(display) => {
+                        self.settings.set_monitor_playlist(
+                            display.clone(),
+                            frame_scene::MonitorPlaylistConfig {
+                                playlist_id: Some(
+                                    id.unwrap_or_else(|| MONITOR_PLAYLIST_ALL.to_string()),
+                                ),
+                                interval_minutes: Some(interval_minutes.min(1440)),
+                            },
+                        );
+                        self.play_on(display);
+                    }
+                    None => {
+                        // On all displays: none keeps a list or a time of its own.
+                        self.settings.monitor_playlists.clear();
+                        self.set_playlist_interval(interval_minutes);
+                        self.show_playlist(id);
+                    }
+                }
+            }
+            UiRequest::WidgetsTabSeen => {
+                if !std::mem::replace(&mut self.settings.widgets_tab_seen, true) {
+                    self.save_settings();
+                }
+            }
+            UiRequest::SaveDayPlaylists { enabled, times } => {
+                let day = &mut self.settings.day_playlists;
+                day.enabled = enabled;
+                day.times = times;
+                if !enabled {
+                    // Switched on again, the time it is then counts at once.
+                    day.applied.clear();
+                }
+                self.settings.sanitize();
+                self.save_settings();
+                // Look at the clock now, not only after the usual wait.
+                self.rotation_check = Instant::now();
+                self.push_state_to_ui(None);
+            }
             UiRequest::SaveOledCare {
                 enabled,
                 max_minutes,
@@ -3073,6 +3151,9 @@ impl UiApp {
                 single_decode_clone,
                 close_to_tray,
                 hide_desktop_icons_minutes,
+                hide_taskbar_when_idle,
+                parallax_off,
+                sound_reaction_off,
                 start_with_windows,
                 allow_web_redirects,
                 allow_web_pointer_input,
@@ -3207,6 +3288,15 @@ impl UiApp {
                 }
                 if let Some(mins) = hide_desktop_icons_minutes {
                     self.settings.hide_desktop_icons_minutes = mins.min(1440);
+                }
+                if let Some(hide) = hide_taskbar_when_idle {
+                    self.settings.hide_taskbar_when_idle = hide;
+                }
+                if let Some(off) = parallax_off {
+                    self.settings.parallax_off = off;
+                }
+                if let Some(off) = sound_reaction_off {
+                    self.settings.sound_reaction_off = off;
                 }
                 if let Some(ct) = close_to_tray {
                     self.settings.close_to_tray = ct;
@@ -3646,6 +3736,7 @@ impl UiApp {
                         }));
                         return;
                     }
+                    music.background_wallpaper_path = None;
                     music.background_path = Some(path.to_string_lossy().into_owned());
                     self.handle_ipc(UiRequest::SaveMusicSettings {
                         music,
@@ -4349,6 +4440,11 @@ impl UiApp {
             return;
         };
         let shortcut = shortcut.clone();
+        match shortcut.playlist_id.as_deref() {
+            Some(frame_scene::SHORTCUT_PAUSE) => return self.handle_tray(TrayCommand::TogglePause),
+            Some(frame_scene::SHORTCUT_MUTE) => return self.handle_tray(TrayCommand::ToggleMute),
+            _ => {}
+        }
         // Cloned and spanned displays always show one wallpaper.
         let per_monitor = self
             .settings
@@ -4382,14 +4478,19 @@ impl UiApp {
                         interval_minutes,
                     },
                 );
-                self.save_settings();
-                self.restart_rotation(&display);
-                // One before the first, so that the list starts at its beginning.
-                self.playlist_cursors.insert(display.clone(), usize::MAX);
-                self.advance_playlist_for_targets(&[display], true);
-                self.push_state_to_ui(None);
+                self.play_on(display);
             }
         }
+    }
+
+    /// Shows the first wallpaper of the list that `display` was just given.
+    fn play_on(&mut self, display: String) {
+        self.save_settings();
+        self.restart_rotation(&display);
+        // One before the first, so that the list starts at its beginning.
+        self.playlist_cursors.insert(display.clone(), usize::MAX);
+        self.advance_playlist_for_targets(&[display], true);
+        self.push_state_to_ui(None);
     }
 
     fn sync_library_overrides(&mut self) {
@@ -4436,6 +4537,37 @@ impl UiApp {
         }
     }
 
+    /// Switches to the playlist of the time of day when its time has come (#318). Displays with a
+    /// playlist of their own keep it.
+    fn follow_time_of_day(&mut self) {
+        // Without the library there is nothing to show yet.
+        if !self.settings.day_playlists.enabled || self.library.is_empty() {
+            return;
+        }
+        let (day, minute) = local_day_and_minute();
+        let Some(id) = self.settings.day_playlists.take_due(day, minute) else {
+            return;
+        };
+        let favorites = id == frame_scene::PLAYLIST_FAVORITES;
+        let list = (!favorites && id != MONITOR_PLAYLIST_ALL).then_some(id);
+        let has_any = match list.as_deref() {
+            Some(id) => {
+                let source = EffectivePlaylistSource::Named(id);
+                !pool_indices_for_source(&self.library, &self.settings, source).is_empty()
+            }
+            None => !favorites || self.library.iter().any(|w| w.is_favorite),
+        };
+        // A stopped wallpaper stays stopped, and an empty list would only end the one that plays.
+        if self.settings.wallpapers_stopped || !has_any {
+            self.save_settings();
+            return;
+        }
+        if list.is_none() {
+            self.settings.playlist_favorites_only = favorites;
+        }
+        self.show_playlist(list);
+    }
+
     /// Moves the displays on whose own rotation interval has passed (#78).
     fn rotate_due_displays(&mut self) {
         let now = Instant::now();
@@ -4443,6 +4575,7 @@ impl UiApp {
             return;
         }
         self.rotation_check = now + ROTATION_CHECK_INTERVAL;
+        self.follow_time_of_day();
         let settings = &self.settings;
         // A stopped wallpaper must not come back when a playlist timer runs out.
         if settings.wallpapers_stopped {
@@ -4529,8 +4662,13 @@ impl UiApp {
     /// Removes a wallpaper that left the library from the assignments, favorites and playlists.
     fn forget_wallpaper(&mut self, norm: &str) {
         self.settings.favorites.retain(|k| k != norm);
-        for pl in &mut self.settings.playlists {
-            pl.items.retain(|k| k != norm);
+        let settings = &mut self.settings;
+        for list in settings
+            .playlists
+            .iter_mut()
+            .chain(&mut settings.library_folders)
+        {
+            list.items.retain(|k| k != norm);
         }
         self.unassign_wallpaper(norm);
     }
@@ -4604,9 +4742,15 @@ impl UiApp {
         self.advance_playlist_for_targets(&targets, false);
 
         let name = next
-            .and_then(|id| self.settings.playlists.iter().find(|p| p.id == id))
+            .and_then(|id| self.settings.wallpaper_list(&id))
             .map_or_else(
-                || self.tr_ui("settings.playlists.allWallpapers", "All Wallpapers"),
+                || {
+                    if self.settings.playlist_favorites_only {
+                        self.tr_ui("nav.favorites", "Favorites")
+                    } else {
+                        self.tr_ui("settings.playlists.allWallpapers", "All Wallpapers")
+                    }
+                },
                 |p| p.name.clone(),
             );
         self.push_state_to_ui(Some(UiToast {
@@ -4764,6 +4908,44 @@ fn is_importable_file(path: &std::path::Path) -> bool {
         )
 }
 
+/// The releases that point out the Widgets tab: 3.7.0 and its fixes.
+#[cfg(any(windows, test))]
+fn is_widgets_release(version: &str) -> bool {
+    version.starts_with("3.7.")
+}
+
+/// The macOS releases that point out the Widgets tab: the fork ships widgets in 3.8.0.
+#[cfg(any(target_os = "macos", test))]
+fn is_mac_widgets_release(version: &str) -> bool {
+    version.starts_with("3.8.")
+}
+
+/// The day, as [`frame_scene::day_number`] counts, and the minutes since midnight, local time.
+fn local_day_and_minute() -> (i64, u32) {
+    #[cfg(windows)]
+    {
+        // SAFETY: only fills the structure it returns.
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let day = frame_scene::day_number(t.wYear.into(), t.wMonth.into(), t.wDay.into());
+        (day, u32::from(t.wHour) * 60 + u32::from(t.wMinute))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(t) = gtk::glib::DateTime::now_local() else {
+            return (0, 0);
+        };
+        let day =
+            frame_scene::day_number(t.year().into(), t.month().into(), t.day_of_month().into());
+        (day, (t.hour() * 60 + t.minute()).unsigned_abs())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let t = frame_widgets::macos::sources::local_time();
+        let day = frame_scene::day_number(t.year.into(), t.month.into(), t.day.into());
+        (day, u32::from(t.hour) * 60 + u32::from(t.minute))
+    }
+}
+
 /// `true` once a whole rotation interval has passed (`0` minutes = rotation off).
 fn rotation_due(interval_mins: u32, since_choice: Duration) -> bool {
     interval_mins > 0 && since_choice >= Duration::from_secs(u64::from(interval_mins) * 60)
@@ -4822,12 +5004,12 @@ fn effective_monitor_playlist<'a>(
         if pid == MONITOR_PLAYLIST_ALL {
             return EffectivePlaylistSource::AllOrFavorites;
         }
-        if settings.playlists.iter().any(|p| p.id == pid) {
+        if settings.wallpaper_list(pid).is_some() {
             return EffectivePlaylistSource::Named(pid);
         }
     }
     if let Some(global_id) = settings.active_playlist_id.as_deref()
-        && settings.playlists.iter().any(|p| p.id == global_id)
+        && settings.wallpaper_list(global_id).is_some()
     {
         return EffectivePlaylistSource::Named(global_id);
     }
@@ -4845,6 +5027,17 @@ fn effective_monitor_interval_minutes(settings: &AppSettings, target: &str) -> u
         .unwrap_or(settings.playlist_interval_minutes)
 }
 
+/// Where the wallpapers of a list are in the library, in the order of the list, which the user can
+/// change.
+fn in_list_order<'a>(library: impl Iterator<Item = &'a str>, items: &[String]) -> Vec<usize> {
+    let places: std::collections::HashMap<&str, usize> =
+        library.enumerate().map(|(idx, key)| (key, idx)).collect();
+    items
+        .iter()
+        .filter_map(|key| places.get(key.as_str()).copied())
+        .collect()
+}
+
 fn pool_indices_for_source(
     library: &[UiWallpaperItem],
     settings: &AppSettings,
@@ -4853,15 +5046,10 @@ fn pool_indices_for_source(
     match source {
         EffectivePlaylistSource::Off => Vec::new(),
         EffectivePlaylistSource::Named(id) => {
-            let Some(pl) = settings.playlists.iter().find(|p| p.id == id) else {
+            let Some(list) = settings.wallpaper_list(id) else {
                 return Vec::new();
             };
-            let allowed: BTreeSet<&str> = pl.items.iter().map(String::as_str).collect();
-            library
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, w)| allowed.contains(w.norm_key.as_str()).then_some(idx))
-                .collect()
+            in_list_order(library.iter().map(|w| w.norm_key.as_str()), &list.items)
         }
         EffectivePlaylistSource::AllOrFavorites => library
             .iter()
@@ -5069,12 +5257,14 @@ mod tests {
         assert_eq!(of(&[("LANG", "tr_TR.UTF-8")]), "tr");
         assert_eq!(of(&[("LANG", "fa_IR.UTF-8")]), "fa");
         assert_eq!(of(&[("LANG", "ru_RU.UTF-8")]), "ru");
+        assert_eq!(of(&[("LANG", "fr_FR.UTF-8")]), "fr");
+        assert_eq!(of(&[("LANG", "fr_CH.UTF-8")]), "fr");
         assert_eq!(
             of(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "de:zh_CN")]),
             "zh-CN"
         );
         assert_eq!(of(&[("LC_ALL", "C"), ("LANGUAGE", "tr")]), "en");
-        assert_eq!(of(&[("LANG", "fr_FR.UTF-8")]), "en");
+        assert_eq!(of(&[("LANG", "it_IT.UTF-8")]), "en");
     }
 
     #[cfg(windows)]
@@ -5087,6 +5277,9 @@ mod tests {
         assert_eq!(language_from_windows_lang_id(0x240a), "es"); // Spanish (Colombia)
         assert_eq!(language_from_windows_lang_id(0x080a), "es"); // Spanish (Mexico)
         assert_eq!(language_from_windows_lang_id(0x0429), "fa"); // Persian (Iran)
+        assert_eq!(language_from_windows_lang_id(0x040c), "fr"); // French (France)
+        assert_eq!(language_from_windows_lang_id(0x100c), "fr"); // French (Switzerland)
+        assert_eq!(language_from_windows_lang_id(0x0c0c), "fr"); // French (Canada)
         assert_eq!(language_from_windows_lang_id(0x0419), "ru"); // Russian (Russia)
         assert_eq!(language_from_windows_lang_id(0x0409), "en"); // English (US)
         assert_eq!(language_from_windows_lang_id(0x0411), "en"); // Japanese
@@ -5373,6 +5566,38 @@ mod tests {
 
         // A display without a wallpaper is left alone.
         assert_eq!(displays(&settings("per_monitor", "default", &[D2])), [D2]);
+    }
+
+    #[test]
+    fn the_widgets_tab_is_pointed_out_in_3_7_only() {
+        let pointed_out =
+            ["3.6.0", "3.7.0", "3.7.1", "3.8.0", "3.70.0", "4.0.0"].map(is_widgets_release);
+        assert_eq!(pointed_out, [false, true, true, false, false, false]);
+    }
+
+    #[test]
+    fn the_widgets_tab_is_pointed_out_in_3_8_only_on_macos() {
+        let pointed_out =
+            ["3.7.0", "3.8.0", "3.8.1", "3.9.0", "3.80.0", "4.0.0"].map(is_mac_widgets_release);
+        assert_eq!(pointed_out, [false, true, true, false, false, false]);
+    }
+
+    #[test]
+    fn a_list_is_gone_through_in_its_own_order_also_when_it_is_a_folder() {
+        let items = ["c", "gone", "a"].map(String::from);
+        assert_eq!(in_list_order(["a", "b", "c"].into_iter(), &items), [2, 0]);
+
+        let mut s = settings("per_monitor", "default", &[D1]);
+        s.library_folders = vec![frame_scene::NamedPlaylist {
+            id: "folder".into(),
+            name: "Folder".into(),
+            items: items.to_vec(),
+        }];
+        s.active_playlist_id = Some("folder".into());
+        assert_eq!(
+            effective_monitor_playlist(&s, D1),
+            EffectivePlaylistSource::Named("folder")
+        );
     }
 
     #[test]

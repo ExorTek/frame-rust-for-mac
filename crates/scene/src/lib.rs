@@ -20,10 +20,11 @@ pub mod wallpaper_cache;
 pub mod youtube;
 
 pub use config::{
-    AppRule, AppRuleAction, AppSettings, MONITOR_PLAYLIST_ALL, MONITOR_PLAYLIST_OFF,
+    AppRule, AppRuleAction, AppSettings, DayPlaylists, MONITOR_PLAYLIST_ALL, MONITOR_PLAYLIST_OFF,
     MonitorPlaylistConfig, MonitorWallpaperAssignment, MusicWallpaperConfig, NamedPlaylist,
-    OledCare, SETTINGS_SCHEMA_VERSION, Shortcut, ShortcutKeys, WallpaperAudioOverride,
-    WallpaperDisplayOverride, normalize_wallpaper_key, parse_shortcut,
+    OledCare, PLAYLIST_FAVORITES, PlaylistTime, SETTINGS_SCHEMA_VERSION, SHORTCUT_MUTE,
+    SHORTCUT_PAUSE, Shortcut, ShortcutKeys, WallpaperAudioOverride, WallpaperDisplayOverride,
+    day_number, normalize_wallpaper_key, parse_shortcut,
 };
 pub use files::{
     MAX_ASSET_BYTES, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, read_file, read_text_file,

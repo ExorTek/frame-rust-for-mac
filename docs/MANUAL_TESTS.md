@@ -1123,6 +1123,37 @@ displays together" stay hidden; the Repeat button of the Music wallpaper does no
 - [ ] **Pause rules**: a covering window, the lock screen and Low Power Mode still pause.
 - [ ] **Updater**: Settings > Updates & About checks the fork's releases.
 
+## macOS upstream v3.7.0
+
+Sync of upstream v3.7.0 (`ae49381`, 39 commits) on branch `sync/upstream-v3.7.0`. Taken: the new
+playlists dialog, folders as playlists, playlists by time of day, the "Scenes follow the mouse" and
+"Wallpapers react to sound" switches, pause and mute as shortcut actions, French, web page fixes
+(clicks inside frames, videos that seek), particle and light-shaft fixes, the one-time Widgets tab
+hint. Left out: taskbar hiding, Music over a Wallpaper Engine scene (later), the Windows icon
+hit test, Linux packaging.
+
+### Checklist
+
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
+  Music wallpaper each start.
+- [ ] **Playlists**: create a playlist, add wallpapers, play it; a folder works as a playlist;
+  "Next wallpaper" and the change interval work.
+- [ ] **Time of day**: a playlist with times switches its wallpaper at the set minute.
+- [ ] **Parallax**: Settings > Display & Performance > "Scenes follow the mouse" off stops a
+  parallax scene from moving with the pointer; on again, it moves.
+- [ ] **Sound reaction**: Settings > Pause & Audio > "Wallpapers react to sound" off: an
+  audio-reactive scene and a web visualizer stand still and macOS shows no recording indicator;
+  on again, they react.
+- [ ] **Shortcuts**: a shortcut set to "Pause / Resume wallpaper" and one set to "Mute / Unmute"
+  work; no display picker shows for them.
+- [ ] **French**: Language > Français; the macOS screens (settings sections, Steam, Music,
+  updates, menu bar menu) are in French.
+- [ ] **Web**: a page with a video can seek; a click inside a frame of the page works.
+- [ ] **Widgets hint**: on a fresh profile with a 3.8.x build the Widgets tab glows once; after
+  opening it, it does not glow again.
+- [ ] **Music**: the background library list shows pictures only, no Wallpaper Engine scenes.
+- [ ] **Settings**: no taskbar card; saving settings keeps every value.
+
 ## macOS widgets W1
 
 Phase W1 on branch `feat/mac-widgets-w1` (stacked on `sync/upstream-v3.6.0`): the upstream desktop

@@ -10,6 +10,8 @@
       visualizerEnabled: true,
       visualizerStyle: "bars",
       backdropStyle: "blur",
+      backgroundPath: null,
+      backgroundWallpaperPath: null,
       showAlbumArt: true,
       showTrackInfo: true,
       showProgress: true,
@@ -137,16 +139,30 @@
 
   function renderLibrary(items) {
     const select = el("music-library");
-    const path = musicState.config.backgroundPath;
+    const path = musicState.config.backgroundWallpaperPath || musicState.config.backgroundPath;
     select.replaceChildren(new Option(t("music.builtInBackground", "Built-in background"), ""));
+    const pictures = document.createElement("optgroup");
+    pictures.label = t("music.libraryPictures", "Pictures from your library");
+    const scenes = document.createElement("optgroup");
+    scenes.label = t("music.liveWallpapers", "Wallpaper Engine scenes");
     for (const item of items || []) {
       const file = item.musicBackgroundFile || item.path;
       if (/\.(png|jpe?g|webp)$/i.test(file)) {
-        select.add(new Option(item.title, file));
+        pictures.appendChild(new Option(item.title, file));
+      } else if (item.musicBackgroundFile && file !== item.path && item.wallpaperType === "Scene"
+          // The macOS Music wallpaper cannot show a scene behind it yet.
+          && document.documentElement.dataset.platform !== "macos") {
+        const option = new Option(item.title, item.path);
+        option.dataset.musicKind = "wallpaper";
+        scenes.appendChild(option);
       }
     }
+    if (pictures.children.length) select.appendChild(pictures);
+    if (scenes.children.length) select.appendChild(scenes);
     if (path && !Array.from(select.options).some(o => o.value === path)) {
-      select.add(new Option(path.split(/[\\/]/).pop(), path));
+      const option = new Option(path.split(/[\\/]/).pop(), path);
+      if (musicState.config.backgroundWallpaperPath) option.dataset.musicKind = "wallpaper";
+      select.add(option);
     }
     select.value = path || "";
   }
@@ -161,7 +177,7 @@
   function renderMusicUi() {
     const c = musicState.config;
     el("music-custom").hidden = !c.backgroundPath;
-    el("music-library").value = c.backgroundPath || "";
+    el("music-library").value = c.backgroundWallpaperPath || c.backgroundPath || "";
     for (const [id, key] of Object.entries(adjustments)) {
       const slider = el("music-" + id);
       if (c[key] != null) slider.value = c[key];
@@ -169,7 +185,8 @@
     }
     renderPivot("music-source-pivot", "data-music-source", c.sourceFilter);
     renderPivot("music-viz-style-pivot", "data-music-viz-style", c.visualizerStyle);
-    renderPivot("music-backdrop-pivot", "data-music-backdrop", c.backdropStyle);
+    renderPivot("music-backdrop-pivot", "data-music-backdrop",
+      c.backgroundWallpaperPath || c.backgroundPath ? null : c.backdropStyle);
 
     const vizChk = el("music-viz-enabled");
     const artChk = el("music-show-art");
@@ -256,8 +273,10 @@
       if (!btn) return;
       const next = btn.getAttribute(attrName);
       if (!next) return;
-      if (field === "backdropStyle" && musicState.config.backgroundPath) {
+      if (field === "backdropStyle" &&
+          (musicState.config.backgroundPath || musicState.config.backgroundWallpaperPath)) {
         musicState.config.backgroundPath = null;
+        musicState.config.backgroundWallpaperPath = null;
       } else if (musicState.config[field] === next) return;
       musicState.config[field] = next;
       saveMusicSettings();
@@ -269,7 +288,14 @@
       post({ cmd: "pickMusicBackground", music: { ...musicState.config } });
     });
     el("music-library").addEventListener("change", event => {
-      musicState.config.backgroundPath = event.target.value || null;
+      const option = event.target.selectedOptions[0];
+      if (option && option.dataset.musicKind === "wallpaper") {
+        musicState.config.backgroundWallpaperPath = event.target.value || null;
+        musicState.config.backgroundPath = null;
+      } else {
+        musicState.config.backgroundPath = event.target.value || null;
+        musicState.config.backgroundWallpaperPath = null;
+      }
       saveMusicSettings();
     });
     for (const [id, key] of Object.entries(adjustments)) {

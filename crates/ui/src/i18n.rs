@@ -1,5 +1,5 @@
 //! Tiny hand-rolled runtime lookup for embedded UI translation catalogs (`zh-CN`, `tr`, `es`, `ar`,
-//! `fa`, and `ru`).
+//! `fa`, `fr`, and `ru`).
 //!
 //! English remains the default and fallback language: [`tr`] only reads an embedded JSON catalog
 //! when the selected language matches one of the bundled translations, and callers always supply
@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use crate::protocol::{AR_JSON, ES_JSON, FA_JSON, RU_JSON, TR_JSON, ZH_CN_JSON};
+use crate::protocol::{AR_JSON, ES_JSON, FA_JSON, FR_JSON, RU_JSON, TR_JSON, ZH_CN_JSON};
 
 fn zh_cn_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
@@ -46,6 +46,11 @@ fn fa_catalog() -> &'static HashMap<String, String> {
     CATALOG.get_or_init(|| serde_json::from_str(FA_JSON).unwrap_or_default())
 }
 
+fn fr_catalog() -> &'static HashMap<String, String> {
+    static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
+    CATALOG.get_or_init(|| serde_json::from_str(FR_JSON).unwrap_or_default())
+}
+
 fn ru_catalog() -> &'static HashMap<String, String> {
     static CATALOG: OnceLock<HashMap<String, String>> = OnceLock::new();
     CATALOG.get_or_init(|| serde_json::from_str(RU_JSON).unwrap_or_default())
@@ -64,6 +69,7 @@ pub fn tr(language: &str, key: &str) -> Option<&'static str> {
         "es" => es_catalog().get(key).map(String::as_str),
         "ar" => ar_catalog().get(key).map(String::as_str),
         "fa" => fa_catalog().get(key).map(String::as_str),
+        "fr" => fr_catalog().get(key).map(String::as_str),
         "ru" => ru_catalog().get(key).map(String::as_str),
         _ => None,
     }
@@ -76,6 +82,7 @@ fn linux_text(language: &str, key: &str) -> Option<&'static str> {
         "zh-CN" => zh_cn_catalog(),
         "tr" => tr_catalog(),
         "fa" => fa_catalog(),
+        "fr" => fr_catalog(),
         "ru" => ru_catalog(),
         _ => {
             return match key {
@@ -149,6 +156,40 @@ mod tests {
                 placeholders(text),
                 "{key}"
             );
+        }
+    }
+
+    #[test]
+    fn french_catalog_has_every_key_and_placeholder() {
+        fn placeholders(text: &str) -> std::collections::BTreeSet<&str> {
+            text.split('{')
+                .skip(1)
+                .filter_map(|rest| rest.split_once('}').map(|(name, _)| name))
+                .collect()
+        }
+        assert_eq!(tr("fr", "tray.exit"), Some("Quitter"));
+        assert_eq!(tr_or("fr", "missing.key", "Fallback"), "Fallback");
+        assert_eq!(
+            tr_fmt(
+                "fr",
+                "tray.tooltipPaused",
+                "fallback",
+                &[("title", "Aurora")]
+            ),
+            "frame-rust — Aurora (En pause)"
+        );
+        // Persian is the catalog that has every key.
+        for (key, text) in fa_catalog() {
+            let french = fr_catalog().get(key).map(String::as_str);
+            assert!(french.is_some(), "missing French key: {key}");
+            assert_eq!(
+                placeholders(french.unwrap_or_default()),
+                placeholders(text),
+                "{key}"
+            );
+        }
+        for key in fr_catalog().keys() {
+            assert!(fa_catalog().contains_key(key), "unknown French key: {key}");
         }
     }
 
@@ -325,6 +366,7 @@ mod tests {
             ("es", es_catalog()),
             ("ar", ar_catalog()),
             ("fa", fa_catalog()),
+            ("fr", fr_catalog()),
             ("ru", ru_catalog()),
         ] {
             assert!(

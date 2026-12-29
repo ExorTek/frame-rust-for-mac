@@ -1010,7 +1010,7 @@ fn linux_video_backend_label(backend: MpvRenderBackend) -> &'static str {
 }
 
 #[cfg(any(windows, target_os = "linux"))]
-/// `frame-tools icon-guard --pid <ui> --marker <file>`: shows the desktop icons again if the app
+/// `frame-tools icon-guard --pid <ui> --marker <file>`: shows what was hidden again if the app
 /// that hid them exits while its marker file is still there (#113).
 #[cfg(windows)]
 fn cmd_icon_guard(args: &[String]) -> Result<(), String> {
@@ -1021,10 +1021,7 @@ fn cmd_icon_guard(args: &[String]) -> Result<(), String> {
         .map(Path::new)
         .ok_or_else(|| "missing --marker for `icon-guard`".to_string())?;
     frame_desktop_host::icons::wait_for_process_exit(pid);
-    if marker.exists() {
-        frame_desktop_host::icons::set_desktop_icons_visible(true);
-        let _ = std::fs::remove_file(marker);
-    }
+    frame_desktop_host::icons::undo_marker(marker);
     Ok(())
 }
 
@@ -2065,6 +2062,9 @@ fn print_help() {
              --seconds N               Auto-exit after N seconds\n    \
              --we-assets <path>        Override Steam WE assets directory\n    \
              --synthetic               Use synthetic 24H2 host window\n  \
+           run-music [options]         Run the native Now Playing wallpaper\n    \
+             --music-background-wallpaper <dir>\n    \
+                                       Use a Wallpaper Engine scene behind Music\n  \
            run-web <path> [options]    Run Phase 3 WebView2 web wallpaper (WE folder or .html)\n    \
              --fps N                   Target FPS reported via applyGeneralProperties (default: 60)\n    \
              --devtools                Enable WebView2 DevTools\n    \
@@ -2272,7 +2272,7 @@ fn print_help() {
           run-color [--fps N] [--seconds N] [--monitor NAME] [--no-pause]
           run-scene <scene-dir-or-pkg> [--fps N] [--seconds N] [--monitor NAME] [--we-assets <path>] [--no-pause] [--high-perf] [--mute] [--volume 0..100]
           run-live2d <model3-or-dir> [--fps N] [--seconds N] [--monitor NAME] [--high-perf] [--no-pause] [--no-tray]
-          run-music [--source all|spotify|apple_music] [--fps N] [--seconds N] [--monitor NAME] [--no-visualizer] [--viz-style bars|mirror|wave] [--backdrop blur|gradient|minimal] [--exclude-browsers]
+          run-music [--source all|spotify|apple_music] [--fps N] [--seconds N] [--monitor NAME] [--no-visualizer] [--viz-style bars|mirror|wave] [--backdrop blur|gradient|minimal] [--exclude-browsers] [--music-background-wallpaper SCENE_DIR]
           run-video <video-gif-image-or-project-dir> [--seconds N] [--monitor NAME] [--scale fill|fit|stretch|center] [--backend software] [--unmute] [--volume 0..100] [--no-pause]
           run-stream <stream-project-dir> [--monitor NAME] [--unmute] [--seconds N] (needs yt-dlp)
           run-web <web-dir-or-html> [--fps N] [--seconds N] [--monitor NAME] [--no-pause] [--interactive|--no-interactive]

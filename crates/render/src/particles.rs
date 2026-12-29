@@ -1129,7 +1129,8 @@ pub struct ParticleLayer {
     /// Scale of the object in the last frame, for `world_space`.
     object_scale: Cell<f32>,
     camera_z: f32,
-    color_override: Option<[f32; 3]>,
+    /// Color of the particles born from now on, in place of the preset's.
+    color_override: Cell<Option<[f32; 3]>>,
     /// Optional `USERCOLORBLEND` two-color palette `(color1, color2)` from `mat_pass.usershadervalues`.
     user_color_blend: Option<([f32; 3], [f32; 3])>,
     seq_multiplier: f32,
@@ -1781,7 +1782,7 @@ impl ParticleLayer {
             world_space: (def_flags & 1) != 0,
             object_scale: Cell::new(1.0),
             camera_z,
-            color_override: ov.color_override,
+            color_override: Cell::new(ov.color_override),
             user_color_blend,
             seq_multiplier: def.sequencemultiplier.unwrap_or(1.0).max(0.01),
             random_frame: def
@@ -1972,7 +1973,7 @@ impl ParticleLayer {
             world_space: self.world_space,
             object_scale: self.object_scale.clone(),
             camera_z: self.camera_z,
-            color_override: self.color_override,
+            color_override: Cell::new(self.color_override.get()),
             user_color_blend: self.user_color_blend,
             seq_multiplier: self.seq_multiplier,
             random_frame: self.random_frame,
@@ -2045,6 +2046,14 @@ impl ParticleLayer {
         self.custom_shader.is_some()
             || self.resolved_cps.iter().any(|&(_, lock, _)| lock)
             || self.children.iter().any(|c| c.layer.uses_cursor())
+    }
+
+    /// Sets the color of the particles born from now on (a scripted `instanceoverride.colorn`).
+    pub fn set_color_override(&self, color: [f32; 3]) {
+        self.color_override.set(Some(color));
+        for child in &self.children {
+            child.layer.set_color_override(color);
+        }
     }
 
     /// Returns the number of live instances ready to draw (including attached static children).
@@ -2658,7 +2667,8 @@ impl ParticleLayer {
                     "movement" => {
                         let grav = op.get_vec3("gravity").unwrap_or([0.0; 3]);
                         let drag = op.get_f32("drag").unwrap_or(0.0).max(0.0);
-                        let damp = (1.0 - drag * motion_dt).clamp(0.0, 1.0);
+                        // The speed override makes a particle slow, not its drag weak.
+                        let damp = (1.0 - drag * dt).clamp(0.0, 1.0);
                         #[allow(clippy::needless_range_loop)]
                         // Move, then slow down: the other way round, a particle with drag
                         // stopped earlier the longer the step was.
@@ -2761,13 +2771,11 @@ impl ParticleLayer {
                         }
                     }
                     "turbulence" => {
-                        let speed = op.get_f32("speedmin").unwrap_or(50.0);
-                        let scale = op.get_f32("scale").unwrap_or(0.01);
-                        let ts = op.get_f32("timescale").unwrap_or(1.0);
-                        let nx = (p.pos[1] * scale + sim_time * ts + p.seed * 13.7).sin();
-                        let ny = (p.pos[0] * scale - sim_time * ts + p.seed * 7.3).cos();
-                        p.vel[0] += nx * speed * motion_dt;
-                        p.vel[1] += ny * speed * motion_dt;
+                        let push = turbulence_push(op, p.pos, p.seed, sim_time);
+                        // Not `motion_dt`: moving applies the speed override already, and twice
+                        // it left slow particles going the way they were born.
+                        p.vel[0] += push[0] * dt;
+                        p.vel[1] += push[1] * dt;
                     }
                     "vortex" | "vortex_v2" => {
                         let cp_id = op.get_f32("controlpoint").unwrap_or(0.0).max(0.0) as u32;
@@ -3115,7 +3123,7 @@ impl ParticleLayer {
             }
         }
 
-        if let Some(ov_c) = self.color_override {
+        if let Some(ov_c) = self.color_override.get() {
             // Preserve the preset's relative brightness (e.g. dimmed `magic_charge_rays` at ~0.55)
             // while replacing the hue with `instanceoverride.colorn`.
             let base_peak = color[0].max(color[1]).max(color[2]).clamp(0.0, 1.0);
@@ -3220,6 +3228,24 @@ fn keep_distance(pos: &mut [f32; 3], center: [f32; 3], distance: f32) {
 fn velocity_turn(time: f32, phase: f32) -> f32 {
     let t = time + phase;
     ((t * 5.2).sin() * 0.85 + (t * 8.9 + 1.3).sin() * 0.15) * std::f32::consts::FRAC_PI_2
+}
+
+/// Push of a `turbulence` operator. Each particle has its own speed between `speedmin` and
+/// `speedmax` and its own place in the noise, up to `phasemax`; `mask` picks the axes.
+fn turbulence_push(op: &ParticleOperator, pos: [f32; 3], seed: f32, time: f32) -> [f32; 2] {
+    let slowest = op.get_f32("speedmin").unwrap_or(50.0);
+    let fastest = op.get_f32("speedmax").unwrap_or(slowest).max(slowest);
+    let speed = slowest + (fastest - slowest) * (seed * 91.7).fract().abs();
+    let scale = op.get_f32("scale").unwrap_or(0.01);
+    let first = op.get_f32("phasemin").unwrap_or(0.0);
+    let last = op.get_f32("phasemax").unwrap_or(first);
+    let phase = first + (last - first) * (seed * 37.3).fract().abs();
+    let t = time * op.get_f32("timescale").unwrap_or(1.0) + phase;
+    let mask = op.get_vec3("mask").unwrap_or([1.0; 3]);
+    [
+        (pos[1] * scale + t + seed * 13.7).sin() * speed * mask[0],
+        (pos[0] * scale - t + seed * 7.3).cos() * speed * mask[1],
+    ]
 }
 
 /// How many times its size a `spritetrail` particle is long, as Wallpaper Engine's shader has it.
@@ -3656,6 +3682,21 @@ mod tests {
             .fold((0.0f32, 0.0f32), |(l, h), &t| (l.min(t), h.max(t)));
         assert!(low < -1.2 && high > 1.2, "{low} {high}");
         assert!(low >= -std::f32::consts::FRAC_PI_2 && high <= std::f32::consts::FRAC_PI_2);
+    }
+
+    #[test]
+    fn turbulence_keeps_to_its_mask_and_gives_each_particle_its_own_push() {
+        let entry: ParticleEntry = serde_json::from_str(
+            r#"{"name":"turbulence","mask":"1 0 0","phasemax":800,"speedmin":100,"speedmax":250}"#,
+        )
+        .unwrap();
+        let op = ParticleOperator::new(&entry);
+        let pushes: Vec<[f32; 2]> = (0..200)
+            .map(|i| turbulence_push(&op, [0.0; 3], i as f32 / 200.0, 1.0))
+            .collect();
+        assert!(pushes.iter().all(|p| p[1] == 0.0 && p[0].abs() <= 250.0));
+        // Both ways, and some faster than `speedmin`.
+        assert!(pushes.iter().any(|p| p[0] > 150.0) && pushes.iter().any(|p| p[0] < -150.0));
     }
 
     #[test]

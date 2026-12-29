@@ -518,6 +518,27 @@ pub fn build_preload_shim_js_with_options(
   }});
 
   // The element under the cursor, as a real click would find it (also inside open shadow roots).
+  // What is under a point, looked up inside the page's own frames too, which count from their own
+  // corner. `x` and `y` are given back in the coordinates of the frame that holds `el`.
+  function __hitAt(x, y) {{
+    let el = __elementAt(x, y);
+    let view = window;
+    try {{
+      while (el.tagName === "IFRAME" && el.contentDocument) {{
+        const box = el.getBoundingClientRect();
+        const inX = x - box.left - el.clientLeft;
+        const inY = y - box.top - el.clientTop;
+        const inner = el.contentDocument.elementFromPoint(inX, inY);
+        if (!inner) break;
+        view = el.contentWindow;
+        x = inX;
+        y = inY;
+        el = inner;
+      }}
+    }} catch (_) {{}}
+    return {{ el: el, view: view, x: x, y: y }};
+  }}
+
   function __elementAt(x, y) {{
     let el = document.elementFromPoint(x, y);
     while (el && el.shadowRoot) {{
@@ -719,9 +740,13 @@ pub fn build_preload_shim_js_with_options(
       }}));
     }},
     dispatchMouseButton: function(physX, physY, isDown) {{
-      const clientX = physX / __nativeDpr;
-      const clientY = physY / __nativeDpr;
-      const hit = __elementAt(clientX, clientY);
+      const found = __hitAt(physX / __nativeDpr, physY / __nativeDpr);
+      const clientX = found.x;
+      const clientY = found.y;
+      const hit = found.el;
+      // A frame has event types of its own.
+      const PointerEvent = found.view.PointerEvent;
+      const MouseEvent = found.view.MouseEvent;
       const pressed = state.pressTarget && state.pressTarget.isConnected ? state.pressTarget : null;
       const target = isDown ? hit : (pressed || hit);
       if (isDown) {{
@@ -796,6 +821,29 @@ pub fn build_preload_shim_js_with_options(
       window.ipc.postMessage(JSON.stringify({{ type: "crossOriginIframe" }}));
     }}
   }}
+
+  // Pages measure their pictures as soon as they are ready. Wallpaper Engine reads them straight from
+  // the disk, so by then their size is known; here a large one is still on its way, and a scroll
+  // painting took itself for empty and stood still (#248). "Ready" waits for the sizes, not for long.
+  window.addEventListener("DOMContentLoaded", function(event) {{
+    if (!event.isTrusted || event.target !== document) return;
+    const unknown = Array.prototype.filter.call(document.images, function(img) {{
+      return !img.complete && !img.naturalWidth && img.loading !== "lazy"
+        && img.src.indexOf(location.origin + "/") === 0;
+    }});
+    if (!unknown.length) return;
+    event.stopImmediatePropagation();
+    const until = performance.now() + 2000;
+    (function check() {{
+      if (performance.now() < until && unknown.some(function(img) {{
+        return !img.complete && !img.naturalWidth;
+      }})) {{
+        setTimeout(check, 8);
+        return;
+      }}
+      document.dispatchEvent(new Event("DOMContentLoaded", {{ bubbles: true }}));
+    }})();
+  }}, true);
 
   // Notify host once the document finishes parsing so Rust knows the bridge is live.
   document.addEventListener("DOMContentLoaded", function() {{
@@ -1029,6 +1077,9 @@ mod tests {
         assert!(shim.contains("crossOriginIframe"));
         // Events must reach what is under the cursor, not whatever registered a listener last.
         assert!(shim.contains("elementFromPoint"));
+        // Also inside the frames of the page, and "ready" waits for the size of its pictures.
+        assert!(shim.contains("contentDocument.elementFromPoint"));
+        assert!(shim.contains("naturalWidth"));
 
         let samples = [0.25f32; 128];
         let audio_js = build_audio_dispatch_js(&samples);
