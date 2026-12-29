@@ -528,8 +528,11 @@ impl WallpaperSupervisor {
                 });
             }
         }
+        // On macOS the stills also show behind the desktop widgets' glass, setting or not.
         if !self.hold_static_sync
-            && (settings.sync_windows_wallpaper || settings.sync_windows_lockscreen)
+            && (settings.sync_windows_wallpaper
+                || settings.sync_windows_lockscreen
+                || cfg!(target_os = "macos"))
         {
             let update_lockscreen =
                 key == "default" || self.workers.len() == 1 || is_primary_monitor_key(&key);
@@ -736,8 +739,11 @@ impl WallpaperSupervisor {
                 });
             }
         }
+        // On macOS the stills also show behind the desktop widgets' glass, setting or not.
         if !self.hold_static_sync
-            && (settings.sync_windows_wallpaper || settings.sync_windows_lockscreen)
+            && (settings.sync_windows_wallpaper
+                || settings.sync_windows_lockscreen
+                || cfg!(target_os = "macos"))
         {
             let update_lockscreen =
                 key == "default" || self.workers.len() == 1 || is_primary_monitor_key(&key);

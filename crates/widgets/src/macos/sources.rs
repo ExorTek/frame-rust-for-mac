@@ -615,7 +615,7 @@ fn dict_bool(dict: &CFDictionary, key: &str) -> Option<bool> {
     unsafe { (CFGetTypeID(raw) == CFBooleanGetTypeID()).then(|| CFBooleanGetValue(raw)) }
 }
 
-fn dict_number(dict: &CFDictionary, key: &str) -> Option<f64> {
+pub(super) fn dict_number(dict: &CFDictionary, key: &str) -> Option<f64> {
     let raw = dict_value(dict, key);
     if raw.is_null() {
         return None;
@@ -770,6 +770,7 @@ pub struct Sources {
     pub weather: Weather,
     last_second: Option<Instant>,
     last_disk: Option<Instant>,
+    last_gpu: Option<Instant>,
     heard: Option<Instant>,
     /// Loudness left and right, as shown.
     needles: [f32; 2],
@@ -789,6 +790,7 @@ impl Default for Sources {
             weather: Weather::default(),
             last_second: None,
             last_disk: None,
+            last_gpu: None,
             heard: None,
             needles: [0.0; 2],
             user_name: String::new(),
@@ -841,6 +843,7 @@ impl Sources {
         // A newly asked source is read at once.
         self.last_second = None;
         self.last_disk = None;
+        self.last_gpu = None;
     }
 
     /// Whether bars are moving with sound, which wants drawing many times a second. In silence
@@ -975,6 +978,17 @@ impl Sources {
 
     fn read_system(&mut self, values: &mut Values, now: Instant) {
         let needs = |group: &str| self.needed.contains(group);
+        // Every other second, as on Windows.
+        if needs("gpu")
+            && self
+                .last_gpu
+                .is_none_or(|at| now - at >= Duration::from_millis(1900))
+        {
+            self.last_gpu = Some(now);
+            if let Some(load) = super::gpu::load() {
+                values.sample("gpu.usage", load);
+            }
+        }
         if needs("cpu")
             && let Some((busy, total)) = processor_times()
         {
@@ -1130,5 +1144,45 @@ mod tests {
             assert!(!names(language).days[0].is_ascii(), "{language}");
         }
         assert!(!user_language().is_empty());
+    }
+
+    /// Reads the live sources for a while and prints what they give: run by hand with a player
+    /// playing and sound coming out, `cargo test -p frame-widgets live_sources -- --ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore = "needs a player, sound and the network"]
+    fn live_sources() {
+        let mut sources = Sources::default();
+        let paths: BTreeSet<String> = ["media.title", "audio.level", "gpu.usage", "weather.city"]
+            .iter()
+            .map(|p| (*p).to_string())
+            .collect();
+        sources.require(&paths);
+        let mut values = Values::default();
+        let city = "Istanbul";
+        let mut loudest = 0.0f64;
+        for second in 0..12 {
+            for _ in 0..10 {
+                sources.read(&mut values);
+                if let Some(Value::Number(level)) = values.get("audio.level") {
+                    loudest = loudest.max(level);
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let text = |key: &str| format!("{:?}", values.get(key));
+            println!(
+                "{second:>2}s media: {} / {} playing {} at {} of {} | sound {} (loudest {loudest}) | gpu {}",
+                text("media.title"),
+                text("media.artist"),
+                text("media.playing"),
+                text("media.position"),
+                text("media.duration"),
+                text("audio.level"),
+                text("gpu.usage"),
+            );
+            if let Some(reading) = sources.weather.reading(city, sources.language()) {
+                println!("    weather {city}: {reading:?}");
+            }
+        }
     }
 }
