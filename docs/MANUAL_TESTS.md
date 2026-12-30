@@ -1386,3 +1386,37 @@ the Shuffle button.
   scene moves; snow or rain with perspective fills the screen (#358).
 - [ ] **Music**: with nothing playing, the Music wallpaper's disc and bars stand still; no Shuffle
   button shows.
+
+## macOS v3.8.0
+
+Fork release `3.8.0` on branch `chore/release-3.8.0`, based on upstream v3.8.0 (`0ec4b24`). New
+since 3.7.0: desktop widgets on macOS (W1 to W4), "Pause while an app is in use", "Pause all
+displays together", sound rules and Repeat on macOS, the upstream v3.6.0 to v3.8.0 syncs ("With
+Sound" filter, volume and mute on a running wallpaper, vi, pt-BR and zh-TW), and the removal of
+all Windows and Linux code (ADR 0009). The detailed checks are in the sections above; this list
+covers the release itself.
+
+### Checklist
+
+- [ ] **Release assets**: the `v3.8.0` release holds `frame-rust-macos-universal.dmg`,
+  `frame-rust-v3.8.0-macos-arm64.dmg` (same SHA-256), `frame-rust-v3.8.0-macos-x86_64.dmg` and
+  `SHA256SUMS-macos.txt`; `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` passes and
+  `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac` passes.
+  Its notes start with "What's Changed".
+- [ ] **Universal**: in the mounted DMG,
+  `lipo -archs "Frame Rust.app/Contents/MacOS/frame-rust"` prints `x86_64 arm64`, and the same for
+  `Contents/Helpers/frame-tools`, `Contents/Frameworks/libmpv.2.dylib` and
+  `Contents/Frameworks/libframe_mediaremote.dylib`; `codesign --verify --deep --strict` passes.
+- [ ] **Updater from v3.7.0**: the installed `v3.7.0` offers `v3.8.0`, its notes show the
+  "What's Changed" list, **Download & Open** opens the DMG and quits; after copying, Settings >
+  Updates & About shows `3.8.0`.
+- [ ] **Settings kept**: settings saved by `v3.7.0` (open at login, match desktop picture) load
+  unchanged in `v3.8.0`.
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
+  Music wallpaper each start; Now Playing shows the playing track.
+- [ ] **Widgets**: a clock and a weather widget show on the desktop, move, and stay after a restart.
+- [ ] **Sound**: the volume slider and mute change a running video and scene; "With Sound" filters
+  the library.
+- [ ] **Languages**: Tiếng Việt, Português (Brasil) and 繁體中文（台灣） show in the language list.
+- [ ] **Latest link**: `https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg`
+  downloads the `v3.8.0` DMG.

@@ -118,7 +118,7 @@ Asked only when a feature needs them:
 
 Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (GPL-2.0), a separate program. It is downloaded on first use and checked against a pinned SHA-256; it is not bundled.
 
-**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release) ([ADR 0010](docs/adr/0010-fork-versioning.md)). Version 3.7.0, the first universal (Apple Silicon and Intel) build, is based on upstream v3.5.0 (`f06192b`); `main` now follows upstream v3.7.0 (`7d3e553`).
+**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release) ([ADR 0010](docs/adr/0010-fork-versioning.md)). Version 3.8.0, with desktop widgets on macOS, is based on upstream v3.8.0 (`0ec4b24`). Since 3.7.0 every release is one universal (Apple Silicon and Intel) build.
 
 **How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
