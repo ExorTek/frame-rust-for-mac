@@ -14,6 +14,9 @@ mod mediaremote;
 #[path = "macos/notify.rs"]
 mod notify;
 #[cfg(target_os = "macos")]
+#[path = "macos/output.rs"]
+mod output;
+#[cfg(target_os = "macos")]
 #[path = "macos/process.rs"]
 mod process;
 #[cfg(target_os = "macos")]

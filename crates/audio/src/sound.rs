@@ -11,9 +11,11 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use crate::linux::output::{DeviceSinkBuilder, MixerDeviceSink};
+#[cfg(target_os = "macos")]
+use crate::output::{DeviceSinkBuilder, MixerDeviceSink};
 use rodio::mixer::Mixer;
 use rodio::{Decoder, Player, Source};
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 use rodio::{DeviceSinkBuilder, MixerDeviceSink};
 
 /// Wallpaper Engine `playbackmode` for a `kind=Sound` scene object.
@@ -213,6 +215,8 @@ impl SceneSoundPlayer {
         };
         // Avoid printing rodio's default drop message to stderr on clean Ctrl-C exit.
         sink.log_on_drop(false);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        sink.set_paused(start_paused);
         let mixer = sink.mixer().clone();
         let mut player = Self::with_mixer(specs, Some(mixer), master_volume, start_paused);
         player._sink = Some(sink);
@@ -441,6 +445,10 @@ impl SceneSoundPlayer {
             return;
         }
         self.paused = paused;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let Some(sink) = &self._sink {
+            sink.set_paused(paused);
+        }
         if !paused {
             // The paused loop does not call `tick`: without this the whole pause would be
             // taken off the wait before the next random track.
