@@ -431,30 +431,15 @@ fn find_scene_file(scene_dir: &Path, relative: &str) -> Option<PathBuf> {
 /// Reads a [`find_scene_file`]. On macOS the file is checked after it is opened, so it cannot be
 /// swapped for a symlink that leads out of `scene_dir` between the check and the read.
 fn read_scene_file(scene_dir: &Path, relative: &str) -> Option<Vec<u8>> {
-    #[cfg(target_os = "macos")]
-    {
-        let full = find_asset_file(scene_dir, relative)?;
-        frame_scene::read_inside_dir(scene_dir, &full).ok()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        read_file(&find_scene_file(scene_dir, relative)?, MAX_ASSET_BYTES).ok()
-    }
+    let full = find_asset_file(scene_dir, relative)?;
+    frame_scene::read_inside_dir(scene_dir, &full).ok()
 }
 
 /// Opens a `.pkg` found by [`find_scene_pkg_in_dir`]; on macOS it is read as in
 /// [`read_scene_file`].
 fn open_scene_pkg(scene_dir: &Path, pkg_path: &Path) -> std::result::Result<PkgArchive, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let bytes = frame_scene::read_inside_dir(scene_dir, pkg_path).map_err(|e| e.to_string())?;
-        PkgArchive::from_bytes(bytes).map_err(|e| e.to_string())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = scene_dir;
-        open_package(pkg_path)
-    }
+    let bytes = frame_scene::read_inside_dir(scene_dir, pkg_path).map_err(|e| e.to_string())?;
+    PkgArchive::from_bytes(bytes).map_err(|e| e.to_string())
 }
 
 /// Resolve virtual WE asset filenames without changing the native scene or Steam root path.
@@ -465,32 +450,6 @@ fn find_asset_file(root: &Path, relative: &str) -> Option<PathBuf> {
         return Some(exact);
     }
 
-    #[cfg(target_os = "linux")]
-    {
-        // WE assets were authored on case-insensitive Windows filesystems. Only inspect
-        // the immediate directory when an exact component is missing; reject ambiguity.
-        let mut path = root.to_path_buf();
-        for component in normalized.split('/') {
-            let exact = path.join(component);
-            if exact.exists() {
-                path = exact;
-                continue;
-            }
-            let mut matches = fs::read_dir(&path).ok()?.flatten().filter(|entry| {
-                entry
-                    .file_name()
-                    .as_encoded_bytes()
-                    .eq_ignore_ascii_case(component.as_bytes())
-            });
-            let matched = matches.next()?.path();
-            if matches.next().is_some() {
-                return None;
-            }
-            path = matched;
-        }
-        path.is_file().then_some(path)
-    }
-    #[cfg(not(target_os = "linux"))]
     None
 }
 
@@ -695,39 +654,5 @@ mod tests {
             .expect("trailing space in texture stem must resolve");
         assert_eq!(path, "materials/Layer Name .tex");
         assert_eq!(bytes, b"SPACEDTEX");
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn loose_assets_match_case_insensitively_without_discarding_exact_paths() {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("frame_rust_case_{unique}"));
-        fs::create_dir(&dir).unwrap();
-        fs::create_dir(dir.join("Materials")).unwrap();
-        fs::create_dir(dir.join("Shaders")).unwrap();
-        fs::write(dir.join("Materials/Wall Tile.tex"), b"original").unwrap();
-        fs::write(dir.join("Shaders/Custom.vert"), b"vertex").unwrap();
-        fs::write(dir.join("Shaders/Custom.frag"), b"fragment").unwrap();
-        let src = SceneAssetSource::from_parts(None, Some(dir.clone()), None);
-        let original = src.read_texture_bytes("wall tile");
-        let custom_shader = src.has_project_shader("custom");
-        let pair = src.read_shader_pair("custom");
-
-        fs::write(dir.join("Materials/wall tile.tex"), b"other").unwrap();
-        let exact = src.read_bytes("Materials/Wall Tile.tex");
-        let ambiguous = src.read_bytes("materials/WALL TILE.tex");
-        let _ = fs::remove_dir_all(dir);
-
-        assert_eq!(
-            original,
-            Some(("materials/wall tile.tex".into(), b"original".to_vec()))
-        );
-        assert!(custom_shader);
-        assert_eq!(pair, Some(("vertex".into(), "fragment".into())));
-        assert_eq!(exact, Some(b"original".to_vec()));
-        assert_eq!(ambiguous, None);
     }
 }

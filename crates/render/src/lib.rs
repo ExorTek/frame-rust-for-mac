@@ -12,7 +12,6 @@ mod hlsl_implicit;
 pub mod image_wallpaper;
 mod lazy_font;
 pub mod live2d;
-#[cfg(target_os = "macos")]
 pub mod macos;
 pub mod music;
 pub mod music_palette;
@@ -24,11 +23,7 @@ mod spritesheet;
 pub mod text;
 pub mod texture;
 pub mod timeline;
-#[cfg_attr(target_os = "linux", path = "linux/video_tex.rs")]
-#[cfg_attr(
-    not(any(windows, target_os = "linux")),
-    path = "video_tex_unsupported.rs"
-)]
+#[path = "video_tex_unsupported.rs"]
 pub mod video_tex;
 pub mod we_shader;
 

@@ -958,12 +958,7 @@ fn korean_fallback_font() -> Option<&'static LazyFont> {
     static FALLBACK: OnceLock<Option<LazyFont>> = OnceLock::new();
     FALLBACK
         .get_or_init(|| {
-            #[cfg(target_os = "macos")]
             let path = system_font_path(&["/System/Library/Fonts/AppleSDGothicNeo.ttc"])?;
-            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-            let path = system_font_path(&[r"C:\Windows\Fonts\malgun.ttf"])?;
-            #[cfg(target_os = "linux")]
-            let path = system_font_path(&["NotoSansCJK-Regular.ttc", "NotoSansKR-Regular.otf"])?;
             let settings = FontSettings {
                 collection_index: 0,
                 scale: 96.0,
@@ -978,10 +973,7 @@ fn symbol_fallback_font() -> Option<&'static LazyFont> {
     static FALLBACK: OnceLock<Option<LazyFont>> = OnceLock::new();
     FALLBACK
         .get_or_init(|| {
-            #[cfg(not(target_os = "linux"))]
             let path = system_font_path(&[r"C:\Windows\Fonts\seguisym.ttf"])?;
-            #[cfg(target_os = "linux")]
-            let path = system_font_path(&["NotoSansSymbols2-Regular.ttf", "DejaVuSans.ttf"])?;
             let settings = FontSettings {
                 collection_index: 0,
                 scale: 96.0,
@@ -996,29 +988,12 @@ fn cjk_fallback_font() -> Option<&'static LazyFont> {
     static FALLBACK: OnceLock<Option<LazyFont>> = OnceLock::new();
     FALLBACK
         .get_or_init(|| {
-            #[cfg(target_os = "macos")]
             let path = system_font_path(&[
                 "/System/Library/Fonts/Hiragino Sans GB.ttc",
                 "/System/Library/Fonts/STHeiti Medium.ttc",
                 "/System/Library/Fonts/AppleSDGothicNeo.ttc",
                 "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
                 "/System/Library/Fonts/Supplemental/Songti.ttc",
-            ])?;
-            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-            let path = system_font_path(&[
-                r"C:\Windows\Fonts\msyh.ttc",
-                r"C:\Windows\Fonts\msyh.ttf",
-                r"C:\Windows\Fonts\simhei.ttf",
-                r"C:\Windows\Fonts\meiryo.ttc",
-                r"C:\Windows\Fonts\malgun.ttf",
-                r"C:\Windows\Fonts\YuGothR.ttc",
-                r"C:\Windows\Fonts\segoeui.ttf",
-            ])?;
-            #[cfg(target_os = "linux")]
-            let path = system_font_path(&[
-                "NotoSansCJK-Regular.ttc",
-                "NotoSansSC-Regular.otf",
-                "DejaVuSans.ttf",
             ])?;
             let settings = FontSettings {
                 collection_index: 0,
@@ -1283,7 +1258,6 @@ fn rasterize_text_rgba_tinted(
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 pub(crate) fn load_system_font_candidates(candidates: &[&str]) -> Option<Vec<u8>> {
     for path in candidates {
         if let Ok(bytes) = std::fs::read(path) {
@@ -1293,36 +1267,9 @@ pub(crate) fn load_system_font_candidates(candidates: &[&str]) -> Option<Vec<u8>
     None
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
-    if let Some(rel) = font_path {
-        if let Some(bytes) = assets.read_bytes(rel) {
-            return Ok(bytes);
-        }
-        if let Some(file_name) = Path::new(rel).file_name() {
-            let win_candidate = Path::new(r"C:\Windows\Fonts").join(file_name);
-            if let Ok(bytes) = std::fs::read(&win_candidate) {
-                return Ok(bytes);
-            }
-        }
-    }
-    if let Some(bytes) = load_system_font_candidates(&[
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\arial.ttf",
-        r"C:\Windows\Fonts\consola.ttf",
-    ]) {
-        return Ok(bytes);
-    }
-    Err(format!(
-        "could not locate requested font `{}` or Windows system fallback font",
-        font_path.unwrap_or("<default>")
-    ))
-}
-
 /// The macOS font file for `name`. Scenes name an installed Windows font as
 /// `systemfont_consolas`, after its family; macOS has most of them, and close ones for the rest.
 /// Other names are file names.
-#[cfg(target_os = "macos")]
 fn mac_font_file(name: &str) -> String {
     let Some(family) = name.strip_prefix("systemfont_") else {
         return name.to_string();
@@ -1343,7 +1290,6 @@ fn mac_font_file(name: &str) -> String {
     file.to_string()
 }
 
-#[cfg(target_os = "macos")]
 fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
     if let Some(rel) = font_path
         && let Some(bytes) = assets.read_bytes(rel)
@@ -1374,7 +1320,6 @@ fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result
     ))
 }
 
-#[cfg(not(target_os = "linux"))]
 fn system_font_path(candidates: &[&str]) -> Option<PathBuf> {
     candidates
         .iter()
@@ -1382,95 +1327,9 @@ fn system_font_path(candidates: &[&str]) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-/// Where Arch, Debian/Ubuntu and Fedora keep the fallback fonts; avoids a fontconfig dependency.
-#[cfg(target_os = "linux")]
-const LINUX_FONT_DIRS: [&str; 8] = [
-    "/usr/share/fonts/TTF",
-    "/usr/share/fonts/truetype/dejavu",
-    "/usr/share/fonts/truetype/liberation2",
-    "/usr/share/fonts/Adwaita",
-    "/usr/share/fonts/noto",
-    "/usr/share/fonts/dejavu-sans-fonts",
-    "/usr/share/fonts/liberation-sans-fonts",
-    "/usr/share/fonts/google-noto",
-];
-
-#[cfg(target_os = "linux")]
-fn system_font_path(candidates: &[&str]) -> Option<PathBuf> {
-    candidates.iter().find_map(|name| {
-        LINUX_FONT_DIRS
-            .iter()
-            .map(|dir| Path::new(dir).join(name))
-            .find(|path| path.is_file())
-    })
-}
-
-#[cfg(target_os = "linux")]
-pub(crate) fn load_system_font_candidates(candidates: &[&str]) -> Option<Vec<u8>> {
-    let font_dirs = LINUX_FONT_DIRS.map(Path::new);
-    candidates
-        .iter()
-        .find_map(|name| read_system_font(&font_dirs, name))
-}
-
-#[cfg(target_os = "linux")]
-fn load_font_bytes(assets: &SceneAssetSource, font_path: Option<&str>) -> Result<Vec<u8>, String> {
-    if let Some(rel) = font_path
-        && let Some(bytes) = assets.read_bytes(rel)
-    {
-        return Ok(bytes);
-    }
-
-    let font_dirs = LINUX_FONT_DIRS.map(Path::new);
-    if let Some(bytes) = font_path.and_then(|p| read_system_font(&font_dirs, p)) {
-        return Ok(bytes);
-    }
-    if let Some(bytes) = load_system_font_candidates(&[
-        "DejaVuSans.ttf",
-        "LiberationSans-Regular.ttf",
-        "AdwaitaSans-Regular.ttf",
-        "NotoSans-Regular.ttf",
-    ]) {
-        return Ok(bytes);
-    }
-    Err(format!(
-        "could not locate requested font `{}` or Linux system fallback font (install ttf-dejavu)",
-        font_path.unwrap_or("<default>")
-    ))
-}
-
-#[cfg(target_os = "linux")]
-fn read_system_font(dirs: &[&Path], font_ref: &str) -> Option<Vec<u8>> {
-    // Font references in scene files may contain Windows path separators.
-    let file_name = font_ref.rsplit(['/', '\\']).next()?;
-    dirs.iter()
-        .find_map(|dir| std::fs::read(dir.join(file_name)).ok())
-}
-
-#[cfg(all(test, target_os = "linux"))]
-#[test]
-fn system_font_lookup_accepts_windows_style_virtual_path() {
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("frame_rust_fonts_{unique}"));
-    std::fs::create_dir(&dir).unwrap();
-    std::fs::write(dir.join("Custom Font.ttf"), b"requested").unwrap();
-    let bytes = read_system_font(&[&dir], r"fonts\Custom Font.ttf");
-    let _ = std::fs::remove_dir_all(dir);
-    assert_eq!(bytes, Some(b"requested".to_vec()));
-}
-
-#[cfg(all(test, any(windows, target_os = "macos")))]
+#[cfg(test)]
 #[test]
 fn cjk_date_text_rasterizes_glyphs_via_system_fallback_even_with_latin_primary_font() {
-    #[cfg(windows)]
-    let latin = [
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\arial.ttf",
-    ];
-    #[cfg(target_os = "macos")]
     let latin = [
         "/System/Library/Fonts/Supplemental/Arial.ttf",
         "/System/Library/Fonts/Geneva.ttf",
@@ -1510,92 +1369,7 @@ fn cjk_date_text_rasterizes_glyphs_via_system_fallback_even_with_latin_primary_f
     );
 }
 
-#[cfg(all(test, windows))]
-#[test]
-fn a_moon_sign_with_a_variation_selector_draws_one_glyph() {
-    assert_eq!(drawable("\u{263E}\u{FE0E}"), "\u{263E}");
-    let Some(bytes) = load_system_font_candidates(&[r"C:\Windows\Fonts\arial.ttf"]) else {
-        return;
-    };
-    let font = Font::from_bytes(bytes, FontSettings::default()).expect("latin font");
-    if symbol_fallback_font().is_none() {
-        return;
-    }
-    let fallbacks = fallbacks_for(&font, "\u{263E}");
-    assert!(
-        fallbacks
-            .iter()
-            .any(|f| f.lookup_glyph_index('\u{263E}') != 0)
-    );
-}
-
-#[cfg(all(test, windows))]
-#[test]
-fn clear_pixels_around_text_carry_the_text_colour() {
-    let Some(bytes) = load_system_font_candidates(&[r"C:\Windows\Fonts\arial.ttf"]) else {
-        return;
-    };
-    let font = Font::from_bytes(bytes, FontSettings::default()).expect("latin font");
-    let cfg = TextLayerConfig {
-        initial_text: String::new(),
-        box_size: [128.0, 64.0],
-        padding: 0.0,
-        point_size: 8.0,
-        align_h: TextAlignH::Left,
-        align_v: TextAlignV::Top,
-        max_width: None,
-        max_rows: None,
-        use_ellipsis: false,
-        opaque_background: false,
-        bg_color: [0.0; 3],
-    };
-    let mut rgba = vec![0u8; 128 * 64 * 4];
-    rasterize_text_rgba(&font, &cfg, "A", 128, 64, &mut rgba);
-    let pixels = rgba.as_chunks::<4>().0;
-    assert!(pixels.iter().any(|px| px[3] > 200), "the letter is drawn");
-    assert!(pixels.iter().all(|px| px[..3] == [255, 255, 255]));
-}
-
-#[cfg(all(test, windows))]
-#[test]
-fn large_text_as_wide_as_it_measures_stays_on_one_line() {
-    let Some(bytes) = load_system_font_candidates(&[r"C:\Windows\Fonts\arial.ttf"]) else {
-        return;
-    };
-    let font = Font::from_bytes(bytes, FontSettings::default()).expect("latin font");
-    let cfg = TextLayerConfig {
-        initial_text: String::new(),
-        box_size: [64.0, 64.0],
-        padding: 0.0,
-        point_size: 136.0,
-        align_h: TextAlignH::Center,
-        align_v: TextAlignV::Center,
-        max_width: None,
-        max_rows: None,
-        use_ellipsis: false,
-        opaque_background: false,
-        bg_color: [0.0; 3],
-    };
-    let (width, height) = measure_unwrapped_text(&font, &cfg, "26 DEC 2026");
-    // As wide as the measure says: a second line would not fit and would leave the middle empty.
-    let (width, height) = (width.ceil() as u32 + 1, height.ceil() as u32 + 1);
-    let mut rgba = vec![0u8; (width * height * 4) as usize];
-    rasterize_text_rgba(&font, &cfg, "26 DEC 2026", width, height, &mut rgba);
-    let drawn_in_columns = |from: u32, to: u32| {
-        (0..height).any(|y| (from..to).any(|x| rgba[((y * width + x) * 4 + 3) as usize] > 200))
-    };
-    // On one line the text reaches both sides; wrapped, its lines are centred and shorter.
-    assert!(
-        drawn_in_columns(0, width / 16),
-        "the first digit is at the left"
-    );
-    assert!(
-        drawn_in_columns(width - width / 16, width),
-        "the last digit is at the right"
-    );
-}
-
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 #[test]
 fn mac_system_font_names_map_to_installed_files() {
     assert_eq!(mac_font_file("myfont.ttf"), "myfont.ttf");
