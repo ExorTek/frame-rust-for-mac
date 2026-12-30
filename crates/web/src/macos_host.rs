@@ -8,11 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use frame_scene::WallpaperProject;
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_foundation::{NSPoint, NSProcessInfo};
 use raw_window_handle::HasWindowHandle;
 use serde_json::Value;
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::http::{Request, Response, StatusCode, header};
-use wry::{Rect, WebView, WebViewBuilder};
+use wry::{Rect, WebView, WebViewBuilder, WebViewExtMacOS};
 
 use crate::error::{Result, WebError};
 use crate::protocol::{
@@ -499,10 +501,57 @@ impl WebWallpaperView {
     ///
     /// The script cannot be queued.
     pub fn forward_mouse_move(&self, x: i32, y: i32, buttons: u8) -> Result<()> {
+        // Through WebKit's own input, so that what is under the pointer hears of it coming and
+        // going, and `:hover` applies (#248). A drag goes on as the press began, below.
+        if buttons == 0 && self.send_native(x, y) {
+            return Ok(());
+        }
         let (x, y) = self.page_point(x, y);
         self.run(&format!(
             "window.__frameBridge && window.__frameBridge.dispatchMouseMove({x}, {y}, {buttons});"
         ))
+    }
+
+    /// Tells the page that the pointer has left it: over a window of another app, or onto
+    /// another display. `:hover` ends and the hovered elements get `mouseleave`.
+    pub fn forward_mouse_leave(&self) {
+        // A point outside the view: WebKit hit-tests nothing there.
+        self.send_native(OUTSIDE, OUTSIDE);
+    }
+
+    /// Hands the pointer to the `WKWebView` as `AppKit` would, so that WebKit does its own hover
+    /// (#248). `x` and `y` are physical pixels of the window, not mirrored: a flipped page is a
+    /// CSS transform, and WebKit's hit test follows it. `false` if the view has no window.
+    ///
+    /// The event is a drag of the primary button, not a plain move: WebKit gives a plain move
+    /// only to the scrollbars of a page whose window is not key (`WebFrame::handleMouseEvent`),
+    /// and a wallpaper window never is. The page still sees `buttons` 0 and no press, because
+    /// WebKit reads the buttons that are really down; nothing was pressed, so nothing is
+    /// selected or dragged either. A move while a button is held goes through the shim.
+    fn send_native(&self, x: i32, y: i32) -> bool {
+        let view = self.webview.webview();
+        let Some(window) = view.window() else {
+            return false;
+        };
+        let height = window.contentLayoutRect().size.height;
+        let (wx, wy) = window_point(x, y, window.backingScaleFactor(), height);
+        let Some(event) =
+            NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                NSEventType::LeftMouseDragged,
+                NSPoint::new(wx, wy),
+                NSEventModifierFlags::empty(),
+                NSProcessInfo::processInfo().systemUptime(),
+                window.windowNumber(),
+                None,
+                0,
+                0,
+                0.0,
+            )
+        else {
+            return false;
+        };
+        view.mouseDragged(&event);
+        true
     }
 
     /// Sends a primary button press or release to the page.
@@ -529,6 +578,20 @@ impl WebWallpaperView {
         let delta_y = if self.flip.1 { -delta_y } else { delta_y };
         self.run(&wheel_js(x, y, delta_y))
     }
+}
+
+/// A pixel coordinate outside every view, for a leave.
+const OUTSIDE: i32 = -20;
+
+/// A point in physical pixels from the top left of a window, in the window's own coordinates:
+/// points from the bottom left. `height` is the window's content height in points.
+fn window_point(x: i32, y: i32, scale: f64, height: f64) -> (f64, f64) {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    (f64::from(x) / scale, height - f64::from(y) / scale)
 }
 
 /// A wheel event for the page, then the scroll a real wheel would do unless the page cancelled
@@ -572,6 +635,21 @@ mod tests {
     fn get(root: &Path, uri: &str) -> StatusCode {
         let request = Request::builder().uri(uri).body(Vec::new()).unwrap();
         serve(root, &request).status()
+    }
+
+    #[test]
+    fn window_points_count_from_the_bottom_left_in_points() {
+        // A Retina display 1512 x 982 points: the top left pixel is the top of the window.
+        assert_eq!(window_point(0, 0, 2.0, 982.0), (0.0, 982.0));
+        assert_eq!(window_point(3024, 1964, 2.0, 982.0), (1512.0, 0.0));
+        assert_eq!(window_point(301, 101, 2.0, 982.0), (150.5, 931.5));
+        assert_eq!(window_point(100, 50, 1.0, 600.0), (100.0, 550.0));
+        // A broken scale counts as 1.
+        assert_eq!(window_point(100, 50, 0.0, 600.0), (100.0, 550.0));
+        assert_eq!(window_point(100, 50, f64::NAN, 600.0), (100.0, 550.0));
+        // The leave point is outside the window.
+        let (x, y) = window_point(OUTSIDE, OUTSIDE, 2.0, 982.0);
+        assert!(x < 0.0 && y > 982.0);
     }
 
     #[test]

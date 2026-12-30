@@ -1244,6 +1244,35 @@ visualizer) over it; the scene's own sounds never play.
 - [ ] **Cost**: note `frame-tools` CPU and memory with a scene behind Music next to the same
   scene alone.
 
+## macOS web hover (upstream #248)
+
+Branch `feat/mac-web-hover` (ADR 0013): the pointer reaches web wallpapers through WebKit's own
+input, so CSS `:hover` and `mouseenter`/`mouseleave` work. Test page:
+`crates/web/fixtures/hover/` (add the folder as a wallpaper, or
+`frame-tools run-wallpaper crates/web/fixtures/hover --seconds 60`). Keep part of the desktop
+free of windows.
+
+### Checklist
+
+- [ ] **CSS hover**: over the first box it turns green; off it, back to grey.
+- [ ] **Enter and leave**: over the second box it gets a yellow outline; the line at the bottom
+  counts `enter` and `leave` and shows `trusted true`.
+- [ ] **Frame**: over the third box (an iframe) it turns blue.
+- [ ] **Over a window**: with the pointer on a box, move it onto a Finder window that covers the
+  box: the box loses its hover colour or outline (`leave` counts up).
+- [ ] **Dock and menu bar**: moving from a box to the Dock or the menu bar ends the hover too.
+- [ ] **Two displays**: with the page on both displays, move from a box on one display to the
+  other: the first display's box loses its hover.
+- [ ] **Flipped page**: flip the page horizontally (wallpaper settings); the box under the
+  pointer is the one that lights up.
+- [ ] **Clicks and drags**: a Workshop web wallpaper with buttons still takes clicks; one that
+  drags on a canvas (or a range slider) still drags.
+- [ ] **No drag side effects**: hovering text on a page does not select it, and no element looks
+  pressed.
+- [ ] **Paused**: a fullscreen app on the display pauses the page; leaving it, hover works again.
+- [ ] **Cost**: Activity Monitor, `frame-tools` and its "Web Content" process: CPU with the
+  pointer still on the desktop, then while moving it over the page, on `main` and on this branch.
+
 ## macOS pause and sound rules (v3.8.0 follow-ups)
 
 Branch `feat/mac-pause-sound-rules`: "Pause while an app is in use", "Pause all displays
