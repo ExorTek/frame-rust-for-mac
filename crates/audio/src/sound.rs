@@ -9,14 +9,9 @@ use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Instant;
 
-#[cfg(target_os = "linux")]
-use crate::linux::output::{DeviceSinkBuilder, MixerDeviceSink};
-#[cfg(target_os = "macos")]
 use crate::output::{DeviceSinkBuilder, MixerDeviceSink};
 use rodio::mixer::Mixer;
 use rodio::{Decoder, Player, Source};
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-use rodio::{DeviceSinkBuilder, MixerDeviceSink};
 
 /// Wallpaper Engine `playbackmode` for a `kind=Sound` scene object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -215,7 +210,6 @@ impl SceneSoundPlayer {
         };
         // Avoid printing rodio's default drop message to stderr on clean Ctrl-C exit.
         sink.log_on_drop(false);
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
         sink.set_paused(start_paused);
         let mixer = sink.mixer().clone();
         let mut player = Self::with_mixer(specs, Some(mixer), master_volume, start_paused);
@@ -445,7 +439,6 @@ impl SceneSoundPlayer {
             return;
         }
         self.paused = paused;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(sink) = &self._sink {
             sink.set_paused(paused);
         }
