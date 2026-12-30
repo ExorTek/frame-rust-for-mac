@@ -15,9 +15,9 @@ use super::idle::{COVERED_POLL, cover_wanted, idle_check_needed, input_idle_time
 use super::input::{PressState, ShortClicks, WheelMonitor, WindowCache, cursor_snapshot};
 use super::monitor::{Screen, primary_height, screens};
 use super::pause::{
-    AppWindow, FrontApp, MonitorSignals, SystemState, app_rule_mute, application_windows,
-    bundle_id_of, covering_pid, describe_pause, display_asleep, frontmost_app, in_points,
-    monitor_state, system_state,
+    AppWindow, Cover, FrontApp, MonitorSignals, SystemState, app_focused, app_rule_mute,
+    application_windows, bundle_id_of, covering_pid, describe_pause, display_asleep, display_cover,
+    frontmost_app, in_points, monitor_state, pause_together, system_state, window_mute,
 };
 use super::window::WallpaperWindow;
 use crate::{
@@ -45,9 +45,34 @@ fn sample_due(forced: bool, since_last: Duration, interval: Duration) -> bool {
     forced || since_last >= interval
 }
 
-/// Whether the covering windows matter: only the covering-window settings use them.
+/// Whether the covering windows matter: the covering-window settings, the window sound rules, and
+/// "Pause while an app is in use" (a Finder window).
 fn needs_windows(policy: &crate::PausePolicy) -> bool {
-    policy.pause_on_fullscreen || policy.pause_on_maximized
+    policy.pause_on_fullscreen
+        || policy.pause_on_maximized
+        || policy.mute_on_fullscreen
+        || policy.mute_on_maximized
+        || policy.pause_on_focus
+}
+
+/// Whether the windows over every display matter, not only over this worker's.
+fn needs_all_displays(policy: &crate::PausePolicy) -> bool {
+    policy.fullscreen_scope == crate::FullscreenPauseScope::AllMonitors
+        || policy.mute_on_fullscreen
+        || policy.mute_on_maximized
+}
+
+/// Whether the front app matters: the app rules and "Pause while an app is in use".
+fn needs_front(policy: &crate::PausePolicy) -> bool {
+    !policy.app_rules.is_empty() || policy.pause_on_focus
+}
+
+/// Every display in points with its camera housing height, also those of other workers.
+fn all_displays(mtm: MainThreadMarker) -> Vec<(MonitorInfo, i32)> {
+    target_screens(mtm, None)
+        .into_iter()
+        .map(|s| (in_points(&s.info), s.safe_top))
+        .collect()
 }
 
 /// Desktop host owning one wallpaper window per display. Main thread only.
@@ -78,8 +103,13 @@ pub struct DesktopHost {
     last_pause_check: Instant,
     /// Lock, Low Power and battery as of `last_system_read`.
     system: SystemState,
-    /// The front app as of `last_system_read`; read only when there are app rules.
+    /// The front app as of `last_system_read`; read only when [`needs_front`].
     front: Option<FrontApp>,
+    /// Every display in points with its camera housing height, read with the topology; see
+    /// [`needs_all_displays`].
+    all_displays: Vec<(MonitorInfo, i32)>,
+    /// Whether a window rule silenced the wallpaper at the last pause check.
+    window_mute: bool,
     last_system_read: Instant,
     /// Monitors whose wallpaper window was hidden at the last pause check, for the log.
     occluded: Vec<String>,
@@ -154,6 +184,8 @@ impl DesktopHost {
             last_pause_check: Instant::now(),
             system: SystemState::default(),
             front: None,
+            all_displays: all_displays(mtm),
+            window_mute: false,
             last_system_read: Instant::now(),
             occluded: Vec::new(),
             app_rule_mute: false,
@@ -222,6 +254,7 @@ impl DesktopHost {
         if !enabled {
             self.pause_states = Arc::default();
             self.app_rule_mute = false;
+            self.window_mute = false;
         }
     }
 
@@ -319,6 +352,7 @@ impl DesktopHost {
                 topology_diff: diff,
                 pause_states: Arc::clone(&self.pause_states),
                 app_rule_mute: self.app_rule_mute,
+                window_mute: self.window_mute,
                 cursor,
                 ..HostFrameEvents::default()
             })
@@ -379,11 +413,11 @@ impl DesktopHost {
         autoreleasepool(|_| {
             if sample_due(forced, self.last_system_read.elapsed(), SYSTEM_INTERVAL) {
                 self.system = system_state();
-                // Without rules the front app changes nothing, so it is not read.
-                self.front = if policy.app_rules.is_empty() {
-                    None
-                } else {
+                // Without rules or the focus pause the front app changes nothing, so it is not read.
+                self.front = if needs_front(policy) {
                     frontmost_app()
+                } else {
+                    None
                 };
                 self.last_system_read = Instant::now();
             }
@@ -393,9 +427,11 @@ impl DesktopHost {
             } else {
                 &[]
             };
+            self.system.app_focused =
+                policy.pause_on_focus && app_focused(self.front.as_ref(), windows);
             let hidden = self.hidden.get();
             let mut occluded = Vec::new();
-            let states: HashMap<String, PauseReason> = self
+            let mut states: HashMap<String, PauseReason> = self
                 .monitors_in_points
                 .iter()
                 .map(|m| {
@@ -424,6 +460,20 @@ impl DesktopHost {
                     (m.device_name.clone(), reason)
                 })
                 .collect();
+            let covers: HashMap<String, Cover> = if needs_all_displays(policy) {
+                self.all_displays
+                    .iter()
+                    .map(|(m, safe_top)| {
+                        let cover =
+                            display_cover(m, *safe_top, windows, self.front.as_ref(), policy);
+                        (m.device_name.clone(), cover)
+                    })
+                    .collect()
+            } else {
+                HashMap::new()
+            };
+            pause_together(&mut states, &covers, policy);
+            self.window_mute = window_mute(covers.values(), policy);
             // The worker's stderr is its log: say what paused a display (#155).
             for (name, reason) in &states {
                 if self.pause_states.get(name) == Some(reason)
@@ -472,6 +522,8 @@ impl DesktopHost {
         if let Some(height) = primary_height(self.mtm) {
             self.primary_height = height;
         }
+        // Read before the early return: another worker's display may come or go.
+        self.all_displays = all_displays(self.mtm);
         let current = target_screens(self.mtm, self.config.target_monitor.as_deref());
         let infos: Vec<MonitorInfo> = current.iter().map(|s| s.info.clone()).collect();
         let diff = MonitorTopologyDiff::compute(&self.monitors_cache, &infos);

@@ -1,9 +1,12 @@
 //! Pause signals on macOS: covering windows, locked session, Low Power Mode, battery, a sleeping
 //! display and a wallpaper window that no pixel of is on screen.
 //!
-//! Every monitor is evaluated on its own, so `FullscreenPauseScope` is treated as `PerMonitor`.
+//! Every monitor is evaluated on its own; with "Pause all displays together"
+//! (`FullscreenPauseScope::AllMonitors`) [`pause_together`] then gives a window's reason to the
+//! others, from the windows over every display, also those of another worker.
 //! Per-application rules match the bundle ID of the front app (`NSWorkspace.frontmostApplication`).
 
+use std::collections::HashMap;
 use std::ptr::NonNull;
 
 use objc2::ClassType;
@@ -17,11 +20,13 @@ use objc2_core_graphics::{
 };
 use objc2_foundation::NSProcessInfo;
 
-use crate::{AppRuleBehavior, MonitorInfo, PauseReason};
+use crate::{AppRuleBehavior, FullscreenPauseScope, MonitorInfo, PauseReason};
 use crate::{PausePolicy, PauseSignals, PixelRect, evaluate_app_rule_mute, evaluate_pause_states};
 
 /// Windows fainter than this are click-through overlays, not something covering the desktop.
 const MIN_ALPHA: f64 = 0.06;
+/// The app in front after a click on the desktop.
+const FINDER: &str = "com.apple.finder";
 // SAFETY: the signatures match `IOKit/ps/IOPowerSources.h`.
 #[link(name = "IOKit", kind = "framework")]
 unsafe extern "C" {
@@ -50,6 +55,8 @@ pub(crate) struct SystemState {
     pub(crate) session_locked: bool,
     pub(crate) low_power: bool,
     pub(crate) on_battery: bool,
+    /// The user works in an app, not on the desktop; see [`app_focused`].
+    pub(crate) app_focused: bool,
 }
 
 /// Signals that belong to one monitor and its wallpaper window.
@@ -134,10 +141,96 @@ fn rule_signals(front: Option<&FrontApp>, system: SystemState) -> PauseSignals {
         foreground_window: None,
         foreground_exe: front.map(|f| f.bundle_id.clone()),
         maximized_monitors: Vec::new(),
-        // Each monitor is decided on its own (`monitor_state`); "Pause while an app is in use"
-        // and "Pause all displays together" are not wired on macOS yet.
+        // Each monitor is decided on its own (`monitor_state`); the others come in through
+        // `pause_together`.
         fullscreen_monitors: Vec::new(),
-        app_focused: false,
+        app_focused: system.app_focused,
+    }
+}
+
+/// Whether the user works in an app: one is in front, and it is not Finder without a window on
+/// screen (a click on the desktop brings Finder to the front). `windows` are those of
+/// [`application_windows`]; Finder's desktop icons are not among them.
+pub(crate) fn app_focused(front: Option<&FrontApp>, windows: &[AppWindow]) -> bool {
+    front.is_some_and(|f| f.bundle_id != FINDER || windows.iter().any(|w| w.pid == f.pid))
+}
+
+/// What covers one display, as far as the application windows tell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Cover {
+    /// A window fills the display below the camera housing.
+    pub(crate) fullscreen: bool,
+    /// A window fills the work area; also set with `fullscreen`.
+    pub(crate) maximized: bool,
+    /// A window of the front app, which has a Keep Running rule, fills the work area: the display
+    /// keeps running, and that app's windows cover nothing.
+    pub(crate) kept: bool,
+}
+
+/// What covers `monitor` (in points, see [`in_points`]); `windows` front to back.
+pub(crate) fn display_cover(
+    monitor: &MonitorInfo,
+    safe_top: i32,
+    windows: &[AppWindow],
+    front: Option<&FrontApp>,
+    policy: &PausePolicy,
+) -> Cover {
+    let mut area = monitor.clone();
+    area.bounds.top += safe_top;
+    let tolerance = policy.fullscreen_tolerance_px;
+    let exempt = front
+        .filter(|_| front_rule(front, policy) == Some(AppRuleBehavior::KeepRunning))
+        .map(|f| f.pid);
+    let covers = |rect: PixelRect, kept: bool| {
+        windows
+            .iter()
+            .filter(|w| (Some(w.pid) == exempt) == kept)
+            .any(|w| rect.is_covered_by(w.bounds, tolerance))
+    };
+    Cover {
+        fullscreen: covers(area.bounds, false),
+        maximized: covers(area.work_area, false),
+        kept: covers(area.work_area, true),
+    }
+}
+
+/// Whether a fullscreen or maximized window on any display silences the wallpaper.
+pub(crate) fn window_mute<'a>(
+    covers: impl IntoIterator<Item = &'a Cover>,
+    policy: &PausePolicy,
+) -> bool {
+    covers.into_iter().any(|c| {
+        policy.mute_on_fullscreen && c.fullscreen || policy.mute_on_maximized && c.maximized
+    })
+}
+
+/// "Pause all displays together": a window that pauses one display pauses the others too.
+/// `covers` holds every display by device name; `states` only this worker's.
+pub(crate) fn pause_together(
+    states: &mut HashMap<String, PauseReason>,
+    covers: &HashMap<String, Cover>,
+    policy: &PausePolicy,
+) {
+    if policy.fullscreen_scope != FullscreenPauseScope::AllMonitors {
+        return;
+    }
+    let seen = |reason: PauseReason, covered: fn(&Cover) -> bool| {
+        covers.values().any(covered) || states.values().any(|r| *r == reason)
+    };
+    let reason = if policy.pause_on_fullscreen
+        && seen(PauseReason::BorderlessFullscreen, |c| c.fullscreen)
+    {
+        PauseReason::BorderlessFullscreen
+    } else if policy.pause_on_maximized && seen(PauseReason::MaximizedWindow, |c| c.maximized) {
+        PauseReason::MaximizedWindow
+    } else {
+        return;
+    };
+    for (name, state) in states.iter_mut() {
+        let kept = covers.get(name).is_some_and(|c| c.kept);
+        if !state.is_paused() && !kept {
+            *state = reason;
+        }
     }
 }
 
@@ -178,6 +271,8 @@ pub(crate) fn monitor_state(
     });
     let mut signals = rule_signals(front, system);
     if keep_running {
+        // The app keeps every display running while it is in use, whatever its window covers.
+        signals.app_focused = false;
         match front_window {
             Some(w) => signals.foreground_window = Some((area.handle, w.bounds)),
             None => signals.foreground_exe = None,
@@ -336,6 +431,8 @@ pub(crate) fn system_state() -> SystemState {
         session_locked: session_locked(),
         low_power: NSProcessInfo::processInfo().isLowPowerModeEnabled(),
         on_battery: on_battery(),
+        // Needs the windows; the host sets it (`app_focused`).
+        app_focused: false,
     }
 }
 
@@ -705,6 +802,169 @@ mod tests {
         // The work area leaves out the menu bar, so it does not fill the display.
         assert_eq!(pid(PauseReason::BorderlessFullscreen), None);
         assert_eq!(pid(PauseReason::OnBattery), None);
+    }
+
+    fn window(pid: i32, bounds: PixelRect) -> AppWindow {
+        AppWindow { pid, bounds }
+    }
+
+    #[test]
+    fn finder_in_front_is_the_desktop_until_it_shows_a_window() {
+        let finder = front(OTHER, "com.apple.finder");
+        let safari = front(SAFARI, "com.apple.safari");
+        let small = window(OTHER, PixelRect::new(100, 100, 400, 300));
+        assert!(!app_focused(None, &[]));
+        assert!(!app_focused(Some(&finder), &[]));
+        assert!(!app_focused(Some(&finder), &[window(SAFARI, small.bounds)]));
+        assert!(app_focused(Some(&finder), &[small]));
+        assert!(app_focused(Some(&safari), &[]));
+    }
+
+    #[test]
+    fn an_app_in_use_pauses_every_display_unless_it_keeps_running() {
+        let focused = SystemState {
+            app_focused: true,
+            ..SystemState::default()
+        };
+        let on = PausePolicy {
+            pause_on_focus: true,
+            ..PausePolicy::default()
+        };
+        let own = MonitorSignals::default();
+        let reason = |system, policy: &PausePolicy, front: Option<&FrontApp>| {
+            monitor_state(&in_points(&laptop()), 38, &[], front, system, own, policy)
+        };
+        assert_eq!(reason(focused, &on, None), PauseReason::AppFocused);
+        assert_eq!(
+            reason(focused, &PausePolicy::default(), None),
+            PauseReason::Active
+        );
+        assert_eq!(
+            reason(SystemState::default(), &on, None),
+            PauseReason::Active
+        );
+        let keep = PausePolicy {
+            pause_on_focus: true,
+            ..with_rules(&[("com.apple.safari", AppRuleBehavior::KeepRunning)])
+        };
+        let safari = front(SAFARI, "com.apple.safari");
+        assert_eq!(reason(focused, &keep, Some(&safari)), PauseReason::Active);
+    }
+
+    /// Covers of both displays and the states of a worker that owns only the laptop.
+    fn together(
+        windows: &[AppWindow],
+        front: Option<&FrontApp>,
+        policy: &PausePolicy,
+    ) -> (HashMap<String, Cover>, HashMap<String, PauseReason>) {
+        let covers = [(laptop(), 38), (external(), 0)]
+            .iter()
+            .map(|(m, top)| {
+                let cover = display_cover(&in_points(m), *top, windows, front, policy);
+                (m.device_name.clone(), cover)
+            })
+            .collect();
+        let own = monitor_state(
+            &in_points(&laptop()),
+            38,
+            windows,
+            front,
+            SystemState::default(),
+            MonitorSignals::default(),
+            policy,
+        );
+        let mut states = HashMap::from([("1".to_string(), own)]);
+        pause_together(&mut states, &covers, policy);
+        (covers, states)
+    }
+
+    fn all_displays(policy: PausePolicy) -> PausePolicy {
+        PausePolicy {
+            fullscreen_scope: FullscreenPauseScope::AllMonitors,
+            ..policy
+        }
+    }
+
+    #[test]
+    fn a_window_on_another_display_pauses_this_one_together() {
+        let full = [window(OTHER, PixelRect::new(1512, 0, 3432, 1080))];
+        let zoomed = [window(OTHER, PixelRect::new(1512, 25, 3432, 1080))];
+        let policy = all_displays(PausePolicy::default());
+        assert_eq!(
+            together(&full, None, &policy).1["1"],
+            PauseReason::BorderlessFullscreen
+        );
+        assert_eq!(
+            together(&zoomed, None, &policy).1["1"],
+            PauseReason::MaximizedWindow
+        );
+        // Per display, as before.
+        let apart = PausePolicy::default();
+        assert_eq!(together(&full, None, &apart).1["1"], PauseReason::Active);
+        // The covering settings still decide.
+        let off = all_displays(PausePolicy {
+            pause_on_fullscreen: false,
+            pause_on_maximized: false,
+            ..PausePolicy::default()
+        });
+        assert_eq!(together(&full, None, &off).1["1"], PauseReason::Active);
+    }
+
+    #[test]
+    fn a_kept_display_and_a_kept_window_stay_out_of_pausing_together() {
+        let policy = all_displays(with_rules(&[(
+            "com.apple.safari",
+            AppRuleBehavior::KeepRunning,
+        )]));
+        let safari = front(SAFARI, "com.apple.safari");
+        // Safari fills the laptop and another app the external display.
+        let windows = [
+            window(SAFARI, PixelRect::new(0, 38, 1512, 982)),
+            window(OTHER, PixelRect::new(1512, 0, 3432, 1080)),
+        ];
+        let (covers, states) = together(&windows, Some(&safari), &policy);
+        assert!(covers["1"].kept);
+        assert_eq!(states["1"], PauseReason::Active);
+        // Safari alone on the external display pauses nothing.
+        let windows = [window(SAFARI, PixelRect::new(1512, 0, 3432, 1080))];
+        let (covers, states) = together(&windows, Some(&safari), &policy);
+        assert_eq!(
+            covers["2"],
+            Cover {
+                kept: true,
+                ..Cover::default()
+            }
+        );
+        assert_eq!(states["1"], PauseReason::Active);
+    }
+
+    #[test]
+    fn window_rules_mute_from_any_display() {
+        let windows = [window(OTHER, PixelRect::new(1512, 25, 3432, 1080))];
+        let mute = |policy: PausePolicy| {
+            let (covers, _) = together(&windows, None, &policy);
+            window_mute(covers.values(), &policy)
+        };
+        assert!(!mute(PausePolicy::default()));
+        assert!(mute(PausePolicy {
+            mute_on_maximized: true,
+            ..PausePolicy::default()
+        }));
+        // Maximized is not fullscreen: the menu bar shows.
+        assert!(!mute(PausePolicy {
+            mute_on_fullscreen: true,
+            ..PausePolicy::default()
+        }));
+        let full = Cover {
+            fullscreen: true,
+            maximized: true,
+            kept: false,
+        };
+        let on = PausePolicy {
+            mute_on_fullscreen: true,
+            ..PausePolicy::default()
+        };
+        assert!(window_mute([&full], &on));
     }
 
     #[test]

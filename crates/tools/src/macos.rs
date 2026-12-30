@@ -396,12 +396,12 @@ impl AddedMusic {
         })
     }
 
-    /// Silent while every display is paused, another app plays sound or a Mute rule applies.
+    /// Silent while every display is paused, the sound rules ask for it or a Mute rule applies.
     fn update(&mut self, events: &HostFrameEvents) {
         let paused = events.all_monitors_paused();
         self.other.set_paused(paused);
-        self.music
-            .update(paused, self.other.active() || events.app_rule_mute);
+        let silenced = self.other.silenced(events.window_mute);
+        self.music.update(paused, silenced || events.app_rule_mute);
     }
 }
 
@@ -625,8 +625,8 @@ fn run_video(
             stops.replay(players.iter_mut().map(|(name, p)| (name.as_str(), p)));
         }
         other.set_paused(events.all_monitors_paused());
-        // Another app's sound or a Mute rule for the front app.
-        let silence = other.active() || events.app_rule_mute;
+        // The sound rules (another app's sound, a covering window) or a Mute rule for the front app.
+        let silence = other.silenced(events.window_mute) || events.app_rule_mute;
         if let Some(music) = music.as_mut() {
             music.update(events.all_monitors_paused(), silence);
         }
@@ -726,7 +726,7 @@ fn run_video_clone(
         player.fit_to_display(width, height);
         let paused = events.all_monitors_paused();
         other.set_paused(paused);
-        let silence = other.active() || events.app_rule_mute;
+        let silence = other.silenced(events.window_mute) || events.app_rule_mute;
         if let Some(music) = music.as_mut() {
             music.update(paused, silence);
         }
@@ -1180,7 +1180,7 @@ fn run_web(
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
         other.set_paused(events.all_monitors_paused());
-        let silence = other.active() || events.app_rule_mute;
+        let silence = other.silenced(events.window_mute) || events.app_rule_mute;
         if let Some(music) = music.as_mut() {
             music.update(events.all_monitors_paused(), silence);
         }
@@ -1764,6 +1764,7 @@ fn run_scene(setup: &SceneSetup<'_>, options: &RunOptions) -> Result<(), String>
                     &b.renderer,
                     events.all_monitors_paused(),
                     events.app_rule_mute,
+                    events.window_mute,
                 );
             }
             // Nothing plays them, and the renderer queues them until they are taken.

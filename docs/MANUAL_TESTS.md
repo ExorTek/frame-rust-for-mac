@@ -1273,3 +1273,50 @@ free of windows.
 - [ ] **Cost**: Activity Monitor, `frame-tools` and its "Web Content" process: CPU with the
   pointer still on the desktop, then while moving it over the page, on `main` and on this branch.
 
+## macOS pause and sound rules (v3.8.0 follow-ups)
+
+Branch `feat/mac-pause-sound-rules`: "Pause while an app is in use", "Pause all displays
+together", "Mute on fullscreen application", "Mute on maximized window", "Play audio again after a
+timer" and the Repeat button of the Music wallpaper on macOS. Use a video wallpaper with sound
+unless a line says otherwise; with two displays where a line asks for them.
+
+### Checklist
+
+- [ ] **Settings**: Settings > Pause & Audio shows "Pause while an app is in use" and "Pause all
+  displays together" under Pause & Power, and the two mute switches and the timer under Audio,
+  after "Mute when another app plays audio". The timer card is dimmed until a mute switch is on.
+- [ ] **App in use**: with "Pause while an app is in use" on, bring Safari to the front (any window
+  size): every display pauses; the log says `paused on <display>: AppFocused`. Click the desktop:
+  the wallpaper plays again.
+- [ ] **Finder**: with a Finder window open and in front, the wallpaper pauses; close the last
+  Finder window (Finder still in front): it plays.
+- [ ] **Keep Running**: give Safari a Keep Running rule; with Safari in front (small window) the
+  wallpaper keeps playing.
+- [ ] **Focus off**: with the switch off, a small window in front changes nothing.
+- [ ] **All displays (two displays)**: with "Pause all displays together" on, a maximized or
+  fullscreen window on one display pauses both. Off, only that display pauses.
+- [ ] **All displays, two wallpapers**: with a different wallpaper on each display (one worker
+  each), a fullscreen window on the external display pauses the built-in one too.
+- [ ] **Keep Running and all displays**: a Keep Running app that fills one display does not pause
+  the other display, and its own display keeps running.
+- [ ] **Mute on fullscreen**: with the switch on, a fullscreen app (green button) on either display
+  silences the wallpaper; the picture keeps moving on the other display. Leaving fullscreen, the
+  sound comes back.
+- [ ] **Mute on maximized**: the same with a window zoomed to fill the work area (Option-click the
+  green button, or Window > Fill).
+- [ ] **Timer**: with a mute switch on and the timer at 5 minutes, open a fullscreen window and
+  play nothing else: after 5 minutes the sound comes back. Play a video in Safari: it goes silent
+  again, and the wait starts over once Safari stops.
+- [ ] **Scene and web sound**: a scene with sound layers and a web wallpaper with sound follow the
+  same two mute switches.
+- [ ] **Repeat, Music app**: Music wallpaper, a song playing in Music: click Repeat; the button
+  lights, Music's Controls > Repeat shows "One", and the song starts again at its end. Click Repeat
+  again: off in both.
+- [ ] **Repeat ends on skip**: with Repeat on, Next or Previous (wallpaper or Music app) turns it
+  off; Music's repeat is "Off" again.
+- [ ] **Repeat, Spotify**: with Spotify playing, Repeat on: about a second before the end the song
+  goes back to 0:00. Spotify's own repeat setting is left as it was.
+- [ ] **Repeat, other apps**: with YouTube Music or a browser tab as the source, Repeat does nothing
+  and does not light up.
+- [ ] **Repeat after stop**: with Repeat on for Music, stop the wallpaper (choose another one):
+  Music's repeat is "Off".

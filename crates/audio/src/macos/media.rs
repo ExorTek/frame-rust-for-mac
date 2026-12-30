@@ -79,6 +79,12 @@ enum Command {
     Pause,
     /// `playpause`, for a player whose state is not known.
     Toggle,
+    /// Music's own "repeat one" on (the Repeat button); Spotify has no such setting.
+    RepeatOne,
+    /// Music's repeat off again.
+    RepeatOff,
+    /// Back to `0:00`, the Repeat button on Spotify near the end of a track.
+    SeekToStart,
 }
 
 /// The fixed script for `command` on `source`, and the process that must be running. Browser tabs
@@ -86,25 +92,43 @@ enum Command {
 fn transport_script(source: &str, command: Command) -> Option<(&'static str, &'static str)> {
     macro_rules! scripts {
         ($app:literal) => {
-            (
-                $app,
-                match command {
-                    Command::Previous => {
-                        concat!("tell application \"", $app, "\" to previous track")
-                    }
-                    Command::Next => concat!("tell application \"", $app, "\" to next track"),
-                    Command::Play => concat!("tell application \"", $app, "\" to play"),
-                    Command::Pause => concat!("tell application \"", $app, "\" to pause"),
-                    Command::Toggle => concat!("tell application \"", $app, "\" to playpause"),
-                },
-            )
+            match command {
+                Command::Previous => concat!("tell application \"", $app, "\" to previous track"),
+                Command::Next => concat!("tell application \"", $app, "\" to next track"),
+                Command::Play => concat!("tell application \"", $app, "\" to play"),
+                Command::Pause => concat!("tell application \"", $app, "\" to pause"),
+                Command::Toggle => concat!("tell application \"", $app, "\" to playpause"),
+                Command::SeekToStart => {
+                    concat!(
+                        "tell application \"",
+                        $app,
+                        "\" to set player position to 0"
+                    )
+                }
+                Command::RepeatOne | Command::RepeatOff => return None,
+            }
         };
     }
-    match source {
-        "AppleMusic" => Some(scripts!("Music")),
-        "Spotify" => Some(scripts!("Spotify")),
+    match (source, command) {
+        ("AppleMusic", Command::RepeatOne) => Some((
+            "Music",
+            "tell application \"Music\" to set song repeat to one",
+        )),
+        ("AppleMusic", Command::RepeatOff) => Some((
+            "Music",
+            "tell application \"Music\" to set song repeat to off",
+        )),
+        ("AppleMusic", _) => Some(("Music", scripts!("Music"))),
+        ("Spotify", _) => Some(("Spotify", scripts!("Spotify"))),
         _ => None,
     }
+}
+
+/// Whether the Repeat button works for the source of a snapshot: Music repeats the track itself,
+/// Spotify is sent back to `0:00` near the end. Other apps and browser tabs cannot be asked.
+#[must_use]
+pub fn can_repeat(source_app_id: &str) -> bool {
+    matches!(source_app_id, "AppleMusic" | "Spotify")
 }
 
 /// Whether [`SmtcMediaMonitor::send_transport`] can control the source of a snapshot: Music and
@@ -115,15 +139,16 @@ pub fn can_control(source_app_id: &str) -> bool {
         || (!source_app_id.is_empty() && mediaremote::answering())
 }
 
-/// The helper's word for `command`.
-fn remote_command(command: Command) -> RemoteCommand {
-    match command {
+/// The helper's word for `command`; repeat and seek have none and always go by script.
+fn remote_command(command: Command) -> Option<RemoteCommand> {
+    Some(match command {
         Command::Previous => RemoteCommand::Previous,
         Command::Next => RemoteCommand::Next,
         Command::Play => RemoteCommand::Play,
         Command::Pause => RemoteCommand::Pause,
         Command::Toggle => RemoteCommand::Toggle,
-    }
+        Command::RepeatOne | Command::RepeatOff | Command::SeekToStart => return None,
+    })
 }
 
 const MUSIC_ARTWORK_SCRIPT: &str =
@@ -353,13 +378,6 @@ impl SmtcMediaMonitor {
     /// its outcome at once and sends that outcome as the target state; clicks queued before the
     /// thread runs them collapse to the last target.
     pub fn send_transport(&self, command: MediaTransportCommand) {
-        // Repeat and seek are not sent to the macOS players yet.
-        if matches!(
-            command,
-            MediaTransportCommand::SetRepeat(_) | MediaTransportCommand::SeekToStart
-        ) {
-            return;
-        }
         // Lock order: `shared`, then `wake`. The worker never holds both.
         let Ok(mut shared) = self.shared.lock() else {
             return;
@@ -376,7 +394,15 @@ impl SmtcMediaMonitor {
                     pending.set_state(before, shared.snapshot.state);
                 }
                 MediaTransportCommand::PlayPause => pending.commands.push_back(Command::Toggle),
-                MediaTransportCommand::SetRepeat(_) | MediaTransportCommand::SeekToStart => {}
+                MediaTransportCommand::SetRepeat(true) => {
+                    pending.commands.push_back(Command::RepeatOne);
+                }
+                MediaTransportCommand::SetRepeat(false) => {
+                    pending.commands.push_back(Command::RepeatOff);
+                }
+                MediaTransportCommand::SeekToStart => {
+                    pending.commands.push_back(Command::SeekToStart);
+                }
             }
             self.wake.1.notify_all();
         }
@@ -426,6 +452,21 @@ impl SmtcMediaMonitor {
         let mut snapshot = shared.snapshot.clone();
         snapshot.position_sec = position_at(&shared, Instant::now());
         snapshot
+    }
+
+    /// Waits up to `timeout` until the commands sent so far have run. Returns whether they have.
+    pub fn wait_for_commands(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let sent = self.commands_sent.load(Ordering::Acquire);
+            if self.commands_done.load(Ordering::Acquire) >= sent {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     pub fn stop(&mut self) {
@@ -526,14 +567,15 @@ impl Worker {
                 .lock()
                 .map(|shared| shared.snapshot.source_app_id.clone())
                 .unwrap_or_default();
-            let sent_to_helper = self.remote.lock().is_ok_and(|remote| {
-                remote.as_ref().is_some_and(|helper| {
-                    commands
-                        .iter()
-                        .all(|command| helper.send(remote_command(*command)))
-                })
-            });
-            for command in commands.into_iter().filter(|_| !sent_to_helper) {
+            for command in commands {
+                let sent_to_helper = remote_command(command).is_some_and(|word| {
+                    self.remote
+                        .lock()
+                        .is_ok_and(|remote| remote.as_ref().is_some_and(|h| h.send(word)))
+                });
+                if sent_to_helper {
+                    continue;
+                }
                 if let Some((process, script)) = transport_script(&source, command)
                     && process::running_names().contains(process)
                 {
@@ -1013,6 +1055,36 @@ mod tests {
         );
         assert!(!can_control("chrome"));
         assert!(!can_control(""));
+    }
+
+    #[test]
+    fn repeat_is_music_s_own_setting_and_a_seek_on_spotify() {
+        assert_eq!(
+            transport_script("AppleMusic", Command::RepeatOne),
+            Some((
+                "Music",
+                "tell application \"Music\" to set song repeat to one"
+            ))
+        );
+        assert_eq!(
+            transport_script("AppleMusic", Command::RepeatOff),
+            Some((
+                "Music",
+                "tell application \"Music\" to set song repeat to off"
+            ))
+        );
+        assert_eq!(
+            transport_script("Spotify", Command::SeekToStart),
+            Some((
+                "Spotify",
+                "tell application \"Spotify\" to set player position to 0"
+            ))
+        );
+        assert_eq!(transport_script("Spotify", Command::RepeatOne), None);
+        assert_eq!(transport_script("chrome", Command::SeekToStart), None);
+        assert_eq!(remote_command(Command::SeekToStart), None);
+        assert!(can_repeat("AppleMusic") && can_repeat("Spotify"));
+        assert!(!can_repeat("com.google.android.apps.youtube.music") && !can_repeat(""));
     }
 
     fn music(state: MediaPlaybackState, position_sec: f64) -> MediaMetadataSnapshot {
