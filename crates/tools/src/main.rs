@@ -6,15 +6,11 @@ mod live2d;
 mod macos;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod own_music;
-mod phase4a;
 mod phase4b;
-mod phase5;
 #[cfg(any(windows, target_os = "linux"))]
 mod play_limit;
 #[cfg(target_os = "macos")]
 mod play_limit;
-#[cfg(any(windows, target_os = "linux"))]
-mod transition;
 
 #[cfg(any(windows, target_os = "linux"))]
 use std::collections::HashMap;
@@ -139,12 +135,7 @@ fn main() -> ExitCode {
         "bench-video" => cmd_bench_video(&args[1..]),
         #[cfg(target_os = "linux")]
         "bench-video" => linux::cmd_bench_video(&args[1..]),
-        "pkg-extract" => phase4a::cmd_pkg_extract(&args[1..]),
-        "tex-to-png" => phase4a::cmd_tex_to_png(&args[1..]),
-        "scene-dump" => phase4a::cmd_scene_dump(&args[1..]),
-        "shader-audit" => phase4a::cmd_shader_audit(&args[1..]),
         "render-scene" => phase4b::cmd_render_scene(&args[1..]),
-        "compare" => phase4b::cmd_compare(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-scene" => phase4b::cmd_run_scene(&args[1..]),
         #[cfg(target_os = "macos")]
@@ -168,8 +159,6 @@ fn main() -> ExitCode {
         "test-web-shim" => phase3::cmd_test_web_shim(&args[1..]),
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         "probe-audio" => cmd_probe_audio(&args[1..]),
-        "list-library" => phase5::cmd_list_library(&args[1..]),
-        "show-config" => phase5::cmd_show_config(&args[1..]),
         #[cfg(windows)]
         "run-app" => phase5::cmd_run_app(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
@@ -2077,27 +2066,25 @@ fn print_help() {
 #[cfg(all(not(windows), not(target_os = "linux")))]
 fn print_help() {
     eprintln!(
-        "Usage: frame-tools <command> [options] (experimental Linux support)
+        "Usage: frame-tools <command> [options]
         Headless commands:
           render-scene <in> --out <png> [--size WxH] [--time SEC] [--we-assets <path>]
           render-live2d <model3-or-dir> --out <png> [--width N] [--height N] [--time SEC]
-          pkg-extract <pkg> <out-dir>
-          tex-to-png <in> <out-dir>
-          scene-dump <in>
-          shader-audit [we-assets]
-          compare <ref> <cand> [--diff-out <png>]
-          list-library [--extra-dir <path>] [--type <kind>] [--we-assets <path>]
-          show-config [--config <path>]
+          render-widget <id>... --out <png> [--scale N] [--folder <dir>] [--language <code>]
+          video-thumb <video> <out.jpg-or-png> [--max-width N]
         Desktop commands (macOS):
           run-image <file> [--scale fill|fit|stretch] [--seconds N] [--monitor ID]
           run-video <video-or-gif> [--scale fill|fit|stretch|center] [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]
           run-scene <scene-dir-or-pkg> [--fps N] [--seconds N] [--monitor ID] [--we-assets <path>]
           run-live2d <model3-or-dir> [--fps N] [--seconds N] [--monitor ID]
           run-wallpaper [<file-or-folder>] [--monitor ID] [--volume 0..100] [--mute|--unmute]
+          run-music [--config <path>]
+          widgets [--data <dir>] [--language <code>] [--seconds N]
+        Diagnostics:
+          probe-audio [--seconds N]
         Unsupported commands:
           probe-desktop, test-gdi-embed, bench-wgpu-24h2, run-color,
-          bench-video, run-web, test-web-shim, probe-audio,
-          run-app"
+          bench-video, run-web, test-web-shim, run-app"
     );
 }
 
