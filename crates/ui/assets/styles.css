@@ -736,7 +736,6 @@ html[dir="rtl"] .import-menu { transform-origin: top left; }
 
 /* With `min-height: 0` WebKitGTK keeps the old row heights when the columns change width, and the
    cards overlap at narrow windows, after a resize or beside the open filter drawer. */
-:root[data-platform="linux"] .wp-card { min-height: auto; }
 
 .wp-card:hover { border-color: var(--stroke-strong); }
 .wp-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -869,11 +868,6 @@ html[dir="rtl"] .import-menu { transform-origin: top left; }
 /* Keyword lists from online sources can be one very long string: wrap it. */
 #ws-insp-tags .meta-chip { white-space: normal; flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
 /* Linux stand-in for `window.confirm`. */
-.confirm-dialog { margin: auto; max-width: 420px; padding: 20px; border-radius: 8px; border: 1px solid var(--stroke-card); background: #2b2b2b; color: #fff; }
-.confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
-.confirm-dialog p { margin: 0 0 18px; line-height: 1.45; overflow-wrap: anywhere; }
-.confirm-dialog form { display: flex; justify-content: flex-end; gap: 8px; }
-.confirm-dialog .win-btn.is-danger { color: #ff9c9c; border-color: rgba(232, 65, 65, 0.5); }
 .meta-mono { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-tertiary); user-select: text; }
 
 .insp-card {
@@ -2482,54 +2476,6 @@ html[dir="rtl"] #set-we-assets { text-align: right; }
 html[dir="rtl"] #discover-source-pivot { flex-shrink: 1; min-width: 0; max-width: 100%; }
 html[dir="rtl"] .discover-command-bar { flex-wrap: wrap; height: auto; }
 
-/* Fork: the pre-release update channel is offered on macOS only. */
-html:not([data-platform="macos"]) .win-setting-card:has(#set-include-prereleases) {
-  display: none;
-}
-
-/* WebKitGTK paints native <select> boxes with the GTK theme, which leaves light text on a
-   light box. Draw them ourselves, with an inline chevron. */
-html[data-platform="linux"] select,
-html[data-platform="linux"] select:hover {
-  -webkit-appearance: none;
-  appearance: none;
-  padding-inline-end: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c9ced6' stroke-width='1.4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-}
-html[data-platform="linux"][dir="rtl"] select,
-html[data-platform="linux"][dir="rtl"] select:hover {
-  background-position: left 10px center;
-}
-
-/* The header row clips its overflow, which also cuts off the Import menu that opens below it. */
-html[data-platform="linux"] .header-tab-row {
-  overflow-x: clip;
-  overflow-y: visible;
-}
-
-/* Linux: GNOME Shell extension setup notice. */
-.setup-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-  padding: 8px 16px;
-  background: rgba(255, 185, 0, 0.14);
-  border-bottom: 1px solid rgba(255, 185, 0, 0.45);
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.setup-notice button { flex-shrink: 0; }
-:root[data-platform="linux"] .live-meta.is-error {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ── Glass theme ─────────────────────────────────────────────────────────────
  * The running wallpaper, blurred once and dimmed, is the window's backdrop; every pane is a
  * translucent sheet over it. The page draws this itself, so it is the same in WebView2 and
@@ -2585,7 +2531,7 @@ html[data-platform="linux"] .header-tab-row {
   background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-light);
 }
 /* Rounded corners make WebKit clip both axes, which would hide the Import menu. */
-.header-tab-row, html[data-platform="linux"] .header-tab-row { overflow: visible; }
+.header-tab-row { overflow: visible; }
 .header-right-bar { align-items: center; }
 .header-controls { padding-bottom: 0; }
 .folder-tabs { align-items: center; gap: 2px; }
@@ -2675,7 +2621,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .display-kv code { text-align: end; min-width: 0; overflow-wrap: anywhere; }
 
 /* Floating surfaces: the only real backdrop blur */
-.import-menu, .ctx-menu, .net-popover, .upd-dialog, .ob-dialog, .confirm-dialog, .drop-overlay-card {
+.import-menu, .ctx-menu, .net-popover, .upd-dialog, .ob-dialog, .drop-overlay-card {
   background: var(--glass-float); border-color: rgba(255, 255, 255, 0.13); border-radius: 12px;
   -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), var(--glass-light);
