@@ -218,8 +218,8 @@
       ["@advanced", "", ["#set-bloom", "#set-shadow-quality", "#set-reflections", "#set-ssao"]],
     ]],
     ["pause", "mac.settings.section.pauseAudio", "Pause & Audio", [
-      ["settings.group.pausePower", "Pause & Power", ["#set-pause-fs", "#set-pause-max", "#set-pause-bat", "#set-pause-battery", "#set-pause-free-mem"]],
-      ["settings.group.audio", "Audio", ["#set-volume", "#set-muted", "#set-mute-other-audio", "#set-sound-reaction"]],
+      ["settings.group.pausePower", "Pause & Power", ["#set-pause-fs", "#set-pause-max", "#set-pause-focus", "#set-pause-all", "#set-pause-bat", "#set-pause-battery", "#set-pause-free-mem"]],
+      ["settings.group.audio", "Audio", ["#set-volume", "#set-muted", "#set-mute-other-audio", "#set-mute-fs", "#set-mute-max", "#set-resume-audio", "#set-sound-reaction"]],
     ]],
     ["rules", "mac.settings.section.appRules", "App Rules", [
       [null, "", ["#app-rules-list"]],

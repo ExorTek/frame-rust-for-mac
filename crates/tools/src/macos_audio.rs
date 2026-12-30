@@ -1,7 +1,7 @@
 //! Feeds system audio and the current track to the macOS wallpaper runners.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use frame_audio::{
     MediaMetadataSnapshot, MediaPlaybackState as PlaybackState, OtherAudioMonitor,
@@ -244,12 +244,16 @@ fn log_error(result: frame_web::Result<()>) {
     }
 }
 
-/// The "mute when another app plays audio" setting and the apps it never counts.
+/// The sound rules: "mute when another app plays audio", the apps it never counts, and the wait
+/// after which the window rules let the sound play again.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct OtherAudioSettings {
     pub(crate) enabled: bool,
     /// Bundle IDs of the apps with a Keep Running rule.
     pub(crate) exempt: Vec<String>,
+    /// Play again behind a fullscreen or maximized window once no other app has played for this
+    /// long; `None` without a window rule or with the timer off.
+    pub(crate) resume_after: Option<Duration>,
 }
 
 impl OtherAudioSettings {
@@ -262,26 +266,37 @@ impl OtherAudioSettings {
                 .filter(|r| r.action == AppRuleAction::KeepRunning)
                 .map(|r| r.exe_name.clone())
                 .collect(),
+            resume_after: (settings.mute_on_fullscreen || settings.mute_on_maximized)
+                .then_some(settings.resume_audio_minutes)
+                .filter(|&minutes| minutes > 0)
+                .map(|minutes| Duration::from_secs(u64::from(minutes) * 60)),
         }
     }
 }
 
-/// "Mute when another app plays audio", for a wallpaper that has sound.
+/// Applies the sound rules to one wallpaper. Listens to other apps only when a rule needs it.
 pub(crate) struct OtherAudioMute {
-    enabled: bool,
+    /// Listen to other apps: the wallpaper is audible and a rule needs it.
+    listens: bool,
     exempt: Vec<String>,
     monitor: Option<OtherAudioMonitor>,
+    silence: Silence,
 }
 
 impl OtherAudioMute {
-    /// Listens only when the wallpaper is `audible` and the setting is on.
+    /// Listens only when the wallpaper is `audible` and a setting needs it.
     pub(crate) fn new(settings: &OtherAudioSettings, audible: bool) -> Self {
-        let enabled = audible && settings.enabled;
+        let listens = audible && (settings.enabled || settings.resume_after.is_some());
         let exempt = settings.exempt.clone();
         Self {
-            enabled,
-            monitor: enabled.then(|| OtherAudioMonitor::start_ignoring(exempt.clone())),
+            listens,
+            monitor: listens.then(|| OtherAudioMonitor::start_ignoring(exempt.clone())),
             exempt,
+            silence: Silence::new(
+                audible && settings.enabled,
+                settings.resume_after,
+                Instant::now(),
+            ),
         }
     }
 
@@ -289,15 +304,58 @@ impl OtherAudioMute {
     pub(crate) fn set_paused(&mut self, paused: bool) {
         if paused {
             self.monitor = None;
-        } else if self.enabled && self.monitor.is_none() {
+        } else if self.listens && self.monitor.is_none() {
             self.monitor = Some(OtherAudioMonitor::start_ignoring(self.exempt.clone()));
         }
     }
 
-    pub(crate) fn active(&self) -> bool {
-        self.monitor
+    /// Whether the wallpaper must be silent now. `window_mute` comes from the desktop host.
+    pub(crate) fn silenced(&mut self, window_mute: bool) -> bool {
+        let playing = self
+            .monitor
             .as_ref()
-            .is_some_and(OtherAudioMonitor::is_other_app_playing)
+            .is_some_and(OtherAudioMonitor::is_other_app_playing);
+        self.silence.update(Instant::now(), window_mute, playing)
+    }
+}
+
+/// A runner asks at least twice a second while its wallpaper runs. After a longer gap (a pause)
+/// nobody listened, so the wait for silence starts again.
+const LONGEST_GAP: Duration = Duration::from_secs(3);
+
+/// The decision of [`OtherAudioMute`], without clocks or devices (as upstream's `sound_rules.rs`).
+struct Silence {
+    mute_on_other_audio: bool,
+    /// Play again behind a window once no other app has played for this long.
+    resume_after: Option<Duration>,
+    /// Since when a window covers a display and no other app has played.
+    quiet_since: Instant,
+    last_update: Instant,
+    covered: bool,
+}
+
+impl Silence {
+    const fn new(mute_on_other_audio: bool, resume_after: Option<Duration>, now: Instant) -> Self {
+        Self {
+            mute_on_other_audio,
+            resume_after,
+            quiet_since: now,
+            last_update: now,
+            covered: false,
+        }
+    }
+
+    fn update(&mut self, now: Instant, covered: bool, playing: bool) -> bool {
+        let just_covered = covered && !self.covered;
+        if playing || just_covered || now.duration_since(self.last_update) > LONGEST_GAP {
+            self.quiet_since = now;
+        }
+        self.covered = covered;
+        self.last_update = now;
+        let waited = self
+            .resume_after
+            .is_some_and(|wait| now.duration_since(self.quiet_since) >= wait);
+        self.mute_on_other_audio && playing || covered && !waited
     }
 }
 
@@ -353,15 +411,22 @@ impl SceneSound {
     }
 
     /// Call once per loop: plays what the scripts asked for and tells them which layers play.
-    /// Silent while `paused` (every display), another app plays sound or `rule_mute` applies.
-    pub(crate) fn update(&mut self, renderer: &SceneRenderer, paused: bool, rule_mute: bool) {
+    /// Silent while `paused` (every display), the sound rules ask for it (`window_mute` from the
+    /// host) or `rule_mute` applies.
+    pub(crate) fn update(
+        &mut self,
+        renderer: &SceneRenderer,
+        paused: bool,
+        rule_mute: bool,
+        window_mute: bool,
+    ) {
         self.apply(renderer.take_sound_ops());
         for (name, playing) in self.player.playing_changes() {
             renderer.set_sound_playing(&name, playing);
         }
         self.other.set_paused(paused);
-        self.player
-            .set_paused(paused || rule_mute || self.other.active());
+        let silenced = self.other.silenced(window_mute);
+        self.player.set_paused(paused || rule_mute || silenced);
         self.player.tick();
     }
 
@@ -407,8 +472,84 @@ mod tests {
             OtherAudioSettings {
                 enabled: true,
                 exempt: vec!["com.apple.safari".to_string()],
+                resume_after: None,
             }
         );
+    }
+
+    #[test]
+    fn the_timer_needs_a_window_rule() {
+        let settings = |window_rule: bool, minutes| AppSettings {
+            mute_on_maximized: window_rule,
+            resume_audio_minutes: minutes,
+            ..AppSettings::default()
+        };
+        let wait = |s: &AppSettings| OtherAudioSettings::from_settings(s).resume_after;
+        assert_eq!(wait(&settings(true, 5)), Some(Duration::from_secs(300)));
+        assert_eq!(wait(&settings(true, 0)), None);
+        assert_eq!(wait(&settings(false, 5)), None);
+    }
+
+    const WAIT: Duration = Duration::from_secs(300);
+
+    /// Updates twice a second for `secs` and returns the last answer.
+    fn run(
+        rules: &mut Silence,
+        now: &mut Instant,
+        secs: u64,
+        covered: bool,
+        playing: bool,
+    ) -> bool {
+        let mut silenced = false;
+        for _ in 0..secs * 2 {
+            *now += Duration::from_millis(500);
+            silenced = rules.update(*now, covered, playing);
+        }
+        silenced
+    }
+
+    #[test]
+    fn a_quiet_moment_in_a_film_stays_silent() {
+        let mut now = Instant::now();
+        let mut rules = Silence::new(true, None, now);
+        assert!(!run(&mut rules, &mut now, 600, false, false));
+        assert!(run(&mut rules, &mut now, 60, true, true));
+        assert!(run(&mut rules, &mut now, 3600, true, false));
+        assert!(!run(&mut rules, &mut now, 1, false, false));
+    }
+
+    #[test]
+    fn sound_returns_after_the_wait_and_leaves_when_another_app_plays() {
+        let mut now = Instant::now();
+        let mut rules = Silence::new(false, Some(WAIT), now);
+        // The silence before the window opened does not count.
+        assert!(!run(&mut rules, &mut now, 900, false, false));
+        assert!(run(&mut rules, &mut now, 299, true, false));
+        assert!(!run(&mut rules, &mut now, 2, true, false));
+        assert!(run(&mut rules, &mut now, 1, true, true));
+        assert!(run(&mut rules, &mut now, 299, true, false));
+        assert!(!run(&mut rules, &mut now, 2, true, false));
+    }
+
+    #[test]
+    fn a_pause_starts_the_wait_again() {
+        let mut now = Instant::now();
+        let mut rules = Silence::new(false, Some(WAIT), now);
+        assert!(run(&mut rules, &mut now, 200, true, false));
+        now += Duration::from_secs(600);
+        assert!(rules.update(now, true, false));
+        assert!(run(&mut rules, &mut now, 299, true, false));
+        assert!(!run(&mut rules, &mut now, 2, true, false));
+    }
+
+    #[test]
+    fn without_windows_only_the_other_app_rule_applies() {
+        let mut now = Instant::now();
+        let mut on = Silence::new(true, Some(WAIT), now);
+        assert!(run(&mut on, &mut now, 5, false, true));
+        assert!(!run(&mut on, &mut now, 1, false, false));
+        let mut off = Silence::new(false, Some(WAIT), now);
+        assert!(!run(&mut off, &mut now, 5, false, true));
     }
 
     #[test]
@@ -424,6 +565,7 @@ mod tests {
         let other = OtherAudioSettings {
             enabled: true,
             exempt: Vec::new(),
+            resume_after: None,
         };
         assert!(SceneSound::from_specs(Vec::new(), 80, &other).is_none());
     }

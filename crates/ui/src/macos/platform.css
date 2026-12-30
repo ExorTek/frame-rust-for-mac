@@ -16,12 +16,6 @@
 .win-setting-card:has(#ob-sync-win-lockscreen),
 
 
-/* Sound rules of upstream 3.6.0 (mute on a fullscreen or maximized window, resume after):
-   the macOS worker does not follow them yet. */
-.win-setting-card:has(#set-mute-fs),
-.win-setting-card:has(#set-mute-max),
-#card-resume-audio,
-
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {
   display: none !important;

@@ -15,6 +15,7 @@ use std::mem;
 
 use super::*;
 use crate::macos_audio::SILENT_LINE;
+use crate::macos_repeat::{RepeatAction, RepeatController};
 
 /// Poll interval while nothing moves and there are no buttons to click.
 const IDLE_POLL: Duration = Duration::from_millis(250);
@@ -33,13 +34,43 @@ fn render_config(saved: &MusicWallpaperConfig) -> MusicRenderConfig {
     }
 }
 
-/// The command for `button`. Repeat is not sent to the macOS players yet.
-fn transport(button: MusicControlButton) -> Option<MediaTransportCommand> {
-    match button {
-        MusicControlButton::Previous => Some(MediaTransportCommand::Previous),
-        MusicControlButton::PlayPause => Some(MediaTransportCommand::PlayPause),
-        MusicControlButton::Next => Some(MediaTransportCommand::Next),
-        MusicControlButton::Repeat => None,
+/// Sends a click on `button`; Previous and Next turn Repeat off first.
+fn press(
+    button: MusicControlButton,
+    media: &SmtcMediaMonitor,
+    repeat: &mut RepeatController,
+    music: &mut MusicRenderer,
+) {
+    let (action, command) = match button {
+        MusicControlButton::Previous => (
+            repeat.cancel_on_manual_skip(),
+            Some(MediaTransportCommand::Previous),
+        ),
+        MusicControlButton::Next => (
+            repeat.cancel_on_manual_skip(),
+            Some(MediaTransportCommand::Next),
+        ),
+        MusicControlButton::PlayPause => {
+            (RepeatAction::None, Some(MediaTransportCommand::PlayPause))
+        }
+        MusicControlButton::Repeat => (repeat.toggle(&media.latest(), Instant::now()), None),
+    };
+    send_repeat(action, media);
+    music.set_repeat_enabled(repeat.is_enabled());
+    if let Some(command) = command {
+        media.send_transport(command);
+    }
+}
+
+/// Sends what the Repeat controller asked for.
+fn send_repeat(action: RepeatAction, media: &SmtcMediaMonitor) {
+    match action {
+        RepeatAction::None => {}
+        RepeatAction::Send(command) => media.send_transport(command),
+        RepeatAction::Rescue => {
+            media.send_transport(MediaTransportCommand::Previous);
+            media.send_transport(MediaTransportCommand::SeekToStart);
+        }
     }
 }
 
@@ -208,7 +239,8 @@ pub(super) fn run(
     let mut budget = RebuildBudget::default();
     let mut stale_layers = StaleLayers::default();
     let mut clock = FrameClock::new(&host, fps.clamp(1, 120));
-    run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
+    let mut repeat = RepeatController::default();
+    let result = run_until_stopped(&mut host, &stop, options.max_seconds, |host, events| {
         let started = Instant::now();
         if !events.topology_diff.is_empty() {
             clock.relink(host);
@@ -232,6 +264,7 @@ pub(super) fn run(
                 .is_none_or(SceneRenderer::is_strictly_static);
             last_scene_frame = None;
             music_press = false;
+            b.renderer.music.set_repeat_enabled(repeat.is_enabled());
         }
         b.sync(host, events)?;
         let GpuBundle {
@@ -311,9 +344,7 @@ pub(super) fn run(
             };
             if let Some(button) = button {
                 music_press = true;
-                if let Some(command) = transport(button) {
-                    media.send_transport(command);
-                }
+                press(button, &media, &mut repeat, music);
                 continue;
             }
             if event.kind == PointerKind::Button(false) && mem::take(&mut music_press) {
@@ -348,6 +379,11 @@ pub(super) fn run(
                     scene.dispatch_cursor_up(x, y);
                 }
             }
+        }
+
+        if repeat.is_enabled() {
+            send_repeat(repeat.tick(&media.latest(), Instant::now()), &media);
+            music.set_repeat_enabled(repeat.is_enabled());
         }
 
         let changed = music.take_needs_redraw();
@@ -426,7 +462,11 @@ pub(super) fn run(
         } else {
             IDLE_POLL
         })
-    })
+    });
+    // Music's own repeat is not left on after the wallpaper.
+    send_repeat(repeat.finish(), &media);
+    media.wait_for_commands(Duration::from_secs(2));
+    result
 }
 
 #[cfg(test)]
