@@ -1,4 +1,4 @@
-//! `cargo xtask dev` (macOS): rebuilds and restarts `frame-ui` on Rust changes, UI assets live.
+//! `cargo xtask dev`: rebuilds and restarts `frame-ui` on Rust changes, UI assets live.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -16,10 +16,6 @@ const DEV_POLL: Duration = Duration::from_millis(500);
 /// Rebuilds and restarts `frame-ui` whenever a Rust source under `crates/` changes. The app runs
 /// with `FRAME_UI_DEV=1`, so web UI asset edits are picked up live without a rebuild.
 pub(crate) fn run_dev(app_args: Vec<String>) -> Result<(), ()> {
-    if !cfg!(target_os = "macos") {
-        eprintln!("`cargo xtask dev` runs on macOS only.");
-        return Err(());
-    }
     let root = workspace_root();
     let crates = root.join("crates");
     let app = target_dir(&root).join("debug").join("frame-ui");

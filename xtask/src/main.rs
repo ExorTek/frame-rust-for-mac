@@ -16,6 +16,7 @@ fn main() -> ExitCode {
         "test" => run_tests(),
         "ci" | "check" => run_ci(),
         "check-removed" => sync::check_removed(),
+        "check-platform" => sync::check_platform(),
         "sync-upstream" => sync::sync_upstream(&env::args().skip(2).collect::<Vec<_>>()),
         "dev" => macos_dev::run_dev(env::args().skip(2).collect()),
         "help" | "--help" | "-h" => {
@@ -37,11 +38,10 @@ fn main() -> ExitCode {
 
 fn run_ci() -> Result<(), ()> {
     sync::check_removed()?;
+    sync::check_platform()?;
     run_cargo(&["fmt", "--all", "--", "--check"])?;
     run_clippy()?;
-    if cfg!(target_os = "macos") {
-        run_clippy_x86()?;
-    }
+    run_clippy_x86()?;
     run_tests()
 }
 
@@ -75,29 +75,7 @@ fn run_tests() -> Result<(), ()> {
 }
 
 fn append_package_selection(args: &mut Vec<&str>) {
-    if cfg!(target_os = "linux") {
-        args.push("--locked");
-        // Every crate with a Linux build.
-        for package in [
-            "frame-pkg",
-            "frame-scene",
-            "frame-script",
-            "frame-render",
-            "frame-audio",
-            "frame-video",
-            "frame-desktop-host",
-            "frame-tools",
-            "frame-web",
-            "frame-ui",
-            "xtask",
-        ] {
-            args.extend(["-p", package]);
-        }
-    } else if cfg!(target_os = "macos") {
-        args.extend(["--locked", "--workspace"]);
-    } else {
-        args.push("--workspace");
-    }
+    args.extend(["--locked", "--workspace"]);
 }
 
 fn run_cargo(args: &[&str]) -> Result<(), ()> {
@@ -110,34 +88,19 @@ fn run_cargo(args: &[&str]) -> Result<(), ()> {
 }
 
 fn print_help() {
-    let (clippy_help, test_help) = if cfg!(target_os = "linux") {
-        (
-            "Run strict Clippy on Linux-supported packages (--locked)",
-            "Run tests for Linux-supported packages (--locked)",
-        )
-    } else if cfg!(target_os = "macos") {
-        (
-            "Run strict Clippy on the workspace (--locked)",
-            "Run tests for the workspace (--locked)",
-        )
-    } else {
-        (
-            "Run `cargo clippy --workspace --all-targets -- -D warnings`",
-            "Run `cargo test --workspace`",
-        )
-    };
     eprintln!(
         "Usage: cargo xtask <command>\n\n\
          Commands:\n  \
            fmt        Run `cargo fmt --all`\n  \
            fmt-check  Verify formatting without modifying files\n  \
-           clippy     {clippy_help}\n  \
-           test       {test_help}\n  \
-           clippy-x86 macOS: strict Clippy for x86_64-apple-darwin (the Intel half of the DMG)\n  \
-           ci         Run check-removed, fmt-check, clippy (plus clippy-x86 on macOS), and test (default)\n  \
+           clippy     Run strict Clippy on the workspace (--locked)\n  \
+           test       Run tests for the workspace (--locked)\n  \
+           clippy-x86 Strict Clippy for x86_64-apple-darwin (the Intel half of the DMG)\n  \
+           ci         Run check-removed, check-platform, fmt-check, clippy, clippy-x86 and test (default)\n  \
            check-removed  Fail while a path from xtask/removed-paths.txt is tracked\n  \
+           check-platform  Fail while code is gated on the target operating system (ADR 0009)\n  \
            sync-upstream [<ref>]  Merge <ref> (default upstream/main) for a sync PR (ADR 0009)\n  \
            check      Alias for ci\n  \
-           dev        macOS: rebuild and restart frame-ui on Rust changes, UI assets live"
+           dev        Rebuild and restart frame-ui on Rust changes, UI assets live"
     );
 }

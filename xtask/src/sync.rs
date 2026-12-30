@@ -4,7 +4,8 @@
 //! shared paths where the fork keeps its own version. `sync-upstream` merges an upstream ref
 //! without committing, deletes the removed paths again, resets the ours paths, keeps the fork's
 //! workspace version (ADR 0010) and prints the conflicts that are left. `check-removed` fails
-//! while a removed path is tracked.
+//! while a removed path is tracked; `check-platform` fails while code is gated on the target
+//! operating system, which an upstream merge can bring back.
 
 use std::fs;
 use std::process::Command;
@@ -129,6 +130,108 @@ pub fn check_removed() -> Result<(), ()> {
     Err(())
 }
 
+/// Predicate names that gate code on the target operating system. The fork builds for macOS
+/// only, so none of them may appear in a `cfg` (ADR 0009).
+const PLATFORM_WORDS: [&str; 5] = [
+    "windows",
+    "unix",
+    "target_os",
+    "target_family",
+    "target_vendor",
+];
+
+/// The `cfg(...)`, `cfg!(...)` and `cfg_attr(...)` predicates in one line of Rust that name a
+/// target operating system. Comment lines are skipped.
+fn platform_cfgs(line: &str) -> Vec<&str> {
+    let trimmed = line.trim_start();
+    if trimmed.starts_with("//") {
+        return Vec::new();
+    }
+    let mut hits = Vec::new();
+    let mut rest = line;
+    while let Some(at) = rest.find("cfg") {
+        let after = &rest[at + 3..];
+        let open = ["(", "!(", "_attr("]
+            .iter()
+            .find_map(|prefix| after.strip_prefix(prefix).map(|_| prefix.len()));
+        let word_start = at == 0 || !is_ident(rest.as_bytes()[at - 1]);
+        let Some(open) = open.filter(|_| word_start) else {
+            rest = after;
+            continue;
+        };
+        let body = &after[open..];
+        let mut depth = 1;
+        let end = body
+            .char_indices()
+            .find_map(|(i, c)| {
+                match c {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+                (depth == 0).then_some(i)
+            })
+            .unwrap_or(body.len());
+        let predicate = &body[..end];
+        if predicate
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .any(|word| PLATFORM_WORDS.contains(&word))
+        {
+            hits.push(&rest[at..at + 3 + open + end + usize::from(end < body.len())]);
+        }
+        rest = &body[end..];
+    }
+    hits
+}
+
+fn is_ident(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// Whether a `Cargo.toml` line opens a target-specific table (`[target.'cfg(...)'.*]`).
+fn is_target_table(line: &str) -> bool {
+    line.trim_start().starts_with("[target.")
+}
+
+/// `cargo xtask check-platform`: fails while a tracked Rust file gates code on the target
+/// operating system or a `Cargo.toml` has a target-specific table.
+pub fn check_platform() -> Result<(), ()> {
+    let mut hits = Vec::new();
+    for path in tracked_files()? {
+        let rust = path.ends_with(".rs");
+        let manifest = path == "Cargo.toml" || path.ends_with("/Cargo.toml");
+        if !rust && !manifest {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for (number, line) in text.lines().enumerate() {
+            let found = if rust {
+                !platform_cfgs(line).is_empty()
+            } else {
+                is_target_table(line)
+            };
+            if found {
+                hits.push(format!("{path}:{}: {}", number + 1, line.trim()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        eprintln!("check-platform: no code gated on the target operating system.");
+        return Ok(());
+    }
+    eprintln!("check-platform: the fork builds for macOS only, so these gates must go (ADR 0009):");
+    for hit in &hits {
+        eprintln!("  {hit}");
+    }
+    eprintln!(
+        "Delete Windows and Linux code, and keep macOS code without its gate. A target table in \
+         a Cargo.toml becomes a plain dependency table or goes."
+    );
+    Err(())
+}
+
 /// `cargo xtask sync-upstream [<ref>]`: merges `<ref>` (default `upstream/main`) without
 /// committing, deletes the removed paths, keeps ours for the ours paths and lists what is left.
 pub fn sync_upstream(args: &[String]) -> Result<(), ()> {
@@ -192,8 +295,9 @@ pub fn sync_upstream(args: &[String]) -> Result<(), ()> {
         }
     }
     eprintln!(
-        "Next: resolve the rest, drop `mod` lines of removed files, run `cargo xtask ci`, \
-         commit on a `sync/upstream-*` branch and open a PR on the fork."
+        "Next: resolve the rest, drop `mod` lines of removed files, delete the Windows and \
+         Linux code the merge brought in (`cargo xtask check-platform` lists it), run \
+         `cargo xtask ci`, commit on a `sync/upstream-*` branch and open a PR on the fork."
     );
     Ok(())
 }
@@ -430,6 +534,50 @@ mod tests {
         let wide = "<<<<<<< HEAD\nversion = \"3.2.0\"\nedition = \"2024\"\n=======\nversion = \"3.1.1\"\n>>>>>>> x\n";
         assert!(resolve_version_conflicts(wide).is_none());
         assert!(resolve_version_conflicts("<<<<<<< HEAD\nversion = \"1\"\n").is_none());
+    }
+
+    #[test]
+    fn platform_cfgs_are_found() {
+        let gate = |p: &str| format!("#[{}({p})]", "cfg");
+        assert_eq!(
+            platform_cfgs(&gate("windows")),
+            [&gate("windows")[2..gate("windows").len() - 1]]
+        );
+        assert_eq!(platform_cfgs(&gate("target_os = \"macos\"")).len(), 1);
+        assert_eq!(platform_cfgs(&gate("any(test, unix)")).len(), 1);
+        let attr = format!(
+            "#![{}_attr(not(debug_assertions), windows_subsystem = \"x\")]",
+            "cfg"
+        );
+        assert_eq!(platform_cfgs(&attr).len(), 0);
+        let attr = format!("#[{}_attr(target_os = \"macos\", path = \"a.rs\")]", "cfg");
+        assert_eq!(platform_cfgs(&attr).len(), 1);
+        let call = format!("let x = {}!(target_family = \"unix\") && y;", "cfg");
+        assert_eq!(platform_cfgs(&call).len(), 1);
+        let two = format!("{}!(windows) || {}!(test)", "cfg", "cfg");
+        assert_eq!(platform_cfgs(&two).len(), 1);
+    }
+
+    #[test]
+    fn other_cfgs_and_comments_pass() {
+        let gate = |p: &str| format!("#[{}({p})]", "cfg");
+        assert!(platform_cfgs(&gate("test")).is_empty());
+        assert!(platform_cfgs(&gate("target_arch = \"aarch64\"")).is_empty());
+        assert!(platform_cfgs(&gate("all(test, debug_assertions)")).is_empty());
+        assert!(
+            platform_cfgs(&format!(
+                "// upstream keeps this behind {}",
+                gate("windows")
+            ))
+            .is_empty()
+        );
+        assert!(platform_cfgs("let config = load_config(); // windows").is_empty());
+        assert!(platform_cfgs("fn my_cfg(windows: u8) {}").is_empty());
+        assert!(is_target_table(&format!(
+            "[target.'{}'.dependencies]",
+            gate("windows")
+        )));
+        assert!(!is_target_table("[dependencies]"));
     }
 
     #[test]
