@@ -888,7 +888,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn links_loops_unreadable_folders_and_odd_names() {
         use std::os::unix::ffi::OsStrExt;
@@ -904,7 +903,7 @@ mod tests {
         symlink(t.0.join("gone"), t.0.join("dangling.png")).unwrap();
         // APFS refuses names that are not UTF-8.
         let odd_name = fs::write(t.0.join(std::ffi::OsStr::from_bytes(b"bad\xff.png")), "x");
-        if !cfg!(target_os = "macos") {
+        if !true {
             odd_name.unwrap();
         }
         let locked = t.0.join("locked");
@@ -914,10 +913,7 @@ mod tests {
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(names(&report), ["again", "a"]);
         assert_eq!(report.skipped_links, 2);
-        assert_eq!(
-            report.skipped_names,
-            usize::from(!cfg!(target_os = "macos"))
-        );
+        assert_eq!(report.skipped_names, usize::from(!true));
         // Running as root reads the folder anyway.
         assert!(report.unreadable <= 1);
     }
@@ -931,11 +927,10 @@ mod tests {
         assert!(!in_library(&keys, &t.0.join("dog.png")));
         let lower = t.0.join("cat.png");
         // A default APFS volume ignores case too.
-        let case_insensitive = cfg!(windows) || (cfg!(target_os = "macos") && lower.exists());
+        let case_insensitive = false || (true && lower.exists());
         assert_eq!(in_library(&keys, &lower), case_insensitive);
     }
 
-    #[cfg(unix)]
     #[test]
     fn library_detection_sees_through_links() {
         let t = Temp::new("known-link");
@@ -990,7 +985,6 @@ mod tests {
         assert_eq!(registry.paths(session, &[1, 7, 0]).len(), 2);
 
         // The file is swapped for a link that leaves the folder after the scan.
-        #[cfg(unix)]
         {
             let outside = Temp::new("serve-outside");
             let secret = outside.file("secret.png", "x");

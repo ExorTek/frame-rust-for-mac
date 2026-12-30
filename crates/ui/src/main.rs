@@ -5,29 +5,10 @@
 //! Launches the Wallpaper Engine–inspired library browser, property inspector, display map,
 //! settings panel, and persistent Windows system tray supervisor.
 
-#[cfg(any(windows, target_os = "macos"))]
 use std::path::PathBuf;
 
-#[cfg(any(windows, target_os = "macos"))]
 use frame_ui::{UiApp, UiAppConfig};
 
-#[cfg(all(windows, not(debug_assertions)))]
-fn attach_parent_console_if_cli(args: &[String]) {
-    if args
-        .iter()
-        .any(|a| a == "--help" || a == "-h" || a == "--probe-workshop" || a == "--probe-sources")
-    {
-        // SAFETY: `AttachConsole(ATTACH_PARENT_PROCESS)` only attaches to an already-existing
-        // parent terminal when CLI flags are explicitly passed; it never creates a new CMD window.
-        unsafe {
-            let _ = windows::Win32::System::Console::AttachConsole(
-                windows::Win32::System::Console::ATTACH_PARENT_PROCESS,
-            );
-        }
-    }
-}
-
-#[cfg(any(windows, target_os = "macos"))]
 fn init_logging() {
     let dir = frame_ui::logs_dir();
     let _ = std::fs::create_dir_all(&dir);
@@ -68,49 +49,8 @@ fn install_panic_logging() {
     }));
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-fn main() -> std::process::ExitCode {
-    eprintln!("frame-ui is not supported on this platform yet.");
-    std::process::ExitCode::FAILURE
-}
-
-/// The modes a self-update runs the program in. Returns whether this start was one of them.
-#[cfg(windows)]
-fn run_update_mode() -> bool {
-    use frame_ui::update_helper::{HelperRequest, INSTALL_UPDATE_FLAG, run};
-
-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    if let Some(request) = HelperRequest::from_args(&args) {
-        run(&request);
-        return true;
-    }
-    if let [flag, msi] = args.as_slice()
-        && flag == INSTALL_UPDATE_FLAG
-    {
-        let program = std::env::current_exe().ok();
-        if let Err(err) = frame_ui::updater::launch_detached_msi_upgrade(
-            std::path::Path::new(msi),
-            std::process::id(),
-            program.as_deref(),
-        ) {
-            eprintln!("{err}");
-            std::process::exit(1);
-        }
-        return true;
-    }
-    false
-}
-
-#[cfg(any(windows, target_os = "macos"))]
 fn main() {
-    // First of all: the helper must not touch the window, the tray or the running instance.
-    #[cfg(windows)]
-    if run_update_mode() {
-        return;
-    }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    #[cfg(all(windows, not(debug_assertions)))]
-    attach_parent_console_if_cli(&args);
 
     init_logging();
     install_panic_logging();
@@ -198,7 +138,7 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        let devtools = if cfg!(windows) {
+        let devtools = if false {
             "Enable WebView2 DevTools (F12)"
         } else {
             "Enable web developer tools"
@@ -253,42 +193,17 @@ fn main() {
         Err(err) => {
             tracing::error!("fatal frame-ui error: {err}");
             eprintln!("frame-ui error: {err}");
-            #[cfg(all(windows, not(debug_assertions)))]
-            show_fatal_error_dialog(&err);
             std::process::exit(1);
         }
     }
 }
 
-#[cfg(all(windows, not(debug_assertions)))]
-fn show_fatal_error_dialog(err: &str) {
-    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
-    use windows::core::PCWSTR;
-
-    let title: Vec<u16> = "frame-rust\0".encode_utf16().collect();
-    let body_text = format!(
-        "frame-rust could not open its window:\n\n{err}\n\nMake sure Microsoft Edge WebView2 Runtime is installed and check %LOCALAPPDATA%\\frame-rust\\logs\\frame-rust.log."
-    );
-    let body: Vec<u16> = body_text.encode_utf16().chain(std::iter::once(0)).collect();
-    // SAFETY: Both UTF-16 slices are NUL-terminated for the synchronous `MessageBoxW` call.
-    unsafe {
-        let _ = MessageBoxW(
-            None,
-            PCWSTR::from_raw(body.as_ptr()),
-            PCWSTR::from_raw(title.as_ptr()),
-            MB_OK | MB_ICONERROR,
-        );
-    }
-}
-
-#[cfg(any(windows, target_os = "macos"))]
 fn parse_str_flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.windows(2)
         .find(|w| w[0] == name)
         .map(|w| w[1].as_str())
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 fn parse_u64_flag(args: &[String], name: &str) -> Option<u64> {
     parse_str_flag(args, name).and_then(|v| v.parse::<u64>().ok())
 }
