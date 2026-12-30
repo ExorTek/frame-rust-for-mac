@@ -29,8 +29,8 @@ unsafe_op_in_unsafe_fn = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [profile.dev]
-# Keep debug info lightweight on Windows MSVC so `target/` stays ~1.5-2.5 GB instead of ballooning
-# to tens of gigabytes of PDBs and incremental caches.
+# Keep debug info lightweight so `target/` stays small instead of ballooning to tens of
+# gigabytes of debug info and incremental caches.
 debug = "line-tables-only"
 incremental = false
 

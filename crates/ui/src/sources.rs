@@ -15,8 +15,6 @@
 //! Scraped sources are for personal use only: respect each site's terms and do not redistribute.
 
 use std::collections::BTreeSet;
-#[cfg(windows)]
-use std::ffi::c_void;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -26,25 +24,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-#[cfg(windows)]
-use windows::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_NO_PROXY,
-    WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS,
-    WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_STATUS_CODE, WinHttpAddRequestHeaders, WinHttpCloseHandle, WinHttpConnect,
-    WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders,
-    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
-    WinHttpSetTimeouts,
-};
-#[cfg(windows)]
-use windows::core::PCWSTR;
 
-#[cfg(windows)]
-const USER_AGENT: &str = concat!(
-    "frame-rust/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/aliumutidiz/frame-rust)"
-);
 const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
 const MAX_WALLPAPER_DOWNLOAD_BYTES: usize = 150 * 1024 * 1024;
 
@@ -153,19 +133,8 @@ pub struct ExternalSourcePageResult {
 
 /// Base directory storing wallpapers downloaded from free keyless external sources.
 #[must_use]
-#[cfg(any(windows, target_os = "macos"))]
 pub fn external_downloads_dir() -> PathBuf {
     let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
-    base.join("frame-rust").join("downloads")
-}
-
-/// Base directory storing wallpapers downloaded from free keyless external sources.
-///
-/// Linux sibling: the XDG base directory.
-#[cfg(target_os = "linux")]
-#[must_use]
-pub fn external_downloads_dir() -> PathBuf {
-    let base = frame_scene::linux_paths::data_home().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("downloads")
 }
 
@@ -1355,21 +1324,6 @@ fn empty_external_page(source: &str, page: u32) -> ExternalSourcePageResult {
 
 // ── Native Windows WinHttp Transport (RAII, Zero Extra Crates) ───────────────
 
-#[cfg(windows)]
-struct WinHttpHandle(*mut c_void);
-
-#[cfg(windows)]
-impl Drop for WinHttpHandle {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: Releases a valid WinHTTP handle owned by this RAII guard.
-            unsafe {
-                let _ = WinHttpCloseHandle(self.0);
-            }
-        }
-    }
-}
-
 fn http_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(64 * 1024);
     http_get_stream(host, path, max_bytes, |chunk, _| {
@@ -1433,230 +1387,6 @@ where
     F: FnMut(&[u8], u64) -> Result<(), String>,
 {
     http_get_stream_with_redirect(host, path, max_bytes, true, &mut on_chunk)
-}
-
-#[cfg(target_os = "linux")]
-fn http_get_stream_with_redirect<F>(
-    host: &str,
-    path: &str,
-    max_bytes: usize,
-    allow_redirects: bool,
-    on_chunk: F,
-) -> Result<(), String>
-where
-    F: FnMut(&[u8], u64) -> Result<(), String>,
-{
-    use crate::linux::http::{self, HttpError};
-
-    let options = http::Options {
-        user_agent: USER_AGENT,
-        accept: Some("application/json, */*"),
-        accept_on_redirect: true,
-        max_bytes,
-        truncate: false,
-        redirects: allow_redirects.then_some(checked_redirect as http::RedirectCheck),
-    };
-    http::get(host, &path.replace(' ', "%20"), &options, on_chunk).map_err(|err| match err {
-        HttpError::Status(429) => {
-            format!("{host} rate limit reached (HTTP 429). Please wait a few seconds and retry.")
-        }
-        HttpError::Status(status) => format!("{host} returned HTTP {status}"),
-        HttpError::TooLarge => format!(
-            "Download exceeded safety limit ({} MB)",
-            max_bytes / (1024 * 1024)
-        ),
-        HttpError::Transport(e) => format!("HTTP request to {host} failed: {e}"),
-        other => other.to_string(),
-    })
-}
-
-/// Holds every redirect hop to the same HTTPS host allow-list as the original URL.
-#[cfg(target_os = "linux")]
-fn checked_redirect(url: &str) -> Result<(String, String), String> {
-    validate_allowed_download_url(url)?;
-    split_https_url(url)
-}
-
-#[cfg(windows)]
-fn http_get_stream_with_redirect<F>(
-    host: &str,
-    path: &str,
-    max_bytes: usize,
-    allow_redirects: bool,
-    mut on_chunk: F,
-) -> Result<(), String>
-where
-    F: FnMut(&[u8], u64) -> Result<(), String>,
-{
-    // Try automatic proxy first; if Windows AutoProxy / VPN triggers a transport error before
-    // any bytes are delivered, fall back cleanly to direct (`NO_PROXY`).
-    let mut delivered_any = false;
-    let first = http_get_stream_once(
-        host,
-        path,
-        max_bytes,
-        allow_redirects,
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        |chunk, total| {
-            delivered_any = true;
-            on_chunk(chunk, total)
-        },
-    );
-    match first {
-        Ok(()) => Ok(()),
-        Err(first_err) if !delivered_any => http_get_stream_once(
-            host,
-            path,
-            max_bytes,
-            allow_redirects,
-            WINHTTP_ACCESS_TYPE_NO_PROXY,
-            on_chunk,
-        )
-        .map_err(|_| first_err),
-        Err(err) => Err(err),
-    }
-}
-
-#[cfg(windows)]
-fn http_get_stream_once<F>(
-    host: &str,
-    path: &str,
-    max_bytes: usize,
-    allow_redirects: bool,
-    access_type: WINHTTP_ACCESS_TYPE,
-    mut on_chunk: F,
-) -> Result<(), String>
-where
-    F: FnMut(&[u8], u64) -> Result<(), String>,
-{
-    let ua_w = encode_wide(USER_AGENT);
-    let host_w = encode_wide(host);
-    let safe_path = path.replace(' ', "%20");
-    let path_w = encode_wide(&safe_path);
-    let verb_w = encode_wide("GET");
-
-    // SAFETY: All wide buffers outlive the WinHTTP calls; handles are closed on `Drop`.
-    unsafe {
-        let h_session = WinHttpOpen(
-            PCWSTR::from_raw(ua_w.as_ptr()),
-            access_type,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        );
-        if h_session.is_null() {
-            return Err("WinHttpOpen failed".to_string());
-        }
-        let session = WinHttpHandle(h_session);
-        let _ = WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000);
-
-        let h_connect = WinHttpConnect(session.0, PCWSTR::from_raw(host_w.as_ptr()), 443, 0);
-        if h_connect.is_null() {
-            return Err(format!("WinHttpConnect({host}) failed"));
-        }
-        let connect = WinHttpHandle(h_connect);
-
-        let h_req = WinHttpOpenRequest(
-            connect.0,
-            PCWSTR::from_raw(verb_w.as_ptr()),
-            PCWSTR::from_raw(path_w.as_ptr()),
-            PCWSTR::null(),
-            PCWSTR::null(),
-            std::ptr::null(),
-            WINHTTP_FLAG_SECURE,
-        );
-        if h_req.is_null() {
-            return Err(format!("WinHttpOpenRequest({host}) failed"));
-        }
-        let req = WinHttpHandle(h_req);
-
-        let redirect_policy = if allow_redirects {
-            WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS
-        } else {
-            WINHTTP_OPTION_REDIRECT_POLICY_NEVER
-        }
-        .to_le_bytes();
-        let set_redirect = WinHttpSetOption(
-            Some(req.0),
-            WINHTTP_OPTION_REDIRECT_POLICY,
-            Some(&redirect_policy),
-        );
-        if !allow_redirects && set_redirect.is_err() {
-            return Err(format!("Failed to disable redirects for {host}"));
-        }
-        let accept_hdr = encode_wide("Accept: application/json, */*\r\n");
-        let _ = WinHttpAddRequestHeaders(req.0, &accept_hdr[..accept_hdr.len() - 1], 0);
-
-        WinHttpSendRequest(req.0, None, None, 0, 0, 0)
-            .map_err(|e| format!("HTTP request to {host} failed: {e}"))?;
-        WinHttpReceiveResponse(req.0, std::ptr::null_mut())
-            .map_err(|e| format!("HTTP response from {host} failed: {e}"))?;
-
-        let mut status: u32 = 0;
-        let mut status_len = std::mem::size_of::<u32>() as u32;
-        if WinHttpQueryHeaders(
-            req.0,
-            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-            PCWSTR::null(),
-            Some(std::ptr::from_mut(&mut status).cast()),
-            &mut status_len,
-            std::ptr::null_mut(),
-        )
-        .is_ok()
-            && !(200..300).contains(&status)
-        {
-            if status == 429 {
-                return Err(format!(
-                    "{host} rate limit reached (HTTP 429). Please wait a few seconds and retry."
-                ));
-            }
-            return Err(format!("{host} returned HTTP {status}"));
-        }
-
-        let mut content_len: u32 = 0;
-        let mut content_len_size = std::mem::size_of::<u32>() as u32;
-        let total_expected_bytes: u64 = if WinHttpQueryHeaders(
-            req.0,
-            WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
-            PCWSTR::null(),
-            Some(std::ptr::from_mut(&mut content_len).cast()),
-            &mut content_len_size,
-            std::ptr::null_mut(),
-        )
-        .is_ok()
-        {
-            u64::from(content_len)
-        } else {
-            0
-        };
-
-        let mut total_read = 0usize;
-        let mut buf = vec![0u8; 64 * 1024];
-        loop {
-            let mut avail: u32 = 0;
-            WinHttpQueryDataAvailable(req.0, &mut avail)
-                .map_err(|e| format!("WinHttpQueryDataAvailable failed: {e}"))?;
-            if avail == 0 {
-                break;
-            }
-            let want = (avail as usize).min(buf.len());
-            let mut got: u32 = 0;
-            WinHttpReadData(req.0, buf.as_mut_ptr().cast(), want as u32, &mut got)
-                .map_err(|e| format!("WinHttpReadData failed: {e}"))?;
-            if got == 0 {
-                break;
-            }
-            total_read += got as usize;
-            if total_read > max_bytes {
-                return Err(format!(
-                    "Download exceeded safety limit ({} MB)",
-                    max_bytes / (1024 * 1024)
-                ));
-            }
-            on_chunk(&buf[..got as usize], total_expected_bytes)?;
-        }
-        Ok(())
-    }
 }
 
 /// Downloads a YouTube video thumbnail strictly from `i.ytimg.com` with redirects disabled.
@@ -1723,11 +1453,6 @@ fn split_https_url(url: &str) -> Result<(String, String), String> {
         return Err(format!("Malformed HTTPS host in `{url}`"));
     }
     Ok((host.to_string(), path.replace(' ', "%20")))
-}
-
-#[cfg(windows)]
-fn encode_wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn url_encode_component(s: &str) -> String {
@@ -1836,7 +1561,6 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     h
 }
 
-#[cfg(not(windows))]
 fn http_get_stream_with_redirect<F>(
     _host: &str,
     _path: &str,

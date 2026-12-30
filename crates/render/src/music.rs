@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::mem::size_of;
 use std::time::{Duration, Instant};
 
-#[cfg(not(target_os = "linux"))]
 use fontdue::layout::{
     CoordinateSystem, HorizontalAlign, Layout, LayoutSettings, VerticalAlign, WrapStyle,
 };
@@ -425,10 +424,6 @@ pub struct MusicRenderer {
     info_layers: HashMap<(u32, u32, bool), OverlayLayer>,
     time_layers: HashMap<(u32, u32), OverlayLayer>,
     font_regular: Option<Font>,
-    #[cfg_attr(
-        target_os = "linux",
-        expect(dead_code, reason = "Pango draws the track")
-    )]
     font_bold: Option<Font>,
     media: MediaMetadataSnapshot,
     media_synced_at: Instant,
@@ -1308,22 +1303,6 @@ impl MusicRenderer {
             layer.cache_key = key;
             layer.scratch.resize((tw as usize) * (th as usize) * 4, 0);
             layer.scratch.fill(0);
-            #[cfg(target_os = "linux")]
-            {
-                let block = crate::music_text::InfoBlock {
-                    title: &title,
-                    artist: &artist,
-                    badge: &badge,
-                    centered,
-                };
-                match crate::music_text::rasterize_info_block(&block, tw, th, &mut layer.scratch) {
-                    Ok((x, y, r)) => {
-                        draw_status_dot(x, y, r, acc_u8, tw, th, &mut layer.scratch);
-                    }
-                    Err(error) => tracing::warn!(%error, "track text not drawn"),
-                }
-            }
-            #[cfg(not(target_os = "linux"))]
             rasterize_info_block(
                 self.font_bold.as_ref().or(self.font_regular.as_ref()),
                 self.font_regular.as_ref(),
@@ -1482,7 +1461,6 @@ fn format_duration(secs: f64) -> String {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 fn rasterize_info_block(
     bold_font: Option<&Font>,
@@ -1609,13 +1587,11 @@ fn draw_status_dot(
 
 /// The font of a line of text with the system fonts for what it lacks, such as Japanese or Korean
 /// titles (#271).
-#[cfg(not(target_os = "linux"))]
 struct Faces<'a> {
     primary: &'a Font,
     fallbacks: Vec<std::sync::Arc<Font>>,
 }
 
-#[cfg(not(target_os = "linux"))]
 impl<'a> Faces<'a> {
     fn new(primary: &'a Font, text: &str) -> Self {
         Self {
@@ -1640,7 +1616,6 @@ impl<'a> Faces<'a> {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 fn measure_tracked_text(faces: &Faces<'_>, text: &str, px: f32, tracking: f32) -> f32 {
     let mut w = 0.0f32;
     let mut chars = text.chars().peekable();
@@ -1653,7 +1628,6 @@ fn measure_tracked_text(faces: &Faces<'_>, text: &str, px: f32, tracking: f32) -
     w
 }
 
-#[cfg(not(target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 fn draw_tracked_line(
     faces: &Faces<'_>,
@@ -1693,7 +1667,6 @@ fn draw_tracked_line(
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 fn draw_tracked_title(
     font: &Font,
@@ -1791,7 +1764,6 @@ fn draw_tabular_time(
     }
 }
 
-#[cfg(not(target_os = "linux"))]
 #[allow(clippy::too_many_arguments)]
 fn draw_wrapped_line(
     font: &Font,
@@ -1948,41 +1920,13 @@ fn background_picture(
 }
 
 fn load_music_fonts() -> (Option<Font>, Option<Font>) {
-    // Prefer Segoe UI Semibold / Bold on Windows for crisp Apple-like editorial clarity.
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let reg_candidates = [
-        r"C:\Windows\Fonts\seguisb.ttf",
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\arial.ttf",
-    ];
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let bold_candidates = [
-        r"C:\Windows\Fonts\segoeuib.ttf",
-        r"C:\Windows\Fonts\seguisb.ttf",
-        r"C:\Windows\Fonts\arialbd.ttf",
-    ];
-    #[cfg(target_os = "macos")]
     let reg_candidates = [
         "/System/Library/Fonts/Supplemental/Arial.ttf",
         "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
     ];
-    #[cfg(target_os = "macos")]
     let bold_candidates = [
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
         "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-    ];
-    #[cfg(target_os = "linux")]
-    let reg_candidates = [
-        "DejaVuSans.ttf",
-        "LiberationSans-Regular.ttf",
-        "AdwaitaSans-Regular.ttf",
-        "NotoSans-Regular.ttf",
-    ];
-    #[cfg(target_os = "linux")]
-    let bold_candidates = [
-        "DejaVuSans-Bold.ttf",
-        "LiberationSans-Bold.ttf",
-        "NotoSans-Bold.ttf",
     ];
 
     let reg = load_system_font_candidates(&reg_candidates)
@@ -2167,7 +2111,6 @@ const fn sampler_bgl_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 mod tests {
     use super::*;
 
-    #[cfg(not(target_os = "linux"))]
     #[test]
     fn a_title_takes_each_character_from_a_font_that_has_it() {
         let (Some(regular), _) = super::load_music_fonts() else {

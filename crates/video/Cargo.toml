@@ -8,21 +8,8 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[target.'cfg(windows)'.dependencies]
-tracing = "0.1.44"
-libloading = "0.9.1"
-
 [dependencies]
 raw-window-handle = "0.6.2"
-
-[target."cfg(target_os = \"linux\")".dependencies]
-tracing = "0.1.44"
-libloading = "0.9.1"
-smithay-client-toolkit = { version = "0.20.0", default-features = false }
-wayland-client = "0.31.15"
-khronos-egl = { version = "6.0.0", features = ["dynamic"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
 tracing = "0.1.44"
 libloading = "0.9.1"
 objc2 = "0.6.5"

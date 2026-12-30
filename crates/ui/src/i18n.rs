@@ -41,12 +41,10 @@ fn tr_catalog() -> &'static HashMap<String, String> {
 /// Parses a catalog; on macOS its texts use the app's display name.
 fn parse_catalog(json: &str) -> HashMap<String, String> {
     let catalog: HashMap<String, String> = serde_json::from_str(json).unwrap_or_default();
-    #[cfg(target_os = "macos")]
-    let catalog = catalog
+    catalog
         .into_iter()
         .map(|(key, text)| (key, crate::platform::display_name(&text)))
-        .collect();
-    catalog
+        .collect()
 }
 
 fn es_catalog() -> &'static HashMap<String, String> {
@@ -77,10 +75,6 @@ fn ru_catalog() -> &'static HashMap<String, String> {
 /// Looks up `key` in the catalog for `language`; returns `None` for English or missing keys.
 #[must_use]
 pub fn tr(language: &str, key: &str) -> Option<&'static str> {
-    #[cfg(target_os = "linux")]
-    if let Some(text) = linux_text(language, key) {
-        return Some(text);
-    }
     match language {
         "zh-CN" => zh_cn_catalog().get(key).map(String::as_str),
         "zh-TW" => zh_tw_catalog().get(key).map(String::as_str),
@@ -94,29 +88,6 @@ pub fn tr(language: &str, key: &str) -> Option<&'static str> {
         "ru" => ru_catalog().get(key).map(String::as_str),
         _ => None,
     }
-}
-
-/// Linux wording: the `linux.<key>` catalog entry, or the English override below.
-#[cfg(target_os = "linux")]
-fn linux_text(language: &str, key: &str) -> Option<&'static str> {
-    let catalog = match language {
-        "zh-CN" => zh_cn_catalog(),
-        "zh-TW" => zh_tw_catalog(),
-        "tr" => tr_catalog(),
-        "pt-BR" => pt_br_catalog(),
-        "vi" => vi_catalog(),
-        "fa" => fa_catalog(),
-        "fr" => fr_catalog(),
-        "ru" => ru_catalog(),
-        _ => {
-            return match key {
-                "toast.autostartEnabled" => Some("Start at login enabled"),
-                "toast.autostartDisabled" => Some("Start at login disabled"),
-                _ => None,
-            };
-        }
-    };
-    catalog.get(&format!("linux.{key}")).map(String::as_str)
 }
 
 /// Returns the localized string for `key`, falling back to the provided English `fallback`.
@@ -139,10 +110,6 @@ pub fn tr_fmt(language: &str, key: &str, fallback: &str, args: &[(&str, &str)]) 
 mod tests {
     use super::*;
 
-    /// The product name as the catalogs show it on this platform.
-    #[cfg(not(target_os = "macos"))]
-    const NAME: &str = "frame-rust";
-    #[cfg(target_os = "macos")]
     const NAME: &str = "Frame Rust";
 
     #[test]
@@ -282,7 +249,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
     fn macos_catalogs_use_the_display_name() {
         assert_eq!(tr("tr", "tray.openUi"), Some("Frame Rust'ı Aç"));
         assert_eq!(tr("zh-CN", "tray.openUi"), Some("打开 Frame Rust"));
@@ -298,7 +264,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
     fn every_catalog_has_the_macos_strings() {
         let macos_keys = tr_catalog()
             .keys()

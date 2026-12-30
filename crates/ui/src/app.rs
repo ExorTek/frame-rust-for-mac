@@ -5,8 +5,6 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-#[cfg(windows)]
-use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -22,14 +20,8 @@ use frame_scene::{
     ensure_music_wallpaper_dir, is_single_wallpaper_project_dir, normalize_wallpaper_key,
     scan_wallpaper_library,
 };
-#[cfg(windows)]
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
-#[cfg(windows)]
-use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{DragDropEvent, Rect, Theme, WebContext, WebView, WebViewBuilder};
-#[cfg(windows)]
-use wry::{MemoryUsageLevel, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::catalog::{install_catalog_wallpaper, list_free_catalog};
 use crate::hotkeys::{GlobalHotkeys, HotkeyAction};
@@ -39,9 +31,6 @@ use crate::ipc::{
     UiRequest, UiSettingsDto, UiStateSnapshot, UiToast, UiTrial, UiWallpaperItem,
     build_library_items, build_monitor_items, is_managed_deletable_path, resolve_existing_dir,
 };
-#[cfg(target_os = "linux")]
-use crate::protocol::is_trusted_ui_url;
-#[cfg(any(windows, target_os = "macos"))]
 use crate::protocol::serve_ui_request;
 use crate::protocol::{PreviewRegistry, TRAY_LOGO_PNG, UI_ENTRY_URL, UI_PROTOCOL_SCHEME};
 use crate::settings_diff::worker_settings_changed;
@@ -56,7 +45,6 @@ use crate::updater::{
     launch_detached_msi_upgrade, newest_installer,
 };
 use crate::we_import::{Known, merge, read_lists};
-#[cfg(not(windows))]
 use crate::window::{
     ComApartmentGuard, MemoryUsageLevel, WebViewBuilderCompat as _, WebViewCompat as _,
 };
@@ -75,7 +63,6 @@ use crate::youtube::{
     probe_youtube_url, save_youtube_stream_wallpaper,
 };
 
-#[cfg(target_os = "macos")]
 use mac::{detect_system_language, open_display_settings, show_folder};
 
 #[path = "app_browse.rs"]
@@ -85,7 +72,6 @@ mod trying;
 #[path = "app_upkeep.rs"]
 mod upkeep;
 /// The Widgets tab and the process that draws the widgets (macOS port of `app_widgets.rs`).
-#[cfg(target_os = "macos")]
 #[path = "macos/widgets_tab.rs"]
 mod widgets_tab;
 
@@ -119,35 +105,6 @@ impl Default for UiAppConfig {
     }
 }
 
-/// RAII OLE STA apartment guard required by WebView2 and native Win32 OLE Drag & Drop
-/// (`RegisterDragDrop` inside `wry`'s `with_drag_drop_handler` requires `OleInitialize`,
-/// not plain `CoInitializeEx`, or drag-and-drop silently fails with `E_OUTOFMEMORY`).
-#[cfg(windows)]
-struct ComApartmentGuard {
-    uninit: bool,
-}
-
-#[cfg(windows)]
-impl ComApartmentGuard {
-    fn init_sta() -> Self {
-        // SAFETY: Initializing single-threaded OLE/COM apartment on the UI thread.
-        let hr = unsafe { OleInitialize(None) };
-        Self { uninit: hr.is_ok() }
-    }
-}
-
-#[cfg(windows)]
-impl Drop for ComApartmentGuard {
-    fn drop(&mut self) {
-        if self.uninit {
-            // SAFETY: Matches successful `OleInitialize` on this same thread.
-            unsafe {
-                OleUninitialize();
-            }
-        }
-    }
-}
-
 /// Active WebView2 UI window session.
 ///
 /// Field drop order is critical: `webview` MUST drop before `_web_context` and `window` so
@@ -165,16 +122,6 @@ struct UiSession {
     drag_dirty: Arc<AtomicBool>,
 }
 
-#[cfg(target_os = "linux")]
-fn ui_webview_data_dir() -> PathBuf {
-    let base = frame_scene::linux_paths::cache_home().unwrap_or_else(|| {
-        tracing::warn!("HOME is not set; keeping web view data under the temporary directory");
-        std::env::temp_dir()
-    });
-    base.join("frame-rust").join("ui-webview")
-}
-
-#[cfg(any(windows, target_os = "macos"))]
 fn ui_webview_data_dir() -> PathBuf {
     let base = crate::local_app_data().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("webview-ui")
@@ -186,20 +133,6 @@ impl Drop for UiSession {
         self.window.clear_live_resize_handler();
     }
 }
-
-/// Compact, memory-hardened WebView2 browser arguments kept strictly under 520 characters to stay
-/// well below WebView2 Runtime 159+'s ~600-character `AdditionalBrowserArguments` limit (`0x80070490`).
-#[cfg_attr(not(windows), allow(dead_code))]
-const UI_BROWSER_ARGS: &str = "\
---disable-features=msWebOOUI,msPdfOOUI,BackForwardCache,Prerender2,PaintHolding,SpareRendererForSitePerProcess,msEdgeSidebarV2,msEdgeMiniMenu \
---disable-component-update \
---disable-sync \
---disable-extensions \
---renderer-process-limit=1 \
---num-raster-threads=2 \
---js-flags=--max-old-space-size=128,--optimize-for-size \
---force-gpu-mem-available-mb=128 \
---disk-cache-size=8388608";
 
 impl UiSession {
     fn open(
@@ -219,8 +152,6 @@ impl UiSession {
         let _ = std::fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));
 
-        let ui_browser_args = UI_BROWSER_ARGS;
-
         let drag_active = Arc::new(AtomicBool::new(false));
         let drag_dirty = Arc::new(AtomicBool::new(false));
         let drag_active_cb = Arc::clone(&drag_active);
@@ -232,10 +163,8 @@ impl UiSession {
             .with_background_color((28, 31, 36, 255))
             .with_devtools(devtools)
             .with_default_context_menus(devtools)
-            .with_browser_accelerator_keys(devtools)
             .with_theme(Theme::Dark)
             .with_https_scheme(true)
-            .with_additional_browser_args(ui_browser_args)
             .with_drag_drop_handler(move |ev| {
                 match ev {
                     DragDropEvent::Enter { .. } => {
@@ -265,16 +194,11 @@ impl UiSession {
             })
             .with_ipc_handler(
                 move |req| match serde_json::from_str::<UiRequest>(req.body()) {
-                    #[cfg(target_os = "linux")]
-                    _ if !is_trusted_ui_url(&req.uri().to_string()) => {
-                        tracing::warn!("ignoring UI IPC from an untrusted page");
-                    }
                     Ok(parsed) => {
                         if let Ok(mut guard) = ipc_inbox.lock() {
                             guard.push(parsed);
                         }
                         // The message came without an `NSEvent`; end the wait to handle it now.
-                        #[cfg(target_os = "macos")]
                         crate::window::wake_main_loop();
                     }
                     Err(err) => {
@@ -284,7 +208,6 @@ impl UiSession {
             )
             .with_url(UI_ENTRY_URL);
 
-        #[cfg(any(windows, target_os = "macos"))]
         let webview = webview.with_asynchronous_custom_protocol(
             UI_PROTOCOL_SCHEME.to_string(),
             move |_id, req, responder| {
@@ -293,7 +216,6 @@ impl UiSession {
                     .ok()
                     .map_or_else(|| "en".to_string(), |guard| guard.clone());
                 // The Widgets tab's pictures are drawn on a thread of their own (macOS).
-                #[cfg(target_os = "macos")]
                 let Some((req, responder)) =
                     crate::protocol::widget_previews::serve_async(&previews, &code, req, responder)
                 else {
@@ -311,26 +233,8 @@ impl UiSession {
                 }
             },
         );
-        // Served off the GTK thread: an uncached thumbnail can take seconds.
-        #[cfg(target_os = "linux")]
-        let webview = webview
-            .with_asynchronous_custom_protocol(
-                UI_PROTOCOL_SCHEME.to_string(),
-                move |_id, req, responder| {
-                    let code = language
-                        .read()
-                        .ok()
-                        .map_or_else(|| "en".to_string(), |guard| guard.clone());
-                    crate::window::serve_ui_request_async(previews.clone(), code, req, responder);
-                },
-            )
-            .with_navigation_handler(|url| is_trusted_ui_url(&url))
-            .with_clipboard(true);
 
-        #[cfg(any(windows, target_os = "macos"))]
         let webview = webview.build_as_child(&window);
-        #[cfg(target_os = "linux")]
-        let webview = window.build_webview(webview);
         let webview = webview.map_err(|e| format!("failed to initialize WebView2 UI: {e}"))?;
 
         let webview = Rc::new(webview);
@@ -398,25 +302,6 @@ impl UiSession {
         };
         let script = format!("window.__frameReceiveState && window.__frameReceiveState({json});");
         let _ = self.webview.evaluate_script(&script);
-    }
-
-    #[cfg(target_os = "linux")]
-    fn push_setup(&self, notice: crate::linux::setup::SetupNotice) {
-        let Ok(json) = serde_json::to_string(&notice) else {
-            return;
-        };
-        let script = format!("window.__frameReceiveSetup && window.__frameReceiveSetup({json});");
-        let _ = self.webview.evaluate_script(&script);
-    }
-
-    /// Says in the window that the video engine cannot load with this graphics driver (#167).
-    #[cfg(windows)]
-    fn push_vulkan_notice(&self) {
-        if frame_desktop_host::system::vulkan_is_outdated() {
-            let _ = self.webview.evaluate_script(
-                "window.__frameReceiveSetup && window.__frameReceiveSetup({state:'vulkanOutdated'});",
-            );
-        }
     }
 
     fn push_trial(&self, trial: Option<&UiTrial>) {
@@ -567,8 +452,6 @@ fn start_download(running: &mut BTreeMap<String, bool>, id: &str, apply: bool) -
 
 enum PendingUpdate {
     Msi(PathBuf),
-    #[cfg(windows)]
-    Portable(crate::updater::portable::Prepared),
 }
 
 /// Top-level `frame-ui` desktop manager controller.
@@ -588,8 +471,6 @@ pub struct UiApp {
     previews: PreviewRegistry,
     supervisor: WallpaperSupervisor,
     tray: Option<SystemTrayIcon>,
-    #[cfg(windows)]
-    icons: crate::icons::IconAutoHider,
     hotkeys: Option<GlobalHotkeys>,
     playlist_cursors: BTreeMap<String, usize>,
     /// Start of each rotating display's running interval: its last wallpaper choice, rotation or
@@ -598,9 +479,7 @@ pub struct UiApp {
     shuffle_nonce: u64,
     session: Option<UiSession>,
     ipc_inbox: Arc<Mutex<Vec<UiRequest>>>,
-    #[cfg(target_os = "macos")]
     steam: crate::steam::Controller,
-    #[cfg(target_os = "macos")]
     mac_tray: mac::MacTray,
     picker: picker::PickerState,
     trial: trying::TrialState,
@@ -637,97 +516,16 @@ pub struct UiApp {
     pending_update: Option<PendingUpdate>,
     latest_update: Option<UpdateCheckResult>,
     upkeep: upkeep::Upkeep,
-    #[cfg(windows)]
-    widgets: widgets_tab::WidgetHost,
-    #[cfg(target_os = "macos")]
     widgets: widgets_tab::WidgetHost,
     we_installed: bool,
     watcher: WorkshopFolderWatcher,
     accent: WindowsAccentPalette,
     single_instance: Option<SingleInstanceGuard>,
-    #[cfg(target_os = "linux")]
-    setup: Option<crate::linux::setup::SetupWatcher>,
-    #[cfg(target_os = "linux")]
-    assignments: crate::linux::setup::AssignmentHistory,
-    /// The reported failure that the extension's state explains, to reword or clear with it.
-    #[cfg(target_os = "linux")]
-    setup_failure: Option<String>,
-    /// When to match the workers to the monitors again after they changed.
-    #[cfg(target_os = "linux")]
-    monitors_due: Option<Instant>,
-    /// Whether the display map already shows that change while the wallpapers are paused.
-    #[cfg(target_os = "linux")]
-    monitors_shown: bool,
     pending_auto_resume: Option<(u8, Instant)>,
     auto_resume_retries_used: u8,
     running: bool,
     // Dropped last so STA COM remains initialized until WebView2 and Win32 windows are torn down.
     _com: ComApartmentGuard,
-}
-
-#[cfg(windows)]
-fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
-    if matches!(lang_id, 0x0404 | 0x0c04 | 0x1404 | 0x7c04) {
-        return "zh-TW";
-    }
-    match lang_id & 0x03ff {
-        0x0004 => "zh-CN",
-        0x001f => "tr",
-        0x000a => "es",
-        0x0016 => "pt-BR",
-        0x002a => "vi",
-        0x0001 => "ar",
-        0x0029 => "fa",
-        0x000c => "fr",
-        0x0019 => "ru",
-        _ => "en",
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn detect_system_language() -> &'static str {
-    language_from_locale(|name| std::env::var(name).ok())
-}
-
-/// UI language from the gettext variables: `LANGUAGE` (a priority list) unless the locale is
-/// `C`, then `LC_ALL`, `LC_MESSAGES`, `LANG`.
-#[cfg(target_os = "linux")]
-fn language_from_locale(var: impl Fn(&str) -> Option<String>) -> &'static str {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .find_map(|name| var(name).filter(|v| !v.is_empty()))
-        .unwrap_or_default();
-    let preferred = var("LANGUAGE")
-        .filter(|v| !v.is_empty() && locale != "C" && locale != "POSIX")
-        .unwrap_or(locale);
-    for entry in preferred.split(':') {
-        let language = entry.to_ascii_lowercase().replace('_', "-");
-        if ["zh-tw", "zh-hk", "zh-mo", "zh-hant"]
-            .iter()
-            .any(|tag| language.starts_with(tag))
-        {
-            return "zh-TW";
-        }
-        match entry.split(['_', '.', '@', '-']).next() {
-            Some("zh") => return "zh-CN",
-            Some("pt") => return "pt-BR",
-            Some("vi") => return "vi",
-            Some("tr") => return "tr",
-            Some("fa") => return "fa",
-            Some("fr") => return "fr",
-            Some("ru") => return "ru",
-            Some("en" | "C" | "POSIX") => return "en",
-            _ => {}
-        }
-    }
-    "en"
-}
-
-#[cfg(windows)]
-fn detect_system_language() -> &'static str {
-    // SAFETY: `GetUserDefaultUILanguage` reads the current user's configured UI language.
-    let lang_id = unsafe { GetUserDefaultUILanguage() };
-    language_from_windows_lang_id(lang_id)
 }
 
 fn preset_label(language: &str, preset: &str) -> &'static str {
@@ -773,7 +571,6 @@ impl UiApp {
             settings.language = detect_system_language().to_string();
             let _ = settings.save(&config_path);
         }
-        #[cfg(target_os = "macos")]
         if crate::static_wallpaper::migrate_settings_once(&mut settings) {
             let _ = settings.save(&config_path);
         }
@@ -782,16 +579,6 @@ impl UiApp {
         settings.start_with_windows = crate::autostart::reconcile_autostart_on_launch();
         crate::youtube::set_proxy(&settings.youtube_proxy);
         let previews = PreviewRegistry::default();
-        // The widgets' files sit next to the settings.
-        #[cfg(windows)]
-        let widgets_data = {
-            let data = config_path.parent().map(PathBuf::from).unwrap_or_default();
-            if let Ok(mut guard) = previews.widgets_data.write() {
-                *guard = Some(data.clone());
-            }
-            data
-        };
-        #[cfg(target_os = "macos")]
         let widgets_data = {
             let data = config_path.parent().map(PathBuf::from).unwrap_or_default();
             if let Ok(mut guard) = previews.widgets_data.write() {
@@ -801,15 +588,7 @@ impl UiApp {
         };
         let language = Arc::new(RwLock::new(settings.language.clone()));
         let supervisor = WallpaperSupervisor::new();
-        #[cfg(not(target_os = "macos"))]
-        let tray_tooltip = "frame-rust";
-        #[cfg(target_os = "macos")]
         let tray_tooltip = crate::platform::DISPLAY_NAME;
-        #[cfg(windows)]
-        let icons = crate::icons::IconAutoHider::new(
-            config_path.with_file_name("desktop_icons_hidden"),
-            supervisor.worker_executable(),
-        );
         let tray = SystemTrayIcon::new_with_ui_and_icon_and_labels(
             tray_tooltip,
             Some(TRAY_LOGO_PNG),
@@ -845,7 +624,6 @@ impl UiApp {
             None
         };
 
-        #[cfg(target_os = "macos")]
         let mac_tray = mac::MacTray::new(&config_path);
         let mut app = Self {
             config,
@@ -860,17 +638,13 @@ impl UiApp {
             previews,
             supervisor,
             tray,
-            #[cfg(windows)]
-            icons,
             hotkeys,
             playlist_cursors: BTreeMap::new(),
             playlist_last_cycles: BTreeMap::new(),
             shuffle_nonce: 0,
             session: None,
             ipc_inbox,
-            #[cfg(target_os = "macos")]
             steam: crate::steam::Controller::new(),
-            #[cfg(target_os = "macos")]
             mac_tray,
             picker: Default::default(),
             trial: Default::default(),
@@ -906,24 +680,11 @@ impl UiApp {
             pending_update: None,
             latest_update: None,
             upkeep: upkeep::Upkeep::new(check_updates_online),
-            #[cfg(windows)]
-            widgets: widgets_tab::WidgetHost::new(widgets_data),
-            #[cfg(target_os = "macos")]
             widgets: widgets_tab::WidgetHost::new(widgets_data),
             we_installed,
             watcher,
             accent,
             single_instance: None,
-            #[cfg(target_os = "linux")]
-            setup: crate::linux::setup::SetupWatcher::start(),
-            #[cfg(target_os = "linux")]
-            assignments: Default::default(),
-            #[cfg(target_os = "linux")]
-            setup_failure: None,
-            #[cfg(target_os = "linux")]
-            monitors_due: None,
-            #[cfg(target_os = "linux")]
-            monitors_shown: false,
             pending_auto_resume: None,
             auto_resume_retries_used: 0,
             running: true,
@@ -959,14 +720,6 @@ impl UiApp {
         {
             app.choose_next_wallpapers(&app.current_rotation_targets(), false);
         }
-        #[cfg(target_os = "linux")]
-        {
-            app.assignments =
-                crate::linux::setup::AssignmentHistory::new(app.settings.monitors.clone());
-        }
-
-        #[cfg(target_os = "linux")]
-        crate::linux::monitors::watch();
 
         if app.config.auto_resume {
             let had_assignments = !app.settings.monitors.is_empty();
@@ -983,7 +736,6 @@ impl UiApp {
             }
         }
 
-        #[cfg(target_os = "macos")]
         app.init_mac_tray();
         app.sync_tray_tooltip();
 
@@ -993,14 +745,6 @@ impl UiApp {
 
         Ok(app)
     }
-
-    /// Workshop downloads through DepotDownloader exist only on macOS (Windows uses Steam).
-    #[cfg(windows)]
-    fn handle_steam(&mut self, _req: UiRequest) {}
-
-    /// Settings switched without "Save & Apply" exist only on macOS.
-    #[cfg(windows)]
-    fn set_toggle(&mut self, _setting: crate::ipc::ToggleSetting, _value: bool) {}
 
     fn tr_ui(&self, key: &str, fallback: &str) -> String {
         tr_or(&self.settings.language, key, fallback).to_string()
@@ -1014,36 +758,18 @@ impl UiApp {
         if let Some(ref mut tray) = self.tray {
             tray.set_labels(tray_labels_for_language(&self.settings.language));
         }
-        #[cfg(target_os = "macos")]
         self.sync_mac_tray_labels();
     }
 
     /// Runs the main Win32 + tray + IPC event loop until the user chooses Exit from the tray
     /// (or `max_seconds` expires in smoke-test mode).
     pub fn run(mut self) -> Result<(), String> {
-        // The instance guard is attached after start(). If neither relaunch nor
-        // a panel can restore a minimized launch, don't leave the UI unreachable.
-        #[cfg(target_os = "linux")]
-        if self.config.start_minimized
-            && self.config.max_seconds.is_none()
-            && self.single_instance.is_none()
-            && !self.tray.as_ref().is_some_and(SystemTrayIcon::has_host)
-        {
-            tracing::warn!("no tray host or activation socket; opening the window");
-            self.open_or_focus_window()?;
-        }
-
         let started = Instant::now();
         let mut last_telemetry = Instant::now();
-        #[cfg(not(target_os = "macos"))]
-        let mut last_workshop_watch = Instant::now();
-        #[cfg(all(target_os = "macos", debug_assertions))]
+        #[cfg(debug_assertions)]
         crate::dev_assets::start_watcher();
-        #[cfg(windows)]
-        let mut displays = displays::DisplayChanges::default();
 
         while self.running {
-            #[cfg(target_os = "macos")]
             let _pool = self.begin_loop_pass();
 
             if let Some(limit) = self.config.max_seconds
@@ -1058,27 +784,8 @@ impl UiApp {
                 session.reconcile_window_state();
                 session.flush_drag_indicator();
                 if session.window.take_close_requested() {
-                    #[cfg(any(windows, target_os = "macos"))]
                     let tray_reachable = self.tray.is_some();
-                    // Query the panel at most once. A second launch can restore the
-                    // window even if registering the tray icon itself failed.
-                    #[cfg(target_os = "linux")]
-                    let has_host = self.settings.close_to_tray
-                        && self.tray.as_ref().is_some_and(SystemTrayIcon::has_host);
-                    #[cfg(target_os = "linux")]
-                    let tray_reachable = has_host || self.single_instance.is_some();
                     if self.settings.close_to_tray && tray_reachable {
-                        #[cfg(target_os = "linux")]
-                        if !has_host {
-                            tracing::info!("no tray host; launch frame-rust again to reopen");
-                            crate::linux::notify::show_close_hint_once(
-                                self.tr_ui("notify.stillRunningTitle", "frame-rust is still running"),
-                                self.tr_ui(
-                                    "notify.stillRunningBody",
-                                    "Open frame-rust again to show the window. To quit, use Settings, Quit frame-rust.",
-                                ),
-                            );
-                        }
                         tracing::info!("closing UI window to system tray (0 MB UI RAM)");
                         self.session = None;
                         trim_process_working_set();
@@ -1123,30 +830,12 @@ impl UiApp {
                     HotkeyAction::TogglePause => self.handle_tray(TrayCommand::TogglePause),
                     HotkeyAction::ToggleMute => self.handle_tray(TrayCommand::ToggleMute),
                     HotkeyAction::NextWallpaper => self.handle_tray(TrayCommand::NextWallpaper),
-                    // The worker rewinds its own player, so nothing on screen blinks (#94).
-                    #[cfg(windows)]
                     HotkeyAction::Replay => self.supervisor.replay(),
-                    #[cfg(target_os = "macos")]
-                    HotkeyAction::Replay => self.supervisor.replay(),
-                    #[cfg(any(windows, target_os = "macos"))]
                     HotkeyAction::Custom(at) => self.run_shortcut(at),
                 }
             }
-            // A no to the desktop's shortcut question turns the setting off, which keeps the answer.
-            #[cfg(target_os = "linux")]
-            if self
-                .hotkeys
-                .as_mut()
-                .is_some_and(GlobalHotkeys::take_refusal)
-            {
-                self.hotkeys = None;
-                self.settings.global_hotkeys_enabled = false;
-                self.save_settings();
-                self.push_state_to_ui(None);
-            }
 
             // 4. Drain completed background Steam Workshop, external free sources, update check, and MSI download results.
-            #[cfg(target_os = "macos")]
             self.poll_steam();
             while let Ok(page_res) = self.workshop_rx.try_recv() {
                 if let Some(ref err) = page_res.error {
@@ -1363,9 +1052,6 @@ impl UiApp {
                 self.receive_update_check(upd);
             }
             self.tick_upkeep();
-            #[cfg(windows)]
-            self.keep_widgets_running();
-            #[cfg(target_os = "macos")]
             self.keep_widgets_running();
             let mut latest_prog: Option<UpdateDownloadProgress> = None;
             while let Ok(p) = self.update_progress_rx.try_recv() {
@@ -1381,19 +1067,11 @@ impl UiApp {
                 match dl_res {
                     // macOS opens the verified disk image in Finder and quits, so the user can
                     // drag the new app into Applications over this one.
-                    #[cfg(target_os = "macos")]
                     Ok(PendingUpdate::Msi(dmg_path)) => {
                         tracing::info!(
                             dmg = %dmg_path.display(),
                             "update disk image opened; quitting so the app can be replaced"
                         );
-                        self.running = false;
-                        break;
-                    }
-                    #[cfg(not(target_os = "macos"))]
-                    Ok(update) => {
-                        tracing::info!("update verified; shutting down frame-rust for upgrade");
-                        self.pending_update = Some(update);
                         self.running = false;
                         break;
                     }
@@ -1409,23 +1087,8 @@ impl UiApp {
                 break;
             }
 
-            // 5. Watch Steam Workshop subscription, download, and content folders for automatic live import.
-            #[cfg(not(target_os = "macos"))]
-            let watch_due = {
-                let watch_interval = if self.session.is_some() {
-                    Duration::from_secs(3)
-                } else {
-                    Duration::from_secs(10)
-                };
-                let due = last_workshop_watch.elapsed() >= watch_interval;
-                if due {
-                    last_workshop_watch = Instant::now();
-                }
-                due
-            };
             // Items arrive only through the manager's own downloads, which rescan the library;
             // the folder is looked at when the window opens, not on a timer (REPORT PERF-13).
-            #[cfg(target_os = "macos")]
             let watch_due = crate::window::take_window_opened();
             if watch_due {
                 let newly_sub = self.watcher.poll_newly_subscribed();
@@ -1489,13 +1152,7 @@ impl UiApp {
                 self.rotate_due_displays();
             }
 
-            #[cfg(target_os = "macos")]
             self.poll_silent_audio();
-
-            #[cfg(target_os = "linux")]
-            self.follow_setup();
-            #[cfg(target_os = "linux")]
-            self.follow_monitors();
 
             // 7. Poll background wallpaper worker liveness + periodic RAM telemetry while visible.
             // While trying, `tick_trial` polls: a failure there goes back instead of
@@ -1504,10 +1161,6 @@ impl UiApp {
                 self.sync_tray_tooltip();
                 let ready_titles = self.supervisor.take_ready_titles();
                 let status = self.supervisor.status(&self.settings);
-                // A failed change or a missing extension is reported at once, not retried.
-                #[cfg(target_os = "linux")]
-                let retry = !self.handle_failed_worker(status.last_error.is_some());
-                #[cfg(any(windows, target_os = "macos"))]
                 let retry = true;
                 // If an auto-resumed worker fails right after Windows logon (e.g. Explorer
                 // `Progman` not ready yet or transient WebView2 lock), schedule a quiet retry.
@@ -1545,8 +1198,6 @@ impl UiApp {
                             &[("error", msg.as_str())],
                         ),
                     });
-                    #[cfg(target_os = "linux")]
-                    let err_toast = self.explain_setup_failure().or(err_toast);
                     self.push_state_to_ui(err_toast);
                 } else if !ready_titles.is_empty() {
                     let joined = ready_titles.join(", ");
@@ -1604,10 +1255,6 @@ impl UiApp {
                 }
             }
 
-            // Poll worker exits before restoring a display that just returned.
-            #[cfg(windows)]
-            self.follow_windows_displays(&mut displays);
-
             // Event-driven Win32 wait: 0 ms latency for input/resize/minimize and duplicate-launch
             // single-instance activation, with near-0% idle CPU. Poll faster briefly during overlap
             // wallpaper hotswaps so the retiring worker exits within ~25 ms of frame 1.
@@ -1625,18 +1272,6 @@ impl UiApp {
                 } else {
                     250
                 };
-            // Look again soon while the icons are hidden, so they come back at once.
-            #[cfg(windows)]
-            let timeout_ms = {
-                let minutes = self.settings.hide_desktop_icons_minutes;
-                let after =
-                    (minutes > 0).then(|| Duration::from_secs(u64::from(minutes.min(1440)) * 60));
-                if self.icons.tick(after, self.settings.hide_taskbar_when_idle) {
-                    timeout_ms.min(100)
-                } else {
-                    timeout_ms
-                }
-            };
             let wake_handle = self
                 .single_instance
                 .as_ref()
@@ -1659,8 +1294,6 @@ impl UiApp {
         self.session = None;
         self.hotkeys = None;
         self.tray = None;
-        #[cfg(windows)]
-        self.icons.show();
         self.drop_trial();
         self.supervisor.stop();
         self.delete_doomed();
@@ -1669,12 +1302,6 @@ impl UiApp {
         // Apply a staged ZIP or launch the MSI helper only after workers, UI handles
         // and the instance mutex have been released.
         if let Some(update) = self.pending_update.take() {
-            #[cfg(windows)]
-            let msi_path = match update {
-                PendingUpdate::Msi(path) => path,
-                PendingUpdate::Portable(package) => return package.install(&self.config),
-            };
-            #[cfg(not(windows))]
             let PendingUpdate::Msi(msi_path) = update;
             let current_exe = std::env::current_exe().ok();
             if let Err(err) =
@@ -1685,185 +1312,6 @@ impl UiApp {
             }
         }
         Ok(())
-    }
-
-    /// Applies the wallpaper that was waiting for the extension and updates the notice.
-    #[cfg(target_os = "linux")]
-    fn follow_setup(&mut self) {
-        if crate::window::take_accent_update() {
-            self.accent = read_windows_accent_palette();
-            self.push_state_to_ui(None);
-        }
-        self.assignments.observe(&self.settings.monitors);
-        let Some(notice) = self.setup.as_ref().and_then(|s| s.take_change()) else {
-            return;
-        };
-        use crate::linux::setup::SetupState;
-        let reworded = self.reword_setup_failure(notice.state);
-        // Without the extension a running wallpaper is an ordinary fullscreen window covering
-        // the desktop, so stop it until the extension is back.
-        let unloaded = matches!(
-            notice.state,
-            SetupState::Disabled
-                | SetupState::AllDisabled
-                | SetupState::Unsupported
-                | SetupState::Error
-        );
-        if unloaded {
-            // Going back first, so that the assignment to resume later is the saved one.
-            self.end_trial();
-        }
-        if unloaded && self.supervisor.status(&self.settings).worker_count > 0 {
-            self.supervisor.stop();
-            self.assignments.waiting = true;
-            self.sync_tray_tooltip();
-            self.push_state_to_ui(None);
-        } else if notice.state.shows_wallpapers() && std::mem::take(&mut self.assignments.waiting) {
-            self.try_auto_resume();
-            self.sync_tray_tooltip();
-            self.push_state_to_ui(None);
-        } else if reworded {
-            self.push_state_to_ui(None);
-        } else if let Some(session) = &self.session {
-            session.push_setup(notice);
-        }
-    }
-
-    /// What to tell the user about the extension in `state`, if it is the reason for a failure.
-    #[cfg(target_os = "linux")]
-    fn setup_failure_message(&self, state: crate::linux::setup::SetupState) -> Option<String> {
-        crate::linux::setup::failure_text(state).map(|(key, text)| self.tr_ui(key, text))
-    }
-
-    /// Replaces a worker's extension error with the actual state and the next step, in the
-    /// status and in the returned toast.
-    #[cfg(target_os = "linux")]
-    fn explain_setup_failure(&mut self) -> Option<UiToast> {
-        let error = self.supervisor.last_error()?;
-        let from_extension = error
-            .contains(&frame_desktop_host::DesktopHostError::GnomeExtensionMissing.to_string())
-            || self.setup_failure.as_deref() == Some(error);
-        if !from_extension {
-            return None;
-        }
-        let message = self.setup_failure_message(self.setup.as_ref()?.notice().state)?;
-        self.supervisor.set_last_error(Some(message.clone()));
-        self.setup_failure = Some(message.clone());
-        // The page removes a "setup" toast as soon as the extension's state moves on.
-        Some(UiToast {
-            kind: "setup".into(),
-            message: self.tr_ui_fmt(
-                "toast.wallpaperFailed",
-                "Wallpaper failed: {error}",
-                &[("error", message.as_str())],
-            ),
-        })
-    }
-
-    /// Keeps an explained failure true for the new `state`, and removes it once the extension
-    /// is ready. Returns `true` if the status changed.
-    #[cfg(target_os = "linux")]
-    fn reword_setup_failure(&mut self, state: crate::linux::setup::SetupState) -> bool {
-        let Some(shown) = self.setup_failure.take() else {
-            return false;
-        };
-        if self.supervisor.last_error() != Some(shown.as_str()) {
-            return false;
-        }
-        self.setup_failure = self.setup_failure_message(state);
-        self.supervisor.set_last_error(self.setup_failure.clone());
-        true
-    }
-
-    /// Keeps the assignment when the extension is the problem, and otherwise restores the one
-    /// from before a change that failed. Returns `true` if the failure was handled.
-    #[cfg(target_os = "linux")]
-    fn handle_failed_worker(&mut self, failed: bool) -> bool {
-        if !failed {
-            return false;
-        }
-        if self
-            .setup
-            .as_ref()
-            .is_some_and(|s| !s.notice().state.shows_wallpapers())
-        {
-            self.assignments.waiting = true;
-            return true;
-        }
-        if !self.assignments.recently_changed() {
-            return false;
-        }
-        self.settings.monitors = self.assignments.roll_back();
-        self.supervisor.forget_exited();
-        if let Err(err) = self.settings.save(&self.config_path) {
-            tracing::warn!("could not restore the previous wallpaper assignment: {err}");
-        }
-        true
-    }
-
-    /// Starts the wallpapers of monitors that were plugged in and stops those of monitors that
-    /// are gone, without changing the saved assignments.
-    #[cfg(target_os = "linux")]
-    fn follow_monitors(&mut self) {
-        use crate::linux::monitors::SharedWorker;
-
-        if crate::linux::monitors::take_change() {
-            // The outputs settle shortly after the signal.
-            self.monitors_due = Some(Instant::now() + Duration::from_millis(500));
-            self.monitors_shown = false;
-        }
-        if self.monitors_due.is_none_or(|due| Instant::now() < due) {
-            return;
-        }
-        if self.supervisor.is_paused() {
-            // The workers follow after the pause; the display map updates now.
-            if !std::mem::replace(&mut self.monitors_shown, true) {
-                self.push_state_to_ui(None);
-            }
-            return;
-        }
-        self.monitors_due = None;
-        if self.supervisor.worker_keys().is_some()
-            && !self.assignments.waiting
-            && !self.settings.wallpapers_stopped
-        {
-            let connected = connected_monitors();
-            let mut desired = crate::linux::monitors::desired_workers(
-                &self.settings.worker_assignments(&connected),
-                self.settings.resolved_default_monitor(),
-                &connected,
-            );
-            if let Some(shared) = self.supervisor.shared_wallpaper()
-                && !desired.is_empty()
-            {
-                match crate::linux::monitors::plan_shared_worker(shared, &desired, &connected) {
-                    SharedWorker::Keep => {
-                        desired = BTreeMap::from([("default".to_string(), shared.to_path_buf())]);
-                    }
-                    SharedWorker::StopFirst => self.supervisor.stop_monitor("default"),
-                    SharedWorker::Split => {}
-                }
-            }
-            let running = self.supervisor.worker_keys().unwrap_or_default();
-            for (key, path) in desired.iter().filter(|(k, _)| !running.contains(k)) {
-                let title = self.find_title_for_path(path);
-                if let Err(err) =
-                    self.supervisor
-                        .apply_on_monitor(key, path.clone(), title, &self.settings)
-                {
-                    tracing::warn!("could not start the wallpaper on {key}: {err}");
-                }
-            }
-            for key in self.supervisor.worker_keys().unwrap_or_default() {
-                if !desired.contains_key(&key) {
-                    self.supervisor.stop_monitor(&key);
-                }
-            }
-            self.supervisor
-                .restore_audio_with_monitors(&self.settings, &connected);
-            self.sync_tray_tooltip();
-        }
-        self.push_state_to_ui(None);
     }
 
     fn try_auto_resume(&mut self) -> bool {
@@ -1889,14 +1337,6 @@ impl UiApp {
             }
         } else {
             for (mon_key, wp_path) in assignments {
-                #[cfg(windows)]
-                if !connected.contains(&mon_key) {
-                    // Keep the assignment for the next WM_DISPLAYCHANGE.
-                    if connected.is_empty() {
-                        all_ok = false;
-                    }
-                    continue;
-                }
                 let title = self.find_title_for_path(&wp_path);
                 if let Err(err) =
                     self.supervisor
@@ -1960,7 +1400,6 @@ impl UiApp {
             frame_scene::resolve_we_assets_dir(self.settings.we_assets_override.as_deref())
                 .and_then(|assets| Some(assets.parent()?.join("config.json")));
         // macOS: the scene files are often copied without the settings next to them.
-        #[cfg(target_os = "macos")]
         let config = config
             .filter(|path| path.is_file())
             .or_else(|| crate::window::pick_we_config_dialog(&self.settings.language));
@@ -2079,12 +1518,10 @@ impl UiApp {
             .to_string(),
         };
         // English fallbacks name `frame-rust`; the catalogs are already mapped.
-        #[cfg(target_os = "macos")]
         let tip = crate::platform::display_name(&tip);
         if let Some(ref mut tray) = self.tray {
             tray.update_status(paused, muted, &tip);
         }
-        #[cfg(target_os = "macos")]
         self.sync_mac_tray();
     }
 
@@ -2121,7 +1558,6 @@ impl UiApp {
         if let Some(tray) = &self.tray {
             tray.set_has_playlists(has_playlists);
         }
-        #[cfg(target_os = "macos")]
         self.sync_mac_tray();
     }
 
@@ -2140,9 +1576,6 @@ impl UiApp {
             status: self.supervisor.status(&self.settings),
             accent: self.accent.clone(),
             config_path: self.config_path.to_string_lossy().into_owned(),
-            #[cfg(not(target_os = "macos"))]
-            app_version: crate::updater::CURRENT_VERSION.to_string(),
-            #[cfg(target_os = "macos")]
             app_version: crate::updater::current_mac_version(),
             we_installed: self.we_installed,
             is_portable_install: is_portable_install(),
@@ -2153,33 +1586,14 @@ impl UiApp {
         };
         session.push_state(&snapshot);
         self.push_trial();
-        #[cfg(windows)]
-        session.push_vulkan_notice();
-        #[cfg(target_os = "linux")]
-        if let Some(setup) = &self.setup {
-            session.push_setup(setup.notice());
-        }
     }
 
     /// Whether to point out the Widgets tab. Only while the version that brought attention to it is
     /// the current one, once, and not to someone who has had widgets.
     fn points_out_widgets(&self) -> bool {
-        #[cfg(windows)]
-        {
-            is_widgets_release(CURRENT_VERSION)
-                && !self.settings.widgets_tab_seen
-                && !self.widgets.ever_used()
-        }
-        #[cfg(target_os = "macos")]
-        {
-            is_mac_widgets_release(crate::updater::CURRENT_VERSION)
-                && !self.settings.widgets_tab_seen
-                && !self.widgets.ever_used()
-        }
-        #[cfg(not(any(windows, target_os = "macos")))]
-        {
-            false
-        }
+        is_mac_widgets_release(crate::updater::CURRENT_VERSION)
+            && !self.settings.widgets_tab_seen
+            && !self.widgets.ever_used()
     }
 
     fn handle_tray(&mut self, cmd: TrayCommand) {
@@ -2248,7 +1662,6 @@ impl UiApp {
                 tracing::info!("exit chosen from the tray menu");
                 self.running = false;
             }
-            #[cfg(target_os = "macos")]
             TrayCommand::Mac(command) => self.handle_mac_tray(command),
         }
     }
@@ -2277,7 +1690,6 @@ impl UiApp {
             UiRequest::Bootstrap => {
                 let toast = self.startup_toast.take();
                 self.push_state_to_ui(toast);
-                #[cfg(target_os = "macos")]
                 self.after_bootstrap_mac();
             }
             UiRequest::SetLanguage { language } => {
@@ -2299,9 +1711,6 @@ impl UiApp {
                     *guard = self.settings.language.clone();
                 }
                 self.sync_tray_language();
-                #[cfg(windows)]
-                self.restart_widgets();
-                #[cfg(target_os = "macos")]
                 self.restart_widgets();
                 self.save_settings();
                 self.push_state_to_ui(None);
@@ -2362,14 +1771,6 @@ impl UiApp {
                     }),
                 };
                 self.push_state_to_ui(toast);
-            }
-            #[cfg(target_os = "linux")]
-            UiRequest::QuitApp => self.running = false,
-            #[cfg(target_os = "linux")]
-            UiRequest::EnableGnomeExtension => {
-                if let Some(setup) = &self.setup {
-                    setup.request_enable();
-                }
             }
             UiRequest::StopWallpaper => {
                 self.drop_trial();
@@ -2763,7 +2164,6 @@ impl UiApp {
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
                 // A deleted playlist takes its shortcuts with it.
-                #[cfg(any(windows, target_os = "macos"))]
                 self.sync_shortcuts();
                 let toast = match save_res {
                     Ok(()) => Some(UiToast {
@@ -2855,10 +2255,7 @@ impl UiApp {
                 self.settings.shortcuts = shortcuts;
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
-                #[cfg(any(windows, target_os = "macos"))]
                 let taken = self.sync_shortcuts();
-                #[cfg(not(any(windows, target_os = "macos")))]
-                let taken: Vec<String> = Vec::new();
                 let toast = match save_res {
                     Err(message) => Some(UiToast {
                         kind: "error".into(),
@@ -2989,7 +2386,6 @@ impl UiApp {
                         if tx.send(found).is_err() {
                             return;
                         }
-                        #[cfg(target_os = "macos")]
                         crate::window::wake_main_loop();
                     }
                 });
@@ -3422,9 +2818,6 @@ impl UiApp {
                 }
                 self.sync_global_hotkeys();
                 self.sync_tray_language();
-                #[cfg(windows)]
-                self.restart_widgets();
-                #[cfg(target_os = "macos")]
                 self.restart_widgets();
 
                 let save_res = self.settings.save(&self.config_path);
@@ -3651,10 +3044,6 @@ impl UiApp {
                 std::thread::spawn(move || {
                     let result = fetch_external_source_page(&query, &installed_ids);
                     let _ = tx.send(result);
-                    // Show the page now, not at the loop's next timed wake-up.
-                    #[cfg(target_os = "linux")]
-                    crate::window::wake_main_loop();
-                    #[cfg(target_os = "macos")]
                     crate::window::wake_main_loop();
                 });
             }
@@ -3940,21 +3329,6 @@ impl UiApp {
                 let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
                 let language = self.settings.language.clone();
                 if let Some(chosen) = pick_wallpaper_file_dialog(owner, &language) {
-                    // GTK hands back whatever was typed, even if there is no such file.
-                    #[cfg(target_os = "linux")]
-                    if !chosen.is_file() {
-                        let path = chosen.display().to_string();
-                        let message = self.tr_ui_fmt(
-                            "toast.importMissing",
-                            "No such file: {path}",
-                            &[("path", path.as_str())],
-                        );
-                        self.push_state_to_ui(Some(UiToast {
-                            kind: "error".into(),
-                            message,
-                        }));
-                        return;
-                    }
                     if crate::archive::is_supported_archive(&chosen) {
                         match crate::archive::extract_wallpaper_archive(&chosen) {
                             Ok(extracted) => {
@@ -4112,7 +3486,6 @@ impl UiApp {
                     }));
                 }
             }
-            #[cfg(target_os = "macos")]
             UiRequest::ListRunningApps => self.list_running_apps(),
             req @ (UiRequest::SteamStatus
             | UiRequest::SteamSignIn
@@ -4128,10 +3501,6 @@ impl UiApp {
                 std::thread::spawn(move || {
                     let result = fetch_workshop_page(&query, &installed_ids);
                     let _ = tx.send(result);
-                    // Show the page now, not at the loop's next timed wake-up.
-                    #[cfg(target_os = "linux")]
-                    crate::window::wake_main_loop();
-                    #[cfg(target_os = "macos")]
                     crate::window::wake_main_loop();
                 });
             }
@@ -4234,7 +3603,6 @@ impl UiApp {
                     let res = check_for_updates(include_prereleases);
                     let _ = tx.send(res);
                     // Show the result now, not at the loop's next timed wake-up.
-                    #[cfg(target_os = "macos")]
                     crate::window::wake_main_loop();
                 });
             }
@@ -4243,36 +3611,6 @@ impl UiApp {
                 msi_name,
                 release_url,
             } => {
-                #[cfg(windows)]
-                if is_portable_install()
-                    && self
-                        .latest_update
-                        .as_ref()
-                        .is_some_and(|u| u.update_available && u.portable.is_some())
-                {
-                    if self.update_download_in_flight {
-                        return;
-                    }
-                    self.update_download_in_flight = true;
-                    let tx = self.install_update_tx.clone();
-                    let ptx = self.update_progress_tx.clone();
-                    std::thread::spawn(move || {
-                        let result = crate::updater::portable::download(|p| {
-                            let _ = ptx.send(p);
-                        });
-                        if let Err(err) = &result {
-                            let _ = ptx.send(UpdateDownloadProgress {
-                                stage: "error".into(),
-                                percent: 0,
-                                downloaded_bytes: 0,
-                                total_bytes: 0,
-                                message: err.clone(),
-                            });
-                        }
-                        let _ = tx.send(result.map(PendingUpdate::Portable));
-                    });
-                    return;
-                }
                 if is_portable_install() {
                     if let Some(url) = release_url {
                         let _ = open_external_uri(&url);
@@ -4304,10 +3642,7 @@ impl UiApp {
                             Some(newest) => (newest, target.and_then(|u| u.msi_name.clone())),
                             None => (url, msi_name),
                         };
-                        #[cfg(target_os = "macos")]
                         let download = crate::updater::download_dmg_with_progress;
-                        #[cfg(not(target_os = "macos"))]
-                        let download = crate::updater::download_msi_with_progress;
                         let res = download(
                             &url,
                             msi_name.as_deref(),
@@ -4320,7 +3655,6 @@ impl UiApp {
                         );
                         let _ = tx.send(res.map(PendingUpdate::Msi));
                         // Show the result now, not at the loop's next timed wake-up.
-                        #[cfg(target_os = "macos")]
                         crate::window::wake_main_loop();
                     });
                 } else if let Some(url) = release_url {
@@ -4335,37 +3669,6 @@ impl UiApp {
                     }));
                 }
             }
-            #[cfg(windows)]
-            UiRequest::WidgetsState => self.push_widgets_to_ui(true),
-            #[cfg(windows)]
-            UiRequest::WidgetsAdd { widgets, monitor } => {
-                self.add_widgets(&widgets, monitor.as_deref());
-            }
-            #[cfg(windows)]
-            UiRequest::WidgetsChange { change } => self.change_all_widgets(&change),
-            #[cfg(windows)]
-            UiRequest::WidgetSwap { id, widget } => self.swap_widget(&id, &widget),
-            #[cfg(windows)]
-            UiRequest::WidgetDuplicate { id } => self.duplicate_widget(&id),
-            #[cfg(windows)]
-            UiRequest::WidgetRestore { instance, place } => self.restore_widget(*instance, place),
-            #[cfg(windows)]
-            UiRequest::WidgetMove { id, monitor, x, y } => self.move_widget(&id, monitor, x, y),
-            #[cfg(windows)]
-            UiRequest::WidgetLayoutSave { name } => self.save_widget_layout(&name),
-            #[cfg(windows)]
-            UiRequest::WidgetLayoutLoad { name } => self.load_widget_layout(&name),
-            #[cfg(windows)]
-            UiRequest::WidgetLayoutRemove { name } => self.remove_widget_layout(&name),
-            #[cfg(windows)]
-            UiRequest::WidgetChange { id, change } => self.change_widget(&id, change),
-            #[cfg(windows)]
-            UiRequest::WidgetRemove { id } => self.remove_widget(&id),
-            #[cfg(windows)]
-            UiRequest::WidgetsArrange => self.arrange_widgets(),
-            #[cfg(windows)]
-            UiRequest::WidgetsOpenFolder => self.open_widgets_folder(),
-            #[cfg(target_os = "macos")]
             request @ (UiRequest::WidgetsState
             | UiRequest::WidgetsAdd { .. }
             | UiRequest::WidgetsChange { .. }
@@ -4380,31 +3683,7 @@ impl UiApp {
             | UiRequest::WidgetRemove { .. }
             | UiRequest::WidgetsArrange
             | UiRequest::WidgetsOpenFolder) => self.widget_request(request),
-            // The widgets are drawn with Windows' own 2D drawing.
-            #[cfg(not(any(windows, target_os = "macos")))]
-            UiRequest::WidgetsState
-            | UiRequest::WidgetsAdd { .. }
-            | UiRequest::WidgetsChange { .. }
-            | UiRequest::WidgetSwap { .. }
-            | UiRequest::WidgetDuplicate { .. }
-            | UiRequest::WidgetMove { .. }
-            | UiRequest::WidgetLayoutSave { .. }
-            | UiRequest::WidgetLayoutLoad { .. }
-            | UiRequest::WidgetLayoutRemove { .. }
-            | UiRequest::WidgetChange { .. }
-            | UiRequest::WidgetRemove { .. }
-            | UiRequest::WidgetsArrange
-            | UiRequest::WidgetsOpenFolder => {}
             UiRequest::OpenDisplaySettings => {
-                #[cfg(windows)]
-                let res = Command::new("explorer.exe")
-                    .arg("ms-settings:display")
-                    .spawn()
-                    .map(drop)
-                    .map_err(|e| e.to_string());
-                #[cfg(target_os = "linux")]
-                let res = crate::linux::open::open_display_settings();
-                #[cfg(target_os = "macos")]
                 let res = open_display_settings();
                 if let Err(err) = res {
                     tracing::warn!("could not open the display settings: {err}");
@@ -4421,25 +3700,11 @@ impl UiApp {
             UiRequest::OpenLogsFolder => {
                 let dir = crate::logs_dir();
                 let _ = std::fs::create_dir_all(&dir);
-                #[cfg(windows)]
-                let _ = Command::new("explorer.exe").arg(&dir).spawn();
-                #[cfg(target_os = "macos")]
                 show_folder(&dir);
-                #[cfg(target_os = "linux")]
-                if let Err(err) = crate::linux::open::show_in_folder(&dir) {
-                    tracing::warn!("could not open the folder: {err}");
-                }
             }
             UiRequest::OpenFolder { path } => {
                 if let Some(dir) = resolve_existing_dir(&path) {
-                    #[cfg(windows)]
-                    let _ = Command::new("explorer.exe").arg(dir).spawn();
-                    #[cfg(target_os = "macos")]
                     show_folder(&dir);
-                    #[cfg(target_os = "linux")]
-                    if let Err(err) = crate::linux::open::show_in_folder(&dir) {
-                        tracing::warn!("could not open the folder: {err}");
-                    }
                 } else {
                     self.push_state_to_ui(Some(UiToast {
                         kind: "error".into(),
@@ -4462,22 +3727,15 @@ impl UiApp {
         } else {
             self.hotkeys = None;
         }
-        #[cfg(windows)]
         if let Some(hotkeys) = self.hotkeys.as_mut() {
             hotkeys.set_replay(self.settings.has_play_limits());
         }
-        #[cfg(target_os = "macos")]
-        if let Some(hotkeys) = self.hotkeys.as_mut() {
-            hotkeys.set_replay(self.settings.has_play_limits());
-        }
-        #[cfg(any(windows, target_os = "macos"))]
         for keys in self.sync_shortcuts() {
             tracing::debug!("global hotkey {keys} already in use by another app; skipping");
         }
     }
 
     /// Takes the user's own shortcuts anew and returns those another program has.
-    #[cfg(any(windows, target_os = "macos"))]
     fn sync_shortcuts(&mut self) -> Vec<String> {
         let keys: Vec<String> = self
             .settings
@@ -4491,7 +3749,6 @@ impl UiApp {
     }
 
     /// Does what the user's shortcut at `at` is for.
-    #[cfg(any(windows, target_os = "macos"))]
     fn run_shortcut(&mut self, at: usize) {
         let Some(keys) = self.hotkeys.as_ref().and_then(|h| h.custom_keys(at)) else {
             return;
@@ -4969,41 +4226,21 @@ fn is_importable_file(path: &std::path::Path) -> bool {
 }
 
 /// The releases that point out the Widgets tab: 3.7.0 and its fixes.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn is_widgets_release(version: &str) -> bool {
     version.starts_with("3.7.")
 }
 
 /// The macOS releases that point out the Widgets tab: the fork ships widgets in 3.8.0.
-#[cfg(any(target_os = "macos", test))]
 fn is_mac_widgets_release(version: &str) -> bool {
     version.starts_with("3.8.")
 }
 
 /// The day, as [`frame_scene::day_number`] counts, and the minutes since midnight, local time.
 fn local_day_and_minute() -> (i64, u32) {
-    #[cfg(windows)]
-    {
-        // SAFETY: only fills the structure it returns.
-        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        let day = frame_scene::day_number(t.wYear.into(), t.wMonth.into(), t.wDay.into());
-        (day, u32::from(t.wHour) * 60 + u32::from(t.wMinute))
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let Ok(t) = gtk::glib::DateTime::now_local() else {
-            return (0, 0);
-        };
-        let day =
-            frame_scene::day_number(t.year().into(), t.month().into(), t.day_of_month().into());
-        (day, (t.hour() * 60 + t.minute()).unsigned_abs())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let t = frame_widgets::macos::sources::local_time();
-        let day = frame_scene::day_number(t.year.into(), t.month.into(), t.day.into());
-        (day, u32::from(t.hour) * 60 + u32::from(t.minute))
-    }
+    let t = frame_widgets::macos::sources::local_time();
+    let day = frame_scene::day_number(t.year.into(), t.month.into(), t.day.into());
+    (day, u32::from(t.hour) * 60 + u32::from(t.minute))
 }
 
 /// `true` once a whole rotation interval has passed (`0` minutes = rotation off).
@@ -5242,17 +4479,14 @@ fn shuffle_start_index(ticks_100ns: u64, nonce: u64) -> usize {
 }
 
 /// Steam sign-in, Workshop downloads and job results (macOS).
-#[cfg(target_os = "macos")]
 #[path = "macos/steam_app.rs"]
 mod steam_app;
 
 /// On/off settings saved as soon as they are switched (macOS).
-#[cfg(target_os = "macos")]
 #[path = "macos/settings_app.rs"]
 mod settings_app;
 
 /// Finder, System Settings, system language and page pushes (macOS).
-#[cfg(target_os = "macos")]
 #[path = "macos/app_mac.rs"]
 mod mac;
 
@@ -5305,56 +4539,6 @@ mod tests {
         assert_eq!(
             shown(toast("error", "Delete failed"), Some("disk full")),
             pair("error", "Delete failed")
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn locale_variables_pick_a_supported_language() {
-        let of = |pairs: &'static [(&str, &str)]| {
-            language_from_locale(|n| pairs.iter().find(|p| p.0 == n).map(|p| p.1.to_string()))
-        };
-        assert_eq!(of(&[("LANG", "tr_TR.UTF-8")]), "tr");
-        assert_eq!(of(&[("LANG", "fa_IR.UTF-8")]), "fa");
-        assert_eq!(of(&[("LANG", "ru_RU.UTF-8")]), "ru");
-        assert_eq!(of(&[("LANG", "fr_FR.UTF-8")]), "fr");
-        assert_eq!(of(&[("LANG", "fr_CH.UTF-8")]), "fr");
-        assert_eq!(of(&[("LANG", "pt_BR.UTF-8")]), "pt-BR");
-        assert_eq!(
-            of(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "de:zh_CN")]),
-            "zh-CN"
-        );
-        assert_eq!(of(&[("LC_ALL", "C"), ("LANGUAGE", "tr")]), "en");
-        assert_eq!(of(&[("LANG", "it_IT.UTF-8")]), "en");
-        assert_eq!(of(&[("LANG", "zh_TW.UTF-8")]), "zh-TW");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_ui_language_detection_uses_supported_languages_and_falls_back_to_english() {
-        assert_eq!(language_from_windows_lang_id(0x0804), "zh-CN"); // Chinese (PRC)
-        assert_eq!(language_from_windows_lang_id(0x0404), "zh-TW"); // Chinese (Taiwan)
-        assert_eq!(language_from_windows_lang_id(0x0c04), "zh-TW"); // Chinese (Hong Kong)
-        assert_eq!(language_from_windows_lang_id(0x041f), "tr"); // Turkish (Turkey)
-        assert_eq!(language_from_windows_lang_id(0x0c0a), "es"); // Spanish (Spain)
-        assert_eq!(language_from_windows_lang_id(0x240a), "es"); // Spanish (Colombia)
-        assert_eq!(language_from_windows_lang_id(0x080a), "es"); // Spanish (Mexico)
-        assert_eq!(language_from_windows_lang_id(0x0416), "pt-BR"); // Portuguese (Brazil)
-        assert_eq!(language_from_windows_lang_id(0x0429), "fa"); // Persian (Iran)
-        assert_eq!(language_from_windows_lang_id(0x040c), "fr"); // French (France)
-        assert_eq!(language_from_windows_lang_id(0x100c), "fr"); // French (Switzerland)
-        assert_eq!(language_from_windows_lang_id(0x0c0c), "fr"); // French (Canada)
-        assert_eq!(language_from_windows_lang_id(0x0419), "ru"); // Russian (Russia)
-        assert_eq!(language_from_windows_lang_id(0x0409), "en"); // English (US)
-        assert_eq!(language_from_windows_lang_id(0x0411), "en"); // Japanese
-    }
-
-    #[test]
-    fn ui_browser_args_stay_under_webview2_length_limit() {
-        assert!(
-            UI_BROWSER_ARGS.len() < 520,
-            "UI_BROWSER_ARGS length {} risks WebView2 0x80070490",
-            UI_BROWSER_ARGS.len()
         );
     }
 

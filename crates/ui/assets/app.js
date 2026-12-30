@@ -74,12 +74,6 @@
     let raw = dict && Object.prototype.hasOwnProperty.call(dict, key)
       ? dict[key]
       : (fallback != null ? fallback : key);
-    if (document.documentElement.dataset.platform === "linux") {
-      const linux = dict
-        ? dict[`linux.${key}`]
-        : (Object.prototype.hasOwnProperty.call(LINUX_TEXT_EN, key) ? LINUX_TEXT_EN[key] : undefined);
-      if (linux !== undefined) raw = linux;
-    }
     let out = raw != null ? String(raw) : "";
     if (vars) {
       out = out.replace(/\{(\w+)\}/g, (match, name) => (
@@ -90,52 +84,6 @@
   }
 
   window.__frameT = t;
-
-  // English wording that differs on Linux. Other languages use `linux.<key>` catalog entries.
-  const LINUX_TEXT_EN = {
-    "drop.subtitle": "Supports MP4, MKV, WebM, GIF, PNG, JPG, HTML, and wallpaper project folders",
-    "header.importTitle": "Add local video, image, web, scene, or Live2D (.model3.json) wallpapers",
-    "inspector.openFolderTitle": "Open in File Manager",
-    "settings.startWindows": "Start at login",
-    "ob.startWindows": "Start at login",
-    "settings.pauseBatterySaver": "Pause in power saver mode",
-    "ob.pauseBatterySaver": "Pause in power saver mode",
-    "settings.appRulePlaceholder": "e.g. firefox, obs, vlc",
-    "settings.quickChrome": "chrome · Keep Running",
-    "settings.quickObs": "obs · Pause",
-    "settings.quickVlc": "vlc · Mute",
-    "settings.quickDiscord": "discord · Keep Running",
-    "yt.libmpvMissing": "libmpv not found (Download works; Direct Stream needs libmpv).",
-    "yt.libmpvNote": "Direct streaming requires <code>libmpv.so.2</code> (not found). Install your distribution's libmpv package, or use <strong>Download &amp; Save</strong> for shorter videos.",
-    "yt.toolMissingDetail": "Install yt-dlp with your package manager or pipx, put it on PATH or in ~/.local/bin, or set FRAME_YTDLP_PATH, then click Recheck Tools. frame-rust does not bundle yt-dlp.",
-    "yt.toolOutdatedDetail": "YouTube changes often and an old yt-dlp stops working. Update it with pipx or your package manager, then click Recheck Tools.",
-    "yt.downloadFromGithubTitle": "Open the official yt-dlp GitHub Releases page",
-    "music.subtitle": "Wallpaper showing what Spotify or another media player on this computer is playing, with its album art. No web view.",
-    "music.vizToggleHint": "When off, the system sound is not captured or analysed, for the lowest CPU use.",
-    "music.showArtHint": "Shows the cover the player names: a local file, or downloaded from its https address.",
-    "music.disclaimer": "Track details come from the media player on this computer over MPRIS. Album art is read from the file or https address the player names. No account, API key or lyrics lookup.",
-  };
-
-  /** Applies Linux wording and defaults once the backend reports `platform: "linux"`. */
-  function applyPlatform(platform, plasma) {
-    const root = document.documentElement;
-    if (platform !== "linux" || root.dataset.platform === "linux") return;
-    root.dataset.platform = "linux";
-    for (const chip of document.querySelectorAll("#app-rule-chips .quick-chip")) {
-      // OBS is `obs64.exe` on Windows but `obs` here.
-      chip.dataset.quickExe = chip.dataset.quickExe.replace(/\.exe$/i, "").toLowerCase()
-        .replace(/^obs64$/, "obs");
-    }
-    for (const el of document.querySelectorAll("[data-linux-only]")) el.hidden = false;
-    for (const el of document.querySelectorAll("[data-windows-only]")) el.hidden = true;
-    document.getElementById("set-smooth-transition").closest(".win-setting-card").hidden = !plasma;
-    // Spanning one wallpaper across monitors is not supported on Linux yet.
-    for (const el of document.querySelectorAll('[data-display-mode="span"]')) el.hidden = true;
-    const cmd = document.querySelector(".yt-cmd-chip");
-    if (cmd) cmd.textContent = "pipx install yt-dlp";
-    captureI18nDefaults();
-    applyTranslations();
-  }
 
   function typeLabel(value) {
     const key = TYPE_KEYS[value];
@@ -259,7 +207,6 @@
       const saved = i18n.defaults.get(el) || {};
       el.setAttribute("alt", t(el.dataset.i18nAlt, saved.alt != null ? saved.alt : (el.getAttribute("alt") || "")));
     }
-    renderSetupNotice();
     if (typeof window.__frameYouTubeLanguageChanged === "function") {
       window.__frameYouTubeLanguageChanged();
     }
@@ -547,7 +494,7 @@
       pauseBat: true,
       closeTray: true,
       startWindows: false,
-      syncWindowsWallpaper: document.documentElement.dataset.platform !== "macos",
+      syncWindowsWallpaper: false,
       syncWindowsLockscreen: false,
     },
 
@@ -632,8 +579,6 @@
 
   function normPath(p) {
     if (!p) return "";
-    // Linux paths are case-sensitive and may contain a backslash: match `normalize_wallpaper_key`.
-    if (document.documentElement.dataset.platform === "linux") return p.replace(/\/+$/, "") || "/";
     return p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
   }
 
@@ -691,61 +636,13 @@
     const el = document.getElementById("toast");
     if (!el) return;
     el.hidden = false;
-    // "setup": an error about the GNOME extension, removed when its state changes.
-    el.dataset.setup = kind === "setup" ? "1" : "";
-    if (kind === "setup") kind = "error";
     el.className = `toast is-${kind || "info"}`;
     el.textContent = message;
     if (state.toastTimer) clearTimeout(state.toastTimer);
-    // A worker's failure reason is long; on Linux it stays up long enough to read.
-    const linuxError = kind === "error" && document.documentElement.dataset.platform === "linux";
-    state.toastTimer = setTimeout(() => { el.hidden = true; }, linuxError ? 15000 : 3600);
+    state.toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
   }
-
-  // Things the computer needs before everything works: the GNOME Shell extension on Linux, and a
-  // recent enough graphics driver on Windows (#167).
-  const SETUP_TEXT = {
-    vulkanOutdated: ["setup.vulkanOutdated", "Your graphics driver is too old for the video engine, so videos play in a basic mode and YouTube streams are off. Update your graphics driver, or install the Vulkan runtime from vulkan.lunarg.com."],
-    notInstalled: ["setup.notInstalled", "Wallpapers need the frame-rust GNOME extension. Install the frame-rust package (or the extension files), then log out and back in."],
-    needsRelogin: ["setup.needsRelogin", "Log out and back in to finish setup."],
-    outdated: ["setup.outdated", "frame-rust was updated. Log out and back in to load its new GNOME extension. Until then, windows and the lock screen do not pause wallpapers."],
-    disabled: ["setup.disabled", "The frame-rust GNOME extension is turned off."],
-    allDisabled: ["setup.allDisabled", "All GNOME extensions are switched off. Turn them on in the Extensions app to show wallpapers."],
-    unsupported: ["setup.unsupported", "The frame-rust GNOME extension does not support this GNOME version."],
-    error: ["setup.error", "GNOME could not load the frame-rust extension. Check the Extensions app for details."],
-  };
-  let setupNotice = null;
-
-  function renderSetupNotice() {
-    const text = setupNotice && SETUP_TEXT[setupNotice.state];
-    for (const el of document.querySelectorAll("[data-setup-notice]")) {
-      el.hidden = !text;
-      if (!text) continue;
-      let message = t(text[0], text[1]);
-      if (setupNotice.enableFailed) {
-        message += " " + t("setup.enableFailed", "Enabling it did not work.");
-      }
-      el.querySelector("span").textContent = message;
-      el.querySelector("[data-setup-enable]").hidden = setupNotice.state !== "disabled";
-    }
-  }
-
-  window.__frameReceiveSetup = function (notice) {
-    const toast = document.getElementById("toast");
-    if (toast && toast.dataset.setup && setupNotice && setupNotice.state !== notice.state) {
-      toast.hidden = true;
-    }
-    setupNotice = notice;
-    renderSetupNotice();
-  };
-
-  document.addEventListener("click", (ev) => {
-    if (ev.target.closest("#btn-quit-app")) post({ cmd: "quitApp" });
-    if (ev.target.closest("[data-setup-enable]")) post({ cmd: "enableGnomeExtension" });
-  });
 
   window.__frameReceiveState = function (snapshot) {
-    applyPlatform(snapshot.settings?.platform, snapshot.settings?.plasma);
     if (snapshot.widgetsHint) {
       state.widgetsHint = true;
       pointOutWidgets();
@@ -2294,18 +2191,9 @@
     } else if (state.status.state === "error") {
       title.textContent = t("status.workerError", "Worker error");
       meta.textContent = t("status.err", "ERR");
-      if (document.documentElement.dataset.platform === "linux" && state.status.lastError) {
-        meta.textContent = state.status.lastError;
-      }
     } else {
       title.textContent = t("status.noWallpaper", "No wallpaper");
       meta.textContent = t("status.idle", "Idle");
-    }
-
-    if (document.documentElement.dataset.platform === "linux") {
-      const failure = state.status.state === "error" ? state.status.lastError || "" : "";
-      meta.classList.toggle("is-error", Boolean(failure));
-      document.getElementById("live-pill").title = failure;
     }
 
     btnPause.disabled = !hasActive;
@@ -2441,9 +2329,7 @@
       const scale = Math.min(1, shown / width);
       still.width = Math.round(width * scale);
       still.height = Math.round(height * scale);
-      // WebKitGTK shows a GPU canvas as blank once its page was hidden and shown again.
-      const software = document.documentElement.dataset.platform === "linux";
-      still.getContext("2d", { willReadFrequently: software })
+      still.getContext("2d")
         .drawImage(source, 0, 0, still.width, still.height);
     };
     const draw = () => paint(first, first.naturalWidth, first.naturalHeight);
@@ -3659,9 +3545,8 @@
         const stopRow = document.getElementById("wp-stop-row");
         const stopSel = document.getElementById("wp-stop-after");
         if (stopRow && stopSel) {
-          // Pictures and GIFs are listed as videos, but on Windows libmpv does not show them.
-          const isPicture = /\.(gif|png|jpe?g|webp|bmp)$/i.test(wp.path || "") &&
-            document.documentElement.dataset.platform !== "linux";
+          // Pictures and GIFs are listed as videos, but the video player does not show them.
+          const isPicture = /\.(gif|png|jpe?g|webp|bmp)$/i.test(wp.path || "");
           stopRow.hidden = wp.wallpaperType !== "Video" || isPicture;
           const limit = Number.isFinite(Number(wp.stopAfter)) ? Number(wp.stopAfter) : -1;
           // A number set by hand in the settings file still shows.
@@ -3669,9 +3554,7 @@
             stopSel.add(new Option(`${limit} s`, String(limit)));
           }
           stopSel.value = String(limit);
-          // Linux has no shortcut for playing again yet.
-          document.getElementById("wp-stop-hint").hidden =
-            limit < 0 || document.documentElement.dataset.platform === "linux";
+          document.getElementById("wp-stop-hint").hidden = limit < 0;
         }
         if (flipXInp) flipXInp.checked = Boolean(wp.flipX);
         if (flipYInp) flipYInp.checked = Boolean(wp.flipY);
@@ -4377,8 +4260,6 @@
     updateSliderFill(volInp);
     document.getElementById("set-volume-val").textContent = `${state.settings.masterVolume}%`;
     document.getElementById("set-muted").checked = Boolean(state.settings.muted);
-    document.getElementById("set-allow-web-redirects").checked = Boolean(state.settings.allowWebRedirects);
-    document.getElementById("set-allow-web-pointer-input").checked = Boolean(state.settings.allowWebPointerInput);
     document.getElementById("set-close-tray").checked = Boolean(state.settings.closeToTray);
     document.getElementById("set-single-decode").checked = Boolean(state.settings.singleDecodeClone);
     document.getElementById("set-hide-icons").value = String(state.settings.hideDesktopIconsMinutes || 0);
@@ -4445,37 +4326,8 @@
     });
   }
 
-  // WebKitGTK titles `window.confirm` "JavaScript - frameui://…", so Linux draws its own.
-  function confirmDelete(message, onConfirm, label) {
-    if (document.documentElement.dataset.platform !== "linux") {
-      if (window.confirm(message)) onConfirm();
-      return;
-    }
-    const dialog = document.createElement("dialog");
-    dialog.className = "confirm-dialog";
-    const text = document.createElement("p");
-    text.textContent = message;
-    const form = document.createElement("form");
-    form.method = "dialog";
-    for (const [value, label] of [
-      ["cancel", t("yt.cancel", "Cancel")],
-      ["delete", label || t("ctx.deleteFromDisk", "Delete from Disk")],
-    ]) {
-      const button = document.createElement("button");
-      button.className = value === "delete" ? "win-btn is-danger" : "win-btn";
-      button.value = value;
-      button.textContent = label;
-      form.appendChild(button);
-    }
-    dialog.append(text, form);
-    // Keep Space and Enter on the buttons; the page's shortcuts must not see them.
-    dialog.addEventListener("keydown", (e) => e.stopPropagation());
-    dialog.addEventListener("close", () => {
-      if (dialog.returnValue === "delete") onConfirm();
-      dialog.remove();
-    });
-    document.body.appendChild(dialog);
-    dialog.showModal();
+  function confirmDelete(message, onConfirm) {
+    if (window.confirm(message)) onConfirm();
   }
 
   function renderAppRules() {
@@ -4525,15 +4377,7 @@
   function addOrUpdateAppRule(exeRaw, action) {
     let exe = String(exeRaw || "").trim();
     if (!exe) return;
-    if (IS_MAC) {
-      exe = mac("normalizeRuleExe", exe);
-    } else {
-      exe = exe.split(/[\\/]/).pop().trim().toLowerCase();
-      if (!exe) return;
-      if (document.documentElement.dataset.platform === "linux") exe = exe.replace(/\.exe$/, "");
-      else if (!exe.endsWith(".exe")) exe += ".exe";
-      if (!exe) return;
-    }
+    exe = mac("normalizeRuleExe", exe);
     const existing = state.appRulesDraft.find((r) => r.exe_name.toLowerCase() === exe);
     if (existing) {
       existing.action = action;
@@ -5491,13 +5335,6 @@
       default_monitor: (document.getElementById("set-default-monitor") && document.getElementById("set-default-monitor").value) || "default",
       global_hotkeys_enabled: document.getElementById("set-global-hotkeys").checked,
       high_perf_gpu: document.getElementById("set-gpu").value === "high",
-      // Linux-only setting; omitted elsewhere so the backend keeps its value.
-      allow_web_redirects: document.documentElement.dataset.platform === "linux"
-        ? document.getElementById("set-allow-web-redirects").checked
-        : undefined,
-      allow_web_pointer_input: document.documentElement.dataset.platform === "linux"
-        ? document.getElementById("set-allow-web-pointer-input").checked
-        : undefined,
       close_to_tray: document.getElementById("set-close-tray").checked,
       single_decode_clone: document.getElementById("set-single-decode").checked,
       hide_desktop_icons_minutes: Number(document.getElementById("set-hide-icons").value) || 0,
@@ -5904,10 +5741,9 @@
     document.getElementById("btn-refresh").addEventListener("click", () => post({ cmd: "refreshLibrary" }));
     document.getElementById("btn-refresh-displays").addEventListener("click", () => post({ cmd: "refreshLibrary" }));
     document.getElementById("btn-arrange-displays").addEventListener("click", () => post({ cmd: "openDisplaySettings" }));
-    // Linux reports monitor changes itself; elsewhere re-read them on the way back from Settings.
+    // Re-read the monitors on the way back from System Settings.
     window.addEventListener("focus", () => {
-      if (document.documentElement.dataset.platform !== "linux"
-        && document.getElementById("view-displays").classList.contains("is-active")) {
+      if (document.getElementById("view-displays").classList.contains("is-active")) {
         post({ cmd: "bootstrap" });
       }
     });
@@ -5999,8 +5835,7 @@
     });
     wpSpeedInp.addEventListener("change", pushWallpaperDisplay);
     document.getElementById("wp-stop-after").addEventListener("change", (event) => {
-      document.getElementById("wp-stop-hint").hidden =
-        Number(event.target.value) < 0 || document.documentElement.dataset.platform === "linux";
+      document.getElementById("wp-stop-hint").hidden = Number(event.target.value) < 0;
       pushWallpaperDisplay();
     });
     const zoomSlider = document.getElementById("wp-zoom");
@@ -6293,7 +6128,7 @@
     const locateAssetsBtn = document.getElementById("btn-locate-we-assets");
     if (locateAssetsBtn) {
       locateAssetsBtn.addEventListener("click", () => {
-        state.settingsTab = IS_MAC ? "library" : "system";
+        state.settingsTab = "library";
         renderSettingsTab();
         switchView("settings");
       });

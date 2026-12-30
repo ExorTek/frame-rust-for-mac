@@ -111,7 +111,6 @@ fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
 #[must_use]
 pub fn inside(folder: &Path, name: &str) -> Option<PathBuf> {
     // A backslash separates folders here too, as it does on Windows, so `\\host\a` is caught.
-    #[cfg(not(windows))]
     let name = &name.replace('\\', "/");
     let relative = Path::new(name);
     let plain = !name.is_empty()

@@ -13,18 +13,5 @@ frame-scene = { path = "../scene" }
 raw-window-handle = "0.6.2"
 serde_json = "1.0.157"
 wry = { version = "0.58.2", default-features = false, features = ["os-webview", "devtools"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSEvent", "NSGraphicsContext", "NSResponder", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "NSProcessInfo"] }
-
-[target.'cfg(windows)'.dependencies]
-webview2-com = "0.39.1"
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.19.0"
-libloading = "0.9.1"
-rustix = { version = "1.1.6", default-features = false, features = ["event", "net", "std"] }
-sha2 = { version = "0.11", default-features = false }
-webkit2gtk = { version = "3.1.0", features = ["v2_40"] }

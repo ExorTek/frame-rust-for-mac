@@ -8,7 +8,6 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use crate::project::{WallpaperProject, WallpaperType};
-#[cfg(not(target_os = "linux"))]
 use crate::steam::{WallpaperEnginePaths, auto_detect_wallpaper_engine_paths};
 
 /// Origin category for a discovered wallpaper item.
@@ -225,10 +224,6 @@ impl LibraryScanResult {
         if q.is_empty() {
             return None;
         }
-        #[cfg(target_os = "linux")]
-        if let Some(exact) = self.entries.iter().find(|e| e.id == q) {
-            return Some(exact);
-        }
         if let Some(exact) = self
             .entries
             .iter()
@@ -254,7 +249,6 @@ pub fn scan_wallpaper_library(
     let mut result = LibraryScanResult::default();
     let mut seen_dirs = HashSet::new();
 
-    #[cfg(not(target_os = "linux"))]
     let detected_we = we_assets_override
         .and_then(|assets| assets.parent())
         .and_then(|install| install.parent())
@@ -264,7 +258,6 @@ pub fn scan_wallpaper_library(
         .filter(|p| p.install_dir.is_dir() || p.workshop_dir.is_dir())
         .or_else(auto_detect_wallpaper_engine_paths);
 
-    #[cfg(not(target_os = "linux"))]
     if let Some(we_paths) = detected_we {
         if we_paths.workshop_dir.is_dir() {
             scan_root_dir(
@@ -279,7 +272,6 @@ pub fn scan_wallpaper_library(
 
     // Items downloaded through DepotDownloader are listed even before the optional Wallpaper Engine
     // files (and so `assets/`) exist.
-    #[cfg(target_os = "macos")]
     if let Some(root) = crate::macos::paths::frame_steam_root() {
         let workshop_dir = WallpaperEnginePaths::from_library_root(&root).workshop_dir;
         if workshop_dir.is_dir() && !result.scanned_roots.contains(&workshop_dir) {
@@ -292,24 +284,6 @@ pub fn scan_wallpaper_library(
         }
     }
 
-    #[cfg(target_os = "linux")]
-    {
-        let (workshop_dir, install_dir) = crate::steam::library_scan_paths(we_assets_override);
-        if let Some(workshop_dir) = workshop_dir
-            && workshop_dir.is_dir()
-        {
-            scan_root_dir(
-                &workshop_dir,
-                WallpaperSource::SteamWorkshop,
-                &mut seen_dirs,
-                &mut result,
-            );
-        }
-        if let Some(install_dir) = install_dir {
-            scan_we_install_projects(&install_dir, &mut seen_dirs, &mut result);
-        }
-    }
-
     // If the user explicitly pointed `--we-assets` at a non-standard WE installation
     // (e.g. `D:\wallpaper_engine\assets`), also scan its sibling `projects/` subdirectories.
     if let Some(install_dir) = we_assets_override.and_then(|assets| assets.parent()) {
@@ -317,12 +291,7 @@ pub fn scan_wallpaper_library(
     }
 
     // Automatically scan frame-rust's built-in Free Catalog (`catalog`) and external downloads (`downloads`) roots.
-    #[cfg(target_os = "macos")]
     let app_root = crate::macos::paths::app_support().map(|p| p.join("frame-rust"));
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let app_root = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("frame-rust"));
-    #[cfg(target_os = "linux")]
-    let app_root = crate::linux_paths::data_home().map(|p| p.join("frame-rust"));
     if let Some(app_root) = app_root {
         for sub in ["catalog", "downloads"] {
             let dir = app_root.join(sub);
@@ -361,9 +330,6 @@ pub fn scan_wallpaper_library(
     result
 }
 
-#[cfg(target_os = "linux")]
-type PathKey = PathBuf;
-#[cfg(not(target_os = "linux"))]
 type PathKey = String;
 
 fn scan_we_install_projects(
@@ -478,7 +444,6 @@ fn try_add_media_file(
     out: &mut LibraryScanResult,
 ) {
     let key = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
-    #[cfg(not(target_os = "linux"))]
     let key = key.to_string_lossy().to_ascii_lowercase();
     if !seen_dirs.insert(key) {
         return;
@@ -502,9 +467,7 @@ fn try_add_wallpaper_dir(
 /// What tells two ways of naming one folder apart from two folders.
 fn folder_key(dir: &Path) -> PathKey {
     let key = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    #[cfg(not(target_os = "linux"))]
-    let key = key.to_string_lossy().to_ascii_lowercase();
-    key
+    key.to_string_lossy().to_ascii_lowercase()
 }
 
 fn add_read_folder<E: std::fmt::Display>(
@@ -592,46 +555,6 @@ mod tests {
             (0..2000).step_by(2).collect::<Vec<_>>()
         );
         assert!(parallel_map(&[] as &[usize], |item| *item).is_empty());
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn keeps_case_distinct_wallpaper_directories() {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let root = loop {
-            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!(
-                "frame-rust-library-case-{}-{n}",
-                std::process::id()
-            ));
-            match fs::create_dir(&dir) {
-                Ok(()) => break dir,
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(err) => panic!("failed to create fixture directory: {err}"),
-            }
-        };
-        for name in ["Cat", "cat"] {
-            let dir = root.join(name);
-            fs::create_dir(&dir).unwrap();
-            fs::write(
-                dir.join("project.json"),
-                format!(r#"{{"title":"{name}","type":"scene","file":"scene.pkg"}}"#),
-            )
-            .unwrap();
-        }
-        let mut res = LibraryScanResult::default();
-        let mut seen = HashSet::new();
-        scan_root_dir(&root, WallpaperSource::CustomFolder, &mut seen, &mut res);
-        assert_eq!(res.entries.len(), 2);
-        assert_eq!(
-            res.find_by_id_or_title("Cat").unwrap().dir,
-            root.join("Cat")
-        );
-        assert_eq!(
-            res.find_by_id_or_title("cat").unwrap().dir,
-            root.join("cat")
-        );
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

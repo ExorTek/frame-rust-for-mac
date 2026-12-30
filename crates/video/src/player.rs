@@ -1,12 +1,8 @@
 //! Hardware-accelerated, efficiency-tuned `libmpv` video wallpaper player.
 
-#[cfg(windows)]
-use std::cell::Cell;
 use std::path::Path;
 use std::sync::Arc;
 
-#[cfg(windows)]
-use raw_window_handle::RawWindowHandle;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::error::{Result, VideoError};
@@ -155,12 +151,6 @@ pub struct VideoPlayerConfig {
     /// Draw into a composition swapchain of this size instead of into a window, for the host to
     /// show (Windows only, #85). See [`VideoPlayer::compose`].
     pub composition_size: Option<(u32, u32)>,
-    /// Nested Plasma compositor with shared-memory-only presentation.
-    #[cfg(target_os = "linux")]
-    pub plasma_shm: Option<(
-        wayland_client::protocol::wl_surface::WlSurface,
-        wayland_client::protocol::wl_shm::WlShm,
-    )>,
 }
 
 /// Returns the `libmpv` video filter (`vf`) string for requested horizontal/vertical flip (#93).
@@ -232,8 +222,6 @@ impl Default for VideoPlayerConfig {
             stream_mode: false,
             stream_include_audio: false,
             composition_size: None,
-            #[cfg(target_os = "linux")]
-            plasma_shm: None,
         }
     }
 }
@@ -275,11 +263,6 @@ pub struct VideoPlaybackStats {
 /// (`VideoPlayer::attach_to_window`): that window must outlive the player, so always drop the
 /// player before the window or the desktop host. Dropping the player joins its render thread.
 pub struct VideoPlayer {
-    // Linux only: declared before `handle` so that dropping it (which stops and joins the render
-    // thread, freeing the mpv render context) happens before the mpv core is destroyed.
-    #[cfg(target_os = "linux")]
-    render: Option<crate::linux::RenderThread>,
-    #[cfg(target_os = "macos")]
     render: Option<crate::macos::RenderThread>,
     handle: MpvHandle,
     paused: bool,
@@ -287,37 +270,12 @@ pub struct VideoPlayer {
     volume: f64,
     scale_mode: VideoScaleMode,
     backend: MpvRenderBackend,
-    /// Mirrored by a filter, which the video processor scaler cannot be combined with.
-    #[cfg(windows)]
-    flipped: bool,
-    /// The size the video is shown at, once [`Self::fit_to_display`] has said it.
-    #[cfg(windows)]
-    display: Cell<Option<(u32, u32)>>,
-    /// The factor of the scaler now in the filter chain.
-    #[cfg(windows)]
-    shrunk_by: Cell<Option<f64>>,
     /// macOS: shrinking with `VideoToolbox` (#126).
-    #[cfg(target_os = "macos")]
     fit: crate::macos::Fit,
-    /// The largest size of a composed picture; `None` when drawing into a window.
-    #[cfg(windows)]
-    composition: Option<(u32, u32)>,
-    /// The size the composed picture has now.
-    #[cfg(windows)]
-    picture: Cell<Option<(u32, u32)>>,
-    /// Whether the compositor may enlarge the picture: it does so like the `Fast` tier, and a
-    /// stream may change its size while it plays.
-    #[cfg(windows)]
-    compositor_enlarges: bool,
 }
 
 /// A video is shrunk only if it is at least this much larger than the display needs.
 const SHRINK_AT: f64 = 0.75;
-
-/// Codecs GPUs decode. Others end up in system memory, where the video processor scaler would
-/// only add a copy.
-#[cfg(windows)]
-const SHRINKABLE_CODECS: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
 
 /// The factor a `video` sized picture can be shrunk by and still have a pixel for every pixel of
 /// a `display` it fills, or `None` to leave it as it is.
@@ -391,66 +349,25 @@ impl VideoPlayer {
     where
         W: HasWindowHandle + HasDisplayHandle,
     {
-        #[cfg(windows)]
-        {
-            let _ = (width, height);
-            let raw = window
-                .window_handle()
-                .map_err(|e| VideoError::Render(format!("no window handle: {e}")))?
-                .as_raw();
-            match raw {
-                RawWindowHandle::Win32(handle) => {
-                    Self::attach_to_hwnd(lib, handle.hwnd.get(), config)
-                }
-                _ => Err(VideoError::Unsupported("non-Win32 window handle")),
-            }
-        }
-        #[cfg(target_os = "linux")]
-        {
-            // SAFETY: The documented contract of this function requires `window` (and its
-            // connection) to outlive the player. Dropping the player joins its render thread
-            // before the mpv core is destroyed (field order), so nothing touches the window's
-            // surface after the player is gone.
-            let (handle, render) =
-                unsafe { crate::linux::attach(lib, window, width, height, &config) }?;
-            Ok(Self {
-                render: Some(render),
-                handle,
-                paused: false,
-                muted: config.muted,
-                volume: config.volume.clamp(0.0, 100.0),
-                scale_mode: config.scale_mode,
-                backend: config.backend,
-            })
-        }
-        #[cfg(target_os = "macos")]
-        {
-            // SAFETY: The documented contract of this function requires `window` to outlive the
-            // player; `render` is dropped before `handle` (field order).
-            let (handle, render) =
-                unsafe { crate::macos::attach(lib, window, width, height, &config) }?;
-            Ok(Self {
-                render: Some(render),
-                handle,
-                paused: false,
-                muted: config.muted,
-                volume: config.volume.clamp(0.0, 100.0),
-                scale_mode: config.scale_mode,
-                backend: config.backend,
-                fit: crate::macos::Fit::new(config.scale_mode),
-            })
-        }
-        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        {
-            let _ = (lib, window, width, height, config);
-            Err(VideoError::Unsupported("video playback"))
-        }
+        // SAFETY: The documented contract of this function requires `window` to outlive the
+        // player; `render` is dropped before `handle` (field order).
+        let (handle, render) =
+            unsafe { crate::macos::attach(lib, window, width, height, &config) }?;
+        Ok(Self {
+            render: Some(render),
+            handle,
+            paused: false,
+            muted: config.muted,
+            volume: config.volume.clamp(0.0, 100.0),
+            scale_mode: config.scale_mode,
+            backend: config.backend,
+            fit: crate::macos::Fit::new(config.scale_mode),
+        })
     }
 
     /// macOS: one player whose picture every window shows (#85), or a part of it each (span
     /// mode, `slices`); see `crate::macos::attach_shared`. Same main-thread and window lifetime
     /// contract as [`Self::attach_to_window`], for every window.
-    #[cfg(target_os = "macos")]
     pub fn attach_shared<W>(
         lib: &Arc<MpvLibrary>,
         windows: &[(&W, (u32, u32))],
@@ -476,43 +393,18 @@ impl VideoPlayer {
         })
     }
 
-    /// Returns `true` once the first video frame has been swapped into the Wayland window, which
-    /// is when the window becomes visible with picture content.
-    #[cfg(target_os = "linux")]
-    #[must_use]
-    pub fn first_frame_presented(&self) -> bool {
-        self.render
-            .as_ref()
-            .is_some_and(crate::linux::RenderThread::first_frame_presented)
-    }
-
-    /// Returns `true` once a stream connection was refused because its TLS certificate could not
-    /// be verified. Updated while events are drained.
-    ///
-    /// libmpv routes FFmpeg's messages to only one of the cores in a process, so with several
-    /// players only one of them reports this.
-    #[cfg(target_os = "linux")]
-    #[must_use]
-    pub fn certificate_failed(&self) -> bool {
-        self.handle.certificate_failed()
-    }
-
     /// Resizes the drawing surface to `width` x `height` physical pixels.
     ///
     /// No-op on Windows (mpv follows its window). On Linux the render thread resizes the
     /// `wl_egl_window`; on macOS the GL context is updated (main thread only).
     pub fn resize(&self, width: u32, height: u32) {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
         if let Some(render) = &self.render {
             render.resize(width, height);
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let _ = (width, height);
     }
 
     /// Always returns `Err(Unsupported("window-id video embedding"))`: Wayland has no `wid`
     /// embedding, use [`Self::attach_to_window`].
-    #[cfg(not(windows))]
     pub fn attach_to_hwnd(
         lib: &Arc<MpvLibrary>,
         hwnd: isize,
@@ -522,330 +414,12 @@ impl VideoPlayer {
         Err(VideoError::Unsupported("window-id video embedding"))
     }
 
-    /// Creates and initializes a low-overhead `libmpv` instance attached directly to `hwnd`.
-    #[cfg(windows)]
-    pub fn attach_to_hwnd(
-        lib: &Arc<MpvLibrary>,
-        hwnd: isize,
-        config: VideoPlayerConfig,
-    ) -> Result<Self> {
-        let handle = lib.create_handle()?;
-
-        if let Some((width, height)) = config.composition_size {
-            handle.set_option_string("d3d11-output-mode", "composition")?;
-            handle.set_option_string("d3d11-composition-size", &format!("{width}x{height}"))?;
-        } else {
-            // Attach directly to our embedded monitor HWND (`wid`).
-            handle.set_option_i64("wid", hwnd as i64)?;
-        }
-
-        // Strip all interactive player bloat for minimal RAM, CPU, and startup latency.
-        for (opt, val) in [
-            ("config", "no"),
-            ("load-scripts", "no"),
-            ("ytdl", "no"),
-            ("osc", "no"),
-            ("osd-level", "0"),
-            ("input-default-bindings", "no"),
-            ("input-vo-keyboard", "no"),
-            ("input-cursor", "no"),
-            ("cursor-autohide", "no"),
-            ("keep-open", "yes"),
-            ("image-display-duration", "inf"),
-            ("idle", "yes"),
-            // mpv inhibits screen savers and display sleep by default; disable that so looping
-            // video wallpapers never block Windows display sleep (credit: @Nullzedz / PR #73).
-            ("stop-screensaver", "no"),
-            ("interpolation", "no"),
-            // Small demuxer cache keeps local looping wallpaper RAM footprint tiny; stream mode
-            // overrides these immediately below with bounded network buffering.
-            ("cache", "no"),
-            ("demuxer-max-bytes", "8MiB"),
-            ("demuxer-max-back-bytes", "2MiB"),
-            ("hr-seek", "no"),
-            ("sub", "no"),
-            ("audio-display", "no"),
-            ("deband", "no"),
-        ] {
-            // Non-fatal if an older libmpv ignores a minor tuning option, log at debug.
-            if let Err(err) = handle.set_option_string(opt, val) {
-                tracing::debug!(option = opt, value = val, error = %err, "optional mpv tuning skipped");
-            }
-        }
-
-        // Apply GPU scaling & dithering tier (`Fast` bilinear by default to keep iGPU 3D load low;
-        // `High` spline36/mitchell only when Ultra preset or explicit `--hq-scaling` is selected).
-        for &(opt, val) in config.scaling_quality.mpv_scaling_options() {
-            if let Err(err) = handle.set_option_string(opt, val) {
-                tracing::debug!(option = opt, value = val, error = %err, "optional mpv scaling option skipped");
-            }
-        }
-
-        if config.stream_mode {
-            for (opt, val) in [
-                ("terminal", "no"),
-                ("msg-level", "all=no"),
-                ("cache", "yes"),
-                ("demuxer-max-bytes", "64MiB"),
-                ("demuxer-max-back-bytes", "16MiB"),
-                ("demuxer-readahead-secs", "25"),
-                (
-                    "demuxer-lavf-o",
-                    "protocol_whitelist=https,tls,tcp,hls,crypto",
-                ),
-                (
-                    "stream-lavf-o",
-                    "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
-                ),
-            ] {
-                if let Err(err) = handle.set_option_string(opt, val) {
-                    tracing::debug!(option = opt, error = %err, "optional stream mpv option skipped");
-                }
-            }
-            if !config.stream_include_audio {
-                let _ = handle.set_option_string("aid", "no");
-            }
-        }
-
-        // Apply selected D3D11 / hardware decoding backend options.
-        for &(opt, val) in config.backend.mpv_backend_options() {
-            handle.set_option_string(opt, val)?;
-        }
-        // An experiment for a freeze of the presented picture (#91): decode on the processor.
-        #[cfg(windows)]
-        if std::env::var("FRAME_RUST_HWDEC").is_ok_and(|v| v.eq_ignore_ascii_case("no")) {
-            handle.set_option_string("hwdec", "no")?;
-            eprintln!("hwdec=no (FRAME_RUST_HWDEC)");
-        }
-
-        if let Some(vf) = mpv_flip_vf(config.flip_x, config.flip_y) {
-            // `d3d11va` zero-copy cannot run lavfi flip filters directly; switch to `d3d11va-copy`
-            // only when the user explicitly requests horizontal/vertical flip (#93).
-            let _ = handle.set_option_string("hwdec", "d3d11va-copy");
-            let _ = handle.set_option_string("vf", vf);
-        }
-
-        if let Some(ref adapter) = config.d3d11_adapter
-            && let Err(err) = handle.set_option_string("d3d11-adapter", adapter)
-        {
-            tracing::warn!(adapter, error = %err, "failed to pin mpv d3d11-adapter");
-        }
-
-        // Seamless infinite loop for wallpaper playback.
-        handle.set_option_string("loop-file", if config.loop_file { "inf" } else { "no" })?;
-
-        // Audio defaults.
-        if config.muted {
-            handle.set_option_string("mute", "yes")?;
-            // Skip audio decoding work completely when muted if desired? Keep `mute=yes` so
-            // live unmute works instantly without reloading the file.
-        } else {
-            handle.set_option_string("mute", "no")?;
-        }
-
-        // Apply initial scaling mode.
-        let scale_opts = config.scale_mode.mpv_properties();
-        handle.set_option_string("keepaspect", scale_opts.keepaspect)?;
-        handle.set_option_string("panscan", scale_opts.panscan)?;
-        // mpv counts from -1 (left, top) to 1.
-        for (option, at) in [
-            ("video-align-x", config.position.0),
-            ("video-align-y", config.position.1),
-        ] {
-            let align = (f64::from(at.clamp(0.0, 1.0)) * 2.0 - 1.0).clamp(-1.0, 1.0);
-            if align.abs() > 1e-3
-                && let Err(err) = handle.set_option_string(option, &format!("{align:.3}"))
-            {
-                tracing::debug!(option, error = %err, "picture position not applied");
-            }
-        }
-        handle.set_option_string("video-unscaled", scale_opts.video_unscaled)?;
-
-        handle.initialize()?;
-
-        let clamped_vol = config.volume.clamp(0.0, 100.0);
-        let _ = handle.set_property_f64("volume", clamped_vol);
-        let clamped_speed = config.speed.clamp(0.1, 4.0);
-        if (clamped_speed - 1.0).abs() > f64::EPSILON {
-            let _ = handle.set_property_f64("speed", clamped_speed);
-        }
-        for (prop, val) in [
-            ("brightness", config.brightness),
-            ("contrast", config.contrast),
-            ("saturation", config.saturation),
-            ("hue", config.hue),
-            ("gamma", config.gamma),
-        ] {
-            let clamped = val.clamp(-100.0, 100.0);
-            if clamped.abs() > 0.01 {
-                let _ = handle.set_property_f64(prop, clamped);
-            }
-        }
-
-        Ok(Self {
-            handle,
-            paused: false,
-            muted: config.muted,
-            volume: clamped_vol,
-            scale_mode: config.scale_mode,
-            backend: config.backend,
-            flipped: config.flip_x || config.flip_y,
-            display: Cell::new(None),
-            shrunk_by: Cell::new(None),
-            composition: config.composition_size,
-            picture: Cell::new(config.composition_size),
-            compositor_enlarges: config.scaling_quality == VideoScalingQuality::Fast
-                && !config.stream_mode,
-        })
-    }
-
     /// macOS: shrinks a video far larger than its display with `VideoToolbox` before the
     /// renderer sees it (#126). Same calling rules as on Windows: once before loading a file, then
     /// regularly. `width` x `height` is the picture size: the display, or the shared picture of
     /// a single-decode Clone.
-    #[cfg(target_os = "macos")]
     pub fn fit_to_display(&self, width: u32, height: u32) {
         self.fit.fit_to_display(&self.handle, width, height);
-    }
-
-    /// Shrinks a video far larger than its display on the video processor, before the renderer
-    /// sees it (#126): about 110 MB less graphics memory for a 4K video on a 1080p display, and
-    /// less GPU time.
-    ///
-    /// Call it before loading a file, so that the scaler is in place before the decoder is
-    /// created (the decoder keeps the memory of the chain it starts with), and then regularly:
-    /// it takes the scaler out again where the decoded picture turns out not to suit it.
-    #[cfg(windows)]
-    pub fn fit_to_display(&self, width: u32, height: u32) {
-        if self.display.replace(Some((width, height))).is_none() {
-            // Without hooks the video is left as it is.
-            self.handle.add_preload_hook();
-        }
-        let Some(factor) = self.shrunk_by.get() else {
-            return;
-        };
-        // The picture's size is reported before the decoder is.
-        if self.handle.get_property_string("hwdec-current").is_none() {
-            return;
-        }
-        let size = |name| {
-            self.handle
-                .get_property_i64(name)
-                .and_then(|v| u32::try_from(v).ok())
-        };
-        let (Some(video_width), Some(video_height)) =
-            (size("video-params/w"), size("video-params/h"))
-        else {
-            return;
-        };
-        let wanted = self
-            .decoded_picture_suits_the_scaler()
-            .then(|| {
-                shrink_factor(
-                    (video_width, video_height),
-                    (width, height),
-                    self.scale_mode,
-                )
-            })
-            .flatten();
-        // Only ever to take it out, or to make it less: adding it while playing keeps the memory.
-        if wanted != Some(factor) && wanted.is_none_or(|w| w > factor) {
-            self.set_shrink(wanted);
-        }
-    }
-
-    /// Called by mpv when a file is open and no decoder exists yet: what the file says about its
-    /// video decides whether the scaler goes in.
-    #[cfg(windows)]
-    fn before_decoding(&self) {
-        let factor = self.display.get().and_then(|display| {
-            let video = self.video_of_the_file()?;
-            shrink_factor(video, display, self.scale_mode)
-        });
-        if factor != self.shrunk_by.get() {
-            self.set_shrink(factor);
-        }
-        self.size_picture();
-    }
-
-    /// Draws a composed picture no larger than the video, before mpv creates its swapchain.
-    #[cfg(windows)]
-    fn size_picture(&self) {
-        let Some(largest) = self.composition else {
-            return;
-        };
-        let (width, height) = self
-            .compositor_enlarges
-            .then(|| self.video_of_the_file())
-            .flatten()
-            .map_or(largest, |video| {
-                picture_size(video, largest, self.scale_mode)
-            });
-        if self.picture.get() == Some((width, height)) {
-            return;
-        }
-        match self
-            .handle
-            .set_property_string("d3d11-composition-size", &format!("{width}x{height}"))
-        {
-            Ok(()) => {
-                self.picture.set(Some((width, height)));
-                eprintln!("composed picture: {width}x{height}");
-            }
-            Err(err) => eprintln!("could not size the composed picture: {err}"),
-        }
-    }
-
-    /// The size of the file's video, if its size on the display can be told from it: a codec the
-    /// GPU decodes, upright, with square pixels, and not mirrored. The pixel format is not known
-    /// yet; [`Self::decoded_picture_suits_the_scaler`] looks at it later.
-    #[cfg(windows)]
-    fn video_of_the_file(&self) -> Option<(u32, u32)> {
-        if self.flipped {
-            return None;
-        }
-        let count = self.handle.get_property_i64("track-list/count")?;
-        for n in 0..count {
-            let text = |field: &str| {
-                self.handle
-                    .get_property_string(&format!("track-list/{n}/{field}"))
-            };
-            if text("type").as_deref() != Some("video")
-                || text("albumart").as_deref() == Some("yes")
-            {
-                continue;
-            }
-            let suits = text("codec").is_some_and(|c| SHRINKABLE_CODECS.contains(&&*c))
-                && text("demux-rotation").is_none_or(|r| r == "0")
-                && text("demux-par").is_none_or(|p| p.parse::<f64>() == Ok(1.0));
-            let size = |field| text(field).and_then(|v| v.parse::<u32>().ok());
-            return suits
-                .then(|| size("demux-w").zip(size("demux-h")))
-                .flatten();
-        }
-        None
-    }
-
-    /// Whether the GPU decoded the picture itself, without copying, as 8 bit SDR: what the file
-    /// cannot say before the decoder exists.
-    #[cfg(windows)]
-    fn decoded_picture_suits_the_scaler(&self) -> bool {
-        let text = |name| self.handle.get_property_string(name);
-        text("hwdec-current").as_deref() == Some("d3d11va")
-            && text("video-params/hw-pixelformat").as_deref() == Some("nv12")
-            && !matches!(text("video-params/gamma").as_deref(), Some("pq" | "hlg"))
-    }
-
-    #[cfg(windows)]
-    fn set_shrink(&self, factor: Option<f64>) {
-        let filter = factor.map_or_else(String::new, |f| format!("d3d11vpp=scale={f:.6}"));
-        match self.handle.set_property_string("vf", &filter) {
-            Ok(()) => {
-                self.shrunk_by.set(factor);
-                eprintln!("video processor scaling: vf=`{filter}`");
-            }
-            Err(err) => eprintln!("could not scale the video on the video processor: {err}"),
-        }
     }
 
     /// Loads and starts playing a local video file.
@@ -853,8 +427,6 @@ impl VideoPlayer {
         if !path.exists() {
             return Err(VideoError::MediaFileNotFound(path.to_path_buf()));
         }
-        #[cfg(target_os = "linux")]
-        crate::linux::prepare_colors(&self.handle, path);
         let path_str = path.to_string_lossy();
         self.handle.command(&["loadfile", &path_str, "replace"])
     }
@@ -940,14 +512,6 @@ impl VideoPlayer {
     #[must_use]
     pub fn drain_events_detailed(&self) -> Vec<MpvEventKind> {
         let events = self.handle.drain_events_detailed();
-        #[cfg(windows)]
-        for event in &events {
-            if let MpvEventKind::Hook { id } = *event {
-                self.before_decoding();
-                self.handle.continue_hook(id);
-            }
-        }
-        #[cfg(target_os = "macos")]
         for event in &events {
             if let MpvEventKind::Hook { id } = *event {
                 self.fit.before_decoding(&self.handle);
@@ -991,7 +555,6 @@ impl VideoPlayer {
             return Ok(());
         }
         // A failed track switch only costs the PERF-06 saving or the sound; mute still applies.
-        #[cfg(target_os = "macos")]
         if let Err(error) = crate::render_api::set_audio_track(&self.handle, muted) {
             tracing::warn!(%error, muted, "mpv audio track not switched");
         }
@@ -1029,16 +592,6 @@ impl VideoPlayer {
             .contains(&MpvEventKind::Shutdown)
     }
 
-    /// Creates a player that belongs to no window: it draws into a swapchain of
-    /// `config.composition_size`, read with [`Self::display_swapchain`].
-    #[cfg(windows)]
-    pub fn compose(lib: &Arc<MpvLibrary>, config: VideoPlayerConfig) -> Result<Self> {
-        if config.composition_size.is_none() {
-            return Err(VideoError::Render("no composition size".to_string()));
-        }
-        Self::attach_to_hwnd(lib, 0, config)
-    }
-
     /// The `IDXGISwapChain*` of a composing player, once its video output is up.
     #[must_use]
     pub fn display_swapchain(&self) -> Option<isize> {
@@ -1046,14 +599,6 @@ impl VideoPlayer {
             .get_property_i64("display-swapchain")
             .filter(|&ptr| ptr != 0)
             .map(|ptr| ptr as isize)
-    }
-
-    /// The size of a composing player's picture, which [`Self::display_swapchain`] holds: at most
-    /// `composition_size`, smaller for a video with fewer pixels.
-    #[cfg(windows)]
-    #[must_use]
-    pub fn composed_size(&self) -> Option<(u32, u32)> {
-        self.picture.get()
     }
 
     /// Position in the file in seconds (`time-pos`), `None` before the first frame.
@@ -1177,38 +722,6 @@ mod tests {
             MpvRenderBackend::parse("auto"),
             Some(MpvRenderBackend::default())
         );
-    }
-
-    /// Needs `libmpv`. An unknown name reads as `None`, which shows as "no frames dropped".
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_libmpv_has_the_dropped_frames_property() {
-        let Ok(lib) = MpvLibrary::load(None) else {
-            eprintln!("SKIPPED: libmpv is not installed");
-            return;
-        };
-        let handle = lib.create_handle().unwrap();
-        handle.initialize().unwrap();
-        let properties = handle.get_property_string("property-list").unwrap();
-        assert!(
-            properties
-                .split(',')
-                .any(|name| name == DROPPED_FRAMES_PROPERTY)
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_attach_to_hwnd_is_unsupported() {
-        // Without an installed libmpv there is nothing to call; with it, the stub must refuse
-        // `wid` embedding.
-        if let Ok(lib) = MpvLibrary::load(None) {
-            let result = VideoPlayer::attach_to_hwnd(&lib, 0, VideoPlayerConfig::default());
-            assert!(matches!(
-                result,
-                Err(VideoError::Unsupported("window-id video embedding"))
-            ));
-        }
     }
 
     #[test]

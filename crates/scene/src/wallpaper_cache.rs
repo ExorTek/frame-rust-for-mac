@@ -17,9 +17,6 @@ pub fn last_frame_file(width: u32, height: u32) -> String {
 /// Folder that holds the cache of every wallpaper.
 #[must_use]
 pub fn root() -> Option<PathBuf> {
-    #[cfg(target_os = "linux")]
-    let base = crate::linux_paths::cache_home()?;
-    #[cfg(not(target_os = "linux"))]
     let base = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
     Some(base.join("frame-rust").join("wallpaper-cache"))
 }
@@ -88,11 +85,6 @@ mod tests {
     fn each_wallpaper_has_its_own_folder() {
         let a = folder_name(Path::new("D:/content/431960/2887099508"));
         assert!(a.starts_with("2887099508-"), "{a}");
-        #[cfg(windows)]
-        assert_eq!(
-            a,
-            folder_name(Path::new("d:\\content\\431960\\2887099508\\"))
-        );
         assert_ne!(a, folder_name(Path::new("D:/other/content/2887099508")));
     }
 

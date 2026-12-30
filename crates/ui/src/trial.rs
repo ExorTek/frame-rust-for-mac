@@ -126,18 +126,7 @@ pub fn seconds_left(deadline: Instant, now: Instant) -> u64 {
 /// The folder for downloads being tried.
 #[must_use]
 pub fn trial_root() -> PathBuf {
-    #[cfg(windows)]
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("frame-rust")
-        .join("cache");
-    #[cfg(target_os = "macos")]
     let base = frame_scene::macos::paths::caches()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("frame-rust");
-    #[cfg(target_os = "linux")]
-    let base = frame_scene::linux_paths::cache_home()
         .unwrap_or_else(std::env::temp_dir)
         .join("frame-rust");
     base.join("trial")
@@ -433,7 +422,6 @@ mod tests {
         remove_in_root(&root, &root.join("1")).expect("already gone");
     }
 
-    #[cfg(unix)]
     #[test]
     fn deleting_never_follows_a_link_out() {
         use std::os::unix::fs::symlink;

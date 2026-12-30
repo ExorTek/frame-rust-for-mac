@@ -25,7 +25,6 @@ use crate::workshop::detect_workshop_dir;
 /// What to change of a widget on the desktop; what is absent stays.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct WidgetChange {
     /// Settings to set, by key.
     pub settings: Option<std::collections::BTreeMap<String, serde_json::Value>>,
@@ -50,28 +49,23 @@ pub enum UiRequest {
     /// The Widgets tab asks for the gallery and what is on the desktop.
     WidgetsState,
     /// Put widgets of the library on a screen.
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetsAdd {
         widgets: Vec<String>,
         monitor: Option<String>,
     },
     /// Change all of them at once.
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetsChange {
         #[serde(flatten)]
         change: WidgetChange,
     },
     /// Another design in a widget's place.
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetSwap {
         id: String,
         widget: String,
     },
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetDuplicate {
         id: String,
     },
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetMove {
         id: String,
         monitor: String,
@@ -79,37 +73,25 @@ pub enum UiRequest {
         y: f32,
     },
     /// Keep the desktop as it is under a name, go back to one, or forget it.
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetLayoutSave {
         name: String,
     },
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetLayoutLoad {
         name: String,
     },
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetLayoutRemove {
         name: String,
     },
     /// Change a widget on the desktop.
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetChange {
         id: String,
         #[serde(flatten)]
         change: WidgetChange,
     },
-    #[cfg_attr(not(windows), allow(dead_code))]
     WidgetRemove {
         id: String,
     },
-    /// Undo a removal: the widget and its place as they were sent to the window.
-    #[cfg(windows)]
-    WidgetRestore {
-        instance: Box<frame_widgets::config::Instance>,
-        place: Option<frame_widgets::config::Place>,
-    },
     /// Undo a removal (macOS).
-    #[cfg(target_os = "macos")]
     WidgetRestore {
         instance: Box<frame_widgets::config::Instance>,
         place: Option<frame_widgets::config::Place>,
@@ -126,12 +108,6 @@ pub enum UiRequest {
     RefreshLibrary,
     /// Open the system's display settings, where monitors are arranged.
     OpenDisplaySettings,
-    /// The setup notice's **Enable** button (GNOME Shell extension).
-    #[cfg(target_os = "linux")]
-    EnableGnomeExtension,
-    /// Settings' **Quit** button; a panel without tray icons offers no other way to quit.
-    #[cfg(target_os = "linux")]
-    QuitApp,
     /// Apply and optionally persist a wallpaper selection.
     ApplyWallpaper {
         /// Library path to launch.
@@ -626,7 +602,6 @@ pub enum UiRequest {
     },
     /// macOS: send the running apps for the per-app rule picker
     /// (`window.__frameReceiveRunningApps`).
-    #[cfg(target_os = "macos")]
     ListRunningApps,
     /// macOS: send the Steam state (`window.__frameReceiveSteam`).
     SteamStatus,
@@ -1079,8 +1054,6 @@ impl UiMusicSettingsDto {
 pub struct UiSettingsDto {
     /// Host operating system (`"windows"` or `"linux"`), used by the UI for platform wording.
     pub platform: &'static str,
-    #[cfg(target_os = "linux")]
-    pub plasma: bool,
     /// UI language code (`"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
@@ -1206,8 +1179,6 @@ impl From<&AppSettings> for UiSettingsDto {
     fn from(s: &AppSettings) -> Self {
         Self {
             platform: std::env::consts::OS,
-            #[cfg(target_os = "linux")]
-            plasma: frame_desktop_host::DesktopHost::is_plasma_session(),
             language: s.language.clone(),
             quality_preset: s.quality_preset.clone(),
             target_fps: s.target_fps,
@@ -1823,7 +1794,6 @@ fn is_standalone_workshop_copy(canon_target: &Path) -> bool {
     let Some(steamapps) = content.ancestors().nth(3) else {
         return false;
     };
-    #[cfg(target_os = "macos")]
     if crate::steam::is_own_steamapps(steamapps) {
         return true;
     }
@@ -1925,28 +1895,12 @@ fn property_to_ui(key: &str, prop: &ProjectProperty) -> Option<UiPropertyItem> {
 
 /// Left, top, width and height of a monitor in the one coordinate space that all monitors
 /// share: virtual screen pixels on Windows.
-#[cfg(not(target_os = "linux"))]
 fn desktop_rect(m: &MonitorInfo) -> (i32, i32, u32, u32) {
     (
         m.bounds.left,
         m.bounds.top,
         m.bounds.width(),
         m.bounds.height(),
-    )
-}
-
-/// Left, top, width and height of a monitor in the desktop's logical coordinates, as GNOME
-/// reports them. On Linux [`MonitorInfo::bounds`] is the logical rectangle times the monitor's
-/// own scale, so bounds of differently scaled monitors do not share a coordinate space.
-#[cfg(target_os = "linux")]
-fn desktop_rect(m: &MonitorInfo) -> (i32, i32, u32, u32) {
-    let to_logical = 96.0 / f64::from(m.dpi_x.max(48));
-    let scaled = |v: f64| (v * to_logical).round();
-    (
-        scaled(f64::from(m.bounds.left)) as i32,
-        scaled(f64::from(m.bounds.top)) as i32,
-        scaled(f64::from(m.bounds.width())) as u32,
-        scaled(f64::from(m.bounds.height())) as u32,
     )
 }
 
@@ -2395,51 +2349,6 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn links_are_never_deletable_nor_followed() {
-        use std::os::unix::fs::symlink;
-        let (root, content, mut settings) = workshop_copy("links");
-        let item = content.join("123456");
-        let mine = root.join("mine");
-        std::fs::create_dir_all(mine.join("photos")).unwrap();
-        std::fs::write(mine.join("photos/keep.txt"), "keep").unwrap();
-
-        // An item that is a link to the user's folder, or to another item.
-        symlink(mine.join("photos"), content.join("2")).unwrap();
-        symlink(&item, content.join("3")).unwrap();
-        assert!(!is_managed_deletable_path(&content.join("2"), &settings));
-        assert!(!is_managed_deletable_path(&content.join("3"), &settings));
-        // A link in a folder the user added, pointing at a copy item.
-        symlink(&item, mine.join("favorite")).unwrap();
-        symlink(&content, mine.join("all")).unwrap();
-        assert!(!is_managed_deletable_path(
-            &mine.join("favorite"),
-            &settings
-        ));
-        settings.extra_library_dirs = vec![mine.clone()];
-        assert!(!is_managed_deletable_path(
-            &mine.join("all/123456"),
-            &settings
-        ));
-        settings.extra_library_dirs.clear();
-
-        // A link inside a deleted item goes away without what it points to.
-        symlink(mine.join("photos"), item.join("materials/linked")).unwrap();
-        assert!(is_managed_deletable_path(&item, &settings));
-        std::fs::remove_dir_all(&item).unwrap();
-        assert!(mine.join("photos/keep.txt").is_file());
-
-        // A copy whose collection is a link into a real Steam library.
-        let steam = root.join("real/steamapps/workshop/content/431960");
-        std::fs::create_dir_all(steam.join("9")).unwrap();
-        std::fs::write(root.join("real/libraryfolder.vdf"), "").unwrap();
-        std::fs::remove_dir_all(&content).unwrap();
-        symlink(&steam, &content).unwrap();
-        assert!(!is_managed_deletable_path(&content.join("9"), &settings));
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
     #[test]
     fn web_pointer_input_toggle_round_trips_through_manager_settings() {
         let request: UiRequest = serde_json::from_str(
@@ -2502,23 +2411,8 @@ mod tests {
     #[test]
     fn preview_urls_use_the_platform_origin() {
         let (full, thumb, animated) = format_preview_urls("wp_1", Path::new("missing.gif"));
-        #[cfg(windows)]
-        assert_eq!(full, "https://frameui.localhost/preview/wp_1");
-        #[cfg(target_os = "linux")]
-        assert_eq!(full, "frameui://localhost/preview/wp_1");
         assert_eq!(thumb, format!("{full}?mode=thumb"));
         assert!(animated);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn managed_deletable_path_blocks_linux_system_paths() {
-        for path in ["/", "/etc", "/usr/bin", "/tmp/.."] {
-            assert!(
-                !is_managed_deletable_path(Path::new(path), &AppSettings::default()),
-                "{path}"
-            );
-        }
     }
 
     #[test]
@@ -2539,57 +2433,5 @@ mod tests {
             Path::new(r"C:\Program Files (x86)\Steam\steamapps\workshop\content\431960"),
             &AppSettings::default()
         ));
-    }
-
-    /// A monitor as `frame-desktop-host` reports it on Linux: each logical edge times its own
-    /// scale.
-    #[cfg(target_os = "linux")]
-    fn scaled_monitor(name: &str, bounds: (i32, i32, i32, i32), dpi: u32) -> MonitorInfo {
-        let bounds = frame_desktop_host::PixelRect::new(bounds.0, bounds.1, bounds.2, bounds.3);
-        MonitorInfo {
-            device_name: name.to_string(),
-            handle: 0,
-            bounds,
-            work_area: bounds,
-            dpi_x: dpi,
-            dpi_y: dpi,
-            is_primary: false,
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn mixed_scales_are_mapped_where_the_desktop_puts_them() {
-        // eDP-1 1920x1200 at 125%, HDMI-1 at 100%, DP-1 rotated at 100%.
-        let laptop = [
-            scaled_monitor("eDP-1", (0, 859, 1920, 2059), 120),
-            scaled_monitor("HDMI-1", (1536, 687, 3456, 1767), 96),
-            scaled_monitor("DP-1", (3456, 0, 4536, 1920), 96),
-        ];
-        assert_eq!(
-            laptop.each_ref().map(desktop_rect),
-            [
-                (0, 687, 1536, 960),
-                (1536, 687, 1920, 1080),
-                (3456, 0, 1080, 1920)
-            ]
-        );
-        // 2880x1800 at 200%, 1920x1080 at 100%, rotated 3840x2160 at 150%.
-        let hidpi = [
-            scaled_monitor("eDP-1", (0, 360, 2880, 2160), 192),
-            scaled_monitor("HDMI-1", (1440, 0, 3360, 1080), 96),
-            scaled_monitor("DP-1", (5040, 0, 7200, 3840), 144),
-        ];
-        assert_eq!(
-            hidpi.each_ref().map(desktop_rect),
-            [
-                (0, 180, 1440, 900),
-                (1440, 0, 1920, 1080),
-                (3360, 0, 1440, 2560)
-            ]
-        );
-        let items = build_monitor_items(&laptop, &AppSettings::default());
-        assert_eq!((items[0].x, items[0].y), (0, 687));
-        assert_eq!((items[0].width, items[0].height), (1920, 1200));
     }
 }

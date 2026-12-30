@@ -71,7 +71,6 @@ impl UiApp {
             std::thread::spawn(move || {
                 let _ = tx.send(check_for_updates(include_prereleases));
                 // Show the result now, not at the loop's next timed wake-up.
-                #[cfg(target_os = "macos")]
                 crate::window::wake_main_loop();
             });
         }
@@ -103,14 +102,6 @@ impl UiApp {
                 "Update {version} is available",
                 &[("version", version)],
             );
-            // Nobody sees a toast while the window is closed: say it from the tray instead.
-            #[cfg(windows)]
-            if self.session.is_none()
-                && let Some(tray) = &self.tray
-            {
-                tray.notify("frame-rust", &message);
-            }
-            #[cfg(target_os = "macos")]
             if self.session.is_none()
                 && let Some(tray) = &self.tray
             {

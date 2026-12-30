@@ -2,27 +2,6 @@
 //! coordinate space mapping.
 
 use std::collections::HashMap;
-#[cfg(windows)]
-use std::mem::size_of;
-
-#[cfg(windows)]
-use windows::Win32::Foundation::{LPARAM, POINT, RECT};
-#[cfg(windows)]
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW, MapWindowPoints,
-};
-#[cfg(windows)]
-use windows::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
-    SetProcessDpiAwarenessContext,
-};
-#[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
-#[cfg(windows)]
-use windows::core::BOOL;
-
-#[cfg(windows)]
-use crate::error::{DesktopHostError, Result};
 
 /// Standard 100% Windows DPI baseline.
 pub const DEFAULT_DPI: u32 = 96;
@@ -93,18 +72,6 @@ impl PixelRect {
             && other.top <= self.top + tolerance_px
             && other.right >= self.right - tolerance_px
             && other.bottom >= self.bottom - tolerance_px
-    }
-}
-
-#[cfg(windows)]
-impl From<RECT> for PixelRect {
-    fn from(r: RECT) -> Self {
-        Self {
-            left: r.left,
-            top: r.top,
-            right: r.right,
-            bottom: r.bottom,
-        }
     }
 }
 
@@ -198,112 +165,6 @@ impl MonitorTopologyDiff {
     }
 }
 
-/// Enables `PerMonitorV2` DPI awareness for the current process.
-///
-/// Must be called before creating any Win32 window. Safe to call multiple times;
-/// returns `Ok(true)` if newly enabled or `Ok(false)` if already set by manifest/caller.
-#[cfg(windows)]
-pub fn enable_per_monitor_dpi_awareness() -> bool {
-    // SAFETY: `SetProcessDpiAwarenessContext` is a process-wide configuration call
-    // taking the well-known pseudo-handle `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2`.
-    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).is_ok() }
-}
-
-/// Enumerates all active physical monitors sorted deterministically (primary first, then by name).
-#[cfg(windows)]
-pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>> {
-    let mut monitors: Vec<MonitorInfo> = Vec::new();
-    let ptr = std::ptr::from_mut(&mut monitors).cast::<()>() as isize;
-
-    // SAFETY: `enum_monitor_proc` receives the valid `&mut Vec<MonitorInfo>` pointer
-    // for the synchronous duration of `EnumDisplayMonitors`.
-    let ok = unsafe { EnumDisplayMonitors(None, None, Some(enum_monitor_proc), LPARAM(ptr)) };
-    if !ok.as_bool() {
-        return Err(crate::error::last_win32_err("EnumDisplayMonitors"));
-    }
-
-    if monitors.is_empty() {
-        return Err(DesktopHostError::NoMonitorsFound);
-    }
-
-    monitors.sort_by(|a, b| {
-        b.is_primary
-            .cmp(&a.is_primary)
-            .then_with(|| a.device_name.cmp(&b.device_name))
-    });
-
-    Ok(monitors)
-}
-
-/// Maps a virtual screen `PixelRect` into a Win32 parent window's client coordinate space.
-#[cfg(windows)]
-pub fn map_screen_rect_to_parent(
-    parent: windows::Win32::Foundation::HWND,
-    screen_rect: PixelRect,
-) -> PixelRect {
-    let mut pts = [
-        POINT {
-            x: screen_rect.left,
-            y: screen_rect.top,
-        },
-        POINT {
-            x: screen_rect.right,
-            y: screen_rect.bottom,
-        },
-    ];
-    // SAFETY: `pts` is a valid mutable slice of 2 `POINT`s; `None` maps from screen coordinates
-    // (`HWND_DESKTOP`) into `parent` client coordinates.
-    unsafe {
-        let _ = MapWindowPoints(None, Some(parent), &mut pts);
-    }
-    PixelRect::new(pts[0].x, pts[0].y, pts[1].x, pts[1].y)
-}
-
-#[cfg(windows)]
-unsafe extern "system" fn enum_monitor_proc(
-    hmonitor: HMONITOR,
-    _hdc: HDC,
-    _clip_rect: *mut RECT,
-    lparam: LPARAM,
-) -> BOOL {
-    let mut info = MONITORINFOEXW::default();
-    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
-
-    // SAFETY: `info` is properly initialized with `cbSize` set to `size_of::<MONITORINFOEXW>()`.
-    let got_info = unsafe { GetMonitorInfoW(hmonitor, (&raw mut info.monitorInfo)).as_bool() };
-    if !got_info {
-        return BOOL(1);
-    }
-
-    let mut dpi_x = DEFAULT_DPI;
-    let mut dpi_y = DEFAULT_DPI;
-    // SAFETY: `hmonitor` is a valid monitor handle provided by `EnumDisplayMonitors`.
-    let _ = unsafe { GetDpiForMonitor(hmonitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) };
-
-    let nul_pos = info
-        .szDevice
-        .iter()
-        .position(|&c| c == 0)
-        .unwrap_or(info.szDevice.len());
-    let device_name = String::from_utf16_lossy(&info.szDevice[..nul_pos]);
-    let is_primary = (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0;
-
-    // SAFETY: `lparam` carries the `*mut Vec<MonitorInfo>` created in `enumerate_monitors`,
-    // which stays alive and exclusively borrowed for the entire synchronous enumeration.
-    let list = unsafe { &mut *(lparam.0 as *mut Vec<MonitorInfo>) };
-    list.push(MonitorInfo {
-        device_name,
-        handle: hmonitor.0 as isize,
-        bounds: PixelRect::from(info.monitorInfo.rcMonitor),
-        work_area: PixelRect::from(info.monitorInfo.rcWork),
-        dpi_x,
-        dpi_y,
-        is_primary,
-    });
-
-    BOOL(1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,14 +224,5 @@ mod tests {
         assert!(monitor.is_covered_by(PixelRect::new(0, 0, 1920, 1080), 2));
         assert!(monitor.is_covered_by(PixelRect::new(-1, -1, 1921, 1081), 2));
         assert!(!monitor.is_covered_by(PixelRect::new(0, 0, 1920, 1040), 2));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn enumerate_monitors_finds_at_least_one_display() {
-        let monitors = enumerate_monitors().expect("Windows host should report >= 1 monitor");
-        assert!(!monitors.is_empty());
-        assert!(monitors[0].bounds.width() > 0);
-        assert!(monitors[0].bounds.height() > 0);
     }
 }

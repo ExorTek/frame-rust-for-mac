@@ -6262,7 +6262,6 @@ impl SceneRenderer {
             None
         };
 
-        #[cfg(not(any(windows, target_os = "linux")))]
         if let Some(error) = stats.unsupported_video_texture {
             return Err(RenderError::TextureUpload(error));
         }
@@ -9815,37 +9814,6 @@ impl SceneRenderer {
         self.render_and_read_back(gpu, width, height, time_sec, cursor_norm)
     }
 
-    /// Draws the frame of `time_sec` once more and returns it as opaque BGRA8 pixels.
-    #[cfg(windows)]
-    pub fn capture_frame(
-        &self,
-        gpu: &GpuContext,
-        width: u32,
-        height: u32,
-        time_sec: f32,
-        cursor_norm: Option<(f32, f32)>,
-    ) -> Result<crate::still_frame::Picture> {
-        let swap = match self.target_format {
-            wgpu::TextureFormat::Rgba8Unorm => true,
-            wgpu::TextureFormat::Bgra8Unorm => false,
-            other => {
-                return Err(RenderError::Io(format!("cannot read back {other:?}")));
-            }
-        };
-        let mut bgra = self.render_and_read_back(gpu, width, height, time_sec, cursor_norm)?;
-        for pixel in bgra.as_chunks_mut::<4>().0 {
-            if swap {
-                pixel.swap(0, 2);
-            }
-            pixel[3] = 255;
-        }
-        Ok(crate::still_frame::Picture {
-            width: width.max(1),
-            height: height.max(1),
-            bgra,
-        })
-    }
-
     /// The pixels are in `target_format`, 4 bytes each.
     fn render_and_read_back(
         &self,
@@ -9972,14 +9940,10 @@ fn shared_scene_format(
 }
 
 enum SceneSurfaceInner {
-    #[cfg(target_os = "linux")]
-    Plasma(Box<crate::plasma::PlasmaSurface>),
     Wgpu {
         surface: wgpu::Surface<'static>,
         config: wgpu::SurfaceConfiguration,
     },
-    #[cfg(windows)]
-    D3d11Blt(crate::d3d11_blt::D3d11BltSurface),
 }
 
 /// Manages one monitor's presentation surface configured for `Unorm` WE scene rendering.
@@ -10017,40 +9981,9 @@ impl SceneMonitorSurface {
                 surface.configure(gpu.device(), &config);
                 SceneSurfaceInner::Wgpu { surface, config }
             }
-            #[cfg(target_os = "linux")]
-            crate::WallpaperTarget::Plasma(target) => {
-                let format = if srgb {
-                    wgpu::TextureFormat::Bgra8UnormSrgb
-                } else {
-                    wgpu::TextureFormat::Bgra8Unorm
-                };
-                SceneSurfaceInner::Plasma(Box::new(crate::plasma::PlasmaSurface::new(
-                    gpu,
-                    target,
-                    width.max(1),
-                    height.max(1),
-                    format,
-                )?))
-            }
         };
         Ok(Self {
             inner,
-            in_flight: Default::default(),
-        })
-    }
-
-    /// Configures a zero-copy D3D11 Blt-model (`DXGI_SWAP_EFFECT_DISCARD`) swapchain bound to
-    /// `hwnd_isize` on the same GPU adapter as `gpu` (issue #30 DirectFlip-free path).
-    #[cfg(windows)]
-    pub fn new_d3d11_blt(
-        gpu: &GpuContext,
-        hwnd_isize: isize,
-        width: u32,
-        height: u32,
-    ) -> Result<Self> {
-        let blt = crate::d3d11_blt::D3d11BltSurface::new(gpu, hwnd_isize, width, height)?;
-        Ok(Self {
-            inner: SceneSurfaceInner::D3d11Blt(blt),
             in_flight: Default::default(),
         })
     }
@@ -10059,11 +9992,7 @@ impl SceneMonitorSurface {
     #[must_use]
     pub fn format(&self) -> wgpu::TextureFormat {
         match &self.inner {
-            #[cfg(target_os = "linux")]
-            SceneSurfaceInner::Plasma(p) => p.format(),
             SceneSurfaceInner::Wgpu { config, .. } => config.format,
-            #[cfg(windows)]
-            SceneSurfaceInner::D3d11Blt(blt) => blt.format(),
         }
     }
 
@@ -10084,8 +10013,6 @@ impl SceneMonitorSurface {
                 SceneSurfaceInner::Wgpu { surface, .. } => {
                     surface.get_capabilities(gpu.adapter()).formats
                 }
-                #[cfg(any(windows, target_os = "linux"))]
-                _ => vec![s.format()],
             })
             .collect();
         let format = shared_scene_format(preferred, &formats).ok_or_else(|| {
@@ -10120,8 +10047,6 @@ impl SceneMonitorSurface {
     /// Reconfigures the swapchain after a resize or DPI change.
     pub fn resize(&mut self, gpu: &GpuContext, width: u32, height: u32) -> Result<()> {
         match &mut self.inner {
-            #[cfg(target_os = "linux")]
-            SceneSurfaceInner::Plasma(p) => p.resize(gpu, width.max(1), height.max(1))?,
             SceneSurfaceInner::Wgpu { surface, config } => {
                 let w = width.max(1);
                 let h = height.max(1);
@@ -10132,8 +10057,6 @@ impl SceneMonitorSurface {
                 config.height = h;
                 surface.configure(gpu.device(), config);
             }
-            #[cfg(windows)]
-            SceneSurfaceInner::D3d11Blt(blt) => blt.resize(gpu, width, height),
         }
         Ok(())
     }
@@ -10144,10 +10067,6 @@ impl SceneMonitorSurface {
             SceneSurfaceInner::Wgpu { surface, config } => {
                 surface.configure(gpu.device(), config);
             }
-            #[cfg(windows)]
-            SceneSurfaceInner::D3d11Blt(_) => {}
-            #[cfg(target_os = "linux")]
-            SceneSurfaceInner::Plasma(_) => {}
         }
     }
 
@@ -10155,11 +10074,6 @@ impl SceneMonitorSurface {
     where
         F: FnOnce(&wgpu::TextureView, u32, u32),
     {
-        // Shared memory presentation already waits for readback.
-        #[cfg(target_os = "linux")]
-        if matches!(self.inner, SceneSurfaceInner::Plasma(_)) {
-            return self.draw_and_present(gpu, false, draw);
-        }
         // Two frames in flight at most: the CPU prepares one while the graphics card draws the
         // other. A card that falls behind would otherwise let frames pile up, and the memory each
         // queued frame takes is not given back: a few hundred MB after one slow moment (#156).
@@ -10190,10 +10104,6 @@ impl SceneMonitorSurface {
         F: FnOnce(&wgpu::TextureView, u32, u32),
     {
         match &self.inner {
-            #[cfg(windows)]
-            SceneSurfaceInner::D3d11Blt(blt) => blt.render_and_present(gpu, draw),
-            #[cfg(target_os = "linux")]
-            SceneSurfaceInner::Plasma(p) => p.draw(gpu, draw),
             SceneSurfaceInner::Wgpu { surface, config } => {
                 let (frame, reconfigure_after_present) = match surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
@@ -10321,7 +10231,6 @@ struct LoadStats {
     sounds_loaded: usize,
     lights_loaded: usize,
     effects_skipped: Vec<String>,
-    #[cfg(not(any(windows, target_os = "linux")))]
     unsupported_video_texture: Option<String>,
     video_textures: Vec<(Arc<GpuTexture>, VideoTexturePlayer)>,
     max_video_tex_dim: Option<u32>,
@@ -14317,10 +14226,7 @@ fn try_load_or_cache_texture(
                 return Some(arc);
             }
             Err(err) => {
-                #[cfg(not(any(windows, target_os = "linux")))]
-                {
-                    stats.unsupported_video_texture = Some(format!("{tex_ref}: {err}"));
-                }
+                stats.unsupported_video_texture = Some(format!("{tex_ref}: {err}"));
                 tracing::warn!(
                     texture = %tex_ref,
                     error = %err,

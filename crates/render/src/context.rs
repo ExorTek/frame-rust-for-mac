@@ -71,12 +71,7 @@ pub struct GpuContextConfig {
 impl Default for GpuContextConfig {
     fn default() -> Self {
         Self {
-            #[cfg(windows)]
-            backend: GraphicsBackendPreference::Dx12,
-            #[cfg(target_os = "macos")]
             backend: GraphicsBackendPreference::Metal,
-            #[cfg(not(any(windows, target_os = "macos")))]
-            backend: GraphicsBackendPreference::Vulkan,
             dx12_presentation: Dx12PresentationMode::DirectCompositionVisual,
             power_profile: GpuPowerProfile::LowPower,
             allow_software_fallback: true,
@@ -107,21 +102,6 @@ pub struct GpuContext {
     device_lost: Arc<AtomicBool>,
     pending_upload_bytes: AtomicUsize,
     upload_flush_lock: Mutex<()>,
-}
-
-/// Guard of [`GpuContext::keep_awake`].
-pub struct KeepAwake {
-    stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Drop for KeepAwake {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
 }
 
 /// A graphics adapter and the instance it belongs to.
@@ -365,47 +345,6 @@ impl GpuContext {
         Some(text)
     }
 
-    /// Keeps an integrated GPU busy with next to nothing until the guard is dropped.
-    ///
-    /// The Intel driver waits for the GPU inside some allocations. With the GPU idle, nobody tells
-    /// it that the work is done until the next tick of a slow timer, so loading a scene stopped for
-    /// up to 500 ms several times, at a different allocation each time (seen with a UHD 770 and
-    /// driver 32.0.101.7095). With other work going through, the wait ends at once.
-    #[must_use]
-    pub fn keep_awake(&self) -> Option<KeepAwake> {
-        let idles = cfg!(windows)
-            && self.summary.backend == wgpu::Backend::Dx12
-            && self.summary.device_type == wgpu::DeviceType::IntegratedGpu;
-        if !idles {
-            return None;
-        }
-        let (device, queue) = (self.device.clone(), self.queue.clone());
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("keep-awake"),
-            size: 64 * 1024,
-            usage: wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let stop = Arc::new(AtomicBool::new(false));
-        let stopped = Arc::clone(&stop);
-        let lost = Arc::clone(&self.device_lost);
-        let thread = std::thread::Builder::new()
-            .name("gpu-keep-awake".into())
-            .spawn(move || {
-                while !stopped.load(Ordering::Acquire) && !lost.load(Ordering::Acquire) {
-                    let mut encoder = device.create_command_encoder(&Default::default());
-                    encoder.clear_buffer(&buffer, 0, None);
-                    queue.submit([encoder.finish()]);
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-            })
-            .ok()?;
-        Some(KeepAwake {
-            stop,
-            thread: Some(thread),
-        })
-    }
-
     /// Returns the active `wgpu::Queue`.
     #[must_use]
     pub const fn queue(&self) -> &wgpu::Queue {
@@ -416,13 +355,6 @@ impl GpuContext {
     #[must_use]
     pub const fn summary(&self) -> &AdapterSummary {
         &self.summary
-    }
-
-    /// PCI vendor id of the active adapter, for decoding video on the same GPU.
-    #[cfg(target_os = "linux")]
-    #[must_use]
-    pub(crate) fn adapter_vendor(&self) -> u32 {
-        self.adapter.get_info().vendor
     }
 
     /// Returns `true` if `DXGI_ERROR_DEVICE_REMOVED` / `DeviceLost` has been observed.
@@ -566,23 +498,13 @@ impl GpuContext {
 
 /// Frames in flight per surface. Metal keeps `latency + 1` drawables, so 1 holds two full-size
 /// drawables per display, enough at 30 to 60 FPS.
-#[cfg(target_os = "macos")]
 const FRAME_LATENCY: u32 = 1;
-#[cfg(not(target_os = "macos"))]
-const FRAME_LATENCY: u32 = 2;
-
-/// Returns the swapchain present mode: `Fifo` on Windows.
-#[cfg(windows)]
-const fn present_mode(_offered: &[wgpu::PresentMode]) -> wgpu::PresentMode {
-    wgpu::PresentMode::Fifo
-}
 
 /// Returns the swapchain present mode: `Mailbox` when `offered`, else `Fifo`.
 ///
 /// Mesa's Wayland `Fifo` queues `wp_fifo_v1` / `wp_commit_timer_v1` commits, and GNOME 50 and 51
 /// can stop applying them after a monitor layout change, which leaves the window stuck. `Mailbox`
 /// queues none. The wallpaper loops pace themselves, so the frame rate stays the configured one.
-#[cfg(not(windows))]
 fn present_mode(offered: &[wgpu::PresentMode]) -> wgpu::PresentMode {
     if offered.contains(&wgpu::PresentMode::Mailbox) {
         wgpu::PresentMode::Mailbox
@@ -594,16 +516,12 @@ fn present_mode(offered: &[wgpu::PresentMode]) -> wgpu::PresentMode {
 /// A native swapchain, or a Plasma output that only accepts shared memory.
 pub enum WallpaperTarget {
     Native(wgpu::Surface<'static>),
-    #[cfg(target_os = "linux")]
-    Plasma(frame_video::ShmTarget),
 }
 
 impl WallpaperTarget {
     pub fn compatible_surface(&self) -> Option<&wgpu::Surface<'static>> {
         match self {
             Self::Native(surface) => Some(surface),
-            #[cfg(target_os = "linux")]
-            Self::Plasma(_) => None,
         }
     }
 
@@ -615,8 +533,6 @@ impl WallpaperTarget {
     ) -> Result<wgpu::TextureFormat> {
         match self {
             Self::Native(surface) => Ok(gpu.build_surface_config(surface, width, height)?.format),
-            #[cfg(target_os = "linux")]
-            Self::Plasma(_) => Ok(wgpu::TextureFormat::Bgra8UnormSrgb),
         }
     }
 }
@@ -626,17 +542,10 @@ mod tests {
     use super::present_mode;
     use wgpu::PresentMode::{Fifo, Mailbox};
 
-    #[cfg(not(windows))]
     #[test]
     fn mailbox_is_used_when_the_surface_offers_it() {
         assert_eq!(present_mode(&[Fifo, Mailbox]), Mailbox);
         assert_eq!(present_mode(&[Fifo]), Fifo);
         assert_eq!(present_mode(&[]), Fifo);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_always_presents_with_fifo() {
-        assert_eq!(present_mode(&[Fifo, Mailbox]), Fifo);
     }
 }

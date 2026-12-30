@@ -2,26 +2,12 @@
 //! Wallpaper Engine Web API compatibility layer.
 
 pub mod error;
-#[cfg(target_os = "macos")]
 pub mod macos;
-#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod protocol;
 pub mod shim;
 
 pub use error::{Result, WebError};
-#[cfg(target_os = "linux")]
-pub use host::LinuxMonitorTarget;
-#[cfg(any(windows, target_os = "linux"))]
-pub use host::{WebIpcMessage, WebWallpaperConfig, WebWallpaperView, resolve_web_wallpaper_input};
-#[cfg(target_os = "linux")]
-pub use linux::{isolate_audio_streams, pump_events_for};
-#[cfg(target_os = "macos")]
 pub use macos::host::{WebWallpaperConfig, WebWallpaperView};
-#[cfg(windows)]
-pub use media_host::MEDIA_PROTOCOL_SCHEME;
-#[cfg(any(windows, target_os = "linux"))]
-pub use media_host::{MediaWallpaperConfig, MediaWallpaperView, is_image_media_path};
-#[cfg(any(windows, target_os = "macos"))]
 pub use protocol::{WALLPAPER_PROTOCOL_SCHEME, build_entry_url};
 pub use shim::{MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent};
 

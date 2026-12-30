@@ -392,9 +392,7 @@
     const copyBtn = el("yt-btn-copy-cmd");
     if (copyBtn) {
       copyBtn.addEventListener("click", () => {
-        const cmd = document.documentElement.dataset.platform === "linux"
-          ? "pipx install yt-dlp"
-          : "winget install yt-dlp.yt-dlp";
+        const cmd = "winget install yt-dlp.yt-dlp";
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           navigator.clipboard.writeText(cmd).then(() => {
             copyBtn.textContent = t("yt.copied", "Copied!");

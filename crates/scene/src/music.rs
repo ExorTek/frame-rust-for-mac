@@ -29,13 +29,6 @@ const MUSIC_MANIFEST_JSON: &str = r#"{
 /// macOS).
 #[must_use]
 pub fn music_wallpaper_dir() -> PathBuf {
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    #[cfg(target_os = "linux")]
-    let base = crate::linux_paths::data_home().unwrap_or_else(std::env::temp_dir);
-    #[cfg(target_os = "macos")]
     let base = crate::macos::paths::app_support().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("music")
 }
@@ -90,7 +83,6 @@ pub fn is_music_wallpaper_dir(path: &Path) -> bool {
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn the_folder_lives_under_application_support() {
         assert!(music_wallpaper_dir().ends_with("Library/Application Support/frame-rust/music"));

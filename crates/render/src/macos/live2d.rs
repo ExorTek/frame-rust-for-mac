@@ -271,7 +271,6 @@ mod tests {
         assert!(check_texture_budget(&png, 16, &full).is_err());
     }
 
-    #[cfg(unix)]
     #[test]
     fn pipes_inside_the_model_folder_are_not_read() {
         let dir = std::env::temp_dir().join(format!("frame-l2d-pipe-{}", std::process::id()));
@@ -299,11 +298,8 @@ mod tests {
         assert!(confined_path(&dir, &dir.join("m.moc3")).is_ok());
         assert!(confined_path(&dir, &dir.join("../secret")).is_err());
         assert!(confined_path(&dir, &dir.join(root.join("secret"))).is_err());
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(root.join("secret"), dir.join("link")).unwrap();
-            assert!(confined_path(&dir, &dir.join("link")).is_err());
-        }
+        std::os::unix::fs::symlink(root.join("secret"), dir.join("link")).unwrap();
+        assert!(confined_path(&dir, &dir.join("link")).is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

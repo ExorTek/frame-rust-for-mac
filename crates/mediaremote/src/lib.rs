@@ -7,12 +7,10 @@
 
 pub mod protocol;
 
-#[cfg(target_os = "macos")]
 mod host;
 
 /// The entry point perl's `DynaLoader::dl_install_xsub` calls; it never returns. The arguments
 /// are perl's interpreter and the calling sub, which are not used.
-#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub extern "C" fn frame_mediaremote_run(_perl: *mut std::ffi::c_void, _sub: *mut std::ffi::c_void) {
     std::process::exit(host::run());

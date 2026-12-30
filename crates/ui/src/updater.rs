@@ -1,32 +1,13 @@
 //! Zero-dependency native Windows (`WinHttp`) auto-update checker & `.msi` installer launcher
 //! backed by GitHub Releases (`aliumutidiz/frame-rust`).
 
-#[cfg(windows)]
-use std::ffi::c_void;
-#[cfg(any(windows, all(test, not(target_os = "macos"))))]
-use std::fs;
 use std::path::{Path, PathBuf};
-#[cfg(windows)]
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-#[cfg(windows)]
-use windows::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_REDIRECT_POLICY,
-    WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE, WinHttpAddRequestHeaders,
-    WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
-    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-    WinHttpSetOption,
-};
-#[cfg(windows)]
-use windows::core::PCWSTR;
 
 /// macOS update checks against the fork's releases (DMG into `~/Downloads`, opened in Finder).
-#[cfg(target_os = "macos")]
 #[path = "macos/updater.rs"]
 mod macos;
-#[cfg(target_os = "macos")]
 pub use macos::{check_for_updates, current_mac_version, download_dmg_with_progress};
 
 /// GitHub repository queried for official releases.
@@ -46,9 +27,6 @@ pub struct UpdateCheckResult {
     pub latest_version: Option<String>,
     /// True strictly when `latest_version > current_version`.
     pub update_available: bool,
-    /// Matching Windows portable ZIP. The UI only needs the name and size.
-    #[cfg(windows)]
-    pub portable: Option<portable::Asset>,
     /// Direct download URL for the preferred `.msi` installer (if attached to the release).
     pub msi_url: Option<String>,
     /// Suggested filename for the `.msi` installer.
@@ -183,44 +161,6 @@ pub fn releases_api_path(owner: &str, name: &str, include_prereleases: bool) -> 
     }
 }
 
-/// Queries GitHub Releases API for the latest `frame-rust` release, or with
-/// `include_prereleases` for the newest release including pre-releases.
-#[cfg(not(target_os = "macos"))]
-#[must_use]
-pub fn check_for_updates(include_prereleases: bool) -> UpdateCheckResult {
-    let path = releases_api_path(GITHUB_REPO_OWNER, GITHUB_REPO_NAME, include_prereleases);
-    match winhttp_https_get_bytes("api.github.com", &path, true) {
-        Ok(bytes) => {
-            let text = String::from_utf8_lossy(&bytes);
-            let result = if include_prereleases {
-                parse_github_release_list_json(&text, CURRENT_VERSION)
-            } else {
-                parse_github_release_json(&text, CURRENT_VERSION)
-            };
-            #[cfg(target_os = "linux")]
-            let result = without_installer(result);
-            result
-        }
-        Err(err) => UpdateCheckResult {
-            current_version: CURRENT_VERSION.to_string(),
-            latest_version: None,
-            update_available: false,
-            #[cfg(windows)]
-            portable: None,
-            msi_url: None,
-            msi_name: None,
-            msi_size_bytes: None,
-            msi_sha256: None,
-            sha256sums_url: None,
-            release_url: Some(format!(
-                "https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}/releases"
-            )),
-            release_notes: String::new(),
-            error: Some(err),
-        },
-    }
-}
-
 /// Parses a GitHub `/releases` list payload, picks the newest non-draft release (pre-releases
 /// included; the API lists the newest first) and compares it against `current_version`.
 #[must_use]
@@ -242,8 +182,6 @@ fn release_parse_error(current_version: &str, error: String) -> UpdateCheckResul
         current_version: current_version.to_string(),
         latest_version: None,
         update_available: false,
-        #[cfg(windows)]
-        portable: None,
         msi_url: None,
         msi_name: None,
         msi_size_bytes: None,
@@ -255,18 +193,6 @@ fn release_parse_error(current_version: &str, error: String) -> UpdateCheckResul
         release_notes: String::new(),
         error: Some(error),
     }
-}
-
-/// Self-update is disabled on Linux: drop the Windows installer fields so the UI only offers
-/// the release page.
-#[cfg(target_os = "linux")]
-fn without_installer(mut result: UpdateCheckResult) -> UpdateCheckResult {
-    result.msi_url = None;
-    result.msi_name = None;
-    result.msi_size_bytes = None;
-    result.msi_sha256 = None;
-    result.sha256sums_url = None;
-    result
 }
 
 /// What the update window shows of a release's notes: the summary they open with, or, if they
@@ -303,8 +229,6 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
             current_version: current_version.to_string(),
             latest_version: None,
             update_available: false,
-            #[cfg(windows)]
-            portable: None,
             msi_url: None,
             msi_name: None,
             msi_size_bytes: None,
@@ -344,8 +268,6 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
 
     UpdateCheckResult {
         current_version: current_version.to_string(),
-        #[cfg(windows)]
-        portable: portable::Asset::select(&parsed),
         latest_version: Some(parsed.tag_name),
         update_available,
         msi_url: msi_asset.map(|a| a.browser_download_url.clone()),
@@ -369,14 +291,12 @@ fn release_check_result(parsed: GithubRelease, current_version: &str) -> UpdateC
 /// portable `.zip` extraction rather than the standard per-user MSI install directory
 /// (`%LOCALAPPDATA%\Programs\frame-rust\`, or legacy `%LOCALAPPDATA%\frame-rust\`). Portable
 /// builds only install verified ZIP assets, never a second copy through `msiexec`.
-#[cfg(any(windows, target_os = "macos"))]
 #[must_use]
 pub fn is_portable_install() -> bool {
     std::env::current_exe().is_ok_and(|exe| is_portable_exe(&exe))
 }
 
 /// Whether the program at `exe` is outside the directories the installer uses.
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn is_portable_exe(exe: &Path) -> bool {
     is_portable_exe_path(
         exe,
@@ -385,14 +305,6 @@ pub(crate) fn is_portable_exe(exe: &Path) -> bool {
     )
 }
 
-/// Always `true` on Linux: there is no self-update, so the UI opens the release page.
-#[cfg(target_os = "linux")]
-#[must_use]
-pub const fn is_portable_install() -> bool {
-    true
-}
-
-#[cfg(any(windows, target_os = "macos"))]
 fn is_portable_exe_path(
     exe: &Path,
     local_appdata: Option<&std::ffi::OsStr>,
@@ -432,229 +344,7 @@ fn is_portable_exe_path(
     })
 }
 
-/// Downloads a SHA-256-verified `.msi` installer from GitHub Releases into
-/// `%TEMP%\frame-rust-updates\` without launching it yet (so the caller can shut down all
-/// running executables cleanly first).
-#[cfg(windows)]
-pub fn download_msi_with_progress<F>(
-    msi_url: &str,
-    msi_name: Option<&str>,
-    expected_size_bytes: Option<u64>,
-    expected_sha256: Option<&str>,
-    sha256sums_url: Option<&str>,
-    mut on_progress: F,
-) -> Result<PathBuf, String>
-where
-    F: FnMut(UpdateDownloadProgress),
-{
-    let expected_total = expected_size_bytes.unwrap_or(0);
-    on_progress(UpdateDownloadProgress {
-        stage: "connecting".to_string(),
-        percent: 0,
-        downloaded_bytes: 0,
-        total_bytes: expected_total,
-        message: "Connecting to GitHub Releases…".to_string(),
-    });
-
-    let (host, path) = match parse_trusted_github_https_url(msi_url) {
-        Ok(v) => v,
-        Err(err) => {
-            on_progress(UpdateDownloadProgress {
-                stage: "error".to_string(),
-                percent: 0,
-                downloaded_bytes: 0,
-                total_bytes: expected_total,
-                message: err.clone(),
-            });
-            return Err(err);
-        }
-    };
-
-    let mut last_emit = Instant::now() - Duration::from_secs(1);
-    let mut last_pct: u8 = 255;
-    let bytes = match winhttp_https_get_bytes_streaming(
-        &host,
-        &path,
-        false,
-        expected_total,
-        |downloaded, total| {
-            let pct = downloaded
-                .saturating_mul(95)
-                .checked_div(total)
-                .map_or(0, |v| v.min(95) as u8);
-            if pct != last_pct || last_emit.elapsed() >= Duration::from_millis(60) {
-                last_pct = pct;
-                last_emit = Instant::now();
-                on_progress(UpdateDownloadProgress {
-                    stage: "downloading".to_string(),
-                    percent: pct.max(1),
-                    downloaded_bytes: downloaded,
-                    total_bytes: total,
-                    message: "Downloading Windows installer…".to_string(),
-                });
-            }
-        },
-    ) {
-        Ok(b) => b,
-        Err(err) => {
-            on_progress(UpdateDownloadProgress {
-                stage: "error".to_string(),
-                percent: 0,
-                downloaded_bytes: 0,
-                total_bytes: expected_total,
-                message: err.clone(),
-            });
-            return Err(err);
-        }
-    };
-
-    let final_total = bytes.len() as u64;
-    on_progress(UpdateDownloadProgress {
-        stage: "verifying".to_string(),
-        percent: 97,
-        downloaded_bytes: final_total,
-        total_bytes: final_total,
-        message: "Verifying Windows Installer package & SHA-256…".to_string(),
-    });
-
-    // Verify Windows Installer OLE Compound File magic (`D0 CF 11 E0 A1 B1 1A E1`).
-    if bytes.len() < 8 || bytes[..8] != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
-        let err = "downloaded update file is not a valid Windows .msi installer".to_string();
-        on_progress(UpdateDownloadProgress {
-            stage: "error".to_string(),
-            percent: 0,
-            downloaded_bytes: final_total,
-            total_bytes: final_total,
-            message: err.clone(),
-        });
-        return Err(err);
-    }
-
-    // Resolve expected SHA-256 from release metadata (`asset.digest`) and/or `SHA256SUMS.txt`.
-    let safe_name = msi_name
-        .and_then(|n| Path::new(n).file_name().and_then(|f| f.to_str()))
-        .filter(|n| n.to_ascii_lowercase().ends_with(".msi"))
-        .unwrap_or("frame-rust-update.msi");
-    let sums_sha = sha256sums_url.and_then(|sums_url| {
-        let (shost, spath) = parse_trusted_github_https_url(sums_url).ok()?;
-        let sums_bytes = winhttp_https_get_bytes(&shost, &spath, false).ok()?;
-        let text = String::from_utf8(sums_bytes).ok()?;
-        parse_sha256sums_entry(&text, safe_name)
-    });
-    let expected_hash = match (expected_sha256.and_then(normalize_sha256_hex), sums_sha) {
-        (Some(a), Some(b)) if a != b => {
-            let err = "release metadata SHA-256 disagrees with SHA256SUMS.txt; aborting update"
-                .to_string();
-            on_progress(UpdateDownloadProgress {
-                stage: "error".to_string(),
-                percent: 0,
-                downloaded_bytes: final_total,
-                total_bytes: final_total,
-                message: err.clone(),
-            });
-            return Err(err);
-        }
-        (Some(a), _) => a,
-        (None, Some(b)) => b,
-        (None, None) => {
-            let err = "missing SHA-256 checksum for this release; refusing unverified MSI install"
-                .to_string();
-            on_progress(UpdateDownloadProgress {
-                stage: "error".to_string(),
-                percent: 0,
-                downloaded_bytes: final_total,
-                total_bytes: final_total,
-                message: err.clone(),
-            });
-            return Err(err);
-        }
-    };
-    let actual_hash = sha256_hex(&bytes);
-    if actual_hash != expected_hash {
-        let err = format!(
-            "MSI SHA-256 mismatch (expected {}, got {}); refusing install",
-            &expected_hash[..12],
-            &actual_hash[..12]
-        );
-        on_progress(UpdateDownloadProgress {
-            stage: "error".to_string(),
-            percent: 0,
-            downloaded_bytes: final_total,
-            total_bytes: final_total,
-            message: err.clone(),
-        });
-        return Err(err);
-    }
-
-    let dir = std::env::temp_dir().join("frame-rust-updates");
-    fs::create_dir_all(&dir)
-        .map_err(|e| format!("failed to create update dir `{}`: {e}", dir.display()))?;
-    let dest = dir.join(safe_name);
-    let tmp_dest = dir.join(format!("{safe_name}.tmp.{}", std::process::id()));
-    fs::write(&tmp_dest, &bytes)
-        .map_err(|e| format!("failed to save installer `{}`: {e}", tmp_dest.display()))?;
-    let _ = fs::remove_file(&dest);
-    fs::rename(&tmp_dest, &dest)
-        .map_err(|e| format!("failed to finalize installer `{}`: {e}", dest.display()))?;
-
-    on_progress(UpdateDownloadProgress {
-        stage: "launching".to_string(),
-        percent: 100,
-        downloaded_bytes: final_total,
-        total_bytes: final_total,
-        message: "Closing frame-rust to install update…".to_string(),
-    });
-
-    Ok(dest)
-}
-
-/// Self-update is disabled on Linux: reports an `"error"` progress stage and returns the
-/// same message without touching the network.
-#[cfg(target_os = "linux")]
-pub fn download_msi_with_progress<F>(
-    _msi_url: &str,
-    _msi_name: Option<&str>,
-    _expected_size_bytes: Option<u64>,
-    _expected_sha256: Option<&str>,
-    _sha256sums_url: Option<&str>,
-    mut on_progress: F,
-) -> Result<PathBuf, String>
-where
-    F: FnMut(UpdateDownloadProgress),
-{
-    on_progress(UpdateDownloadProgress {
-        stage: "error".to_string(),
-        percent: 0,
-        downloaded_bytes: 0,
-        total_bytes: 0,
-        message: LINUX_NO_SELF_UPDATE.to_string(),
-    });
-    Err(LINUX_NO_SELF_UPDATE.to_string())
-}
-
-/// Message shown when an install is requested on Linux.
-#[cfg(target_os = "linux")]
-const LINUX_NO_SELF_UPDATE: &str = "Self-update is not available on Linux. Download the new version from the releases page or update through your package manager.";
-
-/// Starts the updater helper, which waits for `wait_pid` (this manager), runs
-/// `msiexec.exe /i <msi> /passive /norestart` and starts the new version; see
-/// [`crate::update_helper`].
-///
-/// Must be called ONLY right before `frame-rust.exe` terminates (after stopping workers,
-/// closing UI/tray, and dropping the single-instance mutex).
-#[cfg(windows)]
-pub fn launch_detached_msi_upgrade(
-    msi_path: &Path,
-    wait_pid: u32,
-    relaunch_exe: Option<&Path>,
-) -> Result<(), String> {
-    let program = std::env::current_exe()
-        .map_err(|e| format!("failed to find this program for the updater: {e}"))?;
-    crate::update_helper::spawn(&program, msi_path, wait_pid, relaunch_exe)
-}
-
 /// macOS updates through the disk image flow; there is no MSI to run.
-#[cfg(target_os = "macos")]
 pub fn launch_detached_msi_upgrade(
     _msi_path: &Path,
     _wait_pid: u32,
@@ -663,17 +353,7 @@ pub fn launch_detached_msi_upgrade(
     Err("MSI upgrades are not used on macOS".to_string())
 }
 
-/// Self-update is disabled on Linux; always returns an explanatory error.
-#[cfg(target_os = "linux")]
-pub fn launch_detached_msi_upgrade(
-    _msi_path: &Path,
-    _wait_pid: u32,
-    _relaunch_exe: Option<&Path>,
-) -> Result<(), String> {
-    Err(LINUX_NO_SELF_UPDATE.to_string())
-}
-
-#[cfg(any(not(target_os = "macos"), test))]
+#[cfg(test)]
 fn parse_trusted_github_https_url(url: &str) -> Result<(String, String), String> {
     let rest = url
         .trim()
@@ -714,7 +394,6 @@ fn parse_github_sha256_digest(digest: &str) -> Option<String> {
     normalize_sha256_hex(rest)
 }
 
-#[cfg(any(windows, target_os = "macos", test))]
 fn parse_sha256sums_entry(text: &str, filename: &str) -> Option<String> {
     for line in text.trim_start_matches('\u{feff}').lines() {
         let mut parts = line.trim_start_matches('\u{feff}').split_whitespace();
@@ -733,7 +412,7 @@ fn parse_sha256sums_entry(text: &str, filename: &str) -> Option<String> {
 }
 
 /// Pure-Rust FIPS 180-4 SHA-256 returning a lowercase 64-character hex digest.
-#[cfg(any(windows, test))]
+#[cfg(test)]
 #[must_use]
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
@@ -811,297 +490,6 @@ fn sha256_hex(data: &[u8]) -> String {
         let _ = write!(&mut out, "{word:08x}");
     }
     out
-}
-
-#[cfg(windows)]
-struct OwnedWinHttp(*mut c_void);
-
-#[cfg(windows)]
-impl OwnedWinHttp {
-    fn new(ptr: *mut c_void) -> Option<Self> {
-        if ptr.is_null() { None } else { Some(Self(ptr)) }
-    }
-}
-
-#[cfg(windows)]
-impl Drop for OwnedWinHttp {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: Valid WinHTTP handle closed once on drop.
-            unsafe {
-                let _ = WinHttpCloseHandle(self.0);
-            }
-        }
-    }
-}
-
-#[cfg(windows)]
-fn encode_wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn winhttp_https_get_bytes(host: &str, path: &str, github_api: bool) -> Result<Vec<u8>, String> {
-    winhttp_https_get_bytes_streaming(host, path, github_api, 0, |_, _| {})
-}
-
-#[cfg(target_os = "linux")]
-fn winhttp_https_get_bytes_streaming<F>(
-    host: &str,
-    path: &str,
-    github_api: bool,
-    fallback_total: u64,
-    mut on_chunk: F,
-) -> Result<Vec<u8>, String>
-where
-    F: FnMut(u64, u64),
-{
-    use crate::linux::http::{self, HttpError};
-
-    let options = http::Options {
-        user_agent: concat!(
-            "frame-rust/",
-            env!("CARGO_PKG_VERSION"),
-            " (X11; Linux x86_64)"
-        ),
-        accept: github_api.then_some("application/vnd.github+json"),
-        accept_on_redirect: false,
-        max_bytes: 64 * 1024 * 1024,
-        truncate: false,
-        redirects: Some(parse_trusted_github_https_url),
-    };
-    let mut out = Vec::new();
-    http::get(host, path, &options, |chunk, total| {
-        out.extend_from_slice(chunk);
-        on_chunk(
-            out.len() as u64,
-            if total > 0 { total } else { fallback_total },
-        );
-        Ok(())
-    })
-    .map_err(|err| match err {
-        HttpError::Status(status) => format!("GitHub returned HTTP {status}"),
-        HttpError::TooLarge => "downloaded update exceeded 64 MiB safety limit".to_string(),
-        other => format!("HTTPS request failed: {other}"),
-    })?;
-    Ok(out)
-}
-
-#[cfg(windows)]
-fn winhttp_https_get_bytes_streaming<F>(
-    host: &str,
-    path: &str,
-    github_api: bool,
-    fallback_total: u64,
-    mut on_chunk: F,
-) -> Result<Vec<u8>, String>
-where
-    F: FnMut(u64, u64),
-{
-    let ua = encode_wide(concat!(
-        "frame-rust/",
-        env!("CARGO_PKG_VERSION"),
-        " (Windows NT 10.0; Win64; x64)"
-    ));
-    // SAFETY: Standard WinHTTP session handle wrapped in RAII `OwnedWinHttp`.
-    let session = OwnedWinHttp::new(unsafe {
-        WinHttpOpen(
-            PCWSTR::from_raw(ua.as_ptr()),
-            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        )
-    })
-    .ok_or_else(|| "WinHttpOpen failed".to_string())?;
-
-    const MAX_REDIRECTS: usize = 5;
-    let mut cur_host = host.to_string();
-    let mut cur_path = path.to_string();
-    let mut cur_github_api = github_api;
-
-    for hop in 0..=MAX_REDIRECTS {
-        let host_w = encode_wide(&cur_host);
-        let verb_w = encode_wide("GET");
-        let path_w = encode_wide(&cur_path);
-
-        // SAFETY: Valid WinHTTP session handle and NUL-terminated UTF-16 host string.
-        let connect = OwnedWinHttp::new(unsafe {
-            WinHttpConnect(session.0, PCWSTR::from_raw(host_w.as_ptr()), 443, 0)
-        })
-        .ok_or_else(|| format!("WinHttpConnect({cur_host}) failed"))?;
-
-        // SAFETY: Valid WinHTTP connection handle; HTTPS flag enabled.
-        let request = OwnedWinHttp::new(unsafe {
-            WinHttpOpenRequest(
-                connect.0,
-                PCWSTR::from_raw(verb_w.as_ptr()),
-                PCWSTR::from_raw(path_w.as_ptr()),
-                PCWSTR::null(),
-                PCWSTR::null(),
-                std::ptr::null(),
-                WINHTTP_FLAG_SECURE,
-            )
-        })
-        .ok_or_else(|| "WinHttpOpenRequest failed".to_string())?;
-
-        // Never auto-follow redirects to arbitrary hosts; validate every redirect hop manually.
-        let policy_bytes = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_le_bytes();
-        // SAFETY: `policy_bytes` is a valid 4-byte `u32` matching `WINHTTP_OPTION_REDIRECT_POLICY`.
-        unsafe {
-            let _ = WinHttpSetOption(
-                Some(request.0),
-                WINHTTP_OPTION_REDIRECT_POLICY,
-                Some(&policy_bytes),
-            );
-        }
-
-        if cur_github_api {
-            let hdr = encode_wide("Accept: application/vnd.github+json\r\n");
-            // SAFETY: Valid WinHTTP request handle and UTF-16 header slice.
-            unsafe {
-                let _ = WinHttpAddRequestHeaders(request.0, &hdr[..hdr.len() - 1], 0);
-            }
-        }
-
-        // SAFETY: Sends prepared HTTPS GET request and awaits response headers.
-        unsafe {
-            WinHttpSendRequest(request.0, None, None, 0, 0, 0)
-                .map_err(|e| format!("HTTPS request failed: {e}"))?;
-            WinHttpReceiveResponse(request.0, std::ptr::null_mut())
-                .map_err(|e| format!("HTTPS response failed: {e}"))?;
-        }
-
-        let mut status_code: u32 = 0;
-        let mut status_size: u32 = std::mem::size_of::<u32>() as u32;
-        // SAFETY: `status_code` is a valid 4-byte `u32` buffer matching `WINHTTP_QUERY_FLAG_NUMBER`.
-        let status_ok = unsafe {
-            WinHttpQueryHeaders(
-                request.0,
-                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                PCWSTR::null(),
-                Some((&mut status_code as *mut u32).cast()),
-                &mut status_size,
-                std::ptr::null_mut(),
-            )
-        }
-        .is_ok();
-        if status_ok && matches!(status_code, 301 | 302 | 303 | 307 | 308) {
-            if hop == MAX_REDIRECTS {
-                return Err("too many HTTPS redirects while downloading update".to_string());
-            }
-            let location = query_winhttp_header_string(request.0, WINHTTP_QUERY_LOCATION)
-                .ok_or_else(|| "redirect response missing Location header".to_string())?;
-            let (next_host, next_path) = parse_trusted_github_https_url(&location)?;
-            cur_host = next_host;
-            cur_path = next_path;
-            cur_github_api = false;
-            continue;
-        }
-        if status_ok && !(200..300).contains(&status_code) {
-            return Err(format!("GitHub returned HTTP {status_code}"));
-        }
-
-        // Query server-reported Content-Length for accurate progress percentages.
-        let mut content_len: u32 = 0;
-        let mut content_len_size: u32 = std::mem::size_of::<u32>() as u32;
-        // SAFETY: `content_len` is a valid 4-byte `u32` buffer matching `WINHTTP_QUERY_FLAG_NUMBER`.
-        let total_bytes = if unsafe {
-            WinHttpQueryHeaders(
-                request.0,
-                WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
-                PCWSTR::null(),
-                Some((&mut content_len as *mut u32).cast()),
-                &mut content_len_size,
-                std::ptr::null_mut(),
-            )
-        }
-        .is_ok()
-            && content_len > 0
-        {
-            u64::from(content_len)
-        } else {
-            fallback_total
-        };
-
-        const MAX_BYTES: usize = 128 * 1024 * 1024;
-        let mut out = if total_bytes > 0 && total_bytes <= MAX_BYTES as u64 {
-            Vec::with_capacity(total_bytes as usize)
-        } else {
-            Vec::new()
-        };
-        const CHUNK_CAP: usize = 32 * 1024;
-        let mut chunk = vec![0u8; CHUNK_CAP];
-        loop {
-            let mut avail: u32 = 0;
-            // SAFETY: Valid request handle and writable `avail`.
-            unsafe {
-                WinHttpQueryDataAvailable(request.0, &mut avail)
-                    .map_err(|e| format!("WinHttpQueryDataAvailable failed: {e}"))?;
-            }
-            if avail == 0 {
-                break;
-            }
-            let to_read = (avail as usize).min(CHUNK_CAP);
-            if out.len().saturating_add(to_read) > MAX_BYTES {
-                return Err("downloaded update exceeded 128 MiB safety limit".to_string());
-            }
-            let mut read: u32 = 0;
-            // SAFETY: Valid buffer slice for `to_read` bytes.
-            unsafe {
-                WinHttpReadData(
-                    request.0,
-                    chunk.as_mut_ptr().cast(),
-                    to_read as u32,
-                    &mut read,
-                )
-                .map_err(|e| format!("WinHttpReadData failed: {e}"))?;
-            }
-            if read == 0 {
-                break;
-            }
-            out.extend_from_slice(&chunk[..read as usize]);
-            on_chunk(out.len() as u64, total_bytes);
-        }
-        return Ok(out);
-    }
-    Err("HTTPS download failed after redirects".to_string())
-}
-
-#[cfg(windows)]
-fn query_winhttp_header_string(request: *mut c_void, query_flag: u32) -> Option<String> {
-    let mut byte_len: u32 = 0;
-    // SAFETY: Probing required buffer length by passing `None` buffer.
-    let _ = unsafe {
-        WinHttpQueryHeaders(
-            request,
-            query_flag,
-            PCWSTR::null(),
-            None,
-            &mut byte_len,
-            std::ptr::null_mut(),
-        )
-    };
-    if byte_len == 0 || byte_len > 16 * 1024 {
-        return None;
-    }
-    let mut wide = vec![0u16; (byte_len as usize).div_ceil(2)];
-    // SAFETY: `wide` holds at least `byte_len` writable bytes for UTF-16 header text.
-    unsafe {
-        WinHttpQueryHeaders(
-            request,
-            query_flag,
-            PCWSTR::null(),
-            Some(wide.as_mut_ptr().cast()),
-            &mut byte_len,
-            std::ptr::null_mut(),
-        )
-        .ok()?;
-    }
-    let u16_len = (byte_len as usize / 2).min(wide.len());
-    let raw = String::from_utf16_lossy(&wide[..u16_len]);
-    let trimmed = raw.trim_end_matches('\0').trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 #[cfg(test)]
@@ -1239,53 +627,6 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_never_self_updates() {
-        assert!(is_portable_install());
-        let release = r#"{"tag_name":"v99.0.0","html_url":"https://github.com/aliumutidiz/frame-rust/releases/tag/v99.0.0","assets":[{"name":"a.msi","browser_download_url":"https://github.com/aliumutidiz/frame-rust/releases/download/v99.0.0/a.msi","size":1}]}"#;
-        let result = without_installer(parse_github_release_json(release, "2.0.0"));
-        assert!(result.update_available);
-        assert!(result.msi_url.is_none() && result.msi_name.is_none());
-        assert!(result.release_url.is_some());
-        let mut stages = Vec::new();
-        let err = download_msi_with_progress("", None, None, None, None, |p| stages.push(p.stage))
-            .unwrap_err();
-        assert_eq!(err, LINUX_NO_SELF_UPDATE);
-        assert_eq!(stages, ["error"]);
-        assert!(launch_detached_msi_upgrade(Path::new("/tmp/a.msi"), 1, None).is_err());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn detects_portable_zip_install_outside_msi_directory() {
-        let local = std::ffi::OsStr::new(r"C:\Users\Alice\AppData\Local");
-        let pf = std::ffi::OsStr::new(r"C:\Program Files");
-        // WiX v5 per-user MSI install directory (`%LOCALAPPDATA%\Programs\frame-rust\`)
-        assert!(!is_portable_exe_path(
-            Path::new(r"C:\Users\Alice\AppData\Local\Programs\frame-rust\frame-rust.exe"),
-            Some(local),
-            Some(pf),
-        ));
-        // Legacy per-user and per-machine directories
-        assert!(!is_portable_exe_path(
-            Path::new(r"C:\Users\Alice\AppData\Local\frame-rust\frame-rust.exe"),
-            Some(local),
-            Some(pf),
-        ));
-        assert!(!is_portable_exe_path(
-            Path::new(r"C:\Program Files\frame-rust\frame-rust.exe"),
-            Some(local),
-            Some(pf),
-        ));
-        // Portable ZIP extraction outside managed install paths
-        assert!(is_portable_exe_path(
-            Path::new(r"D:\Downloads\frame-rust-portable\frame-rust.exe"),
-            Some(local),
-            Some(pf),
-        ));
-    }
-
     #[test]
     fn sha256sums_parser_handles_utf8_bom() {
         let sums = "\u{feff}3578cf33ae068b255fb0f2cf144d11b53ab5a0e05f441423cadb13bf64403ddd  frame-rust-v2.5.1-win64-setup.msi\r\n";
@@ -1293,42 +634,6 @@ mod tests {
             parse_sha256sums_entry(sums, "frame-rust-v2.5.1-win64-setup.msi").as_deref(),
             Some("3578cf33ae068b255fb0f2cf144d11b53ab5a0e05f441423cadb13bf64403ddd")
         );
-    }
-
-    // macOS updates through a disk image, not an MSI.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    #[ignore = "live network test hitting GitHub Releases"]
-    fn live_updater_downloads_and_verifies_latest_release_msi() {
-        let info = check_for_updates(false);
-        assert!(
-            info.error.is_none(),
-            "check_for_updates failed: {:?}",
-            info.error
-        );
-        let msi_url = info
-            .msi_url
-            .as_deref()
-            .expect("latest release must have .msi asset");
-        let mut stages: Vec<String> = Vec::new();
-        let path = download_msi_with_progress(
-            msi_url,
-            info.msi_name.as_deref(),
-            info.msi_size_bytes,
-            info.msi_sha256.as_deref(),
-            info.sha256sums_url.as_deref(),
-            |p| {
-                if stages.last().map(String::as_str) != Some(p.stage.as_str()) {
-                    stages.push(p.stage);
-                }
-            },
-        )
-        .expect("live MSI download & SHA-256 verification must succeed");
-        assert!(path.is_file(), "downloaded MSI must exist on disk");
-        assert!(stages.iter().any(|s| s == "downloading"));
-        assert!(stages.iter().any(|s| s == "verifying"));
-        assert!(stages.iter().any(|s| s == "launching"));
-        let _ = fs::remove_file(&path);
     }
 
     #[test]

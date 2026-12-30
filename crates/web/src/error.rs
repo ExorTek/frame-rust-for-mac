@@ -20,9 +20,6 @@ impl fmt::Display for WebError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EntryNotFound(p) => write!(f, "Web wallpaper entry not found: `{}`", p.display()),
-            #[cfg(windows)]
-            Self::WebView(msg) => write!(f, "WebView2 error: {msg}"),
-            #[cfg(not(windows))]
             Self::WebView(msg) => write!(f, "WebKitGTK error: {msg}"),
             Self::Unsupported(what) => write!(f, "unsupported on Linux: {what}"),
             Self::Serialization(msg) => write!(f, "JS payload serialization error: {msg}"),

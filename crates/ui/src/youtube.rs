@@ -9,14 +9,9 @@
 //!   PyInstaller's child Python process never outlives cancellation, timeout, or app exit.
 //! - Raw user URLs are discarded after extracting the 11-character video ID.
 
-#[cfg(target_os = "macos")]
 use crate::process::CommandExt;
 use std::fs;
 use std::io::{BufRead, BufReader, Cursor, Read};
-#[cfg(target_os = "linux")]
-use std::os::unix::process::CommandExt;
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,13 +27,9 @@ use image::codecs::jpeg::JpegEncoder;
 use serde::Serialize;
 use serde_json::Value;
 
-#[cfg(target_os = "linux")]
-use crate::linux::process::{ProcessGroupGuard as OwnedJobObject, resolve_worker_executable};
 use crate::sources::{EmptyFolderGuard, download_youtube_thumbnail_bytes, external_downloads_dir};
-#[cfg(any(windows, target_os = "macos"))]
 use crate::supervisor::{OwnedJobObject, resolve_worker_executable};
 
-#[cfg(any(windows, target_os = "macos"))]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const VERSION_TIMEOUT: Duration = Duration::from_secs(8);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(25);
@@ -142,17 +133,9 @@ pub struct YouTubeDownloadOutcome {
 }
 
 /// Friendly error message shown whenever `yt-dlp` is not installed externally.
-#[cfg(any(windows, target_os = "macos"))]
 #[must_use]
 pub fn missing_ytdlp_message() -> &'static str {
     "yt-dlp is not installed. Install it externally (for example: `winget install yt-dlp.yt-dlp`), or set FRAME_YTDLP_PATH, then click Recheck."
-}
-
-/// Friendly error message shown whenever `yt-dlp` is not installed externally.
-#[cfg(target_os = "linux")]
-#[must_use]
-pub fn missing_ytdlp_message() -> &'static str {
-    "yt-dlp is not installed. Install it with your package manager or `pipx install yt-dlp` (~/.local/bin is searched), or set FRAME_YTDLP_PATH, then click Recheck."
 }
 
 /// Probes whether external `yt-dlp`, optional `ffmpeg`, and `libmpv-2.dll` are available.
@@ -266,25 +249,6 @@ pub fn save_youtube_stream_wallpaper(
     let mut title_out = format!("YouTube ({vid})");
 
     let res = (|| -> Result<PathBuf, String> {
-        if !probe_libmpv_available() {
-            #[cfg(target_os = "linux")]
-            return Err(
-                "Direct YouTube streaming requires libmpv.so.2 (not found). Install your distribution's libmpv package, or click Download & Save for smaller videos."
-                    .to_string(),
-            );
-            #[cfg(windows)]
-            if frame_desktop_host::system::vulkan_is_outdated() {
-                return Err(
-                    "Direct YouTube streaming needs a newer Vulkan file (vulkan-1.dll). Update your graphics driver, or click Download & Save for smaller videos."
-                        .to_string(),
-                );
-            }
-            #[cfg(windows)]
-            return Err(
-                "Direct YouTube streaming requires libmpv-2.dll (not found). Use a release build with libmpv-2.dll, or click Download & Save for smaller videos."
-                    .to_string(),
-            );
-        }
         let ytdlp_path =
             find_external_ytdlp().ok_or_else(|| missing_ytdlp_message().to_string())?;
         let meta_json = fetch_metadata_json(&ytdlp_path, &parsed.canonical_url, Some(cancel))?;
@@ -427,10 +391,6 @@ where
             );
         }
         title_out = preview.title.clone();
-
-        // Staging folders left by a quit or killed UI can hold hundreds of megabytes.
-        #[cfg(target_os = "linux")]
-        crate::linux::process::remove_stale_download_folders(&external_downloads_dir());
 
         let target_dir = external_downloads_dir().join(&parsed.folder_slug);
         let _empty_folder = EmptyFolderGuard(target_dir.clone());
@@ -601,16 +561,8 @@ where
 }
 
 /// Keeps a helper from opening a console window.
-#[cfg(any(windows, target_os = "macos"))]
 fn detach_console(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW);
-}
-
-/// Starts a helper in its own process group so cancellation also kills its children
-/// (PyInstaller bootloader, `ffmpeg`).
-#[cfg(target_os = "linux")]
-fn detach_console(cmd: &mut Command) {
-    cmd.process_group(0);
 }
 
 /// The proxy of the settings, for every `yt-dlp` this process starts.

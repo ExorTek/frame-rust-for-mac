@@ -265,9 +265,6 @@ impl UiApp {
                 tracing::warn!("could not delete {}: {e}", dir.display());
             }
             let _ = done.send((id, result));
-            #[cfg(target_os = "linux")]
-            crate::window::wake_main_loop();
-            #[cfg(target_os = "macos")]
             crate::window::wake_main_loop();
         });
         self.push_trial();
@@ -563,8 +560,6 @@ impl UiApp {
             return;
         }
         let look = checked.elapsed() >= MONITOR_CHECK;
-        #[cfg(target_os = "linux")]
-        let look = look || self.monitors_due.is_some();
         if look {
             *checked = now;
             if connected_monitors() != *connected {
