@@ -10,6 +10,7 @@ use frame_web::{WebWallpaperConfig, WebWallpaperView};
 
 use super::audio::{Feeds, OtherAudioMute, OtherAudioSettings};
 use super::gpu::find;
+use super::play::LiveSound;
 use super::pointer::{Pointer, PointerKind};
 use super::run::{POLL, Reveal, RunOptions, open_host, print_monitors, run_until_stopped};
 use super::video::{audio_owner, is_paused};
@@ -140,6 +141,8 @@ pub(super) fn run_web(
     print_monitors(&host);
 
     let mut other = OtherAudioMute::new(other_audio, !config.muted);
+    // WKWebView has no page volume: a volume change reaches only the added music.
+    let mut live = LiveSound::default();
     let mut feeds = Feeds::with_frame_interval(WEB_POLL, hears_sound);
     let mut pointer = Pointer::default();
     let mut reveal = Reveal::new(options);
@@ -165,7 +168,10 @@ pub(super) fn run_web(
         let owner = audio_owner(host, |name| views.contains_key(name));
         let revealed = !reveal.pending();
         other.set_paused(events.all_monitors_paused());
-        let silence = other.silenced(events.window_mute) || events.app_rule_mute;
+        if let (Some(volume), Some(music)) = (live.poll(), music.as_mut()) {
+            music.set_volume(volume);
+        }
+        let silence = other.silenced(events.window_mute) || events.app_rule_mute || live.muted();
         if let Some(music) = music.as_mut() {
             music.update(events.all_monitors_paused(), silence);
         }
