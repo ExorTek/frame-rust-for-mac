@@ -843,9 +843,9 @@
               <span id="yt-tool-detail" data-i18n="yt.checkingToolsDetail">Looking for yt-dlp on PATH or FRAME_YTDLP_PATH.</span>
             </div>
             <div class="yt-status-actions" id="yt-missing-actions" hidden>
-              <code class="yt-cmd-chip">winget install yt-dlp.yt-dlp</code>
+              <code class="yt-cmd-chip">brew install yt-dlp</code>
               <button class="win-btn btn-sm" id="yt-btn-copy-cmd" data-i18n="yt.copyCommand">Copy Command</button>
-              <button class="win-btn btn-sm" id="yt-btn-open-ytdlp-releases" title="Open official yt-dlp GitHub Releases page (for PCs without WinGet)" data-i18n="yt.downloadFromGithub" data-i18n-title="yt.downloadFromGithubTitle">Download from GitHub</button>
+              <button class="win-btn btn-sm" id="yt-btn-open-ytdlp-releases" title="Open official yt-dlp GitHub Releases page (for Macs without Homebrew)" data-i18n="yt.downloadFromGithub" data-i18n-title="yt.downloadFromGithubTitle">Download from GitHub</button>
             </div>
           </div>
 
@@ -1580,11 +1580,11 @@
                   <path d="M9 2.5V8.5M5.3 4.6A6 6 0 1 0 12.7 4.6" stroke-linecap="round"/>
                 </svg>
                 <div>
-                  <div class="setting-title" data-i18n="settings.startWindows">Start with Windows</div>
-                  <div class="setting-desc" data-i18n="settings.startWindowsDesc">Start minimized to tray at sign-in</div>
+                  <div class="setting-title" data-i18n="settings.openAtLogin">Start at login</div>
+                  <div class="setting-desc" data-i18n="settings.openAtLoginDesc">Start minimized in the menu bar when you sign in</div>
                 </div>
               </div>
-              <label class="win-toggle"><input type="checkbox" id="set-start-windows" /><span class="win-toggle-track"></span></label>
+              <label class="win-toggle"><input type="checkbox" id="set-open-at-login" /><span class="win-toggle-track"></span></label>
             </div>
 
             <div class="win-setting-card">
@@ -1594,25 +1594,11 @@
                   <path d="M5 10.6l2.6-2.7 2.2 2.1 1.7-1.6 1.8 2.2M6.5 15h5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 <div>
-                  <div class="setting-title" data-i18n="settings.syncWindowsWallpaper">Match Windows desktop wallpaper</div>
-                  <div class="setting-desc" data-i18n="settings.syncWindowsWallpaperDesc">Set the static Windows wallpaper to a still of your live wallpaper (restored when turned off)</div>
+                  <div class="setting-title" data-i18n="settings.syncDesktopPicture">Match desktop picture</div>
+                  <div class="setting-desc" data-i18n="settings.syncDesktopPictureDesc">Sets the desktop picture to a still of your live wallpaper. Your own picture comes back when you turn this off or quit.</div>
                 </div>
               </div>
-              <label class="win-toggle"><input type="checkbox" id="set-sync-win-wallpaper" /><span class="win-toggle-track"></span></label>
-            </div>
-
-            <div class="win-setting-card">
-              <div class="setting-lead">
-                <svg class="setting-ico" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35">
-                  <rect x="3.5" y="8" width="11" height="7.5" rx="1.6"/>
-                  <path d="M6 8V5.8a3 3 0 0 1 6 0V8" stroke-linecap="round"/>
-                </svg>
-                <div>
-                  <div class="setting-title" data-i18n="settings.syncWindowsLockscreen">Match Windows lock screen</div>
-                  <div class="setting-desc" data-i18n="settings.syncWindowsLockscreenDesc">Set the Windows lock screen image to a still of your live wallpaper (restored when turned off)</div>
-                </div>
-              </div>
-              <label class="win-toggle"><input type="checkbox" id="set-sync-win-lockscreen" /><span class="win-toggle-track"></span></label>
+              <label class="win-toggle"><input type="checkbox" id="set-sync-desktop-picture" /><span class="win-toggle-track"></span></label>
             </div>
           </div>
 
@@ -1937,21 +1923,15 @@
             </div>
             <div class="win-setting-card">
               <div>
-                <div class="setting-title" data-i18n="ob.startWindows">Start with Windows</div>
+                <div class="setting-title" data-i18n="ob.openAtLogin">Start at login</div>
               </div>
-              <label class="win-toggle"><input type="checkbox" id="ob-start-windows" /><span class="win-toggle-track"></span></label>
+              <label class="win-toggle"><input type="checkbox" id="ob-open-at-login" /><span class="win-toggle-track"></span></label>
             </div>
             <div class="win-setting-card">
               <div>
-                <div class="setting-title" data-i18n="ob.syncWindowsWallpaper">Match Windows desktop wallpaper</div>
+                <div class="setting-title" data-i18n="ob.syncDesktopPicture">Match desktop picture</div>
               </div>
-              <label class="win-toggle"><input type="checkbox" id="ob-sync-win-wallpaper" checked /><span class="win-toggle-track"></span></label>
-            </div>
-            <div class="win-setting-card">
-              <div>
-                <div class="setting-title" data-i18n="ob.syncWindowsLockscreen">Match Windows lock screen</div>
-              </div>
-              <label class="win-toggle"><input type="checkbox" id="ob-sync-win-lockscreen" /><span class="win-toggle-track"></span></label>
+              <label class="win-toggle"><input type="checkbox" id="ob-sync-desktop-picture" checked /><span class="win-toggle-track"></span></label>
             </div>
           </div>
         </section>
@@ -2107,7 +2087,7 @@
           </div>
           <div class="upd-progress-meta">
             <span id="upd-progress-bytes" data-i18n="update.preparing">Preparing download…</span>
-            <span id="upd-progress-hint" data-i18n="update.msiInstaller">MSI installer</span>
+            <span id="upd-progress-hint" data-i18n="update.installer">Disk image</span>
           </div>
         </div>
 

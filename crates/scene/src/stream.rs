@@ -47,7 +47,7 @@ pub struct StreamTelemetry {
     pub fps: Option<f64>,
     /// Short active video codec name (e.g. `"VP9"`, `"H.264"`, `"AV1"`).
     pub codec: Option<String>,
-    /// Active hardware decoder name (e.g. `"d3d11va"`, `"no"`).
+    /// Active hardware decoder name (e.g. `"videotoolbox"`, `"no"`).
     pub hwdec: Option<String>,
     /// Dropped video frames since playback started.
     pub dropped_frames: u64,
@@ -405,7 +405,7 @@ mod tests {
             height: Some(2160),
             fps: Some(60.0),
             codec: Some("VP9".to_string()),
-            hwdec: Some("d3d11va".to_string()),
+            hwdec: Some("videotoolbox".to_string()),
             dropped_frames: 0,
             is_live: false,
             paused: false,

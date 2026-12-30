@@ -9,25 +9,9 @@ use crate::error::{RenderError, Result};
 
 /// Flush threshold for staged `queue.write_texture` uploads during scene loading.
 ///
-/// Keeping pending upload batches bounded (~8 MiB) prevents `wgpu`'s DX12 `UPLOAD` heap
-/// (counted as Shared GPU Memory on discrete GPUs) from ballooning to the entire scene's
-/// combined texture payload before frame 1 submits.
+/// Keeping pending upload batches bounded (~8 MiB) stops `wgpu`'s staging memory from growing
+/// to the entire scene's combined texture payload before frame 1 submits.
 const TEXTURE_UPLOAD_FLUSH_BYTES: usize = 8 * 1024 * 1024;
-
-/// DX12 swapchain presentation mechanism.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dx12PresentationMode {
-    /// DirectComposition visual (`IDCompositionVisual`) automatically attached to the HWND.
-    /// Preferred on Windows 11 24H2 `Raised Desktop` (`WS_EX_NOREDIRECTIONBITMAP`) for
-    /// flip-model zero-redirection composition and transparency compatibility.
-    DirectCompositionVisual,
-    /// Traditional DXGI swapchain bound directly to the HWND (`CreateSwapChainForHwnd`).
-    HwndSwapchain,
-    /// Legacy D3D11 Blt-model swapchain (`DXGI_SWAP_EFFECT_DISCARD`) sharing frames zero-copy
-    /// from D3D12 (`--presentation blt`). Always copies through DWM's redirection surface and can
-    /// never promote to DirectFlip / Independent Flip (issue #30 workaround for Windows 10 NVIDIA).
-    BltSwapchain,
-}
 
 /// GPU adapter power preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,29 +23,12 @@ pub enum GpuPowerProfile {
     HighPerformance,
 }
 
-/// Graphics backend selection preference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GraphicsBackendPreference {
-    /// DirectX 12 only (native Windows 10/11 backend supporting DirectComposition visuals).
-    Dx12,
-    /// Vulkan only.
-    Vulkan,
-    /// Prefer DX12, allow Vulkan fallback if DX12 is unavailable.
-    Dx12WithVulkanFallback,
-    /// Metal only (macOS).
-    Metal,
-}
-
 /// Resource descriptors (textures and buffers in bind groups) a device can hold at once.
 const MAX_NON_SAMPLER_BINDINGS: u32 = 1 << 17;
 
 /// Configuration for creating a `GpuContext`.
 #[derive(Debug, Clone, Copy)]
 pub struct GpuContextConfig {
-    /// Graphics backend preference.
-    pub backend: GraphicsBackendPreference,
-    /// DX12 swapchain presentation strategy.
-    pub dx12_presentation: Dx12PresentationMode,
     /// Preferred GPU power class.
     pub power_profile: GpuPowerProfile,
     /// Allow falling back to software rasterizer (WARP) when no hardware adapter matches.
@@ -71,8 +38,6 @@ pub struct GpuContextConfig {
 impl Default for GpuContextConfig {
     fn default() -> Self {
         Self {
-            backend: GraphicsBackendPreference::Metal,
-            dx12_presentation: Dx12PresentationMode::DirectCompositionVisual,
             power_profile: GpuPowerProfile::LowPower,
             allow_software_fallback: true,
         }
@@ -84,12 +49,10 @@ impl Default for GpuContextConfig {
 pub struct AdapterSummary {
     /// Adapter human-readable name.
     pub name: String,
-    /// Graphics backend (e.g., `Dx12`, `Vulkan`).
+    /// Graphics backend (`Metal`).
     pub backend: wgpu::Backend,
     /// Device class (`IntegratedGpu`, `DiscreteGpu`, `Cpu`, ...).
     pub device_type: wgpu::DeviceType,
-    /// Presentation strategy configured on the instance.
-    pub dx12_presentation: Dx12PresentationMode,
 }
 
 /// Shared GPU context (`wgpu::Instance`, `Adapter`, `Device`, `Queue`) serving all monitors.
@@ -120,44 +83,22 @@ impl ChosenAdapter {
 }
 
 impl GpuContext {
-    /// Creates a `wgpu::Instance` configured for Windows efficiency and DX12 presentation mode.
+    /// Creates a Metal `wgpu::Instance`.
     #[must_use]
-    pub fn create_instance(config: GpuContextConfig) -> wgpu::Instance {
-        let presentation_system = match config.dx12_presentation {
-            Dx12PresentationMode::DirectCompositionVisual => {
-                wgpu::Dx12SwapchainKind::DxgiFromVisual
-            }
-            Dx12PresentationMode::HwndSwapchain | Dx12PresentationMode::BltSwapchain => {
-                wgpu::Dx12SwapchainKind::DxgiFromHwnd
-            }
-        };
-
-        let mut backend_options = wgpu::BackendOptions::default();
-        backend_options.dx12.presentation_system = presentation_system;
-
-        let backends = match config.backend {
-            GraphicsBackendPreference::Dx12 => wgpu::Backends::DX12,
-            GraphicsBackendPreference::Vulkan => wgpu::Backends::VULKAN,
-            GraphicsBackendPreference::Dx12WithVulkanFallback => {
-                wgpu::Backends::DX12 | wgpu::Backends::VULKAN
-            }
-            GraphicsBackendPreference::Metal => wgpu::Backends::METAL,
-        };
-
-        let desc = wgpu::InstanceDescriptor {
-            backends,
+    pub fn create_instance(_config: GpuContextConfig) -> wgpu::Instance {
+        wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::METAL,
             flags: wgpu::InstanceFlags::default(),
             memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
-            backend_options,
+            backend_options: wgpu::BackendOptions::default(),
             display: None,
-        };
-        wgpu::Instance::new(desc)
+        })
     }
 
     /// Creates a `wgpu::Surface<'static>` from any window exposing `HasWindowHandle` + `HasDisplayHandle`.
     ///
     /// # Safety
-    /// The caller must ensure the underlying Win32 `HWND` outlives the returned `wgpu::Surface<'static>`.
+    /// The caller must ensure the underlying `NSView` outlives the returned `wgpu::Surface<'static>`.
     pub unsafe fn create_surface_for_window<W>(
         instance: &wgpu::Instance,
         window: &W,
@@ -179,7 +120,7 @@ impl GpuContext {
             raw_window_handle,
         };
 
-        // SAFETY: Caller guarantees the native HWND outlives the returned `wgpu::Surface<'static>`.
+        // SAFETY: Caller guarantees the native view outlives the returned `wgpu::Surface<'static>`.
         unsafe { instance.create_surface_unsafe(target) }
             .map_err(|e| RenderError::SurfaceCreation(e.to_string()))
     }
@@ -234,14 +175,13 @@ impl GpuContext {
 
     /// Opens a device on an adapter chosen before. Choosing creates a device on every GPU of the
     /// machine, which is slow and wakes up the ones that are not going to be used.
-    pub fn on_adapter(chosen: ChosenAdapter, config: GpuContextConfig) -> Result<Self> {
+    pub fn on_adapter(chosen: ChosenAdapter, _config: GpuContextConfig) -> Result<Self> {
         let ChosenAdapter { instance, adapter } = chosen;
         let info = adapter.get_info();
         tracing::info!(
             adapter = %info.name,
             backend = ?info.backend,
             device_type = ?info.device_type,
-            dx12_presentation = ?config.dx12_presentation,
             "initialized wgpu adapter"
         );
 
@@ -293,7 +233,6 @@ impl GpuContext {
                 name: info.name,
                 backend: info.backend,
                 device_type: info.device_type,
-                dx12_presentation: config.dx12_presentation,
             },
             device_lost,
             pending_upload_bytes: AtomicUsize::new(0),

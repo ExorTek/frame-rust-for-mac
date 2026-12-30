@@ -90,7 +90,7 @@ mod tests {
             |s| s.global_hotkeys_enabled = !s.global_hotkeys_enabled
         ));
         assert!(!changed(|s| s.close_to_tray = !s.close_to_tray));
-        assert!(!changed(|s| s.start_with_windows = !s.start_with_windows));
+        assert!(!changed(|s| s.open_at_login = !s.open_at_login));
         assert!(!changed(|s| s.check_for_updates = !s.check_for_updates));
         assert!(!changed(|s| s.include_prereleases = !s.include_prereleases));
         assert!(!changed(|s| s.playlist_interval_minutes = 15));

@@ -10,7 +10,7 @@
 //! - The original picture of each display is saved to `static_wallpaper_backup.json` beside
 //!   `settings.json` before the first still replaces it.
 //! - `setDesktopImageURL` changes the picture of the active Space of each display only.
-//! - The lock screen is not synced on macOS: `sync_windows_lockscreen` stays hidden.
+//! - The lock screen is not synced on macOS: `sync_lock_screen` has no toggle.
 //! - While desktop widgets are on, every still is also copied to `widget-scenery/<display>.<ext>`
 //!   for their glass (`frame_widgets::macos::scenery`), with the setting on or off. A wallpaper
 //!   without a still (web, Live2D) gives its project's preview picture there instead.
@@ -275,8 +275,8 @@ fn migrate_settings_in(backup_path: &Path, settings: &mut AppSettings) -> bool {
         tracing::warn!("could not record the desktop picture migration: {err}");
         return false;
     }
-    let changed = settings.sync_windows_wallpaper;
-    settings.sync_windows_wallpaper = false;
+    let changed = settings.sync_desktop_picture;
+    settings.sync_desktop_picture = false;
     changed
 }
 
@@ -601,7 +601,7 @@ impl StaticWallpaperSyncer {
             worker_exe,
             we_assets: settings.we_assets_override.clone(),
             high_perf: settings.high_perf_gpu,
-            desktop: settings.sync_windows_wallpaper,
+            desktop: settings.sync_desktop_picture,
         };
         {
             let mut known = self.running.borrow_mut();
@@ -1042,14 +1042,14 @@ mod tests {
         let dir = temp_dir("migrate");
         let path = backup_path_in(&dir);
         let mut settings = AppSettings {
-            sync_windows_wallpaper: true,
+            sync_desktop_picture: true,
             ..AppSettings::default()
         };
         assert!(migrate_settings_in(&path, &mut settings));
-        assert!(!settings.sync_windows_wallpaper);
-        settings.sync_windows_wallpaper = true;
+        assert!(!settings.sync_desktop_picture);
+        settings.sync_desktop_picture = true;
         assert!(!migrate_settings_in(&path, &mut settings));
-        assert!(settings.sync_windows_wallpaper);
+        assert!(settings.sync_desktop_picture);
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -18,7 +18,7 @@ use crate::protocol::UI_ORIGIN;
 use crate::sources::{ExternalSourceQuery, ExternalWallpaperItem};
 use crate::supervisor::SupervisorStatus;
 use crate::updater::UpdateCheckResult;
-use crate::window::WindowsAccentPalette;
+use crate::window::AccentPalette;
 use crate::workshop::WorkshopQuery;
 use crate::workshop::detect_workshop_dir;
 
@@ -426,19 +426,19 @@ pub enum UiRequest {
         parallax_off: Option<bool>,
         #[serde(default)]
         sound_reaction_off: Option<bool>,
-        /// Start `frame-ui --minimized` automatically when signing into Windows.
-        start_with_windows: Option<bool>,
+        /// Open the app minimized in the menu bar at login.
+        open_at_login: Option<bool>,
         /// Let web wallpapers redirect to `https://` websites (Linux only; absent elsewhere).
         #[serde(default)]
         allow_web_redirects: Option<bool>,
         #[serde(default)]
         allow_web_pointer_input: Option<bool>,
-        /// Match static Windows desktop wallpaper to a still of the active live wallpaper (#57).
+        /// Set the desktop picture to a still of the active live wallpaper (#57).
         #[serde(default)]
-        sync_windows_wallpaper: Option<bool>,
-        /// Match Windows lock screen image to a still of the active live wallpaper (#57).
+        sync_desktop_picture: Option<bool>,
+        /// Lock screen still sync (kept, not used on macOS) (#57).
         #[serde(default)]
-        sync_windows_lockscreen: Option<bool>,
+        sync_lock_screen: Option<bool>,
         /// Automatically check GitHub Releases for updates on startup.
         #[serde(default)]
         check_for_updates: Option<bool>,
@@ -507,17 +507,17 @@ pub enum UiRequest {
         /// Close window to system tray instead of exiting.
         #[serde(default)]
         close_to_tray: Option<bool>,
-        /// Start `frame-ui --minimized` automatically when signing into Windows.
+        /// Open the app minimized in the menu bar at login.
         #[serde(default)]
-        start_with_windows: Option<bool>,
-        /// Match static Windows desktop wallpaper to a still of the active live wallpaper.
+        open_at_login: Option<bool>,
+        /// Set the desktop picture to a still of the active live wallpaper.
         #[serde(default)]
-        sync_windows_wallpaper: Option<bool>,
-        /// Match Windows lock screen image to a still of the active live wallpaper.
+        sync_desktop_picture: Option<bool>,
+        /// Lock screen still sync (kept, not used on macOS).
         #[serde(default)]
-        sync_windows_lockscreen: Option<bool>,
+        sync_lock_screen: Option<bool>,
     },
-    /// Immediately toggle Windows startup (`HKCU\...\Run`) and persist `start_with_windows`.
+    /// Immediately toggle the login item and persist `open_at_login`.
     SetAutostart {
         /// Desired auto-start state.
         enabled: bool,
@@ -777,8 +777,8 @@ pub struct UiStateSnapshot {
     pub settings: UiSettingsDto,
     /// Live wallpaper worker playback state.
     pub status: SupervisorStatus,
-    /// User's real Windows 10/11 system accent palette adapted for dark mode.
-    pub accent: WindowsAccentPalette,
+    /// Accent palette of the web UI.
+    pub accent: AccentPalette,
     /// Path to `settings.json` on disk.
     pub config_path: String,
     /// Compiled `frame-rust` semantic version (e.g. `"1.0.0"`).
@@ -1143,12 +1143,12 @@ pub struct UiSettingsDto {
     pub hide_taskbar_when_idle: bool,
     pub parallax_off: bool,
     pub sound_reaction_off: bool,
-    /// Launch minimized in tray when signing into Windows.
-    pub start_with_windows: bool,
-    /// Match static Windows desktop wallpaper to a still of the active live wallpaper (#57).
-    pub sync_windows_wallpaper: bool,
-    /// Match Windows lock screen image to a still of the active live wallpaper (#57).
-    pub sync_windows_lockscreen: bool,
+    /// Open minimized in the menu bar at login.
+    pub open_at_login: bool,
+    /// Set the desktop picture to a still of the active live wallpaper (#57).
+    pub sync_desktop_picture: bool,
+    /// Lock screen still sync (kept, not used on macOS) (#57).
+    pub sync_lock_screen: bool,
     /// Automatically check GitHub Releases for newer versions on startup.
     pub check_for_updates: bool,
     /// Also offer GitHub pre-releases as updates.
@@ -1227,9 +1227,9 @@ impl From<&AppSettings> for UiSettingsDto {
             hide_taskbar_when_idle: s.hide_taskbar_when_idle,
             parallax_off: s.parallax_off,
             sound_reaction_off: s.sound_reaction_off,
-            start_with_windows: s.start_with_windows,
-            sync_windows_wallpaper: s.sync_windows_wallpaper,
-            sync_windows_lockscreen: s.sync_windows_lockscreen,
+            open_at_login: s.open_at_login,
+            sync_desktop_picture: s.sync_desktop_picture,
+            sync_lock_screen: s.sync_lock_screen,
             check_for_updates: s.check_for_updates,
             include_prereleases: s.include_prereleases,
             onboarding_completed: s.onboarding_completed,

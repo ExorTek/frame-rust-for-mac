@@ -1,5 +1,5 @@
-//! Desktop UI application controller uniting the on-demand WebView2 window,
-//! native Windows system tray icon, library scanner, persistent settings, and
+//! Desktop UI application controller uniting the on-demand web view window,
+//! menu bar icon, library scanner, persistent settings, and
 //! [`WallpaperSupervisor`].
 
 use std::cell::RefCell;
@@ -42,16 +42,16 @@ use crate::supervisor::WallpaperSupervisor;
 use crate::supervisor::connected_monitors;
 use crate::updater::{
     UpdateCheckResult, UpdateDownloadProgress, check_for_updates, is_portable_install,
-    launch_detached_msi_upgrade, newest_installer,
+    newest_installer,
 };
 use crate::we_import::{Known, merge, read_lists};
 use crate::window::{
-    ComApartmentGuard, MemoryUsageLevel, WebViewBuilderCompat as _, WebViewCompat as _,
+    AccentPalette, UiWindow, WindowSyncEvent, pick_folder_dialog, pick_music_file_dialog,
+    pick_wallpaper_file_dialog, pump_thread_messages, read_accent_palette,
+    wait_for_ui_messages_or_event,
 };
 use crate::window::{
-    UiWindow, WindowSyncEvent, WindowsAccentPalette, pick_folder_dialog, pick_music_file_dialog,
-    pick_wallpaper_file_dialog, pump_thread_messages, read_windows_accent_palette,
-    wait_for_ui_messages_or_event,
+    ComApartmentGuard, MemoryUsageLevel, WebViewBuilderCompat as _, WebViewCompat as _,
 };
 use crate::workshop::{
     WorkshopFolderWatcher, WorkshopPageResult, detect_workshop_dir, fetch_workshop_page,
@@ -105,10 +105,10 @@ impl Default for UiAppConfig {
     }
 }
 
-/// Active WebView2 UI window session.
+/// Active web view UI window session.
 ///
 /// Field drop order is critical: `webview` MUST drop before `_web_context` and `window` so
-/// WebView2 detaches cleanly before the parent Win32 HWND is destroyed. Dropping `UiSession`
+/// the web view detaches cleanly before its parent window is destroyed. Dropping `UiSession`
 /// frees 100% of UI browser memory while the tray icon and live wallpaper worker remain running.
 struct UiSession {
     webview: Rc<WebView>,
@@ -450,8 +450,10 @@ fn start_download(running: &mut BTreeMap<String, bool>, id: &str, apply: bool) -
     true
 }
 
+/// A downloaded update, ready to install.
 enum PendingUpdate {
-    Msi(PathBuf),
+    /// The verified disk image, open in Finder.
+    DiskImage(PathBuf),
 }
 
 /// Top-level `frame-ui` desktop manager controller.
@@ -513,18 +515,17 @@ pub struct UiApp {
     install_update_tx: Sender<Result<PendingUpdate, String>>,
     install_update_rx: Receiver<Result<PendingUpdate, String>>,
     update_download_in_flight: bool,
-    pending_update: Option<PendingUpdate>,
     latest_update: Option<UpdateCheckResult>,
     upkeep: upkeep::Upkeep,
     widgets: widgets_tab::WidgetHost,
     we_installed: bool,
     watcher: WorkshopFolderWatcher,
-    accent: WindowsAccentPalette,
+    accent: AccentPalette,
     single_instance: Option<SingleInstanceGuard>,
     pending_auto_resume: Option<(u8, Instant)>,
     auto_resume_retries_used: u8,
     running: bool,
-    // Dropped last so STA COM remains initialized until WebView2 and Win32 windows are torn down.
+    // Dropped last, after the web view and the windows are torn down.
     _com: ComApartmentGuard,
 }
 
@@ -574,9 +575,8 @@ impl UiApp {
         if crate::static_wallpaper::migrate_settings_once(&mut settings) {
             let _ = settings.save(&config_path);
         }
-        // Reconcile displayed auto-start toggle with live HKCU Run + StartupApproved state
-        // (read-only unless an existing Run entry points to a deleted moved/old `.exe`).
-        settings.start_with_windows = crate::autostart::reconcile_autostart_on_launch();
+        // Reconcile displayed auto-start toggle with the live login item state.
+        settings.open_at_login = crate::autostart::reconcile_autostart_on_launch();
         crate::youtube::set_proxy(&settings.youtube_proxy);
         let previews = PreviewRegistry::default();
         let widgets_data = {
@@ -616,7 +616,7 @@ impl UiApp {
         let watcher = WorkshopFolderWatcher::new(ws_dir);
         // A run that ends by itself is a test run.
         let check_updates_online = config.max_seconds.is_none();
-        let accent = read_windows_accent_palette();
+        let accent = read_accent_palette();
 
         let hotkeys = if settings.global_hotkeys_enabled {
             GlobalHotkeys::register_default().ok()
@@ -677,7 +677,6 @@ impl UiApp {
             install_update_tx,
             install_update_rx,
             update_download_in_flight: false,
-            pending_update: None,
             latest_update: None,
             upkeep: upkeep::Upkeep::new(check_updates_online),
             widgets: widgets_tab::WidgetHost::new(widgets_data),
@@ -761,7 +760,7 @@ impl UiApp {
         self.sync_mac_tray_labels();
     }
 
-    /// Runs the main Win32 + tray + IPC event loop until the user chooses Exit from the tray
+    /// Runs the main window + menu bar + IPC event loop until the user chooses Exit from the tray
     /// (or `max_seconds` expires in smoke-test mode).
     pub fn run(mut self) -> Result<(), String> {
         let started = Instant::now();
@@ -795,7 +794,7 @@ impl UiApp {
                     }
                 }
             } else {
-                // Keep draining thread messages while closed to tray so stale Win32 messages
+                // Keep draining thread messages while closed to tray so stale events
                 // never mask or starve `SingleInstanceGuard`'s duplicate-launch wake event.
                 pump_thread_messages();
             }
@@ -835,7 +834,7 @@ impl UiApp {
                 }
             }
 
-            // 4. Drain completed background Steam Workshop, external free sources, update check, and MSI download results.
+            // 4. Drain completed background Steam Workshop, external free sources, update check, and update download results.
             self.poll_steam();
             while let Ok(page_res) = self.workshop_rx.try_recv() {
                 if let Some(ref err) = page_res.error {
@@ -1067,7 +1066,7 @@ impl UiApp {
                 match dl_res {
                     // macOS opens the verified disk image in Finder and quits, so the user can
                     // drag the new app into Applications over this one.
-                    Ok(PendingUpdate::Msi(dmg_path)) => {
+                    Ok(PendingUpdate::DiskImage(dmg_path)) => {
                         tracing::info!(
                             dmg = %dmg_path.display(),
                             "update disk image opened; quitting so the app can be replaced"
@@ -1255,7 +1254,7 @@ impl UiApp {
                 }
             }
 
-            // Event-driven Win32 wait: 0 ms latency for input/resize/minimize and duplicate-launch
+            // Event-driven wait: 0 ms latency for input/resize/minimize and duplicate-launch
             // single-instance activation, with near-0% idle CPU. Poll faster briefly during overlap
             // wallpaper hotswaps so the retiring worker exits within ~25 ms of frame 1.
             let timeout_ms =
@@ -1298,19 +1297,6 @@ impl UiApp {
         self.supervisor.stop();
         self.delete_doomed();
         self.single_instance = None;
-
-        // Apply a staged ZIP or launch the MSI helper only after workers, UI handles
-        // and the instance mutex have been released.
-        if let Some(update) = self.pending_update.take() {
-            let PendingUpdate::Msi(msi_path) = update;
-            let current_exe = std::env::current_exe().ok();
-            if let Err(err) =
-                launch_detached_msi_upgrade(&msi_path, std::process::id(), current_exe.as_deref())
-            {
-                tracing::error!(error = %err, "failed to launch detached MSI updater");
-                return Err(err);
-            }
-        }
         Ok(())
     }
 
@@ -1901,7 +1887,7 @@ impl UiApp {
                 self.push_state_to_ui(toast);
             }
             UiRequest::PickWallpaperMusic { path } => {
-                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let owner = self.session.as_ref().map(|s| s.window.dialog_owner());
                 let language = self.settings.language.clone();
                 if let Some(chosen) = pick_music_file_dialog(owner, &language)
                     && chosen.is_file()
@@ -1981,13 +1967,11 @@ impl UiApp {
                 if apply_now.unwrap_or(true) && was_active {
                     if let Err(e) = self.supervisor.reload(&self.settings) {
                         reload_err = Some(e);
-                    } else if self.settings.sync_windows_wallpaper
-                        || self.settings.sync_windows_lockscreen
-                    {
+                    } else if self.settings.sync_desktop_picture || self.settings.sync_lock_screen {
                         self.supervisor.sync_active_static_wallpapers(
                             &self.settings,
-                            self.settings.sync_windows_wallpaper,
-                            self.settings.sync_windows_lockscreen,
+                            self.settings.sync_desktop_picture,
+                            self.settings.sync_lock_screen,
                         );
                     }
                 }
@@ -2020,7 +2004,7 @@ impl UiApp {
                     }
                 } else if let Err(e) = self.supervisor.reload(&self.settings) {
                     reload_err = Some(e);
-                } else if self.settings.sync_windows_wallpaper {
+                } else if self.settings.sync_desktop_picture {
                     self.supervisor
                         .sync_active_static_wallpapers(&self.settings, true, false);
                 }
@@ -2607,11 +2591,11 @@ impl UiApp {
                 hide_taskbar_when_idle,
                 parallax_off,
                 sound_reaction_off,
-                start_with_windows,
+                open_at_login,
                 allow_web_redirects,
                 allow_web_pointer_input,
-                sync_windows_wallpaper,
-                sync_windows_lockscreen,
+                sync_desktop_picture,
+                sync_lock_screen,
                 check_for_updates,
                 include_prereleases,
                 playlist_interval_minutes,
@@ -2638,8 +2622,8 @@ impl UiApp {
                 {
                     self.end_trial();
                 }
-                let old_sync_desktop = self.settings.sync_windows_wallpaper;
-                let old_sync_lockscreen = self.settings.sync_windows_lockscreen;
+                let old_sync_desktop = self.settings.sync_desktop_picture;
+                let old_sync_lockscreen = self.settings.sync_lock_screen;
 
                 if let Some(preset) = quality_preset {
                     self.settings.quality_preset = preset;
@@ -2756,19 +2740,19 @@ impl UiApp {
                     self.settings.close_to_tray = ct;
                 }
                 let mut autostart_err: Option<String> = None;
-                if let Some(sw) = start_with_windows
-                    && (sw || sw != self.settings.start_with_windows)
+                if let Some(sw) = open_at_login
+                    && (sw || sw != self.settings.open_at_login)
                 {
                     match crate::autostart::set_autostart_enabled(sw) {
-                        Ok(()) => self.settings.start_with_windows = sw,
+                        Ok(()) => self.settings.open_at_login = sw,
                         Err(err) => autostart_err = Some(err),
                     }
                 }
-                if let Some(sd) = sync_windows_wallpaper {
-                    self.settings.sync_windows_wallpaper = sd;
+                if let Some(sd) = sync_desktop_picture {
+                    self.settings.sync_desktop_picture = sd;
                 }
-                if let Some(sl) = sync_windows_lockscreen {
-                    self.settings.sync_windows_lockscreen = sl;
+                if let Some(sl) = sync_lock_screen {
+                    self.settings.sync_lock_screen = sl;
                 }
                 if let Some(upd_chk) = check_for_updates {
                     self.settings.check_for_updates = upd_chk;
@@ -2843,16 +2827,15 @@ impl UiApp {
                 } else {
                     self.supervisor.reload(&self.settings)
                 };
-                if old_sync_desktop && !self.settings.sync_windows_wallpaper {
+                if old_sync_desktop && !self.settings.sync_desktop_picture {
                     self.supervisor.restore_static_desktop();
                 }
-                if old_sync_lockscreen && !self.settings.sync_windows_lockscreen {
+                if old_sync_lockscreen && !self.settings.sync_lock_screen {
                     self.supervisor.restore_static_lockscreen();
                 }
-                let newly_enabled_desktop =
-                    !old_sync_desktop && self.settings.sync_windows_wallpaper;
+                let newly_enabled_desktop = !old_sync_desktop && self.settings.sync_desktop_picture;
                 let newly_enabled_lockscreen =
-                    !old_sync_lockscreen && self.settings.sync_windows_lockscreen;
+                    !old_sync_lockscreen && self.settings.sync_lock_screen;
                 if newly_enabled_desktop || newly_enabled_lockscreen {
                     self.supervisor.sync_active_static_wallpapers(
                         &self.settings,
@@ -2889,12 +2872,12 @@ impl UiApp {
                 pause_on_battery_saver,
                 high_perf_gpu,
                 close_to_tray,
-                start_with_windows,
-                sync_windows_wallpaper,
-                sync_windows_lockscreen,
+                open_at_login,
+                sync_desktop_picture,
+                sync_lock_screen,
             } => {
-                let old_sync_desktop = self.settings.sync_windows_wallpaper;
-                let old_sync_lockscreen = self.settings.sync_windows_lockscreen;
+                let old_sync_desktop = self.settings.sync_desktop_picture;
+                let old_sync_lockscreen = self.settings.sync_lock_screen;
                 if let Some(preset) = quality_preset {
                     self.settings.quality_preset = preset;
                 }
@@ -2935,34 +2918,33 @@ impl UiApp {
                     self.settings.close_to_tray = v;
                 }
                 let mut autostart_err: Option<String> = None;
-                if let Some(sw) = start_with_windows
-                    && (sw || sw != self.settings.start_with_windows)
+                if let Some(sw) = open_at_login
+                    && (sw || sw != self.settings.open_at_login)
                 {
                     match crate::autostart::set_autostart_enabled(sw) {
-                        Ok(()) => self.settings.start_with_windows = sw,
+                        Ok(()) => self.settings.open_at_login = sw,
                         Err(err) => autostart_err = Some(err),
                     }
                 }
-                if let Some(v) = sync_windows_wallpaper {
-                    self.settings.sync_windows_wallpaper = v;
+                if let Some(v) = sync_desktop_picture {
+                    self.settings.sync_desktop_picture = v;
                 }
-                if let Some(v) = sync_windows_lockscreen {
-                    self.settings.sync_windows_lockscreen = v;
+                if let Some(v) = sync_lock_screen {
+                    self.settings.sync_lock_screen = v;
                 }
                 self.settings.onboarding_completed = true;
                 self.settings.sanitize();
                 let save_res = self.settings.save(&self.config_path);
                 let _ = self.supervisor.reload(&self.settings);
-                if old_sync_desktop && !self.settings.sync_windows_wallpaper {
+                if old_sync_desktop && !self.settings.sync_desktop_picture {
                     self.supervisor.restore_static_desktop();
                 }
-                if old_sync_lockscreen && !self.settings.sync_windows_lockscreen {
+                if old_sync_lockscreen && !self.settings.sync_lock_screen {
                     self.supervisor.restore_static_lockscreen();
                 }
-                let newly_enabled_desktop =
-                    !old_sync_desktop && self.settings.sync_windows_wallpaper;
+                let newly_enabled_desktop = !old_sync_desktop && self.settings.sync_desktop_picture;
                 let newly_enabled_lockscreen =
-                    !old_sync_lockscreen && self.settings.sync_windows_lockscreen;
+                    !old_sync_lockscreen && self.settings.sync_lock_screen;
                 if newly_enabled_desktop || newly_enabled_lockscreen {
                     self.supervisor.sync_active_static_wallpapers(
                         &self.settings,
@@ -2998,7 +2980,7 @@ impl UiApp {
                     Ok(()) => {
                         let tm_disabled =
                             enabled && crate::autostart::is_task_manager_startup_disabled();
-                        self.settings.start_with_windows = enabled && !tm_disabled;
+                        self.settings.open_at_login = enabled && !tm_disabled;
                         self.save_settings();
                         if tm_disabled {
                             UiToast {
@@ -3166,7 +3148,7 @@ impl UiApp {
                 }
             }
             UiRequest::PickMusicBackground { mut music } => {
-                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let owner = self.session.as_ref().map(|s| s.window.dialog_owner());
                 let language = self.settings.language.clone();
                 if let Some(path) = pick_wallpaper_file_dialog(owner, &language) {
                     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -3289,7 +3271,7 @@ impl UiApp {
                 }));
             }
             UiRequest::BrowseFolder { target } => {
-                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let owner = self.session.as_ref().map(|s| s.window.dialog_owner());
                 let language = self.settings.language.clone();
                 let title = if target == "weAssets" {
                     tr_or(
@@ -3326,7 +3308,7 @@ impl UiApp {
                 }
             }
             UiRequest::ImportWallpaperFile => {
-                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let owner = self.session.as_ref().map(|s| s.window.dialog_owner());
                 let language = self.settings.language.clone();
                 if let Some(chosen) = pick_wallpaper_file_dialog(owner, &language) {
                     if crate::archive::is_supported_archive(&chosen) {
@@ -3413,7 +3395,7 @@ impl UiApp {
                 }
             }
             UiRequest::ImportWallpaperFolder => {
-                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let owner = self.session.as_ref().map(|s| s.window.dialog_owner());
                 let language = self.settings.language.clone();
                 let title = tr_or(&language, "dialog.importFolder", "Import Wallpaper Folder");
                 if let Some(chosen) = pick_folder_dialog(owner, title)
@@ -3653,7 +3635,7 @@ impl UiApp {
                                 let _ = ptx.send(prog);
                             },
                         );
-                        let _ = tx.send(res.map(PendingUpdate::Msi));
+                        let _ = tx.send(res.map(PendingUpdate::DiskImage));
                         // Show the result now, not at the loop's next timed wake-up.
                         crate::window::wake_main_loop();
                     });

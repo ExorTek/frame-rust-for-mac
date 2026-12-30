@@ -496,8 +496,8 @@ pub fn parse_published_file_details_json(
     })
 }
 
-/// Launches a validated `steam://` or `https://` URI using Win32 `ShellExecuteW` so the
-/// target application (Steam client or default browser) activates cleanly in the foreground.
+/// Opens a validated `steam://` or `https://` URI with the system handler, so the target
+/// application (Steam client or default browser) comes to the foreground.
 pub fn open_external_uri(uri: &str) -> Result<(), String> {
     let trimmed = uri.trim();
     if !(trimmed.starts_with("steam://") || trimmed.starts_with("https://")) {

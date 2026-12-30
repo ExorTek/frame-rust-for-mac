@@ -210,10 +210,10 @@
   const MAC_SETTINGS_SECTIONS = [
     ["general", "mac.settings.section.general", "General", [
       ["settings.group.language", "Language", ["#set-language"]],
-      ["settings.group.windowStartup", "Window & Startup Behavior", ["#set-start-windows", "#set-close-tray", "@wizard"]],
+      ["settings.group.windowStartup", "Window & Startup Behavior", ["#set-open-at-login", "#set-close-tray", "@wizard"]],
     ]],
     ["display", "mac.settings.section.display", "Display & Performance", [
-      ["settings.group.display", "Display", ["#set-default-monitor", "#set-single-decode", "#set-smooth-transition", "#set-hide-icons", "#set-sync-win-wallpaper"]],
+      ["settings.group.display", "Display", ["#set-default-monitor", "#set-single-decode", "#set-smooth-transition", "#set-hide-icons", "#set-sync-desktop-picture"]],
       ["settings.group.graphics", "Graphics", ["#quality-presets", "#set-fps", "#set-render-scale", "#set-particle-density", "#set-parallax"]],
       ["@advanced", "", ["#set-bloom", "#set-shadow-quality", "#set-reflections", "#set-ssao"]],
     ]],
@@ -459,8 +459,8 @@
   };
 
   // macOS applies each change at once. These have their own commands and are left out.
-  const MAC_OWN_COMMAND_FIELDS = ["start_with_windows", "close_to_tray", "global_hotkeys_enabled", "language"];
-  const MAC_OWN_COMMAND_IDS = ["set-start-windows", "set-close-tray", "set-global-hotkeys", "set-language"];
+  const MAC_OWN_COMMAND_FIELDS = ["open_at_login", "close_to_tray", "global_hotkeys_enabled", "language"];
+  const MAC_OWN_COMMAND_IDS = ["set-open-at-login", "set-close-tray", "set-global-hotkeys", "set-language"];
   let macAutoSaveTimer = 0;
 
   function scheduleMacAutoSave(delayMs = 150) {

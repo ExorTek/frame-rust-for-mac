@@ -548,7 +548,7 @@ impl MpvHandle {
         self.check(&format!("mpv_set_option_string({name}={value})"), code)
     }
 
-    /// Sets a pre-init 64-bit integer option (e.g., `wid` = Win32 `HWND` as `i64`).
+    /// Sets a pre-init 64-bit integer option (e.g. a window id).
     pub fn set_option_i64(&self, name: &str, mut value: i64) -> Result<()> {
         let c_name = to_cstring(name)?;
         // SAFETY: `value` is a valid mutable `i64` matching `MpvFormat::Int64`.

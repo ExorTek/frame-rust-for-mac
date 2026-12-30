@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use frame_render::{
-    Dx12PresentationMode, GpuContext, GpuContextConfig, GpuPowerProfile, Live2DRenderer,
-    parse_live2d_bg_color,
+    GpuContext, GpuContextConfig, GpuPowerProfile, Live2DRenderer, parse_live2d_bg_color,
 };
 use frame_scene::{AppSettings, WallpaperProject};
 
@@ -140,9 +139,7 @@ pub(crate) fn cmd_render_live2d(args: &[String]) -> Result<(), String> {
     let bg_image = resolve_bg_image(&input, project.as_ref(), &settings);
 
     let gpu_cfg = GpuContextConfig {
-        backend: GpuContextConfig::default().backend,
         power_profile: GpuPowerProfile::LowPower,
-        dx12_presentation: Dx12PresentationMode::HwndSwapchain,
         allow_software_fallback: true,
     };
     let instance = GpuContext::create_instance(gpu_cfg);

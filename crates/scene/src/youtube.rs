@@ -241,18 +241,23 @@ fn extract_single_v_param(query: &str) -> Result<String, String> {
     found.ok_or_else(|| "Missing `v=` video ID in YouTube watch URL.".to_string())
 }
 
+/// Where Homebrew links the tools it installs: Apple silicon, then Intel.
+pub const HOMEBREW_BIN_DIRS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+
 /// Safely locates an externally installed `yt-dlp` binary without relying on CWD or bundling.
 ///
 /// Lookup order:
 /// 1. `FRAME_YTDLP_PATH` (must be absolute, non-UNC, and exist as a file)
-/// 2. `<exe_dir>\bin\yt-dlp.exe` and `<exe_dir>\yt-dlp.exe`
+/// 2. `<exe_dir>/bin/yt-dlp` and `<exe_dir>/yt-dlp`
 /// 3. Absolute directories listed in `PATH` (skipping empty, `.`, relative, and CWD entries)
+/// 4. The Homebrew directories ([`HOMEBREW_BIN_DIRS`]), which an app opened from Finder does not
+///    have on `PATH`
 #[must_use]
 pub fn find_external_ytdlp() -> Option<PathBuf> {
     find_external_tool(
         Some("FRAME_YTDLP_PATH"),
-        &["yt-dlp.exe", "yt-dlp"],
-        &["yt-dlp.yt-dlp_"],
+        &["yt-dlp"],
+        &HOMEBREW_BIN_DIRS,
         env::current_exe().ok().as_deref(),
         env::var_os("PATH").as_deref(),
     )
@@ -263,8 +268,8 @@ pub fn find_external_ytdlp() -> Option<PathBuf> {
 pub fn find_external_ffmpeg() -> Option<PathBuf> {
     find_external_tool(
         None,
-        &["ffmpeg.exe", "ffmpeg"],
-        &["Gyan.FFmpeg_", "yt-dlp.FFmpeg_"],
+        &["ffmpeg"],
+        &HOMEBREW_BIN_DIRS,
         env::current_exe().ok().as_deref(),
         env::var_os("PATH").as_deref(),
     )
@@ -296,7 +301,7 @@ fn is_safe_absolute_local_path(path: &Path) -> bool {
 fn find_external_tool(
     env_override: Option<&str>,
     names: &[&str],
-    winget_prefixes: &[&str],
+    fallback_dirs: &[&str],
     exe_path: Option<&Path>,
     path_var: Option<&std::ffi::OsStr>,
 ) -> Option<PathBuf> {
@@ -353,60 +358,11 @@ fn find_external_tool(
         }
     }
 
-    // Fallback for freshly WinGet-installed tools before the parent process inherits the new PATH.
-    if let Some(local_appdata) = env::var_os("LOCALAPPDATA") {
-        let winget_root = PathBuf::from(local_appdata)
-            .join("Microsoft")
-            .join("WinGet");
-        let links_dir = winget_root.join("Links");
+    for dir in fallback_dirs {
         for name in names {
-            let link = links_dir.join(name);
-            if link.is_file() {
-                return Some(link);
-            }
-        }
-        let pkgs_dir = winget_root.join("Packages");
-        if let Ok(entries) = std::fs::read_dir(&pkgs_dir) {
-            for entry in entries.flatten() {
-                let dir_name = entry.file_name();
-                let dir_name = dir_name.to_string_lossy();
-                if !winget_prefixes.iter().any(|p| dir_name.starts_with(p)) {
-                    continue;
-                }
-                let pkg_path = entry.path();
-                if let Some(found) = find_winget_tool_in_pkg(&pkg_path, names) {
-                    return Some(found);
-                }
-            }
-        }
-    }
-    None
-}
-
-fn find_winget_tool_in_pkg(pkg_path: &Path, names: &[&str]) -> Option<PathBuf> {
-    for name in names {
-        let direct = pkg_path.join(name);
-        if direct.is_file() {
-            return Some(direct);
-        }
-        let bin_sub = pkg_path.join("bin").join(name);
-        if bin_sub.is_file() {
-            return Some(bin_sub);
-        }
-    }
-    // WinGet zip extractions such as `yt-dlp.FFmpeg` and `Gyan.FFmpeg` place executables one
-    // versioned directory deep (`<pkg>/<release-dir>/bin/ffmpeg.exe`).
-    if let Ok(sub_entries) = std::fs::read_dir(pkg_path) {
-        for sub in sub_entries.flatten() {
-            let sub_path = sub.path();
-            if !sub_path.is_dir() {
-                continue;
-            }
-            for name in names {
-                let nested_bin = sub_path.join("bin").join(name);
-                if nested_bin.is_file() {
-                    return Some(nested_bin);
-                }
+            let candidate = Path::new(dir).join(name);
+            if candidate.is_file() {
+                return Some(candidate);
             }
         }
     }
@@ -568,16 +524,18 @@ mod tests {
     }
 
     #[test]
-    fn finds_winget_tool_in_nested_bin_dir() {
+    fn finds_a_tool_in_a_fallback_dir_that_is_not_on_path() {
         let root =
-            std::env::temp_dir().join(format!("frame_scene_winget_nested_{}", std::process::id()));
-        let nested_bin = root.join("ffmpeg-N-129398-win64-gpl").join("bin");
-        std::fs::create_dir_all(&nested_bin).expect("create nested bin dir");
-        let exe = nested_bin.join("ffmpeg.exe");
-        std::fs::write(&exe, b"stub").expect("write stub exe");
+            std::env::temp_dir().join(format!("frame_scene_tool_fallback_{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("create fallback dir");
+        let tool = root.join("yt-dlp");
+        std::fs::write(&tool, b"stub").expect("write stub tool");
 
-        let found = find_winget_tool_in_pkg(&root, &["ffmpeg.exe", "ffmpeg"]);
+        let dir = root.to_str().expect("utf-8 temp dir");
+        let found = find_external_tool(None, &["yt-dlp"], &[dir], None, None);
+        let missing = find_external_tool(None, &["ffmpeg"], &[dir], None, None);
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(found, Some(exe));
+        assert_eq!(found, Some(tool));
+        assert_eq!(missing, None);
     }
 }

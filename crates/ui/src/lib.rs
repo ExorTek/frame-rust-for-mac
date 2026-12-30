@@ -1,5 +1,5 @@
-//! Desktop GUI application (`frame-ui`) built on a native Win32 window + on-demand
-//! WebView2 (`wry`), Wallpaper Engine–inspired library browser, dynamic `project.json`
+//! Desktop GUI application (`frame-ui`) built on an `NSWindow` + on-demand
+//! `WKWebView` (`wry`), Wallpaper Engine–inspired library browser, dynamic `project.json`
 //! property inspector, multi-monitor display map, system tray integration, and an
 //! isolated background wallpaper worker supervisor.
 
