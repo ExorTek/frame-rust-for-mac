@@ -351,6 +351,3 @@ fn parse_size_flag(args: &[String], flag: &str) -> Option<(u32, u32)> {
     let h = h.trim().parse::<u32>().ok()?;
     (w > 0 && h > 0).then_some((w, h))
 }
-
-#[cfg(test)]
-mod tests {}

@@ -134,20 +134,6 @@ impl Drop for UiSession {
     }
 }
 
-/// Compact, memory-hardened WebView2 browser arguments kept strictly under 520 characters to stay
-/// well below WebView2 Runtime 159+'s ~600-character `AdditionalBrowserArguments` limit (`0x80070490`).
-#[allow(dead_code)]
-const UI_BROWSER_ARGS: &str = "\
---disable-features=msWebOOUI,msPdfOOUI,BackForwardCache,Prerender2,PaintHolding,SpareRendererForSitePerProcess,msEdgeSidebarV2,msEdgeMiniMenu \
---disable-component-update \
---disable-sync \
---disable-extensions \
---renderer-process-limit=1 \
---num-raster-threads=2 \
---js-flags=--max-old-space-size=128,--optimize-for-size \
---force-gpu-mem-available-mb=128 \
---disk-cache-size=8388608";
-
 impl UiSession {
     fn open(
         previews: PreviewRegistry,
@@ -166,8 +152,6 @@ impl UiSession {
         let _ = std::fs::create_dir_all(&data_dir);
         let mut web_context = WebContext::new(Some(data_dir));
 
-        let ui_browser_args = UI_BROWSER_ARGS;
-
         let drag_active = Arc::new(AtomicBool::new(false));
         let drag_dirty = Arc::new(AtomicBool::new(false));
         let drag_active_cb = Arc::clone(&drag_active);
@@ -179,10 +163,8 @@ impl UiSession {
             .with_background_color((28, 31, 36, 255))
             .with_devtools(devtools)
             .with_default_context_menus(devtools)
-            .with_browser_accelerator_keys(devtools)
             .with_theme(Theme::Dark)
             .with_https_scheme(true)
-            .with_additional_browser_args(ui_browser_args)
             .with_drag_drop_handler(move |ev| {
                 match ev {
                     DragDropEvent::Enter { .. } => {
@@ -4557,15 +4539,6 @@ mod tests {
         assert_eq!(
             shown(toast("error", "Delete failed"), Some("disk full")),
             pair("error", "Delete failed")
-        );
-    }
-
-    #[test]
-    fn ui_browser_args_stay_under_webview2_length_limit() {
-        assert!(
-            UI_BROWSER_ARGS.len() < 520,
-            "UI_BROWSER_ARGS length {} risks WebView2 0x80070490",
-            UI_BROWSER_ARGS.len()
         );
     }
 

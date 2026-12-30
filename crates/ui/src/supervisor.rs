@@ -218,25 +218,6 @@ impl WallpaperSupervisor {
         let fade_from: Option<PathBuf> = None;
         self.fade_next = settings.smooth_transition && (!displaced.is_empty() || split.is_some());
 
-        // libmpv can freeze on NVIDIA when two video workers overlap on one monitor (#91), so
-        // the old ones stop before the new one starts.
-        // The overlap freeze is a D3D11 flip swapchain issue; macOS keeps the overlap hand-off.
-        let avoid_overlap = false
-            && (is_mpv_video_wallpaper(&wallpaper_path)
-                || displaced
-                    .iter()
-                    .chain(split.iter())
-                    .any(|s| is_mpv_video_wallpaper(&s.wallpaper_path)));
-        if avoid_overlap {
-            self.terminate_retiring_children(&key);
-            for mut old in displaced.drain(..) {
-                terminate_slot(&mut old);
-            }
-            if let Some(all) = split.as_mut() {
-                terminate_slot(all);
-            }
-        }
-
         let (event_name, ready_event) = self.new_ready_event();
         let sync_path = wallpaper_path.clone();
         let slot = self.start_slot(
@@ -322,9 +303,7 @@ impl WallpaperSupervisor {
             }
         }
         // On macOS the stills also show behind the desktop widgets' glass, setting or not.
-        if !self.hold_static_sync
-            && (settings.sync_windows_wallpaper || settings.sync_windows_lockscreen || true)
-        {
+        if !self.hold_static_sync {
             let update_lockscreen =
                 key == "default" || self.workers.len() == 1 || is_primary_monitor_key(&key);
             self.static_syncer.schedule_apply(
@@ -1211,28 +1190,11 @@ impl WallpaperSupervisor {
         let stderr_stdio = open_worker_stderr_log()
             .map(Stdio::from)
             .unwrap_or_else(Stdio::null);
-        // Spawn at normal CPU priority so initial `.tex` decoding and DX12 shader setup finish
-        // as fast as possible; the worker drops itself to `BELOW_NORMAL_PRIORITY_CLASS` once
-        // frame 1 has presented. Stream workers emit `frame-net:{json}` telemetry on stdout.
-        let is_stream = frame_scene::is_stream_wallpaper_dir(wallpaper_path)
-            || wallpaper_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.eq_ignore_ascii_case(frame_scene::STREAM_MANIFEST_FILE));
         // macOS workers report readiness on stdout and exit when their stdin pipe closes.
-        let pipes = true;
         cmd.arg("--exit-on-stdin-eof");
-        cmd.stdin(if audible || pipes {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(if is_stream || pipes {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stderr(stderr_stdio);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(stderr_stdio);
 
         let mut child = cmd.spawn().map_err(|e| {
             let msg = format!("Failed to launch wallpaper worker: {e}");
@@ -1241,9 +1203,7 @@ impl WallpaperSupervisor {
         })?;
         crate::macos_worker::set_hears_changes(child.id(), audible);
         let telemetry: SharedTelemetry = Arc::new(Mutex::new(None));
-        if (is_stream || pipes)
-            && let Some(stdout) = child.stdout.take()
-        {
+        if let Some(stdout) = child.stdout.take() {
             let sink = Arc::clone(&telemetry);
             let ready_name = ready_event_name.map(str::to_string);
             thread::spawn(move || {
@@ -1403,47 +1363,6 @@ impl WorkerSlot {
         self.ready_event = event;
         self.announce_ready = announce;
     }
-}
-
-/// Returns `true` when `path` resolves to a `libmpv` video or stream wallpaper (excluding static
-/// images and GIFs handled by the built-in media view). Used to avoid overlapping two concurrent
-/// `libmpv` `d3d11-flip` swapchains on the same monitor HWND (#91).
-fn is_mpv_video_wallpaper(path: &Path) -> bool {
-    fn is_video_ext(p: &Path) -> bool {
-        p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-            matches!(
-                e.to_ascii_lowercase().as_str(),
-                "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" | "wmv"
-            )
-        })
-    }
-
-    if frame_scene::is_stream_wallpaper_dir(path)
-        || path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.eq_ignore_ascii_case(frame_scene::STREAM_MANIFEST_FILE))
-    {
-        return true;
-    }
-    if path.is_file() {
-        return is_video_ext(path);
-    }
-    if path.is_dir() {
-        if let Some(proj) = frame_scene::WallpaperProject::load_or_infer_from_dir(path) {
-            if proj.wallpaper_type() == frame_scene::WallpaperType::Video {
-                return proj
-                    .resolve_entry_path(path)
-                    .map(|p| is_video_ext(&p))
-                    .unwrap_or(true);
-            }
-            return false;
-        }
-        return std::fs::read_dir(path)
-            .ok()
-            .is_some_and(|rd| rd.flatten().any(|e| is_video_ext(&e.path())));
-    }
-    is_video_ext(path)
 }
 
 impl Default for WallpaperSupervisor {

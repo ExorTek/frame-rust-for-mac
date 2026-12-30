@@ -136,13 +136,13 @@ pub(crate) fn build_pause_policy(
     PausePolicy {
         pause_on_fullscreen: settings.pause_on_fullscreen,
         pause_on_maximized: settings.pause_on_maximized,
-        pause_on_focus: true && settings.pause_on_focus,
+        pause_on_focus: settings.pause_on_focus,
         pause_on_battery_saver: settings.pause_on_battery_saver,
         pause_on_energy_saver: settings.pause_on_energy_saver,
         pause_on_battery: settings.pause_on_battery,
         mute_on_fullscreen: settings.mute_on_fullscreen,
         mute_on_maximized: settings.mute_on_maximized,
-        fullscreen_scope: if true && settings.pause_all_displays {
+        fullscreen_scope: if settings.pause_all_displays {
             FullscreenPauseScope::AllMonitors
         } else {
             fullscreen_scope
@@ -271,7 +271,7 @@ fn cmd_video_thumb(args: &[String]) -> Result<(), String> {
         ("start", "0"),
     ] {
         // The macOS libmpv is built without Lua, so it has no `ytdl` or `osc` option.
-        if true && matches!(opt, "ytdl" | "osc") {
+        if matches!(opt, "ytdl" | "osc") {
             continue;
         }
         handle

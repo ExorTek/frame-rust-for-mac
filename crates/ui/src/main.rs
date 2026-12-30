@@ -136,17 +136,12 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        let devtools = if false {
-            "Enable WebView2 DevTools (F12)"
-        } else {
-            "Enable web developer tools"
-        };
         println!(
             "frame-ui — Live Wallpaper Engine Desktop Manager\n\
              Usage: frame-ui [--minimized] [--devtools] [--no-resume] [--seconds N] [--config <path>]\n\n\
              Flags:\n\
                --minimized      Start directly in the system tray (0 MB UI RAM)\n\
-               --devtools       {devtools}\n\
+               --devtools       Enable web developer tools\n\
                --no-resume      Do not auto-launch the saved default wallpaper on startup\n\
                --seconds N      Auto-exit after N seconds (for smoke testing)\n\
                --config <path>  Override settings.json path"

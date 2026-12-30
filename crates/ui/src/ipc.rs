@@ -25,7 +25,6 @@ use crate::workshop::detect_workshop_dir;
 /// What to change of a widget on the desktop; what is absent stays.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-#[allow(dead_code)]
 pub struct WidgetChange {
     /// Settings to set, by key.
     pub settings: Option<std::collections::BTreeMap<String, serde_json::Value>>,
@@ -50,28 +49,23 @@ pub enum UiRequest {
     /// The Widgets tab asks for the gallery and what is on the desktop.
     WidgetsState,
     /// Put widgets of the library on a screen.
-    #[allow(dead_code)]
     WidgetsAdd {
         widgets: Vec<String>,
         monitor: Option<String>,
     },
     /// Change all of them at once.
-    #[allow(dead_code)]
     WidgetsChange {
         #[serde(flatten)]
         change: WidgetChange,
     },
     /// Another design in a widget's place.
-    #[allow(dead_code)]
     WidgetSwap {
         id: String,
         widget: String,
     },
-    #[allow(dead_code)]
     WidgetDuplicate {
         id: String,
     },
-    #[allow(dead_code)]
     WidgetMove {
         id: String,
         monitor: String,
@@ -79,26 +73,21 @@ pub enum UiRequest {
         y: f32,
     },
     /// Keep the desktop as it is under a name, go back to one, or forget it.
-    #[allow(dead_code)]
     WidgetLayoutSave {
         name: String,
     },
-    #[allow(dead_code)]
     WidgetLayoutLoad {
         name: String,
     },
-    #[allow(dead_code)]
     WidgetLayoutRemove {
         name: String,
     },
     /// Change a widget on the desktop.
-    #[allow(dead_code)]
     WidgetChange {
         id: String,
         #[serde(flatten)]
         change: WidgetChange,
     },
-    #[allow(dead_code)]
     WidgetRemove {
         id: String,
     },

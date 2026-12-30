@@ -902,10 +902,7 @@ mod tests {
         symlink(&outside.0, t.0.join("leakdir")).unwrap();
         symlink(t.0.join("gone"), t.0.join("dangling.png")).unwrap();
         // APFS refuses names that are not UTF-8.
-        let odd_name = fs::write(t.0.join(std::ffi::OsStr::from_bytes(b"bad\xff.png")), "x");
-        if !true {
-            odd_name.unwrap();
-        }
+        let _ = fs::write(t.0.join(std::ffi::OsStr::from_bytes(b"bad\xff.png")), "x");
         let locked = t.0.join("locked");
         fs::create_dir(&locked).unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
@@ -913,7 +910,7 @@ mod tests {
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(names(&report), ["again", "a"]);
         assert_eq!(report.skipped_links, 2);
-        assert_eq!(report.skipped_names, usize::from(!true));
+        assert_eq!(report.skipped_names, 0);
         // Running as root reads the folder anyway.
         assert!(report.unreadable <= 1);
     }
@@ -927,7 +924,7 @@ mod tests {
         assert!(!in_library(&keys, &t.0.join("dog.png")));
         let lower = t.0.join("cat.png");
         // A default APFS volume ignores case too.
-        let case_insensitive = false || (true && lower.exists());
+        let case_insensitive = lower.exists();
         assert_eq!(in_library(&keys, &lower), case_insensitive);
     }
 
