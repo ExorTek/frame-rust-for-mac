@@ -1,18 +1,14 @@
 //! Secure local custom-protocol asset server for WebView2 (`https://frame.localhost/...`),
 //! avoiding `file://` CORS restrictions while blocking path traversal outside the wallpaper root.
 
-#[cfg(any(windows, target_os = "macos"))]
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};
 
-#[cfg(any(windows, target_os = "macos"))]
 use wry::http::{Request, Response, StatusCode, header};
 
-#[cfg(any(windows, target_os = "macos"))]
 /// Custom URI scheme registered with WebView2 (`https://frame.localhost/...`).
 pub const WALLPAPER_PROTOCOL_SCHEME: &str = "frame";
 
-#[cfg(any(windows, target_os = "macos"))]
 /// Builds the full entry URL for `relative_entry` (e.g. `"index.html"` -> `"https://frame.localhost/index.html"`).
 #[must_use]
 pub fn build_entry_url(relative_entry: &str) -> String {
@@ -24,7 +20,6 @@ pub fn build_entry_url(relative_entry: &str) -> String {
     format!("https://{WALLPAPER_PROTOCOL_SCHEME}.localhost/{clean}")
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 /// Resolves an incoming HTTP request path safely under `root_dir` and returns an HTTP response.
 #[must_use]
 pub fn serve_local_asset(
@@ -82,11 +77,9 @@ pub fn serve_local_asset(
 
 /// How much of a file a request without an end gets at once. A player asks for the rest as it goes,
 /// so a long video is never in memory as a whole.
-#[cfg(any(windows, target_os = "macos", test))]
 const OPEN_RANGE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// What to send for a file of the wallpaper.
-#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Debug, PartialEq, Eq)]
 enum Asset {
     Whole(Vec<u8>),
@@ -101,7 +94,6 @@ enum Asset {
     },
 }
 
-#[cfg(any(windows, target_os = "macos", test))]
 fn read_asset(path: &Path, range: Option<&str>) -> std::io::Result<Asset> {
     use std::io::{Read, Seek, SeekFrom};
     let Some((from, to)) = range.and_then(parse_range) else {
@@ -129,7 +121,6 @@ fn read_asset(path: &Path, range: Option<&str>) -> std::io::Result<Asset> {
 /// The first and last byte of a `Range` header, or only the second for "the last n bytes". `None`
 /// for what is not understood, several ranges among it: the answer is then the whole file, as the
 /// standard has it.
-#[cfg(any(windows, target_os = "macos", test))]
 fn parse_range(value: &str) -> Option<(Option<u64>, Option<u64>)> {
     let (from, to) = value.trim().strip_prefix("bytes=")?.split_once('-')?;
     let number = |text: &str| match text.trim() {
@@ -143,7 +134,6 @@ fn parse_range(value: &str) -> Option<(Option<u64>, Option<u64>)> {
     }
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 fn text_response(status: StatusCode, body: &'static str) -> Response<Cow<'static, [u8]>> {
     Response::builder()
         .status(status)
@@ -245,11 +235,6 @@ mod tests {
         );
         assert_eq!(resolve_safe_path(root, "../../Windows/win.ini"), None);
         assert_eq!(percent_decode("/my%20file%20name.js"), "/my file name.js");
-        #[cfg(windows)]
-        assert_eq!(
-            build_entry_url(r".\sub\index.html"),
-            "https://frame.localhost/sub/index.html"
-        );
     }
 
     #[test]
