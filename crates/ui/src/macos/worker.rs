@@ -1,4 +1,4 @@
-//! macOS stand-ins for the Win32 objects the supervisor uses.
+//! The process and event objects the supervisor uses.
 //!
 //! The "named event" is an in-process flag set when the worker prints `frame-ready`. There is no
 //! Job Object: each worker holds a pipe on stdin and exits when the UI's end closes.

@@ -30,10 +30,7 @@ pub mod we_shader;
 pub use animated_color::{AnimatedColorPipeline, MonitorSurface, MonitorUniformBinding};
 pub use assets::SceneAssetSource;
 pub use compare::{ImageCompareReport, compare_png_files, compare_rgba_images};
-pub use context::{
-    AdapterSummary, Dx12PresentationMode, GpuContext, GpuContextConfig, GpuPowerProfile,
-    GraphicsBackendPreference,
-};
+pub use context::{AdapterSummary, GpuContext, GpuContextConfig, GpuPowerProfile};
 pub use error::{RenderError, Result, SurfaceAcquireFailure};
 pub use frame_script::ScriptSoundOp;
 pub use image_wallpaper::{ImageFit, ImageFlip, ImagePlacement, ImageSurface, ImageWallpaper};

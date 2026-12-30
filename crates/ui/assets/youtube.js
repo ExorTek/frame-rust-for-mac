@@ -145,7 +145,7 @@
       title.textContent = t("yt.toolOutdatedTitle", "yt-dlp is out of date{version}", { version });
       detail.textContent = t(
         "yt.toolOutdatedDetail",
-        "YouTube changes often and an old yt-dlp stops working. Update it (winget upgrade yt-dlp.yt-dlp, or yt-dlp -U), then click Recheck Tools."
+        "YouTube changes often and an old yt-dlp stops working. Update it (brew upgrade yt-dlp, or yt-dlp -U), then click Recheck Tools."
       );
       missingActions.hidden = true;
     } else if (ytState.tools.ytdlpInstalled) {
@@ -165,7 +165,7 @@
       title.textContent = t("yt.toolMissingTitle", "yt-dlp is not installed");
       detail.textContent = t(
         "yt.toolMissingDetail",
-        "Install yt-dlp externally (via WinGet, Scoop, Chocolatey, or GitHub Releases), place it on PATH / next to bin\\ / set FRAME_YTDLP_PATH, then click Recheck Tools. frame-rust does not bundle yt-dlp."
+        "Install yt-dlp externally (with Homebrew or from GitHub Releases), put it on PATH or set FRAME_YTDLP_PATH, then click Recheck Tools. frame-rust does not bundle yt-dlp."
       );
       missingActions.hidden = false;
     }
@@ -392,7 +392,7 @@
     const copyBtn = el("yt-btn-copy-cmd");
     if (copyBtn) {
       copyBtn.addEventListener("click", () => {
-        const cmd = "winget install yt-dlp.yt-dlp";
+        const cmd = "brew install yt-dlp";
         if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           navigator.clipboard.writeText(cmd).then(() => {
             copyBtn.textContent = t("yt.copied", "Copied!");

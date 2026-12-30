@@ -135,7 +135,7 @@ pub struct YouTubeDownloadOutcome {
 /// Friendly error message shown whenever `yt-dlp` is not installed externally.
 #[must_use]
 pub fn missing_ytdlp_message() -> &'static str {
-    "yt-dlp is not installed. Install it externally (for example: `winget install yt-dlp.yt-dlp`), or set FRAME_YTDLP_PATH, then click Recheck."
+    "yt-dlp is not installed. Install it externally (for example: `brew install yt-dlp`), or set FRAME_YTDLP_PATH, then click Recheck."
 }
 
 /// Probes whether external `yt-dlp`, optional `ffmpeg`, and `libmpv-2.dll` are available.

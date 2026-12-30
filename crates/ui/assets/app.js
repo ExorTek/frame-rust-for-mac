@@ -493,9 +493,8 @@
       pauseMax: true,
       pauseBat: true,
       closeTray: true,
-      startWindows: false,
-      syncWindowsWallpaper: false,
-      syncWindowsLockscreen: false,
+      openAtLogin: false,
+      syncDesktopPicture: false,
     },
 
     // Keyless external free Discover sources
@@ -1605,7 +1604,7 @@
         ? (pkg?.name || "Portable ZIP")
         : isDone
           ? (mac("updateText", "dragToApplications") || t("update.setupLaunched", "Setup Wizard launched"))
-          : (upd.msiName || t("update.verifiedMsi", "Verified MSI installer"));
+          : (upd.msiName || t("update.verifiedInstaller", "Verified disk image"));
 
       installBtn.disabled = true;
       installBtn.textContent = isDone
@@ -4142,7 +4141,7 @@
 
   // These controls save as soon as they change, so they always show the saved value.
   const INSTANT_SETTINGS = [
-    "set-start-windows", "set-playlist-interval",
+    "set-open-at-login", "set-playlist-interval",
     "set-playlist-shuffle", "set-playlist-on-start", "set-hide-we-presets",
   ];
 
@@ -4266,11 +4265,9 @@
     document.getElementById("set-hide-taskbar").checked = Boolean(state.settings.hideTaskbarWhenIdle);
     document.getElementById("set-parallax").checked = !state.settings.parallaxOff;
     document.getElementById("set-sound-reaction").checked = !state.settings.soundReactionOff;
-    document.getElementById("set-start-windows").checked = Boolean(state.settings.startWithWindows);
-    const syncDesktopEl = document.getElementById("set-sync-win-wallpaper");
-    if (syncDesktopEl) syncDesktopEl.checked = Boolean(state.settings.syncWindowsWallpaper);
-    const syncLockEl = document.getElementById("set-sync-win-lockscreen");
-    if (syncLockEl) syncLockEl.checked = Boolean(state.settings.syncWindowsLockscreen);
+    document.getElementById("set-open-at-login").checked = Boolean(state.settings.openAtLogin);
+    const syncDesktopEl = document.getElementById("set-sync-desktop-picture");
+    if (syncDesktopEl) syncDesktopEl.checked = Boolean(state.settings.syncDesktopPicture);
     document.getElementById("set-check-updates").checked = state.settings.checkForUpdates !== false;
     document.getElementById("set-include-prereleases").checked = Boolean(state.settings.includePrereleases);
     const langSel = document.getElementById("set-language");
@@ -5086,9 +5083,8 @@
     ob.pauseMax = s ? Boolean(s.pauseOnMaximized) : true;
     ob.pauseBat = s ? Boolean(s.pauseOnBatterySaver) : true;
     ob.closeTray = s ? Boolean(s.closeToTray) : true;
-    ob.startWindows = s ? Boolean(s.startWithWindows) : false;
-    ob.syncWindowsWallpaper = s ? Boolean(s.syncWindowsWallpaper) : true;
-    ob.syncWindowsLockscreen = s ? Boolean(s.syncWindowsLockscreen) : false;
+    ob.openAtLogin = s ? Boolean(s.openAtLogin) : false;
+    ob.syncDesktopPicture = s ? Boolean(s.syncDesktopPicture) : true;
     renderOnboarding();
   }
 
@@ -5127,11 +5123,9 @@
     document.getElementById("ob-pause-max").checked = ob.pauseMax;
     document.getElementById("ob-pause-bat").checked = ob.pauseBat;
     document.getElementById("ob-close-tray").checked = ob.closeTray;
-    document.getElementById("ob-start-windows").checked = ob.startWindows;
-    const obSyncWinWp = document.getElementById("ob-sync-win-wallpaper");
-    if (obSyncWinWp) obSyncWinWp.checked = ob.syncWindowsWallpaper;
-    const obSyncWinLock = document.getElementById("ob-sync-win-lockscreen");
-    if (obSyncWinLock) obSyncWinLock.checked = ob.syncWindowsLockscreen;
+    document.getElementById("ob-open-at-login").checked = ob.openAtLogin;
+    const obSyncDesktop = document.getElementById("ob-sync-desktop-picture");
+    if (obSyncDesktop) obSyncDesktop.checked = ob.syncDesktopPicture;
 
     const p = QUALITY_PRESETS[ob.preset] || QUALITY_PRESETS.high;
     const rawPresetLabel = ob.preset.charAt(0).toUpperCase() + ob.preset.slice(1);
@@ -5178,9 +5172,8 @@
       pause_on_maximized: ob.pauseMax,
       pause_on_battery_saver: ob.pauseBat,
       close_to_tray: ob.closeTray,
-      start_with_windows: ob.startWindows,
-      sync_windows_wallpaper: ob.syncWindowsWallpaper,
-      sync_windows_lockscreen: ob.syncWindowsLockscreen,
+      open_at_login: ob.openAtLogin,
+      sync_desktop_picture: ob.syncDesktopPicture,
     });
 
     if (openDiscoverAfter) {
@@ -5341,9 +5334,8 @@
       hide_taskbar_when_idle: Boolean(document.getElementById("set-hide-taskbar") && document.getElementById("set-hide-taskbar").checked),
       parallax_off: !document.getElementById("set-parallax").checked,
       sound_reaction_off: !document.getElementById("set-sound-reaction").checked,
-      start_with_windows: document.getElementById("set-start-windows").checked,
-      sync_windows_wallpaper: Boolean(document.getElementById("set-sync-win-wallpaper") && document.getElementById("set-sync-win-wallpaper").checked),
-      sync_windows_lockscreen: Boolean(document.getElementById("set-sync-win-lockscreen") && document.getElementById("set-sync-win-lockscreen").checked),
+      open_at_login: document.getElementById("set-open-at-login").checked,
+      sync_desktop_picture: Boolean(document.getElementById("set-sync-desktop-picture") && document.getElementById("set-sync-desktop-picture").checked),
       check_for_updates: document.getElementById("set-check-updates").checked,
       include_prereleases: document.getElementById("set-include-prereleases").checked,
       playlist_interval_minutes: Number(document.getElementById("set-playlist-interval").value) || 0,
@@ -6097,14 +6089,10 @@
     document.getElementById("ob-pause-max").addEventListener("change", (e) => { state.onboarding.pauseMax = e.target.checked; });
     document.getElementById("ob-pause-bat").addEventListener("change", (e) => { state.onboarding.pauseBat = e.target.checked; });
     document.getElementById("ob-close-tray").addEventListener("change", (e) => { state.onboarding.closeTray = e.target.checked; });
-    document.getElementById("ob-start-windows").addEventListener("change", (e) => { state.onboarding.startWindows = e.target.checked; });
-    const obSyncWinWpInp = document.getElementById("ob-sync-win-wallpaper");
-    if (obSyncWinWpInp) {
-      obSyncWinWpInp.addEventListener("change", (e) => { state.onboarding.syncWindowsWallpaper = e.target.checked; });
-    }
-    const obSyncWinLockInp = document.getElementById("ob-sync-win-lockscreen");
-    if (obSyncWinLockInp) {
-      obSyncWinLockInp.addEventListener("change", (e) => { state.onboarding.syncWindowsLockscreen = e.target.checked; });
+    document.getElementById("ob-open-at-login").addEventListener("change", (e) => { state.onboarding.openAtLogin = e.target.checked; });
+    const obSyncDesktopInp = document.getElementById("ob-sync-desktop-picture");
+    if (obSyncDesktopInp) {
+      obSyncDesktopInp.addEventListener("change", (e) => { state.onboarding.syncDesktopPicture = e.target.checked; });
     }
 
     document.getElementById("ob-btn-back").addEventListener("click", () => {
@@ -6181,10 +6169,10 @@
       if (!e.target.closest(".shortcut-row")) stopCapture();
     });
 
-    const startWinToggle = document.getElementById("set-start-windows");
-    if (startWinToggle) {
-      startWinToggle.addEventListener("change", () => {
-        post({ cmd: "setAutostart", enabled: Boolean(startWinToggle.checked) });
+    const openAtLoginToggle = document.getElementById("set-open-at-login");
+    if (openAtLoginToggle) {
+      openAtLoginToggle.addEventListener("change", () => {
+        post({ cmd: "setAutostart", enabled: Boolean(openAtLoginToggle.checked) });
       });
     }
 

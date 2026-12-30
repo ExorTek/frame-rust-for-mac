@@ -20,11 +20,11 @@ use crate::player::{MpvRenderBackend, VideoPlayerConfig};
 use crate::render_api::{create_core, require_render_api};
 
 /// `VideoToolbox` decoding (mpv falls back to software for codecs the hardware lacks), or `no` for
-/// the `software` backend. The Windows D3D11 variants are ignored.
+/// the `software` backend.
 const fn hwdec_for(backend: MpvRenderBackend) -> &'static str {
     match backend {
-        MpvRenderBackend::SoftwareFallback => "no",
-        _ => "videotoolbox",
+        MpvRenderBackend::VideoToolbox => "videotoolbox",
+        MpvRenderBackend::Software => "no",
     }
 }
 
@@ -120,6 +120,6 @@ mod tests {
     #[test]
     fn hardware_decoding_is_videotoolbox_unless_software_is_asked() {
         assert_eq!(hwdec_for(MpvRenderBackend::default()), "videotoolbox");
-        assert_eq!(hwdec_for(MpvRenderBackend::SoftwareFallback), "no");
+        assert_eq!(hwdec_for(MpvRenderBackend::Software), "no");
     }
 }

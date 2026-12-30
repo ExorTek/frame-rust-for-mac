@@ -39,7 +39,7 @@ pub enum MediaSourceFilter {
     /// Track any active OS media session (Spotify, Apple Music, browsers, VLC, etc.).
     #[default]
     All,
-    /// Match only Spotify sessions (Win32 `Spotify.exe` or Microsoft Store `SpotifyAB.SpotifyMusic*`).
+    /// Match only Spotify sessions.
     Spotify,
     /// Match only Apple Music / iTunes sessions (`AppleInc.AppleMusicWin*`, `iTunes.exe`).
     AppleMusic,

@@ -9,64 +9,26 @@ use crate::error::{Result, VideoError};
 use crate::mpv_ffi::{MpvEventKind, MpvHandle, MpvLibrary};
 use crate::scaling::VideoScaleMode;
 
-/// Rendering & hardware decoding profile for `libmpv` on Windows.
+/// Hardware decoding profile for `libmpv`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MpvRenderBackend {
-    /// `vo=gpu-next` + `gpu-api=d3d11` + `hwdec=d3d11va` + `d3d11va-zero-copy=yes`: samples the
-    /// decoder's own surface, whose padding can show as a green line along the right or bottom
-    /// edge (#222).
-    GpuNextD3d11ZeroCopy,
-    /// **Default**: the same with `d3d11va-zero-copy=no`, which copies each decoded frame on the
-    /// GPU into a picture of the video's size. Memory and GPU load measured the same.
+    /// **Default**: `hwdec=videotoolbox`; mpv decodes in software the codecs the hardware lacks.
     #[default]
-    GpuNextD3d11Copy,
-    /// Legacy `vo=gpu` + `gpu-api=d3d11` + `hwdec=d3d11va` fallback for older `libmpv` builds.
-    GpuD3d11,
-    /// Diagnostic software decode fallback (`vo=gpu`, `hwdec=no`).
-    SoftwareFallback,
+    VideoToolbox,
+    /// Diagnostic software decode (`hwdec=no`).
+    Software,
 }
 
 impl MpvRenderBackend {
-    /// Parses CLI backend selector string.
+    /// Parses a CLI backend selector. Selectors of the removed Windows backends (`auto`, `copy`,
+    /// `gpu-d3d11`, ...) mean hardware decoding.
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "gpu-next-zero-copy" | "zero-copy" => Some(Self::GpuNextD3d11ZeroCopy),
-            "gpu-next-copy" | "copy" | "auto" => Some(Self::GpuNextD3d11Copy),
-            "gpu-d3d11" | "gpu" => Some(Self::GpuD3d11),
-            "software" | "sw" => Some(Self::SoftwareFallback),
+            "videotoolbox" | "hw" | "auto" | "gpu-next-zero-copy" | "zero-copy"
+            | "gpu-next-copy" | "copy" | "gpu-d3d11" | "gpu" => Some(Self::VideoToolbox),
+            "software" | "sw" => Some(Self::Software),
             _ => None,
-        }
-    }
-
-    /// Returns the exact `(option, value)` pairs applied before `mpv_initialize`.
-    #[must_use]
-    pub fn mpv_backend_options(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::GpuNextD3d11ZeroCopy => &[
-                ("vo", "gpu-next"),
-                ("gpu-api", "d3d11"),
-                ("hwdec", "d3d11va"),
-                ("d3d11va-zero-copy", "yes"),
-                ("d3d11-flip", "yes"),
-                ("hwdec-codecs", "all"),
-            ],
-            Self::GpuNextD3d11Copy => &[
-                ("vo", "gpu-next"),
-                ("gpu-api", "d3d11"),
-                ("hwdec", "d3d11va"),
-                ("d3d11va-zero-copy", "no"),
-                ("d3d11-flip", "yes"),
-                ("hwdec-codecs", "all"),
-            ],
-            Self::GpuD3d11 => &[
-                ("vo", "gpu"),
-                ("gpu-api", "d3d11"),
-                ("hwdec", "d3d11va"),
-                ("d3d11-flip", "yes"),
-                ("hwdec-codecs", "all"),
-            ],
-            Self::SoftwareFallback => &[("vo", "gpu"), ("hwdec", "no")],
         }
     }
 }
@@ -104,10 +66,10 @@ impl VideoScalingQuality {
     }
 }
 
-/// Configuration for creating a [`VideoPlayer`] bound to an embedded monitor `HWND`.
+/// Configuration for creating a [`VideoPlayer`] bound to a wallpaper window.
 #[derive(Debug, Clone)]
 pub struct VideoPlayerConfig {
-    /// Hardware decode & D3D11 presentation backend.
+    /// Hardware decoding profile.
     pub backend: MpvRenderBackend,
     /// Video aspect-ratio scaling mode (`fill`, `fit`, `stretch`, `center`).
     pub scale_mode: VideoScaleMode,
@@ -140,17 +102,11 @@ pub struct VideoPlayerConfig {
     pub zoom: f32,
     /// Loop file seamlessly forever (`true` by default for wallpapers).
     pub loop_file: bool,
-    /// Optional explicit D3D11 adapter name (e.g. `"AMD Radeon 780M Graphics"`) to keep
-    /// laptop discrete GPUs asleep during video playback.
-    pub d3d11_adapter: Option<String>,
     /// Enables bounded HTTPS streaming cache, strict `protocol_whitelist`, and silent
     /// `terminal=no`/`msg-level=all=no` logging so signed stream URLs never leak to stderr.
     pub stream_mode: bool,
     /// When `stream_mode` is true and this is `false`, disables audio track decoding (`aid=no`).
     pub stream_include_audio: bool,
-    /// Draw into a composition swapchain of this size instead of into a window, for the host to
-    /// show (Windows only, #85). See [`VideoPlayer::compose`].
-    pub composition_size: Option<(u32, u32)>,
 }
 
 /// Returns the `libmpv` video filter (`vf`) string for requested horizontal/vertical flip (#93).
@@ -218,10 +174,8 @@ impl Default for VideoPlayerConfig {
             position: (0.5, 0.5),
             zoom: 1.0,
             loop_file: true,
-            d3d11_adapter: None,
             stream_mode: false,
             stream_include_audio: false,
-            composition_size: None,
         }
     }
 }
@@ -233,7 +187,7 @@ const DROPPED_FRAMES_PROPERTY: &str = "frame-drop-count";
 /// Live runtime telemetry reported by `libmpv` (used by benchmarks and diagnostics).
 #[derive(Debug, Clone, Default)]
 pub struct VideoPlaybackStats {
-    /// Active hardware decoder reported by mpv (e.g. `"d3d11va"`, `"no"`).
+    /// Active hardware decoder reported by mpv (e.g. `"videotoolbox"`, `"no"`).
     pub active_hwdec: Option<String>,
     /// Active video output driver (e.g. `"gpu-next"`).
     pub active_vo: Option<String>,
@@ -257,9 +211,9 @@ pub struct VideoPlaybackStats {
     pub video_codec: Option<String>,
 }
 
-/// One hardware-accelerated `libmpv` video player attached to a monitor's embedded `HWND`.
+/// One hardware-accelerated `libmpv` video player drawing into a wallpaper window.
 ///
-/// On Linux the player draws from its own thread into the Wayland window it was attached to
+/// The player draws from its own thread into the window it was attached to
 /// (`VideoPlayer::attach_to_window`): that window must outlive the player, so always drop the
 /// player before the window or the desktop host. Dropping the player joins its render thread.
 pub struct VideoPlayer {
@@ -323,22 +277,17 @@ pub fn picture_size(video: (u32, u32), display: (u32, u32), mode: VideoScaleMode
 impl VideoPlayer {
     /// Creates a player drawing into `window`, sized `width` x `height` physical pixels.
     ///
-    /// On Windows the Win32 handle is forwarded to [`Self::attach_to_hwnd`] (the size is unused:
-    /// mpv follows the window). On Linux, Wayland handles select the libmpv render API on EGL:
-    /// a render thread draws into the window's `wl_surface`.
+    /// The libmpv render API draws through `NSOpenGL` into the window's `NSView`; call this on
+    /// the main thread.
     ///
-    /// **Window lifetime (a documented contract, not enforced by the type system):** on Linux the
-    /// player keeps raw pointers to the window's `wl_surface` and `wl_display` in its render
-    /// thread, so the window (and the connection it belongs to) must outlive the player. Drop
-    /// the player first; dropping it stops and joins the render thread.
+    /// **Window lifetime (a documented contract, not enforced by the type system):** the render
+    /// thread keeps a raw pointer to the view, so the window must outlive the player. Drop the
+    /// player first; dropping it stops and joins the render thread.
     ///
     /// # Errors
     ///
-    /// [`VideoError::Unsupported`] for window handle kinds the platform cannot use, and the usual
-    /// mpv and render-backend errors otherwise.
-    ///
-    /// On macOS the render API draws through `NSOpenGL` into the window's `NSView`; call this on
-    /// the main thread, with the same window lifetime contract.
+    /// [`VideoError::Unsupported`] for window handle kinds other than `AppKit`, and the usual mpv
+    /// and render-backend errors otherwise.
     pub fn attach_to_window<W>(
         lib: &Arc<MpvLibrary>,
         window: &W,
@@ -395,27 +344,15 @@ impl VideoPlayer {
 
     /// Resizes the drawing surface to `width` x `height` physical pixels.
     ///
-    /// No-op on Windows (mpv follows its window). On Linux the render thread resizes the
-    /// `wl_egl_window`; on macOS the GL context is updated (main thread only).
+    /// Updates the GL context (main thread only).
     pub fn resize(&self, width: u32, height: u32) {
         if let Some(render) = &self.render {
             render.resize(width, height);
         }
     }
 
-    /// Always returns `Err(Unsupported("window-id video embedding"))`: Wayland has no `wid`
-    /// embedding, use [`Self::attach_to_window`].
-    pub fn attach_to_hwnd(
-        lib: &Arc<MpvLibrary>,
-        hwnd: isize,
-        config: VideoPlayerConfig,
-    ) -> Result<Self> {
-        let _ = (lib, hwnd, config);
-        Err(VideoError::Unsupported("window-id video embedding"))
-    }
-
     /// macOS: shrinks a video far larger than its display with `VideoToolbox` before the
-    /// renderer sees it (#126). Same calling rules as on Windows: once before loading a file, then
+    /// renderer sees it (#126). Call it once before loading a file, then
     /// regularly. `width` x `height` is the picture size: the display, or the shared picture of
     /// a single-decode Clone.
     pub fn fit_to_display(&self, width: u32, height: u32) {
@@ -712,35 +649,26 @@ mod tests {
     }
 
     #[test]
-    fn the_default_backend_copies_out_of_the_decoder_surface() {
-        let opts = MpvRenderBackend::default().mpv_backend_options();
-        assert!(opts.contains(&("vo", "gpu-next")));
-        assert!(opts.contains(&("gpu-api", "d3d11")));
-        assert!(opts.contains(&("hwdec", "d3d11va")));
-        assert!(opts.contains(&("d3d11va-zero-copy", "no")));
+    fn backend_parser_maps_old_selectors_to_hardware_decoding() {
+        for raw in [
+            "auto",
+            "videotoolbox",
+            "copy",
+            "gpu-next-zero-copy",
+            "gpu-d3d11",
+        ] {
+            assert_eq!(
+                MpvRenderBackend::parse(raw),
+                Some(MpvRenderBackend::VideoToolbox)
+            );
+        }
         assert_eq!(
             MpvRenderBackend::parse("auto"),
             Some(MpvRenderBackend::default())
         );
-    }
-
-    #[test]
-    fn backend_parser_accepts_all_documented_variants() {
-        assert_eq!(
-            MpvRenderBackend::parse("gpu-next-zero-copy"),
-            Some(MpvRenderBackend::GpuNextD3d11ZeroCopy)
-        );
-        assert_eq!(
-            MpvRenderBackend::parse("gpu-next-copy"),
-            Some(MpvRenderBackend::GpuNextD3d11Copy)
-        );
-        assert_eq!(
-            MpvRenderBackend::parse("gpu-d3d11"),
-            Some(MpvRenderBackend::GpuD3d11)
-        );
         assert_eq!(
             MpvRenderBackend::parse("software"),
-            Some(MpvRenderBackend::SoftwareFallback)
+            Some(MpvRenderBackend::Software)
         );
         assert_eq!(MpvRenderBackend::parse("unknown"), None);
     }

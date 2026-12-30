@@ -703,16 +703,18 @@ pub struct AppSettings {
     /// Scenes and web pages do not hear what the computer plays (#326).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sound_reaction_off: bool,
-    /// Launch `frame-ui --minimized` automatically when signing into Windows (default `false`).
-    pub start_with_windows: bool,
-    /// Match the static Windows desktop wallpaper to a still of the active live wallpaper
-    /// (per-monitor via `IDesktopWallpaper`, restoring the original when disabled; default `false`).
-    #[serde(default)]
-    pub sync_windows_wallpaper: bool,
-    /// Match the Windows lock screen image to a still of the active live wallpaper
-    /// (via `Windows.System.UserProfile.LockScreen`, restoring the original when disabled; default `false`).
-    #[serde(default)]
-    pub sync_windows_lockscreen: bool,
+    /// Open the app minimized in the menu bar at login (default `false`). The file key is
+    /// upstream's, so settings files move between builds.
+    #[serde(rename = "start_with_windows")]
+    pub open_at_login: bool,
+    /// Set the desktop picture to a still of the active live wallpaper, restoring the user's
+    /// own picture when turned off (default `false`). Upstream's file key.
+    #[serde(default, rename = "sync_windows_wallpaper")]
+    pub sync_desktop_picture: bool,
+    /// Lock screen still sync; macOS does not sync the lock screen, the value is only kept
+    /// (default `false`). Upstream's file key.
+    #[serde(default, rename = "sync_windows_lockscreen")]
+    pub sync_lock_screen: bool,
     /// Automatically check GitHub Releases for newer `frame-rust` versions on startup (default `true`).
     pub check_for_updates: bool,
     /// Also offer GitHub pre-releases as updates (default `false`).
@@ -848,9 +850,9 @@ impl Default for AppSettings {
             hide_taskbar_when_idle: false,
             parallax_off: false,
             sound_reaction_off: false,
-            start_with_windows: false,
-            sync_windows_wallpaper: false,
-            sync_windows_lockscreen: false,
+            open_at_login: false,
+            sync_desktop_picture: false,
+            sync_lock_screen: false,
             check_for_updates: true,
             include_prereleases: false,
             onboarding_completed: false,
@@ -1686,7 +1688,26 @@ mod tests {
 
     #[test]
     fn macos_desktop_picture_sync_defaults_off() {
-        assert!(!AppSettings::default().sync_windows_wallpaper);
+        assert!(!AppSettings::default().sync_desktop_picture);
+    }
+
+    #[test]
+    fn renamed_settings_keep_their_file_keys() {
+        let loaded: AppSettings = serde_json::from_str(
+            r#"{"start_with_windows": true, "sync_windows_wallpaper": true, "sync_windows_lockscreen": true}"#,
+        )
+        .unwrap();
+        assert!(loaded.open_at_login && loaded.sync_desktop_picture && loaded.sync_lock_screen);
+        let json: serde_json::Value =
+            serde_json::from_str(&loaded.to_pretty_json().unwrap()).unwrap();
+        for key in [
+            "start_with_windows",
+            "sync_windows_wallpaper",
+            "sync_windows_lockscreen",
+        ] {
+            assert_eq!(json[key], serde_json::Value::Bool(true), "{key}");
+        }
+        assert!(json.get("open_at_login").is_none());
     }
 
     #[test]

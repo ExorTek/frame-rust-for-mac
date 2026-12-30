@@ -342,8 +342,8 @@ impl UiApp {
         }
         // The static Windows desktop and lock screen pictures wait for Keep (#57).
         let mut settings = self.settings.clone();
-        settings.sync_windows_wallpaper = false;
-        settings.sync_windows_lockscreen = false;
+        settings.sync_desktop_picture = false;
+        settings.sync_lock_screen = false;
         self.supervisor.set_hold_static_sync(true);
         let result =
             self.supervisor
@@ -505,8 +505,8 @@ impl UiApp {
         } else {
             self.supervisor.sync_active_static_wallpapers(
                 &self.settings,
-                self.settings.sync_windows_wallpaper,
-                self.settings.sync_windows_lockscreen,
+                self.settings.sync_desktop_picture,
+                self.settings.sync_lock_screen,
             );
             self.supervisor.set_paused(false, &self.settings)
         };

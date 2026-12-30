@@ -13,8 +13,8 @@ use frame_audio::{
     MediaPlaybackState as AudioMediaPlaybackState,
 };
 use frame_render::{
-    Dx12PresentationMode, GpuContext, GpuContextConfig, GpuPowerProfile, GraphicsBackendPreference,
-    SceneAlignment, SceneAssetSource, SceneQualityConfig, SceneRenderer,
+    GpuContext, GpuContextConfig, GpuPowerProfile, SceneAlignment, SceneAssetSource,
+    SceneQualityConfig, SceneRenderer,
 };
 
 use crate::{has_flag, parse_str_flag};
@@ -141,8 +141,6 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
     let use_saved_props = has_flag(args, "--use-saved-props");
 
     let cfg = GpuContextConfig {
-        backend: GraphicsBackendPreference::Metal,
-        dx12_presentation: Dx12PresentationMode::DirectCompositionVisual,
         power_profile: if high_perf {
             GpuPowerProfile::HighPerformance
         } else {

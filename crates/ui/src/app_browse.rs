@@ -79,7 +79,7 @@ impl UiApp {
     pub(super) fn handle_picker(&mut self, action: PickerAction) {
         match action {
             PickerAction::Choose => {
-                let owner = self.session.as_ref().map(|s| s.window.raw_hwnd());
+                let owner = self.session.as_ref().map(|s| s.window.dialog_owner());
                 let language = self.settings.language.clone();
                 let title = tr_or(&language, "picker.dialogTitle", "Choose a folder to browse");
                 if let Some(folder) = pick_folder_dialog(owner, title) {

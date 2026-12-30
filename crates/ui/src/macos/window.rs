@@ -1,5 +1,4 @@
-//! The manager window: a titled `NSWindow` hosting the `wry` web view, with the same API as the
-//! Win32 window module.
+//! The manager window: a titled `NSWindow` hosting the `wry` web view.
 
 use std::path::PathBuf;
 use std::ptr::NonNull;
@@ -39,7 +38,7 @@ pub(crate) fn take_window_opened() -> bool {
 /// Accent palette applied to the web UI.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WindowsAccentPalette {
+pub struct AccentPalette {
     /// Primary dark-mode accent hex.
     pub base: String,
     /// Hover / pressed accent hex.
@@ -164,7 +163,7 @@ impl UiWindow {
 
     /// Returns the dialog owner.
     #[must_use]
-    pub fn raw_hwnd(&self) -> DialogOwner {
+    pub fn dialog_owner(&self) -> DialogOwner {
         DialogOwner
     }
 
@@ -397,8 +396,8 @@ pub fn pick_folder_dialog(_owner: Option<DialogOwner>, title: &str) -> Option<Pa
 
 /// The default accent of the web UI.
 #[must_use]
-pub fn read_windows_accent_palette() -> WindowsAccentPalette {
-    WindowsAccentPalette {
+pub fn read_accent_palette() -> AccentPalette {
+    AccentPalette {
         base: "#60cdff".to_string(),
         hover: "#7ad6ff".to_string(),
         subtle: "rgba(96, 205, 255, 0.14)".to_string(),

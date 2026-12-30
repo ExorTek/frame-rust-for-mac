@@ -11,11 +11,6 @@
 /* Per-application rules name bundle IDs: the Windows quick chips do not apply. */
 #app-rule-chips,
 
-/* Lock screen still sync (the desktop picture sync is shown). */
-.win-setting-card:has(#set-sync-win-lockscreen),
-.win-setting-card:has(#ob-sync-win-lockscreen),
-
-
 /* Windows-only hardware and Wallpaper Engine settings. */
 .win-setting-card:has(#set-gpu) {
   display: none !important;

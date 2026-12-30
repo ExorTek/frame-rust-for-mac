@@ -72,25 +72,7 @@ impl Drop for LoopPool {
 }
 
 /// Windows wording, its macOS i18n key and English text.
-const WORDING: [(&str, &str, &str, &str); 24] = [
-    (
-        "settings.startWindows",
-        "mac.settings.startAtLogin",
-        "Start with Windows",
-        "Start at login",
-    ),
-    (
-        "settings.startWindowsDesc",
-        "mac.settings.startAtLoginDesc",
-        "Start minimized to tray at sign-in",
-        "Start minimized in the menu bar when you sign in",
-    ),
-    (
-        "ob.startWindows",
-        "mac.settings.startAtLogin",
-        "Start with Windows",
-        "Start at login",
-    ),
+const WORDING: [(&str, &str, &str, &str); 18] = [
     (
         "inspector.openFolderTitle",
         "mac.inspector.showInFinder",
@@ -175,24 +157,6 @@ const WORDING: [(&str, &str, &str, &str); 24] = [
         "mac.settings.pauseLowPower",
         "Pause on Battery Saver",
         "Pause in Low Power Mode",
-    ),
-    (
-        "settings.syncWindowsWallpaper",
-        "mac.settings.syncDesktop",
-        "Match Windows desktop wallpaper",
-        "Match desktop picture",
-    ),
-    (
-        "settings.syncWindowsWallpaperDesc",
-        "mac.settings.syncDesktopDesc",
-        "Set the static Windows wallpaper to a still of your live wallpaper (restored when turned off)",
-        "Sets the desktop picture to a still of your live wallpaper. Your own picture comes back when you turn this off or quit.",
-    ),
-    (
-        "ob.syncWindowsWallpaper",
-        "mac.settings.syncDesktop",
-        "Match Windows desktop wallpaper",
-        "Match desktop picture",
     ),
     // The shortcut legend: macOS registers Control-Option.
     ("", "", ">Ctrl + Alt + P<", ">⌃⌥P<"),
@@ -492,11 +456,11 @@ mod tests {
         let app_js = out.find("<script src=\"app.js\"></script>").unwrap();
         let mac_js = out.find("<script src=\"frameui://localhost/macos.js\"></script>");
         assert!(mac_js.is_some_and(|at| at > app_js));
-        assert!(out.contains("data-i18n=\"mac.settings.startAtLogin\""));
+        assert!(out.contains("data-i18n=\"settings.openAtLogin\""));
         assert!(!out.contains("Start with Windows"));
-        assert!(out.contains("data-i18n=\"mac.settings.syncDesktop\""));
-        assert!(out.contains("data-i18n=\"mac.settings.syncDesktopDesc\""));
+        assert!(out.contains("data-i18n=\"settings.syncDesktopPicture\""));
         assert!(!out.contains("Windows desktop wallpaper"));
+        assert!(!out.contains("lock screen"));
         assert!(out.contains("data-i18n=\"mac.music.disclaimer\""));
         for windows_only in ["WASAPI", "SMTC", "Windows media session"] {
             assert!(!out.contains(windows_only), "{windows_only}");

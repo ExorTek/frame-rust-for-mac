@@ -1,5 +1,5 @@
 //! Hardware-accelerated video wallpaper playback backed by dynamically loaded
-//! LGPL-2.1 `libmpv`: D3D11VA zero-copy on Windows, the OpenGL render API on Linux and macOS.
+//! LGPL-2.1 `libmpv`: `VideoToolbox` decoding and the OpenGL render API.
 
 pub mod error;
 mod macos;
@@ -23,9 +23,7 @@ pub use scaling::{MpvScalingOptions, VideoScaleMode};
 
 /// Says whether the user asked for the discrete GPU, for players created afterwards.
 ///
-/// On Linux, video is otherwise decoded on the GPU that renders it, so that a hybrid laptop's
-/// NVIDIA GPU stays unused; with `true` NVDEC is preferred. No-op elsewhere (the Windows player
-/// takes its adapter from [`VideoPlayerConfig::d3d11_adapter`]).
+/// No-op on macOS: `VideoToolbox` picks the decoder itself.
 pub fn set_high_performance(enabled: bool) {
     let _ = enabled;
 }

@@ -1,5 +1,5 @@
-//! Zero-dependency native Windows (`WinHttp`) auto-update checker & `.msi` installer launcher
-//! backed by GitHub Releases (`aliumutidiz/frame-rust`).
+//! Auto-update checker backed by GitHub Releases (`aliumutidiz/frame-rust`); the asset parsing
+//! is shared with upstream, so its `msi_*` names stay.
 
 use std::path::{Path, PathBuf};
 
@@ -342,15 +342,6 @@ fn is_portable_exe_path(
         let root_trimmed = root_norm.trim_end_matches('\\');
         exe_trimmed == root_trimmed || exe_trimmed.starts_with(&format!("{root_trimmed}\\"))
     })
-}
-
-/// macOS updates through the disk image flow; there is no MSI to run.
-pub fn launch_detached_msi_upgrade(
-    _msi_path: &Path,
-    _wait_pid: u32,
-    _relaunch_exe: Option<&Path>,
-) -> Result<(), String> {
-    Err("MSI upgrades are not used on macOS".to_string())
 }
 
 #[cfg(test)]

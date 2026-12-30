@@ -352,14 +352,14 @@ mod tests {
         let args = vec![
             "--seconds".to_string(),
             "5".to_string(),
-            "--presentation".to_string(),
-            "hwnd".to_string(),
+            "--out".to_string(),
+            "frame.png".to_string(),
             "--synthetic".to_string(),
         ];
         assert_eq!(parse_u64_flag(&args, "--seconds", 2), 5);
         assert_eq!(parse_opt_u64_flag(&args, "--seconds"), Some(5));
         assert_eq!(parse_opt_u64_flag(&args, "--fps"), None);
-        assert_eq!(parse_str_flag(&args, "--presentation"), Some("hwnd"));
+        assert_eq!(parse_str_flag(&args, "--out"), Some("frame.png"));
         assert!(has_flag(&args, "--synthetic"));
         assert!(!has_flag(&args, "--missing"));
     }

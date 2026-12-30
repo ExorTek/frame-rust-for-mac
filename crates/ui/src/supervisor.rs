@@ -1,4 +1,4 @@
-//! Live background wallpaper worker supervisor backed by a Win32 RAII Job Object.
+//! Live background wallpaper worker supervisor; workers are owned by RAII handles.
 //!
 //! Supports both single all-displays playback (`"default"`) and **independent per-monitor**
 //! workers (`\\.\DISPLAY1`, `\\.\DISPLAY2`, ...) so multi-monitor users can run different
@@ -413,8 +413,8 @@ impl WallpaperSupervisor {
             return;
         }
         let mut effective = settings.clone();
-        effective.sync_windows_wallpaper = sync_desktop;
-        effective.sync_windows_lockscreen = sync_lockscreen;
+        effective.sync_desktop_picture = sync_desktop;
+        effective.sync_lock_screen = sync_lockscreen;
 
         let mut lockscreen_scheduled = false;
         let primary_key = primary_monitor_key();
@@ -442,7 +442,7 @@ impl WallpaperSupervisor {
             && !lockscreen_scheduled
             && let Some((mon_key, slot)) = self.workers.iter().next()
         {
-            effective.sync_windows_wallpaper = false;
+            effective.sync_desktop_picture = false;
             self.static_syncer.schedule_apply(
                 mon_key,
                 slot.wallpaper_path.clone(),
