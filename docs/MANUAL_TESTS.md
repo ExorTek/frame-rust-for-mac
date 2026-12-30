@@ -1186,9 +1186,11 @@ memory, disk, network, battery, system. Media, sound levels, GPU, weather and Li
 - [ ] **Places**: places survive a restart of the app and a change of display scaling; a widget of
   an unplugged display moves to the main one.
   (agent, 2026-12-30, open): places survive a restart. Display scaling Default to More Space (2056 x 1329): `widget-places.json` unchanged and places kept in points, so widgets snapped to the right edge are no longer at it. Unplugged display not tried.
+  (agent, 2026-12-30, W4, open): places in a display's right or bottom half now keep their distance to that edge when the display's size changes (`edges::follow`, unit tests); to check on screen both ways.
 - [x] **Settings**: colour, size, opacity and per-widget settings change the widget at once;
   layouts save and load; "Line them up" arranges them; "Widgets folder" opens Finder.
   (agent, 2026-12-30): colour, seconds, date, opacity and size apply at once; layouts save, load and remove; Line them up and Widgets folder work. The panel jumped back to its top after each change: fixed in `platform.js` (WebKit gives a clicked switch or slider no focus). Known: after typing a layout name, the first click on Save only ends the autocorrect suggestion; Enter works.
+  (agent, 2026-12-30, W4): the panel's text fields no longer autocorrect (`platform.js`); one click on Save to check on screen.
 - [ ] **Readings**: CPU, memory, disk, network and battery move like Activity Monitor's; a city
   clock shows that city's time.
   (agent, 2026-12-30, open): CPU 13 against `top` 12.4, memory 70 against active + wired + compressed 70%, disk 64 against `df`, battery 85 against `pmset`. Network not compared with Activity Monitor; city clock not tried.
@@ -1196,6 +1198,7 @@ memory, disk, network, battery, system. Media, sound levels, GPU, weather and Li
   (agent, 2026-12-30): the widgets go within 1 s after TERM and after `kill -9`.
 - [ ] **Cost**: three clocks: `frame-tools` uses a few MB and about 0% CPU (Activity Monitor).
   (agent, 2026-12-30, open): three clocks (Dial Wall, Dial Moon, Draft Clock): `phys_footprint` 30 MB, 0.6 to 1.0% CPU. More than the few MB of the item; for the owner.
+  (agent, 2026-12-30, W4, open): measured again, release `frame-tools widgets` with only those three clocks: `phys_footprint` 18 to 19 MB (13 MB "Malloc Small", of it 8.8 MB live: three 1.6 MB bitmaps at 2x), 0.4 to 1.2% CPU. Drawing into fresh `mmap` bitmaps did not lower it (15 to 19 MB), dropped. Still more than a few MB; for the owner.
 
 ## macOS widgets W2
 

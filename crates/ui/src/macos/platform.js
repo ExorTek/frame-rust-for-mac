@@ -441,6 +441,18 @@
   };
   for (const type of ["click", "input", "change"]) document.addEventListener(type, keepFocus, true);
 
+  // WebKit on macOS offers spelling corrections in text fields, and the first click after one
+  // is offered only takes the offer away: a layout's Save needed two clicks. Names, cities and
+  // colours need no correcting, so the Widgets panel's one-line fields have none.
+  document.addEventListener("focusin", (e) => {
+    const field = e.target instanceof Element ? e.target.closest('#wd-panel input[type="text"], #wd-panel input[type="search"]') : null;
+    if (!field) return;
+    field.spellcheck = false;
+    for (const [name, value] of [["autocorrect", "off"], ["autocapitalize", "off"], ["autocomplete", "off"]]) {
+      field.setAttribute(name, value);
+    }
+  }, true);
+
   window.__frameReceiveRunningApps = function (apps) {
     state.runningApps = Array.isArray(apps) ? apps : [];
     renderAppRules();

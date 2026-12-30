@@ -10,6 +10,7 @@ pub mod preview;
 #[path = "../win/weather.rs"]
 pub mod weather;
 
+pub mod edges;
 pub mod glass;
 pub mod gpu;
 pub mod host;
