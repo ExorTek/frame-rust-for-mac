@@ -7,10 +7,10 @@
 //! desk, and gaps between offset displays are simply not shown. Bezels are not compensated.
 
 use frame_desktop_host::{DesktopHost, MonitorInfo};
-use frame_render::macos_span::{Slice, SpanCanvas};
+use frame_render::macos::span::{Slice, SpanCanvas};
 use frame_render::{GpuContext, RenderError, SceneMonitorSurface, wgpu};
 
-use crate::macos_clone;
+use super::clone;
 
 /// The longest canvas side; the largest texture every Apple GPU accepts is 16384.
 pub(crate) const MAX_CANVAS_SIDE: u32 = 8192;
@@ -201,8 +201,8 @@ impl Picture {
             .iter()
             .map(|m| (m.bounds.width(), m.bounds.height()))
             .collect();
-        macos_clone::can_share(&sizes, unscaled).then(|| Self {
-            size: macos_clone::picture_size(&sizes),
+        clone::can_share(&sizes, unscaled).then(|| Self {
+            size: clone::picture_size(&sizes),
             layout: None,
             names,
         })

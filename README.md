@@ -167,14 +167,14 @@ cargo build --release -p frame-ui -p frame-tools
 crates/
 ├── desktop-host/  desktop windows, pause rules, cursor input (macos/)
 ├── pkg/           .pkg, .tex and .mdl parsers
-├── scene/         project.json / scene.json, library scan, settings
-├── render/        wgpu renderer (Metal), GLSL -> WGSL, particles, puppets, 3D, Live2D
+├── scene/         project.json / scene.json, library scan, settings (macos/)
+├── render/        wgpu renderer (Metal), GLSL -> WGSL, particles, puppets, 3D, Live2D (macos/)
 ├── script/        SceneScript sandbox (rquickjs)
 ├── audio/         Core Audio process taps, FFT, now playing (macos/)
 ├── video/         libmpv wrapper, OpenGL render API (macos/)
-├── web/           WKWebView host and web API shim (macos_host.rs)
+├── web/           WKWebView host and web API shim (macos/)
 ├── ui/            manager app, Workshop client (macos/)
-└── tools/         wallpaper worker and CLI
+└── tools/         wallpaper worker and CLI (macos/)
 scripts/           libmpv build and app/DMG packaging
 docs/adr/          macOS design decisions
 ```

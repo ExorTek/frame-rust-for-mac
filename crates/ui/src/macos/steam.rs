@@ -47,13 +47,13 @@ const TOKEN_STORE_NOTE: &str = "token-store.txt";
 /// `~/Library/Application Support/frame-rust/depotdownloader`.
 #[must_use]
 pub fn install_dir() -> Option<PathBuf> {
-    frame_scene::macos_paths::app_support().map(|a| a.join("frame-rust").join("depotdownloader"))
+    frame_scene::macos::paths::app_support().map(|a| a.join("frame-rust").join("depotdownloader"))
 }
 
 /// The Steam-style library the downloads go to.
 #[must_use]
 pub fn library_root() -> Option<PathBuf> {
-    frame_scene::macos_paths::frame_steam_root()
+    frame_scene::macos::paths::frame_steam_root()
 }
 
 /// Whether `steamapps` is the `steamapps` folder of [`library_root`]: the DepotDownloader library
@@ -759,7 +759,7 @@ fn read_chunks(mut stream: impl Read, tx: &mpsc::Sender<Chunk>) {
 
 /// `~/Library/Application Support/IsolatedStorage`, where .NET keeps DepotDownloader's token.
 fn isolated_storage_root() -> Option<PathBuf> {
-    frame_scene::macos_paths::app_support().map(|a| a.join("IsolatedStorage"))
+    frame_scene::macos::paths::app_support().map(|a| a.join("IsolatedStorage"))
 }
 
 /// Records where a sign-in run stored its token, whatever the run's result: a cancelled, timed-out

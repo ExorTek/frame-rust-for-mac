@@ -280,7 +280,7 @@ pub fn scan_wallpaper_library(
     // Items downloaded through DepotDownloader are listed even before the optional Wallpaper Engine
     // files (and so `assets/`) exist.
     #[cfg(target_os = "macos")]
-    if let Some(root) = crate::macos_paths::frame_steam_root() {
+    if let Some(root) = crate::macos::paths::frame_steam_root() {
         let workshop_dir = WallpaperEnginePaths::from_library_root(&root).workshop_dir;
         if workshop_dir.is_dir() && !result.scanned_roots.contains(&workshop_dir) {
             scan_root_dir(
@@ -318,7 +318,7 @@ pub fn scan_wallpaper_library(
 
     // Automatically scan frame-rust's built-in Free Catalog (`catalog`) and external downloads (`downloads`) roots.
     #[cfg(target_os = "macos")]
-    let app_root = crate::macos_paths::app_support().map(|p| p.join("frame-rust"));
+    let app_root = crate::macos::paths::app_support().map(|p| p.join("frame-rust"));
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let app_root = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("frame-rust"));
     #[cfg(target_os = "linux")]
