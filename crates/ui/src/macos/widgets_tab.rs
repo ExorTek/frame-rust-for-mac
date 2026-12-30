@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use frame_widgets::config::{
     self, Config, Hover, Instance, Layout, Layouts, MAX_SCALE, MIN_SCALE, Paths, Place, Places,
@@ -23,6 +23,8 @@ use crate::ipc::{UiToast, WidgetChange};
 /// A process that keeps ending is not started more often than this.
 const RESTART_EVERY: Duration = Duration::from_secs(10);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// How often the files are compared with what the window was sent.
+const COMPARE_EVERY: Duration = Duration::from_secs(1);
 /// Most widgets on the desktop at once.
 const MAX_INSTANCES: usize = 40;
 
@@ -34,7 +36,14 @@ pub(super) struct WidgetHost {
     started: Option<Instant>,
     /// When to look again whether it should be running.
     next_check: Instant,
+    /// When the settings and the places were last changed, as the window was last sent them:
+    /// the widget process writes them too (a drag, its right-click menu).
+    sent: Stamps,
+    next_compare: Instant,
 }
+
+/// When the settings and the places files were last changed.
+type Stamps = [Option<SystemTime>; 2];
 
 impl WidgetHost {
     pub(super) fn new(data: PathBuf) -> Self {
@@ -44,7 +53,24 @@ impl WidgetHost {
             child: None,
             started: None,
             next_check: Instant::now(),
+            sent: [None; 2],
+            next_compare: Instant::now(),
         }
+    }
+
+    fn stamps(&self) -> Stamps {
+        let changed = |file: &PathBuf| fs::metadata(file).and_then(|m| m.modified()).ok();
+        [changed(&self.paths.config), changed(&self.paths.places)]
+    }
+
+    /// Whether the files changed since the window was last sent them, at most once a
+    /// `COMPARE_EVERY`.
+    fn changed_since_sent(&mut self, now: Instant) -> bool {
+        if now < self.next_compare {
+            return false;
+        }
+        self.next_compare = now + COMPARE_EVERY;
+        self.stamps() != self.sent
     }
 
     pub(super) fn config(&self) -> Config {
@@ -229,6 +255,9 @@ impl UiApp {
     pub(super) fn keep_widgets_running(&mut self) {
         if self.session.is_none() {
             crate::protocol::widget_previews::forget_renderer();
+        } else if self.widgets.changed_since_sent(Instant::now()) {
+            // A widget was dragged, or changed from its own menu, while the tab is open.
+            self.push_widgets_to_ui(false);
         }
         // Called on every turn of the event loop, so the files are not read each time.
         if Instant::now() < self.widgets.next_check || self.widgets.running() {
@@ -303,6 +332,7 @@ impl UiApp {
         let Some(session) = &self.session else {
             return;
         };
+        self.widgets.sent = self.widgets.stamps();
         let config = self.widgets.config();
         let places: Places = config::load(&self.widgets.paths.places);
         let layouts: Layouts = config::load(&self.widgets.paths.layouts);
@@ -603,5 +633,32 @@ impl UiApp {
         if let Err(err) = Command::new("/usr/bin/open").arg(folder).spawn() {
             tracing::warn!("opening the widgets folder: {err}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_written_by_the_widgets_is_noticed_once() {
+        let data = std::env::temp_dir().join(format!("frame-widgets-tab-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        fs::create_dir_all(&data).unwrap();
+        let mut host = WidgetHost::new(data.clone());
+        let start = Instant::now();
+        host.sent = host.stamps();
+        assert!(!host.changed_since_sent(start));
+
+        fs::write(&host.paths.places, r#"{"places":{}}"#).unwrap();
+        // Not compared again before `COMPARE_EVERY`.
+        assert!(!host.changed_since_sent(start));
+        let later = start + COMPARE_EVERY;
+        assert!(host.changed_since_sent(later));
+
+        // Sending the files to the window takes their times.
+        host.sent = host.stamps();
+        assert!(!host.changed_since_sent(later + COMPARE_EVERY));
+        fs::remove_dir_all(&data).unwrap();
     }
 }

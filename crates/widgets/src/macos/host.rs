@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use frame_audio::MediaTransportCommand;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
 };
@@ -601,6 +601,16 @@ impl WidgetWindow {
             CGWindowLevelForKey(CGWindowLevelKey::DesktopIconWindowLevelKey) as isize + 1
         };
         panel.setLevel(level);
+        // Frames are drawn in sRGB; a window in the same space takes them as they are, where one in
+        // the display's space had Core Animation convert each frame on the CPU.
+        if let Some(class) = AnyClass::get(c"NSColorSpace") {
+            // SAFETY: `+[NSColorSpace sRGBColorSpace]` returns a shared, autoreleased colour
+            // space, and `-[NSWindow setColorSpace:]` takes one and keeps it.
+            unsafe {
+                let space: *mut AnyObject = msg_send![class, sRGBColorSpace];
+                let _: () = msg_send![&*panel, setColorSpace: space];
+            }
+        }
 
         let view = WidgetView::new(mtm, id, initial);
         // Layer-hosting view: we own `layer.contents` so AppKit never clears it on expose/resize.

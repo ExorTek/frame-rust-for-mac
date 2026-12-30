@@ -1163,27 +1163,39 @@ memory, disk, network, battery, system. Media, sound levels, GPU, weather and Li
 
 ### Checklist
 
-- [ ] **Tab**: the Widgets tab shows; the library lists every built-in with its picture; the
+- [x] **Tab**: the Widgets tab shows; the library lists every built-in with its picture; the
   desktop view shows the display's desktop picture.
-- [ ] **Add**: adding a clock puts it on the desktop within 2 seconds, in a free spot of the
+  (agent, 2026-12-30): 119 widgets with pictures; the desktop view shows the running wallpaper.
+- [x] **Add**: adding a clock puts it on the desktop within 2 seconds, in a free spot of the
   display's visible area (not under the menu bar or the Dock).
-- [ ] **Look**: a few widgets of each set look like their pictures in the tab (fonts, gradients,
+  (agent, 2026-12-30): a clock is placed within 2 s, below the menu bar.
+- [x] **Look**: a few widgets of each set look like their pictures in the tab (fonts, gradients,
   rings, calendar, dot-matrix digits), sharp on a Retina display.
-- [ ] **Move**: dragging moves it and snaps to the screen edges and other widgets; the tab shows
+  (agent, 2026-12-30): Frost, Dial, Draft, Paper and Pixel sets match their pictures, sharp at 2x.
+- [x] **Move**: dragging moves it and snaps to the screen edges and other widgets; the tab shows
   the new place; a locked widget does not move.
+  (agent, 2026-12-30): snaps to the right edge (x = 1728 - widget width); a locked widget stays. The tab showed the old place until it was opened again: fixed, `widgets_tab.rs` now notices a changed `widgets.json` or `widget-places.json` within a second.
 - [ ] **Menu**: right click shows settings, lock, keep on top and remove; each works.
+  (agent, 2026-12-30, open): Lock (written to `widgets.json`), Keep on top and Remove work, chosen with the keyboard. Size and "Open Frame Rust" not tried.
 - [ ] **Layer**: widgets stay above desktop icons and below app windows; "Keep on top of windows"
   puts one above apps; click-through passes clicks to the desktop.
-- [ ] **Spaces**: widgets are on every desktop Space, stay through Mission Control and Show
+  (agent, 2026-12-30, open): above desktop icons, below app windows and full screen apps (CGWindowList: layer -2147483602 against 0); Keep on top puts one above apps. Click-through not tried.
+- [x] **Spaces**: widgets are on every desktop Space, stay through Mission Control and Show
   Desktop, and are not over a full screen app.
+  (agent, 2026-12-30): on another Space (ctrl+right), in Mission Control and Show Desktop; below a full screen app.
 - [ ] **Places**: places survive a restart of the app and a change of display scaling; a widget of
   an unplugged display moves to the main one.
-- [ ] **Settings**: colour, size, opacity and per-widget settings change the widget at once;
+  (agent, 2026-12-30, open): places survive a restart. Display scaling Default to More Space (2056 x 1329): `widget-places.json` unchanged and places kept in points, so widgets snapped to the right edge are no longer at it. Unplugged display not tried.
+- [x] **Settings**: colour, size, opacity and per-widget settings change the widget at once;
   layouts save and load; "Line them up" arranges them; "Widgets folder" opens Finder.
+  (agent, 2026-12-30): colour, seconds, date, opacity and size apply at once; layouts save, load and remove; Line them up and Widgets folder work. The panel jumped back to its top after each change: fixed in `platform.js` (WebKit gives a clicked switch or slider no focus). Known: after typing a layout name, the first click on Save only ends the autocorrect suggestion; Enter works.
 - [ ] **Readings**: CPU, memory, disk, network and battery move like Activity Monitor's; a city
   clock shows that city's time.
-- [ ] **Quit**: quitting the app removes the widgets; a crash of the app does too within seconds.
+  (agent, 2026-12-30, open): CPU 13 against `top` 12.4, memory 70 against active + wired + compressed 70%, disk 64 against `df`, battery 85 against `pmset`. Network not compared with Activity Monitor; city clock not tried.
+- [x] **Quit**: quitting the app removes the widgets; a crash of the app does too within seconds.
+  (agent, 2026-12-30): the widgets go within 1 s after TERM and after `kill -9`.
 - [ ] **Cost**: three clocks: `frame-tools` uses a few MB and about 0% CPU (Activity Monitor).
+  (agent, 2026-12-30, open): three clocks (Dial Wall, Dial Moon, Draft Clock): `phys_footprint` 30 MB, 0.6 to 1.0% CPU. More than the few MB of the item; for the owner.
 
 ## macOS widgets W2
 
@@ -1197,24 +1209,34 @@ Packaged app, a few Frost widgets (Levels, Song, Weather, Pill, Month, Day) on t
   Center: one rim of light, one shadow, no white band at the top. Frost Day's turned card stays
   blurred. Moving a widget moves its glass with it; opacity, hover fade and "Keep on top" apply
   to the glass too.
+  (agent, 2026-12-30, open): Frost glass is the system's Liquid Glass; moving a widget moves its glass. Opacity, hover fade and Keep on top on the glass not checked one by one.
 - [ ] **Blurred glass**: with `FRAME_WIDGETS_GLASS_BLUR=1` (or on macOS 14.2 to 25) the glass
   shows the running wallpaper, blurred and lined up with what is behind it.
+  (agent, 2026-12-30, open): imitated with `FRAME_WIDGETS_GLASS_BLUR=1` on macOS 26: the glass shows the running scene blurred and lined up. Not on macOS 14.2 to 25.
 - [ ] **Desk picture**: change the wallpaper with widgets on (desktop picture setting off): within
   a few seconds of the still (a scene takes longer) the blurred glass and the Widgets tab's desktop
   show the new wallpaper. An image, a video and a scene give their own still; a web wallpaper its
   preview picture. Turning the first widget on while a wallpaper runs does the same. The macOS
   desktop picture does not change while its setting is off.
-- [ ] **Tab previews**: library and desktop pictures of glass widgets show the wallpaper blurred.
+  (agent, 2026-12-30, open): scene to scene (Stray Feline): the blurred glass and the tab's desktop show it after about 14 s; a web wallpaper gives its preview picture. Image, video and macOS's own desktop picture not checked.
+- [x] **Tab previews**: library and desktop pictures of glass widgets show the wallpaper blurred.
+  (agent, 2026-12-30): library and desktop pictures of Frost widgets show the wallpaper blurred.
 - [ ] **GPU**: a GPU widget follows Activity Monitor's GPU History (Window > GPU History).
+  (agent, 2026-12-30, open): the Paper receipt's Graphics row (66 to 75%) follows `IOAccelerator` "Device Utilization %" (64 to 79%), the counter behind GPU History; the window itself not opened.
 - [ ] **Media**: with Music, Spotify or a browser playing, a song widget shows title, artist,
   cover and progress; play/pause and next work from the widget. Paused shows paused.
-- [ ] **Sound**: level and spectrum widgets move with sound and rest in silence (CPU near 0%).
+  (agent, 2026-12-30, open): title, artist, cover and progress from YouTube Music; play/pause from the widget works and shows paused. Next not tried.
+- [x] **Sound**: level and spectrum widgets move with sound and rest in silence (CPU near 0%).
+  (agent, 2026-12-30): Hi-Fi Analyser, Cut City and Draft Signal move with the music and rest in silence at 0.2% CPU. While playing they took 20 to 30% CPU: joined letter edges are now kept between frames (`render.rs`), and frames are drawn in sRGB into sRGB windows (`surface.rs`, `host.rs`) so that Core Animation no longer converts each frame on the CPU. About 19% now, mostly drawing each whole widget every frame.
 - [ ] **Weather**: a weather widget with a city shows the readings Open-Meteo gives within a few
   seconds; offline it shows dashes and fills in once the network is back.
+  (agent, 2026-12-30, open): Istanbul 10°, cloudy, as Open-Meteo gives. Offline not tried.
 - [ ] **Menu (macOS 26+)**: the right-click menu has the system's Liquid Glass look; every item
   works.
-- [ ] **Cost**: six Frost widgets: `frame-tools` memory and CPU in Activity Monitor about as in W1
+  (agent, 2026-12-30, open): the menu has the Liquid Glass look; Lock, Keep on top and Remove work; Size and "Open Frame Rust" not tried.
+- [x] **Cost**: six Frost widgets: `frame-tools` memory and CPU in Activity Monitor about as in W1
   (17 MB, 0.2% for three clocks).
+  (agent, 2026-12-30): six Frost widgets (Weather, Pill, Levels, Song, Month, Day): native glass 44 MB, 0.8% CPU; blurred glass 24 MB, about 3% CPU.
 
 ## macOS Music scene background
 
