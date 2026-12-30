@@ -8,7 +8,7 @@ use std::ffi::c_void;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGContext, CGImage,
-    CGImageAlphaInfo, CGImageByteOrderInfo,
+    CGImageAlphaInfo, CGImageByteOrderInfo, kCGColorSpaceSRGB,
 };
 
 /// Largest width or height in pixels.
@@ -24,6 +24,14 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// sRGB, the space the designs' colours are in. The widget windows are in it too, so that Core
+/// Animation shows a frame as it is, without matching each one to the display on the CPU.
+#[must_use]
+pub fn color_space() -> Option<CFRetained<CGColorSpace>> {
+    // SAFETY: `kCGColorSpaceSRGB` is a constant Core Graphics name.
+    CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+}
 
 pub struct Surface {
     /// The pixels; Core Graphics writes into them through `context`.
@@ -41,8 +49,7 @@ impl Surface {
         let height = height.clamp(1, MAX_PIXELS);
         let len = width as usize * height as usize * 4;
         let bits: Box<[UnsafeCell<u8>]> = (0..len).map(|_| UnsafeCell::new(0)).collect();
-        let space =
-            CGColorSpace::new_device_rgb().ok_or_else(|| Error("no colour space".into()))?;
+        let space = color_space().ok_or_else(|| Error("no colour space".into()))?;
         let info = CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0;
         // SAFETY: `bits` holds `height` rows of `width * 4` bytes and lives as long as the
         // context, which is dropped with it; `UnsafeCell` lets Core Graphics write through it.

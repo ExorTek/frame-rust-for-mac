@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::ptr;
 use std::sync::Arc;
@@ -19,8 +20,8 @@ use objc2_core_graphics::{
 
 use super::glass::{self, GlassRegion};
 use super::glyphs;
-use super::surface::Surface;
-use super::text::{self, Style, Typesetter, without_marks};
+use super::surface::{self, Surface};
+use super::text::{self, Style, TextLayout, Typesetter, without_marks};
 use crate::backdrop::{Light, Look};
 use crate::bind;
 use crate::format::{
@@ -74,7 +75,15 @@ pub struct Renderer {
     native: RefCell<Option<NativeGlass>>,
     /// The element being drawn.
     current: Cell<usize>,
+    /// Joined letter edges for glow and outline, by the text, its look and its box, with the pass
+    /// they were last used in: joining them is the dearest part of a widget that moves with sound.
+    edges: HashMap<u64, (CFRetained<CGPath>, u64)>,
+    /// Counts the drawing passes.
+    pass: u64,
 }
+
+/// How many passes letter edges are kept without being used.
+const EDGES_KEPT_FOR: u64 = 64;
 
 /// Glass the system draws under the picture, and what it leaves out of the picture.
 #[derive(Default)]
@@ -498,8 +507,7 @@ impl Renderer {
     /// # Errors
     /// When Core Graphics cannot create its RGB colour space or Core Text fails to start.
     pub fn new() -> Result<Self, Error> {
-        let color_space =
-            CGColorSpace::new_device_rgb().ok_or_else(|| Error("no colour space".into()))?;
+        let color_space = surface::color_space().ok_or_else(|| Error("no colour space".into()))?;
         Ok(Self {
             type_: Typesetter::new()?,
             color_space,
@@ -509,6 +517,8 @@ impl Renderer {
             grain: RefCell::default(),
             native: RefCell::default(),
             current: Cell::new(0),
+            edges: HashMap::new(),
+            pass: 0,
         })
     }
 
@@ -603,6 +613,10 @@ impl Renderer {
         if part.start == 0 {
             surface.clear();
         }
+        self.pass += 1;
+        let pass = self.pass;
+        self.edges
+            .retain(|_, (_, used)| pass - *used <= EDGES_KEPT_FOR);
         if let Some(native) = self.native.borrow_mut().as_mut() {
             native.plan = plan_glass(widget, values);
         }
@@ -1340,21 +1354,27 @@ impl Renderer {
                     spacing: *spacing,
                 };
                 let layout = self.type_.layout(&content, &style, w, h)?;
+                let edges = if glow.is_some() || *outline > 0.0 {
+                    let key = edges_key(&content, &style, [x, y, w, h]);
+                    self.letter_edges(key, &layout, x, y)
+                } else {
+                    None
+                };
                 if let Some(glow) = glow
-                    && let Some(edges) = self.type_.edges(&layout, x, y, true)
+                    && let Some(edges) = &edges
                 {
                     self.halo(
-                        ctx, dc, &edges, false, glow, area, *glow_size, values, opacity,
+                        ctx, dc, edges, false, glow, area, *glow_size, values, opacity,
                     )?;
                 }
                 if *outline > 0.0 {
-                    if let Some(edges) = self.type_.edges(&layout, x, y, true) {
+                    if let Some(edges) = &edges {
                         let opts = StrokeOptions {
                             width: *outline,
                             round: true,
                             dash: None,
                         };
-                        self.stroke_path(ctx, dc, &edges, opts, color, area, values, opacity)?;
+                        self.stroke_path(ctx, dc, edges, opts, color, area, values, opacity)?;
                     }
                     return Ok(());
                 }
@@ -1866,6 +1886,24 @@ impl Renderer {
         made
     }
 
+    /// The joined edges of laid-out letters, made once while the same text is drawn in the same box.
+    fn letter_edges(
+        &mut self,
+        key: u64,
+        layout: &TextLayout,
+        x: f32,
+        y: f32,
+    ) -> Option<CFRetained<CGPath>> {
+        let pass = self.pass;
+        if let Some((path, used)) = self.edges.get_mut(&key) {
+            *used = pass;
+            return Some(path.clone());
+        }
+        let path = self.type_.edges(layout, x, y, true)?;
+        self.edges.insert(key, (path.clone(), pass));
+        Some(path)
+    }
+
     /// Lets go of the pictures that nobody but this keeps, such as the covers of earlier songs.
     fn forget_unseen(&mut self) {
         let mut held: HashMap<usize, usize> = HashMap::new();
@@ -2160,6 +2198,22 @@ impl Renderer {
     }
 }
 
+/// What letter edges depend on: the text, its look and its box.
+fn edges_key(content: &str, style: &Style, area: [f32; 4]) -> u64 {
+    let mut hash = DefaultHasher::new();
+    content.hash(&mut hash);
+    style.font.hash(&mut hash);
+    std::mem::discriminant(&style.weight).hash(&mut hash);
+    std::mem::discriminant(&style.align).hash(&mut hash);
+    std::mem::discriminant(&style.valign).hash(&mut hash);
+    (style.italic, style.wrap, style.fit).hash(&mut hash);
+    let numbers = [style.size, style.spacing, style.line_height.unwrap_or(-1.0)];
+    for n in numbers.into_iter().chain(area) {
+        n.to_bits().hash(&mut hash);
+    }
+    hash.finish()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -2192,6 +2246,36 @@ mod tests {
             assert!(renderer.bitmaps.len() <= 5, "{}", renderer.bitmaps.len());
             assert!(renderer.duotones.len() <= 2);
         }
+    }
+
+    #[test]
+    fn letter_edges_are_joined_once_and_let_go_when_unused() {
+        let outlined = |text: &str| {
+            Widget::parse(&format!(
+                r##"{{"name":"x","size":[120,60],"elements":[
+                {{"type":"text","w":120,"h":60,"text":"{text}","size":40,"outline":2,"fit":true}}]}}"##
+            ))
+            .unwrap()
+        };
+        let mut renderer = Renderer::new().unwrap();
+        let (values, pictures) = (Values::default(), Pictures::new());
+        let state = ViewState::default();
+        let surface = Surface::new(120, 60).unwrap();
+        let first = outlined("10");
+        for _ in 0..3 {
+            renderer
+                .draw(&surface, &first, &values, &pictures, 1.0, state)
+                .unwrap();
+        }
+        assert_eq!(renderer.edges.len(), 1);
+        assert!(surface.pixels().iter().any(|p| *p != 0));
+        let second = outlined("11");
+        for _ in 0..=EDGES_KEPT_FOR {
+            renderer
+                .draw(&surface, &second, &values, &pictures, 1.0, state)
+                .unwrap();
+        }
+        assert_eq!(renderer.edges.len(), 1);
     }
 
     #[test]

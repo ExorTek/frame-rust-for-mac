@@ -429,6 +429,18 @@
     return app ? app.name : "";
   }
 
+  // WebKit, as Safari, gives no focus to a clicked switch, slider or button, and its mouse-down
+  // moves focus to the page. The Widgets panel is drawn anew, back at its top, when an update
+  // comes while nothing in it has focus, so each change sent the panel back to the top. The
+  // control that was used gets focus after that, as WebView2 gives it on Windows.
+  const keepFocus = (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const hit = target && target.closest("#wd-panel input, #wd-panel button, #wd-panel select, #wd-panel label");
+    const control = hit && hit.tagName === "LABEL" ? hit.control : hit;
+    if (control && document.activeElement !== control) control.focus({ preventScroll: true });
+  };
+  for (const type of ["click", "input", "change"]) document.addEventListener(type, keepFocus, true);
+
   window.__frameReceiveRunningApps = function (apps) {
     state.runningApps = Array.isArray(apps) ? apps : [];
     renderAppRules();
