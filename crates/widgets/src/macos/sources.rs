@@ -95,12 +95,18 @@ pub fn names(language: &str) -> Names {
     let user = user_language();
     // The user's own region of the same language stays: British days are not American ones.
     let own = language.is_empty() || first(&user) == first(language);
-    let locale_id = if own {
+    let locale_id = if language.eq_ignore_ascii_case("zh-TW") {
+        // Traditional characters, whatever the user's own region is.
+        "zh_TW"
+    } else if own {
         user.as_str()
     } else {
         match first(language).as_str() {
             "tr" => "tr_TR",
             "es" => "es_ES",
+            "fr" => "fr_FR",
+            "pt" => "pt_BR",
+            "vi" => "vi_VN",
             "ru" => "ru_RU",
             "zh" => "zh_CN",
             "ar" => "ar_SA",
