@@ -2,7 +2,10 @@
 //! browser tabs, through fixed `AppleScript`s.
 //!
 //! No external data ever becomes part of a script. An app is only asked while its process runs, so
-//! nothing gets launched, and macOS asks for the Automation permission per app.
+//! nothing gets launched, and macOS asks for the Automation permission per app. Covers come from
+//! each app at its own size (`covers`, ADR 0015).
+
+mod covers;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -10,6 +13,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use self::covers::Upgrade;
 use crate::cover::MediaCover;
 pub use crate::media_types::{
     MediaMetadataSnapshot, MediaPlaybackState, MediaSourceFilter, MediaTransportCommand,
@@ -150,9 +154,6 @@ fn remote_command(command: Command) -> Option<RemoteCommand> {
         Command::RepeatOne | Command::RepeatOff | Command::SeekToStart => return None,
     })
 }
-
-const MUSIC_ARTWORK_SCRIPT: &str =
-    r#"tell application "Music" to get raw data of artwork 1 of current track"#;
 
 /// One Apple Event per window: the browser filters the tabs itself.
 macro_rules! tab_script {
@@ -523,6 +524,7 @@ impl Worker {
         let mut previous = MediaMetadataSnapshot::default();
         let mut held = 0;
         let mut schedule = Schedule::default();
+        let mut upgrade = Upgrade::default();
         while !self.stop.load(Ordering::Acquire) {
             if self.paused.load(Ordering::Acquire) {
                 self.sleep();
@@ -539,14 +541,28 @@ impl Worker {
             }
             // `MediaRemote` sends the cover with the report, sometimes a moment after the track.
             let fresh = next.thumbnail_bytes.take();
-            if previous.has_same_track_key(&next)
+            let same_track = previous.has_same_track_key(&next);
+            if !same_track {
+                upgrade = Upgrade::default();
+            }
+            // The app's own cover, larger than what `MediaRemote` passes on; asked again a few
+            // times while it does not come.
+            let own = if self.wants_own_cover(&next) && upgrade.due(Instant::now()) {
+                let own = self.own_cover(&next);
+                upgrade.record(own.is_some(), Instant::now());
+                own
+            } else {
+                None
+            };
+            if same_track
+                && own.is_none()
                 && (fresh.is_none() || previous.thumbnail_bytes.is_some())
             {
                 next.thumbnail_bytes.clone_from(&previous.thumbnail_bytes);
                 next.thumbnail_rev = previous.thumbnail_rev;
                 next.cover.clone_from(&previous.cover);
             } else {
-                next.thumbnail_bytes = fresh.or_else(|| self.artwork(&next));
+                next.thumbnail_bytes = own.or(fresh);
                 next.thumbnail_rev = previous.thumbnail_rev.wrapping_add(u64::from(
                     previous.thumbnail_bytes.is_some() || next.thumbnail_bytes.is_some(),
                 ));
@@ -838,17 +854,43 @@ impl Worker {
         }
     }
 
-    /// Only Music hands out image bytes through `AppleScript`; Spotify gives a URL, and nothing is
-    /// fetched from the net. `MediaRemote` brings the cover of any app.
-    fn artwork(&self, snapshot: &MediaMetadataSnapshot) -> Option<Arc<[u8]>> {
-        if !self.fetch_artwork
-            || snapshot.source_app_id != "AppleMusic"
-            || !snapshot.has_track_info()
-        {
-            return None;
-        }
-        let output = self.script(MUSIC_ARTWORK_SCRIPT, MAX_ARTWORK_BYTES * 2 + 64)?;
-        parse_raw_data(&output).map(Arc::from)
+    /// Whether `snapshot`'s app has a cover of its own: Music, Spotify and `YouTube Music` tabs.
+    /// `MediaRemote` brings the cover of any app, at the size the app gave it.
+    fn wants_own_cover(&self, snapshot: &MediaMetadataSnapshot) -> bool {
+        self.fetch_artwork
+            && snapshot.has_track_info()
+            && (matches!(snapshot.source_app_id.as_str(), "AppleMusic" | "Spotify")
+                || browser_index(&snapshot.source_app_id).is_some())
+    }
+
+    /// The cover from the app itself (ADR 0015): Music's artwork bytes, Spotify's `artwork url`
+    /// from its CDN, or the picture of the video in a `YouTube Music` watch tab, cut square. Only
+    /// running apps are asked.
+    fn own_cover(&self, snapshot: &MediaMetadataSnapshot) -> Option<Arc<[u8]>> {
+        let running = process::running_names();
+        let file = match snapshot.source_app_id.as_str() {
+            "AppleMusic" if running.contains("Music") => {
+                let output =
+                    self.script(covers::MUSIC_ARTWORK_SCRIPT, MAX_ARTWORK_BYTES * 2 + 64)?;
+                parse_raw_data(&output)?
+            }
+            "Spotify" if running.contains("Spotify") => {
+                let output = self.script(covers::SPOTIFY_ARTWORK_SCRIPT, MAX_TEXT_BYTES)?;
+                covers::fetch(&covers::spotify_cover_url(&output)?, &self.stop)?
+            }
+            source => {
+                let index = browser_index(source)?;
+                if !running.contains(BROWSERS[index].0) {
+                    return None;
+                }
+                let output = self.script(covers::WATCH_TAB_SCRIPTS[index], MAX_TEXT_BYTES)?;
+                let id = covers::watch_tab_id(&output, &snapshot.title)?;
+                let picture = covers::youtube_picture_urls(id)
+                    .find_map(|url| covers::fetch(&url, &self.stop))?;
+                covers::square_cover(&picture)?
+            }
+        };
+        Some(Arc::from(file))
     }
 }
 
@@ -962,14 +1004,27 @@ fn parse_player(output: &str, source: &str) -> Option<MediaMetadataSnapshot> {
     })
 }
 
-/// A `YouTube Music` tab only tells the title; a titled tab is taken to be playing.
-fn parse_tab_title(output: &str, source: &str) -> Option<MediaMetadataSnapshot> {
-    let title = output.trim();
-    let title = title
+/// The browser of a `YouTube Music` source id (`youtube-music@chrome`) or of a tab found by
+/// [`BROWSERS`]' scripts (`chrome`), as an index into [`BROWSERS`].
+fn browser_index(source_app_id: &str) -> Option<usize> {
+    let source = source_app_id
+        .strip_prefix("youtube-music@")
+        .unwrap_or(source_app_id);
+    BROWSERS.iter().position(|(_, id, _)| *id == source)
+}
+
+/// A tab title without the site's name.
+fn without_site_suffix(title: &str) -> &str {
+    title
         .strip_suffix("| YouTube Music")
         .or_else(|| title.strip_suffix("- YouTube Music"))
         .unwrap_or(title)
-        .trim();
+        .trim()
+}
+
+/// A `YouTube Music` tab only tells the title; a titled tab is taken to be playing.
+fn parse_tab_title(output: &str, source: &str) -> Option<MediaMetadataSnapshot> {
+    let title = without_site_suffix(output.trim());
     if title.is_empty() || title == "YouTube Music" {
         return None;
     }
