@@ -528,7 +528,7 @@ mod tests {
         assert!(!library.sounds("nowhere"));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(target_os = "macos")]
     #[test]
     fn pipes_do_not_block_and_links_are_not_followed() {
         let library = Library::new("special");
