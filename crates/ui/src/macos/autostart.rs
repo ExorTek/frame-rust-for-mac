@@ -72,12 +72,6 @@ fn points_to_existing_exe(agent: &Path) -> bool {
         .is_some_and(|exe| exe.is_file())
 }
 
-/// Returns `true` if the agent exists and its executable does too.
-#[must_use]
-pub fn is_autostart_enabled() -> bool {
-    agent_path().is_some_and(|agent| points_to_existing_exe(&agent))
-}
-
 /// Executable inside a bundle: `<name>.app/Contents/MacOS/<exe>`.
 fn is_bundled_exe(exe: &Path) -> bool {
     let mut parts = exe.components().rev().skip(1).map(|c| c.as_os_str());

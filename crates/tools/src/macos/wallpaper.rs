@@ -7,7 +7,7 @@ use frame_render::{ImageFit, ImageFlip, ImagePlacement};
 use frame_scene::{AppSettings, WallpaperDisplayOverride, WallpaperProject, WallpaperType};
 use frame_video::{VideoPlayerConfig, VideoScaleMode};
 
-use crate::{build_pause_policy, parse_opt_u64_flag, parse_str_flag};
+use crate::{build_pause_policy, has_flag, parse_opt_u64_flag, parse_str_flag};
 
 use super::audio::OtherAudioSettings;
 use super::gpu::SceneSetup;
@@ -153,13 +153,23 @@ fn target_monitor(
     }
     let restoring = args.first().is_none_or(|a| a.starts_with("--"));
     // Span mode covers every display.
-    if crate::phase5::wants_all_displays(args, settings, restoring)
-        || args.iter().any(|a| a == "--span")
-    {
+    if wants_all_displays(args, settings, restoring) || args.iter().any(|a| a == "--span") {
         return None;
     }
     let default = settings.resolved_default_monitor();
     (default != "default").then(|| default.to_string())
+}
+
+/// Whether the user chose all displays, so the default display must not narrow the wallpaper: the
+/// manager says so with `--all-displays`, and a run from the settings alone (`restoring`) brings
+/// back an all-displays wallpaper as it was.
+fn wants_all_displays(flag_args: &[String], settings: &AppSettings, restoring: bool) -> bool {
+    has_flag(flag_args, "--all-displays")
+        || (restoring
+            && settings.monitors.contains_key("default")
+            && !settings
+                .monitors
+                .contains_key(settings.resolved_default_monitor()))
 }
 
 /// Shows the given (or saved) wallpaper; this is the worker the manager UI starts.

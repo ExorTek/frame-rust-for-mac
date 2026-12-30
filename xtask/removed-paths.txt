@@ -100,3 +100,17 @@ docs/assets/library.webp
 # Upstream v3.7.0: Windows-only parts and docs of features macOS does not have yet
 crates/desktop-host/src/icon_hit.rs
 docs/music/README.md
+
+# Cleanup (2026-12-30): files macOS does not compile, developer commands and unused docs/assets
+crates/audio/src/media_unsupported.rs
+crates/audio/src/wasapi_unsupported.rs
+crates/desktop-host/src/error_unsupported.rs
+crates/video/src/mpv_unsupported.rs
+crates/tools/src/transition.rs
+crates/tools/src/phase4a.rs
+crates/tools/src/phase5.rs
+crates/ui/assets/logo.svg
+docs/assets/screenshot-ui.png
+docs/research/scene-roadmap.md
+docs/research/shader-translation-audit.md
+docs/research/we-content-types.md

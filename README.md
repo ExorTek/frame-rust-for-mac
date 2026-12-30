@@ -50,7 +50,7 @@ The menu bar item has a preview, a row of playback buttons, the speed, your rece
 | **Live2D** | Cubism 3, 4 and 5 (`.model3.json`, or a dropped `.zip`/`.7z`) with masks, physics, idle motions and cursor tracking |
 | **Music** | A now-playing wallpaper with cover, track info, buttons and a visualizer, over the built-in background or your own picture |
 
-**Not on macOS yet:** application (`.exe`) wallpapers, video layers inside scenes, scene memory release, other online sources, YouTube import, desktop widgets (being ported).
+**Not on macOS yet:** application (`.exe`) wallpapers, video layers inside scenes, scene memory release, other online sources, YouTube import.
 
 </details>
 
@@ -118,7 +118,7 @@ Asked only when a feature needs them:
 
 Frame Rust uses [DepotDownloader](https://github.com/SteamRE/DepotDownloader) (GPL-2.0), a separate program. It is downloaded on first use and checked against a pinned SHA-256; it is not bundled.
 
-**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release) ([ADR 0010](docs/adr/0010-fork-versioning.md)). Version 3.7.0, the first universal (Apple Silicon and Intel) build, is based on upstream v3.5.0 (`f06192b`); `main` now follows upstream v3.6.0 (`0274d8d`).
+**Versions.** The fork has its own version line, tagged `v<x.y.z>` (a suffix such as `-rc1` marks a pre-release) ([ADR 0010](docs/adr/0010-fork-versioning.md)). Version 3.7.0, the first universal (Apple Silicon and Intel) build, is based on upstream v3.5.0 (`f06192b`); `main` now follows upstream v3.7.0 (`7d3e553`).
 
 **How this fork relates to upstream.** This repository contains only macOS code. Upstream develops Windows and Linux. From upstream the fork takes, selectively and by pull request, what is not tied to a platform: new features, interface changes, and scene, Live2D, shader and Workshop fixes. The macOS side lives here: the desktop host, Metal rendering, video, audio, the web host, packaging and the macOS-only fixes ([ADR 0009](docs/adr/0009-macos-only-fork.md)).
 
@@ -145,22 +145,13 @@ cargo xtask ci                      # fmt, clippy -D warnings (also for x86_64),
 ```sh
 cargo build --release -p frame-ui -p frame-tools
 
-# List local and Workshop wallpapers
-./target/release/frame-tools list-library
-
 # Run a wallpaper directly
 ./target/release/frame-tools run-wallpaper <workshop-id-or-dir> --fps 30
 ./target/release/frame-tools run-video path/to/clip.mp4
 ./target/release/frame-tools run-live2d path/to/Model.model3.json --fps 30
 
-# Render a scene off screen and compare it with a reference PNG
+# Render a scene off screen
 ./target/release/frame-tools render-scene <scene-dir> --out tests/output/cand.png --size 1920x1080
-./target/release/frame-tools compare reference.png tests/output/cand.png --diff-out tests/output/diff.png
-
-# Inspect .pkg / .tex files or audit shader translation
-./target/release/frame-tools pkg-extract scene.pkg out_dir
-./target/release/frame-tools tex-to-png material.tex out_dir
-./target/release/frame-tools shader-audit
 ```
 
 ```text
@@ -171,10 +162,13 @@ crates/
 ├── render/        wgpu renderer (Metal), GLSL -> WGSL, particles, puppets, 3D, Live2D (macos/)
 ├── script/        SceneScript sandbox (rquickjs)
 ├── audio/         Core Audio process taps, FFT, now playing (macos/)
+├── mediaremote/   now-playing helper for macOS MediaRemote
 ├── video/         libmpv wrapper, OpenGL render API (macos/)
 ├── web/           WKWebView host and web API shim (macos/)
 ├── ui/            manager app, Workshop client (macos/)
+├── widgets/       desktop widgets (macos/)
 └── tools/         wallpaper worker and CLI (macos/)
+xtask/             CI and upstream sync tasks
 scripts/           libmpv build and app/DMG packaging
 docs/adr/          macOS design decisions
 ```

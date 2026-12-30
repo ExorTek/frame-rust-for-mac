@@ -37,7 +37,7 @@ use frame_render::context::ChosenAdapter;
 use frame_render::still_frame::{Picture, StillFrame};
 use frame_render::{
     Dx12PresentationMode, GpuContext, GpuContextConfig, GpuPowerProfile, GraphicsBackendPreference,
-    SceneAlignment, SceneAssetSource, SceneQualityConfig, SceneRenderer, compare_png_files,
+    SceneAlignment, SceneAssetSource, SceneQualityConfig, SceneRenderer,
 };
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -405,55 +405,6 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
         println!("  [effect-skip] {skip}");
     }
     println!("Timing     : load={load_ms:.1} ms, render+save={render_ms:.1} ms");
-    Ok(())
-}
-
-/// `frame-tools compare <ref.png> <cand.png> [--diff-out <diff.png>] [--min-ssim 0.98] [--min-psnr 30.0]`
-pub(crate) fn cmd_compare(args: &[String]) -> Result<(), String> {
-    let positionals: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
-    if positionals.len() < 2 {
-        return Err(
-            "Usage: frame-tools compare <ref.png> <cand.png> [--diff-out <diff.png>] [--min-ssim 0.98] [--min-psnr 30.0]"
-                .to_string(),
-        );
-    }
-    let ref_path = PathBuf::from(positionals[0]);
-    let cand_path = PathBuf::from(positionals[1]);
-    let diff_out = parse_str_flag(args, "--diff-out").map(PathBuf::from);
-    let min_ssim = parse_str_flag(args, "--min-ssim").and_then(|s| s.parse::<f64>().ok());
-    let min_psnr = parse_str_flag(args, "--min-psnr").and_then(|s| s.parse::<f64>().ok());
-
-    let rep =
-        compare_png_files(&ref_path, &cand_path, diff_out.as_deref()).map_err(|e| e.to_string())?;
-
-    println!("=== Visual Parity Compare ===");
-    println!("Reference  : {}", ref_path.display());
-    println!("Candidate  : {}", cand_path.display());
-    println!("Dimensions : {}x{}", rep.width, rep.height);
-    println!("PSNR       : {:.2} dB", rep.psnr_db);
-    println!("SSIM       : {:.6}", rep.ssim);
-    println!("MAE / RMSE : {:.3} / {:.3} (0..255)", rep.mae, rep.rmse);
-    println!(
-        "p99 / Max  : {} / {} (per-channel 0..255)",
-        rep.p99_channel_error, rep.max_channel_error
-    );
-    if let Some(out) = diff_out {
-        println!("Diff PNG   : {}", out.display());
-    }
-
-    if let Some(thresh) = min_ssim
-        && rep.ssim < thresh
-    {
-        return Err(format!("SSIM {:.6} below threshold {thresh:.6}", rep.ssim));
-    }
-    if let Some(thresh) = min_psnr
-        && rep.psnr_db < thresh
-    {
-        return Err(format!(
-            "PSNR {:.2} dB below threshold {thresh:.2} dB",
-            rep.psnr_db
-        ));
-    }
     Ok(())
 }
 

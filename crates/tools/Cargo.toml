@@ -10,7 +10,6 @@ workspace = true
 
 [dependencies]
 frame-audio = { path = "../audio" }
-frame-pkg = { path = "../pkg" }
 frame-render = { path = "../render" }
 frame-scene = { path = "../scene" }
 
@@ -34,9 +33,9 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 frame-widgets = { version = "3.7.0", path = "../widgets" }
 image = { version = "0.25.10", default-features = false, features = ["webp", "png"] }
 
-[build-dependencies]
+[target.'cfg(windows)'.build-dependencies]
 winresource = "0.1.34"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-frame-widgets = { version = "3.6.0", path = "../widgets" }
+frame-widgets = { version = "3.7.0", path = "../widgets" }
 image = { version = "0.25.10", default-features = false, features = ["png"] }

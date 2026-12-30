@@ -39,7 +39,7 @@ starts the new one. A failed build keeps the old app running. Arguments after `d
 `frame-ui`.
 
 With `FRAME_UI_DEV=1`, macOS debug builds read the web UI from the source tree in place of the
-embedded copies: `crates/ui/assets/` and `crates/ui/src/macos/platform.css`. A CSS edit swaps the
+embedded copies: `crates/ui/assets/` and `crates/ui/src/macos/platform.{css,html,js}`. A CSS edit swaps the
 styles without a reload. An HTML, JS or i18n edit reloads the page and loses the page state. Release
 builds ignore the variable.
 
