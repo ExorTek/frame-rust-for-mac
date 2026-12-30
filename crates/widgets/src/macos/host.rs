@@ -32,6 +32,7 @@ use objc2_foundation::{
 };
 use objc2_quartz_core::{CALayer, CATransaction};
 
+use super::edges;
 use super::glass::{self, GlassRegion, GlassViews};
 use super::placement::{self, Area};
 use super::preview::pictures;
@@ -42,7 +43,7 @@ use super::surface::Surface;
 use super::weather;
 use crate::backdrop::Backdrop;
 use crate::bind;
-use crate::config::{self, Config, Hover, Instance, MAX_SCALE, MIN_SCALE, Paths, Place, Places};
+use crate::config::{self, Config, Hover, Instance, MAX_SCALE, MIN_SCALE, Paths, Place};
 use crate::format::{Action, Kind};
 use crate::library::{Entry, Library};
 use crate::value::Values;
@@ -105,6 +106,19 @@ struct MonitorArea {
     /// Backing scale factor (pixels per point: 2.0 on Retina, 1.0 on standard).
     scale: f32,
     primary: bool,
+}
+
+/// Each display's work-area size in points, for `edges::load_places`.
+fn work_sizes(screens: &[MonitorArea]) -> Vec<(String, [f32; 2])> {
+    screens
+        .iter()
+        .map(|m| {
+            (
+                m.name.clone(),
+                [m.work.width() as f32, m.work.height() as f32],
+            )
+        })
+        .collect()
 }
 
 /// Converts a `MonitorInfo` rectangle (top-left in points, size in physical pixels) to top-down
@@ -1314,7 +1328,7 @@ impl Host {
         self.primary_height = primary_height_points(&self.screens);
         SCREENS.with_borrow_mut(|slot| slot.clone_from(&self.screens));
 
-        let mut places: Places = config::load(&self.paths.places);
+        let mut places = edges::load_places(&self.paths, &work_sizes(&self.screens));
         let mut added = false;
         let mut taken: Vec<Area> = Vec::new();
         // Those with a place first, so that new ones keep clear of them.
@@ -1731,7 +1745,7 @@ impl Host {
         let Some(monitor) = monitor_of(&screens, here) else {
             return;
         };
-        let mut places: Places = config::load(&self.paths.places);
+        let mut places = edges::load_places(&self.paths, &work_sizes(&screens));
         places.places.insert(
             self.widgets[i].instance.id.clone(),
             frame_to_place(here, monitor),

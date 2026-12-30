@@ -12,6 +12,7 @@ use frame_widgets::config::{
 };
 use frame_widgets::format::SettingKind;
 use frame_widgets::library::Library;
+use frame_widgets::macos::edges;
 use frame_widgets::macos::placement::{Area, free_spot};
 use frame_widgets::macos::text::installed_families;
 use frame_widgets::{cities, fonts};
@@ -153,6 +154,14 @@ fn screens() -> Vec<Screen> {
                 name: m.device_name,
             }
         })
+        .collect()
+}
+
+/// Each screen's work-area size, for `edges::load_places`.
+fn work_sizes(screens: &[Screen]) -> Vec<(String, [f32; 2])> {
+    screens
+        .iter()
+        .map(|s| (s.name.clone(), [s.work.0, s.work.1]))
         .collect()
 }
 
@@ -334,7 +343,7 @@ impl UiApp {
         };
         self.widgets.sent = self.widgets.stamps();
         let config = self.widgets.config();
-        let places: Places = config::load(&self.widgets.paths.places);
+        let places: Places = self.places();
         let layouts: Layouts = config::load(&self.widgets.paths.layouts);
         let screens: Vec<Value> = screens()
             .into_iter()
@@ -402,7 +411,7 @@ impl UiApp {
     pub(super) fn add_widgets(&mut self, widgets: &[String], screen: Option<&str>) {
         let library = Library::load(&self.widgets.paths.folder);
         let mut config = self.widgets.config();
-        let mut places: Places = config::load(&self.widgets.paths.places);
+        let mut places: Places = self.places();
         let screens = screens();
         for widget in widgets {
             let Some(entry) = library.entries.get(widget) else {
@@ -428,6 +437,11 @@ impl UiApp {
         self.save_places(&places);
         self.save_widgets(&config);
         self.push_widgets_to_ui(false);
+    }
+
+    /// The places, moved to follow the screens' edges when a work area changed size.
+    fn places(&self) -> Places {
+        edges::load_places(&self.widgets.paths, &work_sizes(&screens()))
     }
 
     fn save_places(&self, places: &Places) {
@@ -499,7 +513,7 @@ impl UiApp {
             return;
         }
         copy.id = config.new_id(&copy.widget);
-        let mut places: Places = config::load(&self.widgets.paths.places);
+        let mut places: Places = self.places();
         if let Some(place) = places.places.get(id).cloned() {
             let beside = Place {
                 x: place.x + 24.0,
@@ -518,7 +532,7 @@ impl UiApp {
         if !(x.is_finite() && y.is_finite()) || x.abs() > 20_000.0 || y.abs() > 20_000.0 {
             return;
         }
-        let mut places: Places = config::load(&self.widgets.paths.places);
+        let mut places: Places = self.places();
         places
             .places
             .insert(id.to_string(), Place { monitor, x, y });
@@ -543,7 +557,7 @@ impl UiApp {
             return;
         }
         if let Some(place) = place.filter(|p| p.x.is_finite() && p.y.is_finite()) {
-            let mut places: Places = config::load(&self.widgets.paths.places);
+            let mut places: Places = self.places();
             places.places.insert(instance.id.clone(), place);
             self.save_places(&places);
         }
@@ -559,7 +573,7 @@ impl UiApp {
             return;
         }
         let mut layouts: Layouts = config::load(&self.widgets.paths.layouts);
-        let places: Places = config::load(&self.widgets.paths.places);
+        let places: Places = self.places();
         let instances = self.widgets.config().instances;
         let places = places
             .places
@@ -602,7 +616,7 @@ impl UiApp {
     pub(super) fn arrange_widgets(&mut self) {
         let library = Library::load(&self.widgets.paths.folder);
         let config = self.widgets.config();
-        let old: Places = config::load(&self.widgets.paths.places);
+        let old: Places = self.places();
         let screens = screens();
         let mut places = Places::default();
         let mut placed = Config::default();
