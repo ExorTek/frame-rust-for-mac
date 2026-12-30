@@ -1,5 +1,3 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 //! `frame-ui` desktop manager entry point.
 //!
 //! Launches the Wallpaper Engine–inspired library browser, property inspector, display map,
