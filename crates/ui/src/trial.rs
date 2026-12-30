@@ -133,7 +133,7 @@ pub fn trial_root() -> PathBuf {
         .join("frame-rust")
         .join("cache");
     #[cfg(target_os = "macos")]
-    let base = frame_scene::macos_paths::caches()
+    let base = frame_scene::macos::paths::caches()
         .unwrap_or_else(std::env::temp_dir)
         .join("frame-rust");
     #[cfg(target_os = "linux")]

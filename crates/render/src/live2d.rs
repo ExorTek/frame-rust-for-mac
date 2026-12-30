@@ -469,7 +469,7 @@ impl Live2DRenderer {
         let read = |path: &Path| read_model_file(model_dir, path);
         // macOS: confined to the model folder, with size, keyform and texture caps.
         #[cfg(target_os = "macos")]
-        let read = crate::macos_live2d::model_reader(
+        let read = crate::macos::live2d::model_reader(
             model3_path,
             gpu.device().limits().max_texture_dimension_2d,
         );
@@ -588,9 +588,9 @@ impl Live2DRenderer {
         // macOS caps the memory a background decode may take; a larger image is resized below.
         #[cfg(target_os = "macos")]
         let open_image = |path: &Path| {
-            crate::macos_live2d::open_background_image(
+            crate::macos::live2d::open_background_image(
                 path,
-                crate::macos_live2d::BACKGROUND_MAX_ALLOC,
+                crate::macos::live2d::BACKGROUND_MAX_ALLOC,
             )
         };
         let (bg_tex_w, bg_tex_h, bg_pixels, bg_image_size) = match bg_image_path
@@ -1811,7 +1811,7 @@ fn read_model_text(model_dir: &Path, name: &str) -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
-use crate::macos_live2d::read_model_text;
+use crate::macos::live2d::read_model_text;
 
 /// Preloads `"Idle"` and interactive tap motions declared in `.model3.json`.
 fn preload_model_motions(model: &RuntimeModel) -> (Vec<PreloadedMotion>, Vec<PreloadedMotion>) {
@@ -1828,7 +1828,7 @@ fn preload_model_motions(model: &RuntimeModel) -> (Vec<PreloadedMotion>, Vec<Pre
             let motion = read_model_text(model_dir, mref.file())
                 .and_then(|src| Motion3::from_json_str(&src).ok());
             #[cfg(target_os = "macos")]
-            let motion = crate::macos_live2d::load_model_motion(model_dir, mref.file());
+            let motion = crate::macos::live2d::load_model_motion(model_dir, mref.file());
             let Some(motion) = motion else {
                 continue;
             };

@@ -36,7 +36,7 @@ pub fn music_wallpaper_dir() -> PathBuf {
     #[cfg(target_os = "linux")]
     let base = crate::linux_paths::data_home().unwrap_or_else(std::env::temp_dir);
     #[cfg(target_os = "macos")]
-    let base = crate::macos_paths::app_support().unwrap_or_else(std::env::temp_dir);
+    let base = crate::macos::paths::app_support().unwrap_or_else(std::env::temp_dir);
     base.join("frame-rust").join("music")
 }
 

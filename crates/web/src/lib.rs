@@ -3,7 +3,7 @@
 
 pub mod error;
 #[cfg(target_os = "macos")]
-pub mod macos_host;
+pub mod macos;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub mod protocol;
 pub mod shim;
@@ -16,7 +16,7 @@ pub use host::{WebIpcMessage, WebWallpaperConfig, WebWallpaperView, resolve_web_
 #[cfg(target_os = "linux")]
 pub use linux::{isolate_audio_streams, pump_events_for};
 #[cfg(target_os = "macos")]
-pub use macos_host::{WebWallpaperConfig, WebWallpaperView};
+pub use macos::host::{WebWallpaperConfig, WebWallpaperView};
 #[cfg(windows)]
 pub use media_host::MEDIA_PROTOCOL_SCHEME;
 #[cfg(any(windows, target_os = "linux"))]

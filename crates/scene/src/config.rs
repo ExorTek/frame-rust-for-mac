@@ -906,7 +906,7 @@ impl AppSettings {
     #[cfg(target_os = "macos")]
     #[must_use]
     pub fn default_path() -> PathBuf {
-        crate::macos_paths::app_support()
+        crate::macos::paths::app_support()
             .map(|p| p.join("frame-rust/settings.json"))
             .unwrap_or_else(|| PathBuf::from("frame-rust-settings.json"))
     }

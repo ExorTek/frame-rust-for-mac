@@ -2,20 +2,37 @@
 //! tap and the player queries, behind the desktop icons. With a Wallpaper Engine scene as its
 //! background (`--music-background-wallpaper`), the scene is drawn first and Music over it.
 
+use std::mem;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
 use frame_audio::media::can_control;
 use frame_audio::{
     MediaSourceFilter, MediaTransportCommand, SmtcMediaMonitor, WasapiLoopbackCapture,
 };
+use frame_desktop_host::DesktopHost;
+use frame_render::SceneRenderer;
 use frame_render::{
     MusicBackdropStyle, MusicControlButton, MusicRenderConfig, MusicRenderer, MusicVisualizerStyle,
 };
 use frame_scene::MusicWallpaperConfig;
+use frame_scene::{AppSettings, WallpaperProject, WallpaperType};
 
-use std::mem;
+use crate::parse_str_flag;
 
-use super::*;
-use crate::macos_audio::SILENT_LINE;
-use crate::macos_repeat::{RepeatAction, RepeatController};
+use super::audio::SILENT_LINE;
+use super::frame_clock::FrameClock;
+use super::gpu::{
+    GpuBundle, RebuildBudget, SceneSetup, SceneTarget, ShareMode, StaleLayers, current, find,
+    recover, scene_targets, target_format,
+};
+use super::pointer::{Pointer, PointerKind};
+use super::repeat::{RepeatAction, RepeatController};
+use super::run::{POLL, Reveal, RunOptions, open_host, print_monitors, run_until_stopped};
+use super::scene::build_scene;
+use super::span::{DrawInto, Shared};
+use super::video::is_paused;
+use super::web::WEB_POLL;
 
 /// Poll interval while nothing moves and there are no buttons to click.
 const IDLE_POLL: Duration = Duration::from_millis(250);

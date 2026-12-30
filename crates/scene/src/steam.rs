@@ -251,7 +251,7 @@ fn candidate_steam_roots() -> Vec<PathBuf> {
         push_unique(root);
     }
     #[cfg(target_os = "macos")]
-    for root in crate::macos_paths::steam_roots() {
+    for root in crate::macos::paths::steam_roots() {
         push_unique(root);
     }
     candidate_steam_roots

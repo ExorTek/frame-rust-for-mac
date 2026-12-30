@@ -106,7 +106,7 @@ pub(crate) fn local_app_data() -> Option<std::path::PathBuf> {
 /// Root of per-user app data: `~/Library/Application Support` on macOS.
 #[cfg(target_os = "macos")]
 pub(crate) fn local_app_data() -> Option<std::path::PathBuf> {
-    frame_scene::macos_paths::app_support()
+    frame_scene::macos::paths::app_support()
 }
 
 /// Returns the per-user diagnostics log directory (`%LOCALAPPDATA%\frame-rust\logs`, or
@@ -117,7 +117,7 @@ pub fn logs_dir() -> std::path::PathBuf {
     #[cfg(windows)]
     let logs = local_app_data().map(|p| p.join("frame-rust").join("logs"));
     #[cfg(target_os = "macos")]
-    let logs = frame_scene::macos_paths::logs().map(|p| p.join("frame-rust"));
+    let logs = frame_scene::macos::paths::logs().map(|p| p.join("frame-rust"));
     logs.unwrap_or_else(|| std::env::temp_dir().join("frame-rust").join("logs"))
 }
 

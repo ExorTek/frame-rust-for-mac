@@ -17,7 +17,7 @@ pub struct SingleInstanceGuard {
 impl SingleInstanceGuard {
     /// `Ok(None)` when another instance is running; it has then been asked to show its window.
     pub fn acquire() -> Result<Option<Self>, String> {
-        let dir = frame_scene::macos_paths::app_support()
+        let dir = frame_scene::macos::paths::app_support()
             .ok_or("HOME is not set")?
             .join("frame-rust");
         Self::acquire_in(&dir)

@@ -4,22 +4,6 @@
 mod live2d;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(target_os = "macos")]
-mod macos_audio;
-#[cfg(target_os = "macos")]
-mod macos_clone;
-#[cfg(target_os = "macos")]
-mod macos_frame_clock;
-#[cfg(target_os = "macos")]
-mod macos_free_memory;
-#[cfg(target_os = "macos")]
-mod macos_play;
-#[cfg(target_os = "macos")]
-mod macos_repeat;
-#[cfg(target_os = "macos")]
-mod macos_span;
-#[cfg(target_os = "macos")]
-mod macos_widgets;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod own_music;
 mod phase4a;
@@ -167,9 +151,9 @@ fn main() -> ExitCode {
         "run-scene" => macos::cmd_run_scene(&args[1..]),
         "render-live2d" => live2d::cmd_render_live2d(&args[1..]),
         #[cfg(target_os = "macos")]
-        "widgets" => macos_widgets::cmd_widgets(&args[1..]),
+        "widgets" => macos::widgets::cmd_widgets(&args[1..]),
         #[cfg(target_os = "macos")]
-        "render-widget" => macos_widgets::cmd_render_widget(&args[1..]),
+        "render-widget" => macos::widgets::cmd_render_widget(&args[1..]),
         #[cfg(any(windows, target_os = "linux"))]
         "run-live2d" => live2d::cmd_run_live2d(&args[1..]),
         #[cfg(target_os = "macos")]

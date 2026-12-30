@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use frame_desktop_host::{DesktopHost, FrameLink};
 
-use crate::macos::FramePacer;
+use super::run::FramePacer;
 
 /// Frames without a tick after which the link counts as stopped and the deadline paces alone.
 const STALL_FRAMES: u32 = 3;

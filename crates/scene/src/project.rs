@@ -34,9 +34,9 @@ pub enum ProjectError {
     },
 }
 
-pub use crate::macos_project::{MAX_PROJECT_JSON_BYTES, is_inside_dir};
+pub use crate::macos::project::{MAX_PROJECT_JSON_BYTES, is_inside_dir};
 #[cfg(target_os = "macos")]
-pub use crate::macos_project::{open_inside_dir, read_inside_dir};
+pub use crate::macos::project::{open_inside_dir, read_inside_dir};
 
 impl fmt::Display for ProjectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -172,7 +172,7 @@ impl WallpaperProject {
                 }
             })?;
         #[cfg(target_os = "macos")]
-        let content = crate::macos_project::read_project_json(dir, &path)?;
+        let content = crate::macos::project::read_project_json(dir, &path)?;
         let clean = crate::jsonc::sanitize_jsonc(&content);
         serde_json::from_str(&clean).map_err(|source| ProjectError::Parse {
             path: Some(path),
@@ -308,7 +308,7 @@ impl WallpaperProject {
         }
         // macOS also refuses symlinks that lead out of the wallpaper folder.
         #[cfg(target_os = "macos")]
-        crate::macos_project::check_entry(project_dir, &project_dir.join(rel), &self.file)?;
+        crate::macos::project::check_entry(project_dir, &project_dir.join(rel), &self.file)?;
         Ok(project_dir.join(rel))
     }
 }
