@@ -8,7 +8,6 @@ pub mod config;
 pub mod fonts;
 pub mod format;
 pub mod library;
-#[cfg(target_os = "macos")]
 pub mod macos;
 pub mod path;
 pub mod symbols;
