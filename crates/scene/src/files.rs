@@ -1,7 +1,7 @@
 //! Reads the files of a wallpaper, which come from strangers, without waiting for ever or filling the
 //! memory: only regular files (no pipe, device or folder) up to a given size.
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{Error, ErrorKind, Read, Result};
 use std::path::Path;
 
@@ -12,9 +12,8 @@ pub const MAX_ASSET_BYTES: u64 = 1024 * 1024 * 1024;
 /// Largest `.pkg` archive; its 32-bit offsets cannot address more.
 pub const MAX_PACKAGE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// Reads a regular file of at most `max` bytes. The size is counted while reading, so a file that
-/// grows or reports a wrong length is limited too.
-pub fn read_file(path: &Path, max: u64) -> Result<Vec<u8>> {
+/// Opens a regular file and returns it with its length.
+pub(crate) fn open_file(path: &Path) -> Result<(File, u64)> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(target_os = "linux")]
@@ -29,7 +28,14 @@ pub fn read_file(path: &Path, max: u64) -> Result<Vec<u8>> {
     if !metadata.is_file() {
         return Err(Error::new(ErrorKind::InvalidInput, "not a regular file"));
     }
-    let mut bytes = Vec::with_capacity(metadata.len().min(max) as usize);
+    Ok((file, metadata.len()))
+}
+
+/// Reads a regular file of at most `max` bytes. The size is counted while reading, so a file that
+/// grows or reports a wrong length is limited too.
+pub fn read_file(path: &Path, max: u64) -> Result<Vec<u8>> {
+    let (file, length) = open_file(path)?;
+    let mut bytes = Vec::with_capacity(length.min(max) as usize);
     file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > max {
         return Err(Error::new(

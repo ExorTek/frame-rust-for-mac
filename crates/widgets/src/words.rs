@@ -498,9 +498,155 @@ const WORDS: &[(&str, [&str; 8])] = &[
     ),
 ];
 
-/// `key` in `language` (`tr`, `zh-CN`, ...), English when the language is not one of the app's.
+/// Taiwan Traditional Chinese words for built-in widgets.
+const ZH_TW_WORDS: &[(&str, &str)] = &[
+    ("processor", "處理器"),
+    ("memory", "記憶體"),
+    ("graphics", "顯示卡"),
+    ("disk", "磁碟"),
+    ("free", "可用"),
+    ("used", "已使用"),
+    ("network", "網路"),
+    ("download", "下載"),
+    ("upload", "上傳"),
+    ("battery", "電池"),
+    ("charging", "充電中"),
+    ("noBattery", "無電池"),
+    ("uptime", "已運行"),
+    ("nothingPlaying", "沒有播放"),
+    ("playing", "播放中"),
+    ("paused", "已暫停"),
+    ("days", "天"),
+    ("hours", "小時"),
+    ("minutes", "分鐘"),
+    ("today", "今天"),
+    ("week", "本週"),
+    ("month", "本月"),
+    ("year", "今年"),
+    ("day", "日"),
+    ("until", "距離"),
+    ("newYear", "新年"),
+    ("feels", "體感"),
+    ("humidity", "濕度"),
+    ("wind", "風速"),
+    ("sunrise", "日出"),
+    ("sunset", "日落"),
+    ("moon", "月亮"),
+    ("total", "總計"),
+    ("waiting", "正在獲取天氣"),
+    ("clear", "晴"),
+    ("partly", "多雲"),
+    ("cloudy", "陰"),
+    ("fog", "霧"),
+    ("drizzle", "毛毛雨"),
+    ("rain", "雨"),
+    ("snow", "雪"),
+    ("storm", "雷雨"),
+];
+
+/// `key` in `language` (`tr`, `zh-CN`, `zh-TW`, ...), English when the language is not one of the app's.
 #[must_use]
 pub fn word(language: &str, key: &str) -> Option<&'static str> {
+    if language.split(['-', '_']).next() == Some("pt") {
+        return Some(match key {
+            "processor" => "Processador",
+            "memory" => "Memória",
+            "graphics" => "Placa de vídeo",
+            "disk" => "Disco",
+            "free" => "livre",
+            "used" => "usado",
+            "network" => "Rede",
+            "download" => "Download",
+            "upload" => "Upload",
+            "battery" => "Bateria",
+            "charging" => "Carregando",
+            "noBattery" => "Sem bateria",
+            "uptime" => "Ligado há",
+            "nothingPlaying" => "Nada em reprodução",
+            "playing" => "Reproduzindo",
+            "paused" => "Pausado",
+            "days" => "dias",
+            "hours" => "horas",
+            "minutes" => "minutos",
+            "today" => "Hoje",
+            "week" => "Semana",
+            "month" => "Mês",
+            "year" => "Ano",
+            "day" => "Dia",
+            "until" => "até",
+            "newYear" => "Ano-Novo",
+            "feels" => "Sensação térmica",
+            "humidity" => "Umidade",
+            "wind" => "Vento",
+            "sunrise" => "Nascer do sol",
+            "sunset" => "Pôr do sol",
+            "moon" => "Lua",
+            "total" => "Total",
+            "waiting" => "Aguardando previsão do tempo",
+            "clear" => "Céu limpo",
+            "partly" => "Parcialmente nublado",
+            "cloudy" => "Nublado",
+            "fog" => "Neblina",
+            "drizzle" => "Garoa",
+            "rain" => "Chuva",
+            "snow" => "Neve",
+            "storm" => "Tempestade",
+            _ => return None,
+        });
+    }
+    if language.split(['-', '_']).next() == Some("vi") {
+        return Some(match key {
+            "processor" => "Bộ xử lý",
+            "memory" => "Bộ nhớ",
+            "graphics" => "Card đồ họa",
+            "disk" => "Ổ đĩa",
+            "free" => "trống",
+            "used" => "đã dùng",
+            "network" => "Mạng",
+            "download" => "Tải xuống",
+            "upload" => "Tải lên",
+            "battery" => "Pin",
+            "charging" => "Đang sạc",
+            "noBattery" => "Không có pin",
+            "uptime" => "Đã bật",
+            "nothingPlaying" => "Không phát gì",
+            "playing" => "Đang phát",
+            "paused" => "Đã tạm dừng",
+            "days" => "ngày",
+            "hours" => "giờ",
+            "minutes" => "phút",
+            "today" => "Hôm nay",
+            "week" => "Tuần",
+            "month" => "Tháng",
+            "year" => "Năm",
+            "day" => "Ngày",
+            "until" => "đến",
+            "newYear" => "Năm mới",
+            "feels" => "Cảm giác như",
+            "humidity" => "Độ ẩm",
+            "wind" => "Gió",
+            "sunrise" => "Mặt trời mọc",
+            "sunset" => "Mặt trời lặn",
+            "moon" => "Mặt trăng",
+            "total" => "Tổng",
+            "waiting" => "Đang chờ dự báo thời tiết",
+            "clear" => "Trời quang",
+            "partly" => "Ít mây",
+            "cloudy" => "Nhiều mây",
+            "fog" => "Sương mù",
+            "drizzle" => "Mưa phùn",
+            "rain" => "Mưa",
+            "snow" => "Tuyết",
+            "storm" => "Giông bão",
+            _ => return None,
+        });
+    }
+    if language.eq_ignore_ascii_case("zh-TW") {
+        return ZH_TW_WORDS
+            .iter()
+            .find(|(known, _)| *known == key)
+            .map(|(_, word)| *word);
+    }
     let column = match language.split(['-', '_']).next().unwrap_or("") {
         "tr" => 1,
         "es" => 2,
@@ -525,9 +671,15 @@ mod tests {
     fn words_come_in_the_apps_languages() {
         assert_eq!(word("tr", "memory"), Some("Bellek"));
         assert_eq!(word("zh-CN", "rain"), Some("雨"));
+        assert_eq!(word("zh-TW", "memory"), Some("記憶體"));
+        assert_eq!(ZH_TW_WORDS.len(), WORDS.len());
         assert_eq!(word("fr", "memory"), Some("Mémoire"));
         assert_eq!(word("fr-CH", "rain"), Some("Pluie"));
         assert_eq!(word("de-DE", "rain"), Some("Rain"));
         assert_eq!(word("tr", "nonsense"), None);
+        assert_eq!(word("pt-BR", "rain"), Some("Chuva"));
+        assert_eq!(word("pt-BR", "nonsense"), None);
+        assert_eq!(word("vi-VN", "rain"), Some("Mưa"));
+        assert_eq!(word("vi", "nonsense"), None);
     }
 }

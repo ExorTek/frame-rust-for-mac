@@ -3,7 +3,7 @@
 //! The "named event" is an in-process flag set when the worker prints `frame-ready`. There is no
 //! Job Object: each worker holds a pipe on stdin and exits when the UI's end closes.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,6 +53,30 @@ pub(crate) fn report_silent_audio() {
 /// `true` the first time a worker has reported silent audio; the hint is shown once per run.
 pub(crate) fn take_silent_audio() -> bool {
     SILENT_AUDIO.swap(false, Ordering::AcqRel) && !SILENT_AUDIO_SHOWN.swap(true, Ordering::AcqRel)
+}
+
+/// Workers (by PID) started with [`frame_scene::LIVE_CHANGES_FLAG`]. On macOS every worker has a
+/// stdin pipe (it exits when the pipe closes), so an open pipe does not say that the worker takes
+/// volume and mute changes, as it does on Windows and Linux.
+static LIVE_WORKERS: Mutex<BTreeSet<u32>> = Mutex::new(BTreeSet::new());
+
+/// Notes whether the worker `pid` was started to take volume and mute changes. A PID used again
+/// by a later worker gets that worker's answer.
+pub(crate) fn set_hears_changes(pid: u32, hears: bool) {
+    let mut live = LIVE_WORKERS.lock().unwrap_or_else(PoisonError::into_inner);
+    if hears {
+        live.insert(pid);
+    } else {
+        live.remove(&pid);
+    }
+}
+
+/// Whether the worker `pid` takes volume and mute changes on stdin.
+pub(crate) fn hears_changes(pid: u32) -> bool {
+    LIVE_WORKERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&pid)
 }
 
 type Events = HashMap<String, Arc<AtomicBool>>;
@@ -181,6 +205,18 @@ mod tests {
         drop(second);
         // A late line from a worker whose event is gone is ignored.
         signal("test-ready-2");
+    }
+
+    #[test]
+    fn only_workers_started_to_listen_hear_changes() {
+        // PIDs above `pid_max` are never handed out, so no other test meets them.
+        let (heard, muted) = (u32::MAX - 1, u32::MAX - 2);
+        set_hears_changes(heard, true);
+        set_hears_changes(muted, false);
+        assert!(hears_changes(heard) && !hears_changes(muted));
+        // The PID came back for a worker started muted.
+        set_hears_changes(heard, false);
+        assert!(!hears_changes(heard));
     }
 
     #[test]

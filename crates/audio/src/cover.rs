@@ -148,7 +148,76 @@ pub fn without_player_frame(image: DynamicImage, source_app_id: &str) -> Dynamic
     }
 }
 
-fn hash(bytes: &[u8]) -> u64 {
+/// Returns `true` when `file` looks like a browser's own app icon emitted via SMTC before real
+/// MediaSession artwork arrives (transparent corners on a square icon, or Chrome's circular logo
+/// flattened onto black corners).
+#[must_use]
+pub fn is_browser_app_icon(file: &[u8], source_app_id: &str) -> bool {
+    let low = source_app_id.to_ascii_lowercase();
+    if !crate::media_types::is_browser_source_id(&low) && low != "browser" {
+        return false;
+    }
+    let Ok(image) = image::load_from_memory(file) else {
+        return false;
+    };
+    is_browser_app_icon_image(&image, &low)
+}
+
+fn is_browser_app_icon_image(image: &DynamicImage, low_src: &str) -> bool {
+    let (w, h) = (image.width(), image.height());
+    if w < 32 || h < 32 || w.max(h) > 512 || w.abs_diff(h) > 4 {
+        return false;
+    }
+    let rgba = image.to_rgba8();
+    let corners = [
+        *rgba.get_pixel(1, 1),
+        *rgba.get_pixel(w - 2, 1),
+        *rgba.get_pixel(1, h - 2),
+        *rgba.get_pixel(w - 2, h - 2),
+    ];
+    // Real square album covers are opaque; browser app icons sit on a transparent padded canvas.
+    // Require the outer 2px border to be transparent too so circular artwork touching the edges
+    // or square covers with cut-out corners are not falsely rejected.
+    if corners.iter().all(|p| p[3] < 32) {
+        let outer_transparent = (0..w).all(|x| {
+            rgba.get_pixel(x, 0)[3] < 32
+                && rgba.get_pixel(x, 1)[3] < 32
+                && rgba.get_pixel(x, h - 2)[3] < 32
+                && rgba.get_pixel(x, h - 1)[3] < 32
+        }) && (0..h).all(|y| {
+            rgba.get_pixel(0, y)[3] < 32
+                && rgba.get_pixel(1, y)[3] < 32
+                && rgba.get_pixel(w - 2, y)[3] < 32
+                && rgba.get_pixel(w - 1, y)[3] < 32
+        });
+        if outer_transparent {
+            return true;
+        }
+    }
+    // Guard against Chrome's logo flattened onto pure black corners.
+    if (low_src.contains("chrome") || low_src == "browser")
+        && corners.iter().all(|p| p[0] <= 8 && p[1] <= 8 && p[2] <= 8)
+    {
+        let center = rgba.get_pixel(w / 2, h / 2).0;
+        let top = rgba.get_pixel(w / 2, h / 6).0;
+        let bot_left = rgba.get_pixel(w / 4, (h * 3) / 4).0;
+        let right = rgba.get_pixel((w * 4) / 5, h / 2).0;
+        let blue_center = center[2] >= 180
+            && center[2] > center[0].saturating_add(40)
+            && center[2] > center[1].saturating_add(15);
+        let red_top = top[0] >= 170
+            && top[0] > top[1].saturating_add(60)
+            && top[0] > top[2].saturating_add(60);
+        let green_bl = bot_left[1] >= 110
+            && bot_left[1] > bot_left[0].saturating_add(35)
+            && bot_left[1] > bot_left[2].saturating_add(20);
+        let yellow_right = right[0] >= 190 && right[1] >= 160 && right[2] <= 110;
+        return blue_center && red_top && green_bl && yellow_right;
+    }
+    false
+}
+
+pub(crate) fn hash(bytes: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
     hasher.finish()
@@ -425,5 +494,60 @@ mod tests {
         assert_eq!(cover.cropped(3.0), (3, 1, row));
         let tall = cover.cropped(0.1);
         assert_eq!((tall.0, tall.1), (1, 1));
+    }
+
+    #[test]
+    fn detects_browser_app_icons_without_rejecting_real_covers() {
+        // Transparent-corner square PNG from Chrome -> rejected.
+        let transparent_icon = image::RgbaImage::from_fn(128, 128, |x, y| {
+            let dx = x as f32 - 63.5;
+            let dy = y as f32 - 63.5;
+            if dx * dx + dy * dy <= 55.0 * 55.0 {
+                image::Rgba([66, 133, 244, 255])
+            } else {
+                image::Rgba([0, 0, 0, 0])
+            }
+        });
+        assert!(is_browser_app_icon_image(
+            &transparent_icon.into(),
+            "chrome"
+        ));
+
+        // Opaque black-corner Chrome signature icon -> rejected.
+        let chrome_black = image::RgbaImage::from_fn(128, 128, |x, y| {
+            let dx = x as f32 - 63.5;
+            let dy = y as f32 - 63.5;
+            if dx * dx + dy * dy < 24.0 * 24.0 {
+                image::Rgba([66, 133, 244, 255])
+            } else if dx * dx + dy * dy <= 58.0 * 58.0 {
+                if y < 48 {
+                    image::Rgba([234, 67, 53, 255])
+                } else if x < 64 {
+                    image::Rgba([52, 168, 83, 255])
+                } else {
+                    image::Rgba([251, 188, 5, 255])
+                }
+            } else {
+                image::Rgba([0, 0, 0, 255])
+            }
+        });
+        assert!(is_browser_app_icon_image(&chrome_black.into(), "chrome"));
+
+        // Real opaque square cover from Chrome -> kept.
+        let real_cover =
+            image::RgbaImage::from_fn(256, 256, |x, y| image::Rgba([x as u8, y as u8, 40, 255]));
+        assert!(!is_browser_app_icon_image(&real_cover.into(), "chrome"));
+
+        // Circular artwork touching all four edges (transparent corners only) -> kept.
+        let edge_touching = image::RgbaImage::from_fn(128, 128, |x, y| {
+            let dx = x as f32 - 63.5;
+            let dy = y as f32 - 63.5;
+            if dx * dx + dy * dy <= 63.5 * 63.5 {
+                image::Rgba([200, 100, 50, 255])
+            } else {
+                image::Rgba([0, 0, 0, 0])
+            }
+        });
+        assert!(!is_browser_app_icon_image(&edge_touching.into(), "chrome"));
     }
 }

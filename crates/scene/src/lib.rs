@@ -6,12 +6,14 @@ pub mod files;
 pub mod flex;
 pub mod jsonc;
 pub mod library;
+pub mod live;
 pub mod macos;
 pub mod material;
 pub mod music;
 pub mod particle;
 pub mod project;
 pub mod scene;
+pub mod sound;
 pub mod steam;
 pub mod stream;
 pub mod wallpaper_cache;
@@ -32,6 +34,7 @@ pub use library::{
     is_inside_relative, is_single_wallpaper_project_dir, is_supported_media_wallpaper_file,
     parallel_map, scan_wallpaper_library,
 };
+pub use live::{LIVE_CHANGES_FLAG, WallpaperSound, WorkerChange};
 
 pub use material::{
     EffectDefinition, EffectFboSpec, EffectPassBind, EffectPassSpec, MaterialDefinition,
@@ -56,6 +59,7 @@ pub use scene::{
     SceneGeneral, SceneObject, SceneObjectKind, UserPropertyBinding, parse_vec2_str,
     parse_vec3_str,
 };
+pub use sound::has_sound;
 pub use steam::{
     WALLPAPER_ENGINE_APP_ID, WallpaperEnginePaths, auto_detect_wallpaper_engine_paths,
     parse_steam_library_paths, resolve_we_assets_dir,

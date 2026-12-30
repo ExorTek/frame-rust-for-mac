@@ -444,6 +444,14 @@ impl UiSession {
         let _ = self.webview.evaluate_script(&script);
     }
 
+    fn push_sound(&self, found: &[(String, bool)]) {
+        let Ok(json) = serde_json::to_string(found) else {
+            return;
+        };
+        let script = format!("window.__frameReceiveSound && window.__frameReceiveSound({json});");
+        let _ = self.webview.evaluate_script(&script);
+    }
+
     fn push_external_page(&self, page: &ExternalSourcePageResult) {
         let Ok(json) = serde_json::to_string(page) else {
             return;
@@ -598,6 +606,8 @@ pub struct UiApp {
     trial: trying::TrialState,
     workshop_tx: Sender<WorkshopPageResult>,
     workshop_rx: Receiver<WorkshopPageResult>,
+    sound_tx: Sender<Vec<(String, bool)>>,
+    sound_rx: Receiver<Vec<(String, bool)>>,
     external_tx: Sender<ExternalSourcePageResult>,
     external_rx: Receiver<ExternalSourcePageResult>,
     external_dl_prog_tx: Sender<ExternalDownloadProgress>,
@@ -657,10 +667,15 @@ pub struct UiApp {
 
 #[cfg(windows)]
 fn language_from_windows_lang_id(lang_id: u16) -> &'static str {
+    if matches!(lang_id, 0x0404 | 0x0c04 | 0x1404 | 0x7c04) {
+        return "zh-TW";
+    }
     match lang_id & 0x03ff {
         0x0004 => "zh-CN",
         0x001f => "tr",
         0x000a => "es",
+        0x0016 => "pt-BR",
+        0x002a => "vi",
         0x0001 => "ar",
         0x0029 => "fa",
         0x000c => "fr",
@@ -686,8 +701,17 @@ fn language_from_locale(var: impl Fn(&str) -> Option<String>) -> &'static str {
         .filter(|v| !v.is_empty() && locale != "C" && locale != "POSIX")
         .unwrap_or(locale);
     for entry in preferred.split(':') {
+        let language = entry.to_ascii_lowercase().replace('_', "-");
+        if ["zh-tw", "zh-hk", "zh-mo", "zh-hant"]
+            .iter()
+            .any(|tag| language.starts_with(tag))
+        {
+            return "zh-TW";
+        }
         match entry.split(['_', '.', '@', '-']).next() {
             Some("zh") => return "zh-CN",
+            Some("pt") => return "pt-BR",
+            Some("vi") => return "vi",
             Some("tr") => return "tr",
             Some("fa") => return "fa",
             Some("fr") => return "fr",
@@ -794,6 +818,7 @@ impl UiApp {
         .ok();
         let ipc_inbox = Arc::new(Mutex::new(Vec::new()));
         let (workshop_tx, workshop_rx) = mpsc::channel();
+        let (sound_tx, sound_rx) = mpsc::channel();
         let (external_tx, external_rx) = mpsc::channel();
         let (external_dl_prog_tx, external_dl_prog_rx) = mpsc::channel();
         let (external_dl_tx, external_dl_rx) = mpsc::channel();
@@ -851,6 +876,8 @@ impl UiApp {
             trial: Default::default(),
             workshop_tx,
             workshop_rx,
+            sound_tx,
+            sound_rx,
             external_tx,
             external_rx,
             external_dl_prog_tx,
@@ -1127,6 +1154,11 @@ impl UiApp {
                 }
                 if let Some(ref session) = self.session {
                     session.push_workshop_page(&page_res);
+                }
+            }
+            while let Ok(found) = self.sound_rx.try_recv() {
+                if let Some(ref session) = self.session {
+                    session.push_sound(&found);
                 }
             }
             while let Ok(ext_res) = self.external_rx.try_recv() {
@@ -2186,7 +2218,7 @@ impl UiApp {
             TrayCommand::ToggleMute => {
                 self.settings.muted = !self.settings.muted;
                 self.save_settings();
-                let _ = self.supervisor.reload(&self.settings);
+                let _ = self.supervisor.update_sound(&self.settings);
                 self.sync_tray_tooltip();
                 self.push_state_to_ui(Some(UiToast {
                     kind: "info".into(),
@@ -2251,8 +2283,11 @@ impl UiApp {
             UiRequest::SetLanguage { language } => {
                 self.settings.language = match language.as_str() {
                     "zh-CN" => "zh-CN",
+                    "zh-TW" => "zh-TW",
                     "tr" => "tr",
                     "es" => "es",
+                    "pt-BR" => "pt-BR",
+                    "vi" => "vi",
                     "ar" => "ar",
                     "fa" => "fa",
                     "fr" => "fr",
@@ -2429,7 +2464,7 @@ impl UiApp {
                     && self
                         .supervisor
                         .has_active_path(&normalize_wallpaper_key(&wp_path))
-                    && let Err(e) = self.supervisor.reload(&self.settings)
+                    && let Err(e) = self.supervisor.update_sound(&self.settings)
                 {
                     reload_err = Some(e);
                 }
@@ -2937,6 +2972,28 @@ impl UiApp {
                     ),
                 }));
             }
+            UiRequest::HideWePresets { hide } => {
+                self.settings.hide_we_presets = hide;
+                self.save_settings();
+                self.rescan_library();
+                self.push_state_to_ui(None);
+            }
+            UiRequest::FindSound { paths } => {
+                let tx = self.sound_tx.clone();
+                std::thread::spawn(move || {
+                    // In parts, so that a large library on a slow disk fills in step by step.
+                    for part in paths.chunks(64) {
+                        let found = frame_scene::parallel_map(part, |path| {
+                            (path.clone(), frame_scene::has_sound(path.as_ref()))
+                        });
+                        if tx.send(found).is_err() {
+                            return;
+                        }
+                        #[cfg(target_os = "macos")]
+                        crate::window::wake_main_loop();
+                    }
+                });
+            }
             UiRequest::DeleteDownloadedWallpaper { path } => {
                 let wp_path = PathBuf::from(&path);
                 if !is_managed_deletable_path(&wp_path, &self.settings) {
@@ -3170,6 +3227,7 @@ impl UiApp {
                 extra_library_dirs,
                 auto,
             } => {
+                let before = self.settings.clone();
                 // An automatic save restarts the workers only when they would see a change.
                 let before_auto = auto.then(|| self.settings.clone());
                 let old_extra = self.settings.extra_library_dirs.clone();
@@ -3387,6 +3445,8 @@ impl UiApp {
                     .is_some_and(|old| !worker_settings_changed(old, &self.settings))
                 {
                     Ok(())
+                } else if self.settings.same_but_for_sound(&before) {
+                    self.supervisor.update_sound(&self.settings)
                 } else {
                     self.supervisor.reload(&self.settings)
                 };
@@ -5259,23 +5319,27 @@ mod tests {
         assert_eq!(of(&[("LANG", "ru_RU.UTF-8")]), "ru");
         assert_eq!(of(&[("LANG", "fr_FR.UTF-8")]), "fr");
         assert_eq!(of(&[("LANG", "fr_CH.UTF-8")]), "fr");
+        assert_eq!(of(&[("LANG", "pt_BR.UTF-8")]), "pt-BR");
         assert_eq!(
             of(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "de:zh_CN")]),
             "zh-CN"
         );
         assert_eq!(of(&[("LC_ALL", "C"), ("LANGUAGE", "tr")]), "en");
         assert_eq!(of(&[("LANG", "it_IT.UTF-8")]), "en");
+        assert_eq!(of(&[("LANG", "zh_TW.UTF-8")]), "zh-TW");
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_ui_language_detection_uses_supported_languages_and_falls_back_to_english() {
         assert_eq!(language_from_windows_lang_id(0x0804), "zh-CN"); // Chinese (PRC)
-        assert_eq!(language_from_windows_lang_id(0x0404), "zh-CN"); // Chinese (Taiwan)
+        assert_eq!(language_from_windows_lang_id(0x0404), "zh-TW"); // Chinese (Taiwan)
+        assert_eq!(language_from_windows_lang_id(0x0c04), "zh-TW"); // Chinese (Hong Kong)
         assert_eq!(language_from_windows_lang_id(0x041f), "tr"); // Turkish (Turkey)
         assert_eq!(language_from_windows_lang_id(0x0c0a), "es"); // Spanish (Spain)
         assert_eq!(language_from_windows_lang_id(0x240a), "es"); // Spanish (Colombia)
         assert_eq!(language_from_windows_lang_id(0x080a), "es"); // Spanish (Mexico)
+        assert_eq!(language_from_windows_lang_id(0x0416), "pt-BR"); // Portuguese (Brazil)
         assert_eq!(language_from_windows_lang_id(0x0429), "fa"); // Persian (Iran)
         assert_eq!(language_from_windows_lang_id(0x040c), "fr"); // French (France)
         assert_eq!(language_from_windows_lang_id(0x100c), "fr"); // French (Switzerland)

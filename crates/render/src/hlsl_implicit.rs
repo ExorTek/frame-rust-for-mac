@@ -1563,7 +1563,7 @@ fn builtin(name: &str, args: &[Expr]) -> Option<Expr> {
         | "dFdy" | "fwidth" => 1..=1,
         "atan" => 1..=2,
         "pow" | "mod" | "min" | "max" | "step" => 2..=2,
-        "clamp" | "mix" | "smoothstep" | "fma" => 3..=3,
+        "clamp" | "mix" | "smoothstep" | "_we_smoothfall" | "fma" => 3..=3,
         _ => 0..=0,
     };
     if arity.contains(&args.len()) && !args.is_empty() {

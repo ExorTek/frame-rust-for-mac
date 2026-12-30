@@ -1370,8 +1370,7 @@ impl ParticleLayer {
         });
         let def_flags = def.flags.unwrap_or(0);
         let perspective = (def_flags & 4) != 0;
-        // Perspective camera distance from the scene's `perspectiveoverridefov` (or `fov`, default 50°):
-        // `camera_z = ortho_h / (2 * tan(fov_y / 2))`.
+        // How far the camera of these particles is from the scene: `ortho_h / (2 * tan(fov / 2))`.
         let half_fov_rad = (perspective_fov_deg.clamp(10.0, 160.0) * 0.5).to_radians();
         let camera_z = (ortho_height.max(64.0) / (2.0 * half_fov_rad.tan())).max(120.0);
 
@@ -2207,7 +2206,11 @@ impl ParticleLayer {
 
         let ubo = ParticleUniforms {
             model: frame.model,
-            vp: frame.vp,
+            vp: if self.perspective && frame.vp[11] == 0.0 {
+                mat4_mul(frame.vp, perspective_onto_scene(frame, self.camera_z))
+            } else {
+                frame.vp
+            },
             tint: [
                 self.color[0] * self.brightness,
                 self.color[1] * self.brightness,
@@ -2333,8 +2336,7 @@ impl ParticleLayer {
                 // in local emitter space; scaling by `0.5` aligns fog, light shafts, leaves, fireflies,
                 // and raindrops with real WE proportions.
                 let half_size = p.size * 0.5 / self.object_scale.get();
-                let (dir_x, dir_y, mut width, mut height, is_trail_flag) = match self.renderer_kind
-                {
+                let (dir_x, dir_y, width, height, is_trail_flag) = match self.renderer_kind {
                     RendererKind::Sprite | RendererKind::Rope => {
                         let (s, c) = p.rot_z.sin_cos();
                         (s, c, half_size, half_size * self.tex_aspect, 0.0f32)
@@ -2392,26 +2394,7 @@ impl ParticleLayer {
                 };
 
                 let mut inst_alpha = p.alpha;
-                let (px, py, pz) = if self.perspective {
-                    // True perspective projection using `camera_z = ortho_h / (2 * tan(fov_y / 2))`.
-                    // Cull particles behind the camera near plane and apply a smooth near-plane fade
-                    // instead of clamping behind-camera Z onto a flat plane.
-                    let depth = self.camera_z - p.pos[2];
-                    let near_clip = (self.camera_z * 0.08).max(24.0);
-                    if depth <= near_clip {
-                        continue;
-                    }
-                    let near_fade_end = near_clip * 2.75;
-                    let near_fade = ((depth - near_clip) / (near_fade_end - near_clip).max(1.0))
-                        .clamp(0.0, 1.0);
-                    let persp = (self.camera_z / depth).clamp(0.25, 10.0);
-                    width *= persp;
-                    height *= persp;
-                    inst_alpha *= near_fade;
-                    (p.pos[0] * persp, p.pos[1] * persp, 0.0)
-                } else {
-                    (p.pos[0], p.pos[1], p.pos[2])
-                };
+                let [px, py, pz] = p.pos;
 
                 let uv_rect = if frame_count > 0 {
                     let idx = if self.random_frame {
@@ -3448,6 +3431,23 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
     [r + m, g + m, b + m]
 }
 
+/// Draws the particles of a flat scene as a camera `camera_z` in front of its middle sees them:
+/// what is nearer grows and moves away from the middle. Measured in Wallpaper Engine with dots at
+/// known places: the depth is that in the scene, with the place and the scale of the object.
+fn perspective_onto_scene(frame: &ParticleFrameContext, camera_z: f32) -> [f32; 16] {
+    let [x, y, _] = frame.eye_position;
+    // The depth buffer sees all of them where their object is.
+    let depth = frame.model[14];
+    let nearer = -1.0 / camera_z;
+    let mut to_scene = [0.0; 16];
+    to_scene[0] = 1.0;
+    to_scene[5] = 1.0;
+    to_scene[8..12].copy_from_slice(&[x * nearer, y * nearer, depth * nearer, nearer]);
+    to_scene[14] = depth;
+    to_scene[15] = 1.0;
+    to_scene
+}
+
 fn mat4_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
     let mut out = [0.0f32; 16];
     for col in 0..4 {
@@ -3554,6 +3554,43 @@ fn mat4_trs(origin: [f32; 3], angles: [f32; 3], scale: [f32; 3]) -> [f32; 16] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Dots measured in Wallpaper Engine on a scene of 3840 by 2160: where they are, how large
+    /// their object is, and how far from the middle of the screen they show.
+    #[test]
+    fn perspective_particles_show_where_wallpaper_engine_shows_them() {
+        let dots = [
+            (95.0, [960.0, 1080.0, 0.0], 1.0, 400.0, [-1610.2, 0.0]),
+            (95.0, [2880.0, 1080.0, 0.0], 2.0, 200.0, [1610.6, 0.0]),
+            (95.0, [1920.0, 1700.0, 300.0], 1.0, 0.0, [0.0, 889.4]),
+            (50.0, [960.0, 540.0, 0.0], 0.5, 900.0, [-1191.2, -669.2]),
+            (50.0, [1700.0, 1000.0, 0.0], 0.5, 1900.0, [-373.2, -135.2]),
+        ];
+        for (fov, origin, scale, z, shown) in dots {
+            let frame = ParticleFrameContext {
+                mvp: [0.0; 16],
+                model: mat4_trs(origin, [0.0; 3], [scale; 3]),
+                vp: [0.0; 16],
+                eye_position: [1920.0, 1080.0, 1.0],
+                view_right: [1.0, 0.0, 0.0],
+                view_up: [0.0, 1.0, 0.0],
+                view_forward: [0.0, 0.0, -1.0],
+                cursor_world: None,
+            };
+            let camera_z = 1080.0 / (fov * 0.5_f32).to_radians().tan();
+            let to_scene = mat4_mul(perspective_onto_scene(&frame, camera_z), frame.model);
+            let at = |row: usize| to_scene[8 + row] * z + to_scene[12 + row];
+            for axis in 0..2 {
+                let from_middle = at(axis) / at(3) - frame.eye_position[axis];
+                let wanted = shown[axis];
+                assert!(
+                    (from_middle - wanted).abs() < 3.0,
+                    "{fov} {origin:?}: {from_middle} instead of {wanted}"
+                );
+            }
+            assert!((at(2) / at(3) - origin[2]).abs() < 0.1);
+        }
+    }
 
     #[test]
     fn a_parsed_operator_answers_like_the_preset_entry() {

@@ -71,6 +71,8 @@ fn press(
             (RepeatAction::None, Some(MediaTransportCommand::PlayPause))
         }
         MusicControlButton::Repeat => (repeat.toggle(&media.latest(), Instant::now()), None),
+        // Hidden on macOS: the snapshot's `shuffle` stays `None`.
+        MusicControlButton::Shuffle => (RepeatAction::None, None),
     };
     send_repeat(action, media);
     music.set_repeat_enabled(repeat.is_enabled());

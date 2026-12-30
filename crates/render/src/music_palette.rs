@@ -65,6 +65,8 @@ pub enum MusicControlButton {
     Next,
     /// Toggle repeat current track / video.
     Repeat,
+    /// Toggle native playlist shuffle.
+    Shuffle,
 }
 
 /// Computed stage geometry in physical pixels for the current viewport size.
@@ -80,6 +82,14 @@ pub(crate) struct StageLayout {
 }
 
 impl StageLayout {
+    /// Make space on the left without moving the leading edge of a left-aligned row.
+    pub(crate) fn with_shuffle(mut self, available: bool) -> Self {
+        if available {
+            self.controls[0] += self.controls[3] * if self.centered_text { 0.5 } else { 1.0 };
+        }
+        self
+    }
+
     /// Returns the hovered/clicked transport control button for physical pixel `(px, py)`.
     pub(crate) fn hit_test_control(
         &self,
@@ -104,6 +114,8 @@ impl StageLayout {
             Some(MusicControlButton::Next)
         } else if dist2(cx + gap * 2.0, cy) <= r_side * r_side {
             Some(MusicControlButton::Repeat)
+        } else if dist2(cx - gap * 2.0, cy) <= r_side * r_side {
+            Some(MusicControlButton::Shuffle)
         } else {
             None
         }
@@ -576,6 +588,13 @@ mod tests {
             layout.hit_test_control(cx + gap * 2.0, cy, true),
             Some(MusicControlButton::Repeat)
         );
+        let expanded = layout.with_shuffle(true);
+        let left = expanded.controls[0] - gap * 2.0;
+        assert_eq!(
+            expanded.hit_test_control(left, cy, true),
+            Some(MusicControlButton::Shuffle)
+        );
+        assert_eq!(expanded.hit_test_control(left, cy, false), None);
         assert_eq!(layout.hit_test_control(10.0, 10.0, true), None);
         assert_eq!(layout.hit_test_control(cx, cy, false), None);
     }

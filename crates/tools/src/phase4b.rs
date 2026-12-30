@@ -933,7 +933,8 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
         .then(WasapiLoopbackCapture::start);
     let mut smtc_monitor = bundle.renderer.uses_media().then(start_media_monitor);
     let mut media_rev = 0u64;
-    let master_vol = (volume_pct as f32 / 100.0).clamp(0.0, 1.0);
+    let mut master_vol = (volume_pct as f32 / 100.0).clamp(0.0, 1.0);
+    let live_sound = crate::live_sound::LiveSound::start(args);
     // Added music plays instead of the scene's own sounds, at the wallpaper's volume.
     let own_music = crate::own_music::music_layer(args).map(|mut layer| {
         layer.volume = 1.0;
@@ -1026,6 +1027,10 @@ pub(crate) fn cmd_run_scene(args: &[String]) -> Result<(), String> {
                 break 'run_loop;
             }
 
+            if let Some(sound) = live_sound.take() {
+                muted = sound.muted;
+                master_vol = sound.factor();
+            }
             if let Some(ref mut t) = tray {
                 for cmd in t.poll_commands() {
                     match cmd {
