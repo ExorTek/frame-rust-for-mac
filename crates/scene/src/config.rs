@@ -849,7 +849,7 @@ impl Default for AppSettings {
             parallax_off: false,
             sound_reaction_off: false,
             start_with_windows: false,
-            sync_windows_wallpaper: cfg!(not(target_os = "macos")),
+            sync_windows_wallpaper: false,
             sync_windows_lockscreen: false,
             check_for_updates: true,
             include_prereleases: false,
@@ -893,32 +893,9 @@ impl AppSettings {
         self.wallpaper_cache && self.pause_free_memory
     }
 
-    /// Returns the default per-user configuration path.
-    #[must_use]
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    pub fn default_path() -> PathBuf {
-        if let Ok(appdata) = std::env::var("APPDATA")
-            && !appdata.trim().is_empty()
-        {
-            return PathBuf::from(appdata)
-                .join("frame-rust")
-                .join("settings.json");
-        }
-        PathBuf::from("frame-rust-settings.json")
-    }
-
-    #[cfg(target_os = "macos")]
     #[must_use]
     pub fn default_path() -> PathBuf {
         crate::macos::paths::app_support()
-            .map(|p| p.join("frame-rust/settings.json"))
-            .unwrap_or_else(|| PathBuf::from("frame-rust-settings.json"))
-    }
-
-    #[cfg(target_os = "linux")]
-    #[must_use]
-    pub fn default_path() -> PathBuf {
-        crate::linux_paths::config_home()
             .map(|p| p.join("frame-rust/settings.json"))
             .unwrap_or_else(|| PathBuf::from("frame-rust-settings.json"))
     }
@@ -1518,67 +1495,20 @@ fn unused_backup_path(path: &Path) -> PathBuf {
 }
 
 /// On macOS a rule names a bundle ID (`com.apple.safari`), matched ignoring case.
-#[cfg(target_os = "macos")]
 fn normalize_exe_name(raw: &str) -> String {
     raw.trim().to_ascii_lowercase()
 }
 
-#[cfg(not(target_os = "macos"))]
-fn normalize_exe_name(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let base = trimmed
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or(trimmed)
-        .trim()
-        .to_ascii_lowercase();
-    if base.is_empty() {
-        return String::new();
-    }
-    // Linux program names have no suffix. A `.exe` from an older rule or a Wine program is
-    // dropped; matching ignores it there.
-    #[cfg(target_os = "linux")]
-    return base.strip_suffix(".exe").unwrap_or(&base).to_string();
-    #[cfg(not(target_os = "linux"))]
-    if base.ends_with(".exe") {
-        base
-    } else {
-        format!("{base}.exe")
-    }
-}
-
 fn normalize_playlist_item(path: &str) -> String {
-    #[cfg(target_os = "linux")]
-    {
-        normalize_wallpaper_key(Path::new(path))
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        path.trim().replace('\\', "/").to_ascii_lowercase()
-    }
+    path.trim().replace('\\', "/").to_ascii_lowercase()
 }
 
 /// Normalizes a filesystem path into a lookup key, preserving native path casing on Linux.
 #[must_use]
 pub fn normalize_wallpaper_key(path: &Path) -> String {
     let raw = path.to_string_lossy();
-    #[cfg(target_os = "linux")]
-    {
-        let trimmed = raw.trim_end_matches('/');
-        if trimmed.is_empty() && raw.starts_with('/') {
-            "/".to_string()
-        } else {
-            trimmed.to_string()
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let trimmed = raw.trim().trim_end_matches(['\\', '/']).replace('\\', "/");
-        trimmed.to_ascii_lowercase()
-    }
+    let trimmed = raw.trim().trim_end_matches(['\\', '/']).replace('\\', "/");
+    trimmed.to_ascii_lowercase()
 }
 
 /// Trims named lists of wallpapers and drops unnamed ones and repeated entries.
@@ -1647,39 +1577,7 @@ mod tests {
         assert_eq!(loaded, cfg);
     }
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn preserves_linux_wallpaper_path_identity() {
-        let mut cfg = AppSettings::default();
-        let upper = Path::new("/Wallpapers/Cat");
-        let lower = Path::new("/Wallpapers/cat");
-        cfg.set_audio_override_for_path(upper, true, Some(25));
-        cfg.set_audio_override_for_path(lower, false, Some(75));
-        assert_eq!(cfg.effective_audio_for_path(upper), (25, true));
-        assert_eq!(cfg.effective_audio_for_path(lower), (75, false));
-        assert_eq!(
-            normalize_wallpaper_key(Path::new("/Wallpapers/ A\\B /")),
-            "/Wallpapers/ A\\B "
-        );
-        assert_eq!(normalize_wallpaper_key(Path::new("/")), "/");
-        cfg.playlists.push(NamedPlaylist {
-            id: "test".into(),
-            name: "Test".into(),
-            items: vec![
-                "/Wallpapers/Cat".into(),
-                "/Wallpapers/cat".into(),
-                "/Wallpapers/Cat".into(),
-            ],
-        });
-        cfg.sanitize();
-        assert_eq!(
-            cfg.playlists[0].items,
-            vec!["/Wallpapers/Cat", "/Wallpapers/cat"]
-        );
-    }
-
     /// Another process never finds the settings missing while they are being replaced.
-    #[cfg(unix)]
     #[test]
     fn saving_never_leaves_a_moment_without_a_settings_file() {
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -1786,13 +1684,11 @@ mod tests {
         assert!(cfg.wallpaper_audio.is_empty());
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn macos_desktop_picture_sync_defaults_off() {
         assert!(!AppSettings::default().sync_windows_wallpaper);
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn macos_app_rules_keep_bundle_ids_without_an_exe_suffix() {
         let rule = |id: &str, action| AppRule {
@@ -1851,31 +1747,11 @@ mod tests {
         cfg.sanitize();
 
         assert_eq!(cfg.display_mode, "span");
-        #[cfg(not(target_os = "macos"))]
-        {
-            assert_eq!(cfg.app_rules.len(), 2);
-            #[cfg(not(target_os = "linux"))]
-            assert_eq!(cfg.app_rules[0].exe_name, "chrome.exe");
-            #[cfg(target_os = "linux")]
-            assert_eq!(cfg.app_rules[0].exe_name, "chrome");
-            assert_eq!(cfg.app_rules[0].action, AppRuleAction::KeepRunning);
-            #[cfg(not(target_os = "linux"))]
-            assert_eq!(cfg.app_rules[1].exe_name, "vlc.exe");
-            #[cfg(target_os = "linux")]
-            assert_eq!(cfg.app_rules[1].exe_name, "vlc");
-            assert_eq!(cfg.app_rules[1].action, AppRuleAction::Mute);
-        }
 
         let disp = cfg.display_override_for_path(wp);
         assert_eq!(disp.alignment, "contain");
         assert!((disp.playback_speed - 2.0).abs() < 1e-5);
-        #[cfg(not(target_os = "linux"))]
         assert_eq!(cfg.playlists[0].items, vec!["c:/wp/a", "c:/wp/b"]);
-        #[cfg(target_os = "linux")]
-        assert_eq!(
-            cfg.playlists[0].items,
-            vec![r"C:\WP\A", "c:/wp/a", "c:/wp/b"]
-        );
         assert!(cfg.active_playlist_id.is_none());
 
         cfg.set_display_override_for_path(wp, "cover", 1.0);
@@ -2009,7 +1885,6 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    #[cfg(unix)]
     #[test]
     fn unreadable_settings_are_not_replaced() {
         use std::os::unix::fs::PermissionsExt;
@@ -2220,7 +2095,7 @@ mod tests {
         });
         assert!(cfg.hide_wallpaper(Path::new(r"C:\Wallpapers\Extra.mp4")));
         // Linux paths keep their case and backslashes.
-        let same = if cfg!(target_os = "linux") {
+        let same = if false {
             r"C:\Wallpapers\Extra.mp4/"
         } else {
             "c:/wallpapers/extra.mp4"

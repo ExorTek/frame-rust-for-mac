@@ -16,14 +16,6 @@ pub const MAX_PACKAGE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub(crate) fn open_file(path: &Path) -> Result<(File, u64)> {
     let mut options = OpenOptions::new();
     options.read(true);
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        /// `O_NONBLOCK`, so that a pipe without a writer cannot hold the thread in `open`.
-        const O_NONBLOCK: i32 = 0o4000;
-        options.custom_flags(O_NONBLOCK);
-    }
-    #[cfg(target_os = "macos")]
     {
         use std::os::unix::fs::OpenOptionsExt;
         /// `O_NONBLOCK` on macOS (`<sys/fcntl.h>`), as on Linux above.
@@ -76,52 +68,6 @@ mod tests {
         assert!(read_text_file(&path, 4).is_err());
         assert!(read_file(&dir, 4).is_err());
         assert!(read_file(&dir.join("none"), 4).is_err());
-        let _ = fs::remove_dir_all(dir);
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn special_and_growing_files_do_not_block_or_fill_the_memory() {
-        use std::io::Write;
-        use std::sync::atomic::{AtomicBool, Ordering};
-
-        for device in ["/dev/zero", "/dev/null"] {
-            assert!(read_file(Path::new(device), 1 << 20).is_err());
-        }
-        // Reports a length of 0 but has content.
-        assert!(
-            !read_file(Path::new("/proc/self/status"), 1 << 20)
-                .unwrap()
-                .is_empty()
-        );
-        assert!(read_file(Path::new("/proc/self/status"), 8).is_err());
-
-        let dir = std::env::temp_dir().join(format!("frame-scene-grow-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let pipe = dir.join("pipe");
-        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
-        assert!(made.is_ok_and(|s| s.success()));
-        assert!(read_file(&pipe, 1 << 20).is_err());
-
-        let path = dir.join("grows");
-        let mut file = fs::File::create(&path).unwrap();
-        let stop = AtomicBool::new(false);
-        std::thread::scope(|scope| {
-            scope.spawn(|| {
-                // At most 256 MiB, should the reader follow it to the end.
-                for _ in 0..4096 {
-                    if stop.load(Ordering::Relaxed) || file.write_all(&[7; 65_536]).is_err() {
-                        break;
-                    }
-                }
-            });
-            while fs::metadata(&path).unwrap().len() < 1 << 20 {
-                std::thread::yield_now();
-            }
-            let result = read_file(&path, 1 << 20);
-            stop.store(true, Ordering::Relaxed);
-            assert!(result.is_err());
-        });
         let _ = fs::remove_dir_all(dir);
     }
 }

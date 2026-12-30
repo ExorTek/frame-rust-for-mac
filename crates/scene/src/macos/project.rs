@@ -1,13 +1,10 @@
 //! Fork-owned `project.json` hardening (ADR 0009): size cap and symlink confinement.
 //! `project.rs` calls in through small hooks and re-exports the public items.
 
-#[cfg(target_os = "macos")]
 use std::fs;
-#[cfg(target_os = "macos")]
 use std::io::Read;
 use std::path::Path;
 
-#[cfg(target_os = "macos")]
 use crate::project::{ProjectError, Result};
 
 /// Largest `project.json` that is read. Real files are a few KB, up to a few hundred KB.
@@ -40,7 +37,6 @@ pub fn is_inside_dir(root: &Path, path: &Path) -> bool {
 ///
 /// The error of opening `path`, or `PermissionDenied` when the opened file is not the one inside
 /// `root`.
-#[cfg(target_os = "macos")]
 pub fn open_inside_dir(root: &Path, path: &Path) -> std::io::Result<fs::File> {
     let file = fs::File::open(path)?;
     check_opened(root, path, &file.metadata()?)?;
@@ -52,7 +48,6 @@ pub fn open_inside_dir(root: &Path, path: &Path) -> std::io::Result<fs::File> {
 /// # Errors
 ///
 /// See [`open_inside_dir`]; also any read error.
-#[cfg(target_os = "macos")]
 pub fn read_inside_dir(root: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     open_inside_dir(root, path)?.read_to_end(&mut bytes)?;
@@ -61,7 +56,6 @@ pub fn read_inside_dir(root: &Path, path: &Path) -> std::io::Result<Vec<u8>> {
 
 /// Whether `opened` is the file at `path` with every symlink resolved, and that file is inside
 /// `root`.
-#[cfg(target_os = "macos")]
 fn check_opened(root: &Path, path: &Path, opened: &fs::Metadata) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt;
     let expected = match root.canonicalize() {
@@ -91,7 +85,6 @@ fn check_opened(root: &Path, path: &Path, opened: &fs::Metadata) -> std::io::Res
 /// # Errors
 ///
 /// `TooLarge` over [`MAX_PROJECT_JSON_BYTES`], otherwise `Io`.
-#[cfg(target_os = "macos")]
 pub(crate) fn read_project_json(dir: &Path, path: &Path) -> Result<String> {
     // The file is checked after it is opened, so it cannot be swapped after the check.
     let read = open_inside_dir(dir, path).and_then(|file| {
@@ -128,7 +121,6 @@ pub(crate) fn read_project_json(dir: &Path, path: &Path) -> Result<String> {
 /// # Errors
 ///
 /// `InvalidEntryPath(file)` when `path` leaves `project_dir`.
-#[cfg(target_os = "macos")]
 pub(crate) fn check_entry(project_dir: &Path, path: &Path, file: &str) -> Result<()> {
     if path.exists() && !is_inside_dir(project_dir, path) {
         return Err(ProjectError::InvalidEntryPath(file.to_string()));
@@ -136,7 +128,7 @@ pub(crate) fn check_entry(project_dir: &Path, path: &Path, file: &str) -> Result
     Ok(())
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
@@ -177,7 +169,6 @@ mod tests {
         assert_eq!(loaded.unwrap().title, "Edge");
     }
 
-    #[cfg(unix)]
     #[test]
     fn symlinks_that_leave_the_wallpaper_folder_are_refused() {
         use std::os::unix::fs::symlink;
@@ -214,7 +205,6 @@ mod tests {
         assert!(loaded.is_err());
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn a_file_is_opened_only_inside_the_folder() {
         use std::os::unix::fs::symlink;
@@ -253,7 +243,6 @@ mod tests {
         assert!(same.is_ok());
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn a_root_that_cannot_be_resolved_refuses_only_symlinks() {
         use std::os::unix::fs::symlink;
