@@ -228,7 +228,7 @@
       [null, "", ["#set-global-hotkeys", ".hotkey-legend-card", "#shortcut-list"]],
     ]],
     ["library", "mac.settings.section.library", "Library", [
-      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#btn-we-import", "#hidden-wallpapers-card"]],
+      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#btn-we-import", "#set-hide-we-presets", "#hidden-wallpapers-card"]],
     ]],
     ["updates", "mac.settings.section.updates", "Updates & About", [
       ["settings.group.updates", "Updates & Diagnostics", ["#set-check-updates", "#set-include-prereleases", "#btn-open-logs", "@config"]],

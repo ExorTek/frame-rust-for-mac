@@ -11,12 +11,13 @@ use frame_video::{
     VideoScaleMode,
 };
 
+use crate::own_music::OwnMusic;
 use crate::parse_str_flag;
 
 use super::audio::{OtherAudioMute, OtherAudioSettings};
 use super::clone;
 use super::gpu::find;
-use super::play::PlayStops;
+use super::play::{LiveSound, PlayStops};
 use super::run::{POLL, Reveal, RunOptions, open_host, print_monitors, run_until_stopped};
 
 const VIDEO_USAGE: &str = "usage: frame-tools run-video <file> [--scale fill|fit|stretch|center] \
@@ -95,9 +96,12 @@ pub(super) fn run_video(
             options,
         );
     }
+    // The manager may change the volume while it plays; new players take the latest.
+    let mut config = config.clone();
+    let mut live = LiveSound::default();
     let mut players: HashMap<String, VideoPlayer> = HashMap::new();
     for window in host.windows() {
-        let player = start_player(&lib, window, path, config)?;
+        let player = start_player(&lib, window, path, &config)?;
         players.insert(window.monitor().device_name.clone(), player);
     }
     // Added music plays in place of the video's sound.
@@ -131,7 +135,7 @@ pub(super) fn run_video(
         fit_players(host, &players);
         for monitor in &events.topology_diff.added {
             if let Some(window) = find(host, &monitor.device_name) {
-                let player = start_player(&lib, window, path, config)?;
+                let player = start_player(&lib, window, path, &config)?;
                 players.insert(monitor.device_name.clone(), player);
                 stops.forget(&monitor.device_name);
             }
@@ -140,9 +144,14 @@ pub(super) fn run_video(
         if super::play::take_replay() {
             stops.replay(players.iter_mut().map(|(name, p)| (name.as_str(), p)));
         }
+        if let Some(volume) = live.poll() {
+            config.volume = f64::from(volume) * 100.0;
+            set_volume(players.values_mut(), music.as_mut(), volume);
+        }
         other.set_paused(events.all_monitors_paused());
-        // The sound rules (another app's sound, a covering window) or a Mute rule for the front app.
-        let silence = other.silenced(events.window_mute) || events.app_rule_mute;
+        // The sound rules (another app's sound, a covering window), a Mute rule for the front app
+        // or the manager's mute.
+        let silence = other.silenced(events.window_mute) || events.app_rule_mute || live.muted();
         if let Some(music) = music.as_mut() {
             music.update(events.all_monitors_paused(), silence);
         }
@@ -211,7 +220,9 @@ fn run_video_clone(
 ) -> Result<(), String> {
     // Declared after `host`, so it is dropped before the windows it draws into.
     let span = options.span;
-    let mut player = Some(start_clone_player(lib, &host, path, config, span)?);
+    let mut config = config.clone();
+    let mut live = LiveSound::default();
+    let mut player = Some(start_clone_player(lib, &host, path, &config, span)?);
     let mut music = options.start_music();
     let video_sound = unmute && music.is_none();
     let mut other = OtherAudioMute::new(other_audio, unmute);
@@ -230,7 +241,7 @@ fn run_video_clone(
         if !events.topology_diff.is_empty() {
             // Removed windows stay alive until the next poll, after the old player is gone.
             player = None;
-            player = Some(start_clone_player(lib, host, path, config, span)?);
+            player = Some(start_clone_player(lib, host, path, &config, span)?);
             silenced = None;
             stops.forget(SHARED_PLAYER);
         }
@@ -240,9 +251,13 @@ fn run_video_clone(
         }
         let ((width, height), _) = shared_video_picture(host, span);
         player.fit_to_display(width, height);
+        if let Some(volume) = live.poll() {
+            config.volume = f64::from(volume) * 100.0;
+            set_volume([&mut *player], music.as_mut(), volume);
+        }
         let paused = events.all_monitors_paused();
         other.set_paused(paused);
-        let silence = other.silenced(events.window_mute) || events.app_rule_mute;
+        let silence = other.silenced(events.window_mute) || events.app_rule_mute || live.muted();
         if let Some(music) = music.as_mut() {
             music.update(paused, silence);
         }
@@ -327,6 +342,22 @@ fn start_player(
 
 /// Shrinks videos far larger than their display (#126): upstream's `fit_players`. Called every
 /// poll; a player whose decoded picture does not suit the scaler loses it again.
+/// Plays the `players`, and the added `music`, at the manager's new volume (`0.0..=1.0`).
+fn set_volume<'a>(
+    players: impl IntoIterator<Item = &'a mut VideoPlayer>,
+    music: Option<&mut OwnMusic>,
+    volume: f32,
+) {
+    for player in players {
+        if let Err(err) = player.set_volume(f64::from(volume) * 100.0) {
+            eprintln!("Volume update warning: {err}");
+        }
+    }
+    if let Some(music) = music {
+        music.set_volume(volume);
+    }
+}
+
 fn fit_players(host: &DesktopHost, players: &HashMap<String, VideoPlayer>) {
     for window in host.windows() {
         let monitor = window.monitor();

@@ -14,6 +14,9 @@ mod mediaremote;
 #[path = "macos/notify.rs"]
 mod notify;
 #[cfg(target_os = "macos")]
+#[path = "macos/output.rs"]
+mod output;
+#[cfg(target_os = "macos")]
 #[path = "macos/process.rs"]
 mod process;
 #[cfg(target_os = "macos")]
@@ -27,7 +30,7 @@ mod subprocess;
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "wasapi_unsupported.rs")]
 pub mod wasapi;
 
-pub use cover::{CoverColors, MediaCover, without_player_frame};
+pub use cover::{CoverColors, MediaCover, is_browser_app_icon, without_player_frame};
 pub use fft::{AudioSpectrumSnapshot, BANDS_PER_CHANNEL, FFT_SIZE, SpectrumAnalyzer};
 #[cfg(target_os = "linux")]
 pub use linux::{OtherAudioMonitor, SmtcMediaMonitor, WasapiLoopbackCapture};

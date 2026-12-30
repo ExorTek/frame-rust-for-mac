@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use frame_desktop_host::MonitorInfo;
 use frame_scene::{
     AppRule, AppSettings, ComboOption, LibraryScanResult, MonitorPlaylistConfig,
-    MusicWallpaperConfig, NamedPlaylist, ProjectProperty, WallpaperLibraryEntry, WallpaperType,
-    is_inside_relative, normalize_wallpaper_key,
+    MusicWallpaperConfig, NamedPlaylist, ProjectProperty, WallpaperLibraryEntry, WallpaperSource,
+    WallpaperType, is_inside_relative, normalize_wallpaper_key,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -119,7 +119,7 @@ pub enum UiRequest {
     WidgetsOpenFolder,
     /// Persist and apply the selected UI language immediately.
     SetLanguage {
-        /// Language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
+        /// Language code (`"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
         language: String,
     },
     /// Re-scan Steam Workshop, WE default presets, and custom directories.
@@ -340,6 +340,16 @@ pub enum UiRequest {
     },
     /// Restore all user-hidden library wallpapers (#77).
     RestoreHiddenWallpapers,
+    /// Leave the wallpapers that come with Wallpaper Engine out of the library, or show them again.
+    HideWePresets {
+        /// Whether they are left out.
+        hide: bool,
+    },
+    /// Find out which wallpapers have sound of their own, for the library's filter.
+    FindSound {
+        /// Wallpaper folders and files.
+        paths: Vec<String>,
+    },
     /// Add the folders and screen playlists of Wallpaper Engine to the library (#224).
     ImportWallpaperEngine,
     /// Import one or more files or folders dropped onto the `frame-ui` window via Drag & Drop.
@@ -465,7 +475,7 @@ pub enum UiRequest {
         playlist_favorites_only: Option<bool>,
         /// Shuffle playlist rotation order.
         playlist_shuffle: Option<bool>,
-        /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
+        /// UI language code (`"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
         #[serde(default)]
         language: Option<String>,
         /// Optional manual WE `assets/` path override.
@@ -1071,7 +1081,7 @@ pub struct UiSettingsDto {
     pub platform: &'static str,
     #[cfg(target_os = "linux")]
     pub plasma: bool,
-    /// UI language code (`"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
+    /// UI language code (`"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
     pub quality_preset: String,
@@ -1136,6 +1146,8 @@ pub struct UiSettingsDto {
     pub shortcuts: Vec<frame_scene::Shortcut>,
     /// Whether "All" leaves out the wallpapers that are in a folder.
     pub hide_foldered_in_all: bool,
+    /// Leave the wallpapers that come with Wallpaper Engine out of the library.
+    pub hide_we_presets: bool,
     /// Active named playlist ID (if selected).
     pub active_playlist_id: Option<String>,
     /// Optional per-display playlist and interval overrides (#78).
@@ -1229,6 +1241,7 @@ impl From<&AppSettings> for UiSettingsDto {
             library_folders: s.library_folders.clone(),
             shortcuts: s.shortcuts.clone(),
             hide_foldered_in_all: s.hide_foldered_in_all,
+            hide_we_presets: s.hide_we_presets,
             active_playlist_id: s.active_playlist_id.clone(),
             monitor_playlists: s.monitor_playlists.clone(),
             oled_care: s.oled_care.clone(),
@@ -1282,7 +1295,8 @@ pub fn build_library_items(
 
     // Each item asks the file system a few things; a large library does that on a few threads.
     let built = frame_scene::parallel_map(&scan.entries, |entry| {
-        if settings.is_hidden(&entry.dir) {
+        let preset = entry.source == WallpaperSource::WeDefaultProject;
+        if settings.is_hidden(&entry.dir) || preset && settings.hide_we_presets {
             return None;
         }
         let norm_key = normalize_wallpaper_key(&entry.dir);
@@ -2141,6 +2155,29 @@ mod tests {
     }
 
     #[test]
+    fn the_wallpapers_that_come_with_wallpaper_engine_can_be_left_out() {
+        let entry = |name: &str, source| {
+            WallpaperLibraryEntry::from_media_file(Path::new(name), source).unwrap()
+        };
+        let scan = LibraryScanResult {
+            entries: vec![
+                entry("/we/preset.png", WallpaperSource::WeDefaultProject),
+                entry("/we/own.png", WallpaperSource::WeMyProject),
+                entry("/workshop/1.png", WallpaperSource::SteamWorkshop),
+            ],
+            ..LibraryScanResult::default()
+        };
+        let titles = |settings: &AppSettings| -> Vec<String> {
+            let (items, _) = build_library_items(&scan, settings);
+            items.into_iter().map(|item| item.title).collect()
+        };
+        let mut settings = AppSettings::default();
+        assert_eq!(titles(&settings), ["preset", "own", "1"]);
+        settings.hide_we_presets = true;
+        assert_eq!(titles(&settings), ["own", "1"]);
+    }
+
+    #[test]
     fn shows_built_in_property_keys_as_words() {
         let label = |text: &str| readable_label(text.to_string());
         assert_eq!(label("ui_browse_properties_scheme_color"), "Scheme color");
@@ -2184,6 +2221,13 @@ mod tests {
             serde_json::from_str(r#"{"cmd":"setDefaultMonitor","monitor_key":"\\\\.\\DISPLAY1"}"#)
                 .unwrap();
         assert!(matches!(req_mon, UiRequest::SetDefaultMonitor { .. }));
+
+        let hide: UiRequest =
+            serde_json::from_str(r#"{"cmd":"hideWePresets","hide":true}"#).unwrap();
+        assert!(matches!(hide, UiRequest::HideWePresets { hide: true }));
+        let sound: UiRequest =
+            serde_json::from_str(r#"{"cmd":"findSound","paths":["C:\\wp\\123"]}"#).unwrap();
+        assert!(matches!(sound, UiRequest::FindSound { paths } if paths == ["C:\\wp\\123"]));
 
         let arrange: UiRequest = serde_json::from_str(r#"{"cmd":"openDisplaySettings"}"#).unwrap();
         assert!(matches!(arrange, UiRequest::OpenDisplaySettings));

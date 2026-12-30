@@ -4250,12 +4250,7 @@ impl SceneRenderer {
                     .and_then(|d| dynamic_to_f32(d, &user_props))
                     .unwrap_or(1.0);
                 let seed = obj.id.unwrap_or(idx as u64 + 1);
-                let perspective_fov_deg = doc
-                    .general
-                    .perspectiveoverridefov
-                    .or(doc.general.fov)
-                    .unwrap_or(50.0)
-                    .clamp(10.0, 160.0);
+                let perspective_fov_deg = particle_fov_deg(&doc.general);
                 if let Some((pl, used_bc)) = ParticleLayer::load(
                     gpu,
                     assets,
@@ -6075,11 +6070,7 @@ impl SceneRenderer {
                 &user_props,
                 ortho_w,
                 ortho_h,
-                doc.general
-                    .perspectiveoverridefov
-                    .or(doc.general.fov)
-                    .unwrap_or(50.0)
-                    .clamp(10.0, 160.0),
+                particle_fov_deg(&doc.general),
                 scene_draw_format,
                 has_depth,
                 max_uncompressed_tex_dim,
@@ -11807,7 +11798,7 @@ fn build_layer_effect_passes(
                     gpu,
                     fw,
                     fh,
-                    OFFSCREEN_FORMAT,
+                    effect_buffer_format(fbo.format.as_deref()),
                     &format!("rt-persist-{}-{}", layer_name, fbo.name),
                 ))
             } else {
@@ -11820,6 +11811,8 @@ fn build_layer_effect_passes(
         let mut effect_failed_reason: Option<String> = None;
         let mut effect_wrote_ping_pong = false;
         let mut pending_copy: Option<(Arc<GpuTexture>, Arc<GpuTexture>)> = None;
+        // What the effect left in the target of a `swap` last time, for its source.
+        let mut swaps: Vec<(Arc<GpuTexture>, Arc<GpuTexture>)> = Vec::new();
         let effect_input = Arc::clone(&prev_rt);
         let pass_count = eff_def.passes.len();
 
@@ -11838,6 +11831,24 @@ fn build_layer_effect_passes(
                     if let (Some(s), Some(d)) = (src, dst) {
                         pending_copy = Some((s, d));
                     }
+                }
+                continue;
+            }
+
+            // `command: "swap"` hands the state of a simulation to the next frame.
+            if pass_spec
+                .command
+                .as_deref()
+                .is_some_and(|c| c.eq_ignore_ascii_case("swap"))
+            {
+                if let (Some(source), Some(target)) = (
+                    pass_spec.source.as_deref().and_then(|n| fbo_map.get(n)),
+                    pass_spec.target.as_deref().and_then(|n| fbo_map.get(n)),
+                ) && !Arc::ptr_eq(source, target)
+                    && source.format == target.format
+                    && source.texture_size == target.texture_size
+                {
+                    swaps.push((Arc::clone(target), Arc::clone(source)));
                 }
                 continue;
             }
@@ -12122,9 +12133,10 @@ fn build_layer_effect_passes(
                     effect_failed_reason = Some(format!("unknown FBO target `{target_name}`"));
                     break;
                 };
+                let format = fbo_rt.format;
                 (
                     PassTarget::Offscreen(fbo_rt),
-                    OFFSCREEN_FORMAT,
+                    format,
                     wgpu::BlendState::REPLACE,
                 )
             } else if is_last_effect && is_last_pass_of_effect && !final_to_offscreen {
@@ -12240,6 +12252,10 @@ fn build_layer_effect_passes(
             continue;
         }
 
+        if let Some(first) = effect_compiled_passes.first_mut() {
+            // A copy before the next frame does what the swap after this one would.
+            first.pre_copies.splice(0..0, swaps);
+        }
         if !effect_compiled_passes.is_empty() {
             stats.effects_loaded += 1;
             stats.effect_passes_compiled += effect_compiled_passes.len();
@@ -12390,6 +12406,26 @@ fn build_layer_effect_passes(
     }
 
     (all_passes, prev_rt, used_direct_input)
+}
+
+/// Angle of view of the camera for perspective particles in a flat scene. Scenes from before the
+/// setting existed get 95 degrees in Wallpaper Engine, whatever their `fov` is (measured).
+fn particle_fov_deg(general: &frame_scene::SceneGeneral) -> f32 {
+    general
+        .perspectiveoverridefov
+        .unwrap_or(95.0)
+        .clamp(10.0, 160.0)
+}
+
+/// The format of a buffer that an effect keeps between frames. Simulations need values below 0 and
+/// above 1 in theirs; every other buffer holds a picture.
+fn effect_buffer_format(name: Option<&str>) -> wgpu::TextureFormat {
+    match name.map(str::to_ascii_lowercase).as_deref() {
+        Some("r16f") => wgpu::TextureFormat::R16Float,
+        Some("rg1616f") => wgpu::TextureFormat::Rg16Float,
+        Some("rgba16161616f") => wgpu::TextureFormat::Rgba16Float,
+        _ => OFFSCREEN_FORMAT,
+    }
 }
 
 fn make_depth_stencil(
@@ -16451,6 +16487,112 @@ void main() { gl_FragColor = texSample2D(g_Texture0, v_TexCoord); }
         let child = (32 * 64 + 34) * 4;
         assert!(rgba[child] > 190, "child is not placed relative to parent");
         assert!(rgba[child + 1] < 5);
+    }
+
+    #[test]
+    fn a_simulation_keeps_values_below_zero_and_goes_on_from_the_last_frame() {
+        let gpu = headless_gpu();
+        let gray = build_synthetic_tex_v3(
+            0,
+            0,
+            4,
+            4,
+            4,
+            4,
+            -1,
+            false,
+            &[100, 100, 100, 255].repeat(16),
+        );
+        let scene = br#"{
+            "general": {
+                "orthogonalprojection": { "width": 64, "height": 64 },
+                "clearcolor": "0 0 0"
+            },
+            "objects": [{
+                "id": 1,
+                "image": "models/bg.json",
+                "origin": "32 32 0",
+                "size": "64 64",
+                "effects": [{ "file": "effects/sim/effect.json", "visible": true }]
+            }]
+        }"#;
+        // Every frame takes 0.25 away from what the frame before it left.
+        let effect = br#"{
+            "passes": [
+                {
+                    "material": "materials/effects/step.json",
+                    "target": "_rt_Two",
+                    "bind": [{ "name": "_rt_One", "index": 0 }]
+                },
+                {
+                    "material": "materials/effects/show.json",
+                    "bind": [{ "name": "_rt_Two", "index": 0 }]
+                },
+                { "command": "swap", "source": "_rt_One", "target": "_rt_Two" }
+            ],
+            "fbos": [
+                { "name": "_rt_One", "fit": 8, "format": "r16f", "unique": true },
+                { "name": "_rt_Two", "fit": 8, "format": "r16f", "unique": true }
+            ]
+        }"#;
+        let vert = br#"
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec2 v_TexCoord;
+void main() {
+    gl_Position = vec4(a_Position, 1.0);
+    v_TexCoord = a_TexCoord;
+}
+"#;
+        let step = br#"
+uniform sampler2D g_Texture0;
+uniform float g_Time;
+varying vec2 v_TexCoord;
+void main() {
+    gl_FragColor = vec4(texSample2D(g_Texture0, v_TexCoord).x - 0.25 + g_Time * 0.0, 0.0, 0.0, 1.0);
+}
+"#;
+        let show = br#"
+uniform sampler2D g_Texture0;
+varying vec2 v_TexCoord;
+void main() {
+    gl_FragColor = vec4(-texSample2D(g_Texture0, v_TexCoord).x, 0.0, 0.0, 1.0);
+}
+"#;
+        let package = build_synthetic_pkg(
+            "PKGV0002",
+            &[
+                ("scene.json", scene),
+                ("models/bg.json", br#"{"material":"materials/bg.json"}"#),
+                (
+                    "materials/bg.json",
+                    br#"{"passes":[{"shader":"fallback_test","textures":["bg"]}]}"#,
+                ),
+                ("materials/bg.tex", &gray),
+                ("effects/sim/effect.json", effect),
+                (
+                    "materials/effects/step.json",
+                    br#"{"passes":[{"shader":"effects/step"}]}"#,
+                ),
+                (
+                    "materials/effects/show.json",
+                    br#"{"passes":[{"shader":"effects/show"}]}"#,
+                ),
+                ("shaders/effects/step.vert", vert),
+                ("shaders/effects/step.frag", step),
+                ("shaders/effects/show.vert", vert),
+                ("shaders/effects/show.frag", show),
+            ],
+        );
+        let package = PkgArchive::from_bytes(package).unwrap();
+        let assets = SceneAssetSource::from_parts(Some(package), None, None);
+        let renderer = SceneRenderer::load_offscreen(&gpu, &assets).expect("load");
+        for (frame, expected) in [(1, 64), (2, 128), (3, 191)] {
+            let time = frame as f32 / 30.0;
+            let picture = renderer.render_to_rgba(&gpu, 64, 64, time, None).unwrap();
+            let red = picture[(32 * 64 + 32) * 4];
+            assert!(red.abs_diff(expected) <= 1, "frame {frame}: {red}");
+        }
     }
 
     #[test]

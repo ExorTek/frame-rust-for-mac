@@ -601,7 +601,7 @@ fn yes() -> bool {
 pub struct AppSettings {
     /// Schema version for forward migrations.
     pub version: u32,
-    /// UI language code (`"auto"` on first launch, then `"en"`, `"zh-CN"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
+    /// UI language code (`"auto"` on first launch, then `"en"`, `"zh-CN"`, `"zh-TW"`, `"tr"`, `"es"`, `"ar"`, `"fa"`, `"fr"`, or `"ru"`).
     pub language: String,
     /// Quality preset identifier (`"low"`, `"medium"`, `"high"`, `"ultra"`, or `"custom"`).
     pub quality_preset: String,
@@ -785,6 +785,9 @@ pub struct AppSettings {
     /// Leave wallpapers that are in a folder out of the "All" view, as Wallpaper Engine does.
     #[serde(default)]
     pub hide_foldered_in_all: bool,
+    /// Leave the wallpapers that come with Wallpaper Engine out of the library.
+    #[serde(default)]
+    pub hide_we_presets: bool,
     /// Currently selected named playlist ID used for rotation and Next Wallpaper (if any).
     #[serde(default)]
     pub active_playlist_id: Option<String>,
@@ -873,6 +876,7 @@ impl Default for AppSettings {
             youtube_proxy: String::new(),
             playlist_change_on_start: false,
             hide_foldered_in_all: false,
+            hide_we_presets: false,
             active_playlist_id: None,
             monitor_playlists: BTreeMap::new(),
             oled_care: OledCare::default(),
@@ -1174,6 +1178,17 @@ impl AppSettings {
         (eff_vol, eff_muted)
     }
 
+    /// Whether `other` differs in nothing but the master volume and mute.
+    #[must_use]
+    pub fn same_but_for_sound(&self, other: &Self) -> bool {
+        let other = Self {
+            master_volume: self.master_volume,
+            muted: self.muted,
+            ..other.clone()
+        };
+        *self == other
+    }
+
     /// Returns the saved per-wallpaper alignment & playback speed override (default `cover`, `1.0`).
     #[must_use]
     pub fn display_override_for_path(&self, wallpaper_path: &Path) -> WallpaperDisplayOverride {
@@ -1354,8 +1369,11 @@ impl AppSettings {
         self.language = match language.as_str() {
             "auto" => "auto".to_string(),
             "zh-cn" | "zh_cn" | "zh" | "zh-hans" => "zh-CN".to_string(),
+            "zh-tw" | "zh_tw" | "zh-hant" | "zh_hant" | "zh-hk" | "zh-mo" => "zh-TW".to_string(),
             "tr" | "tr-tr" | "tr_tr" => "tr".to_string(),
             value if value.split(['-', '_']).next() == Some("es") => "es".to_string(),
+            value if value.split(['-', '_']).next() == Some("pt") => "pt-BR".to_string(),
+            value if value.split(['-', '_']).next() == Some("vi") => "vi".to_string(),
             "ar" | "ar-sa" | "ar_sa" | "ar-eg" => "ar".to_string(),
             value if value.split(['-', '_']).next() == Some("fa") => "fa".to_string(),
             value if value.split(['-', '_']).next() == Some("fr") => "fr".to_string(),
@@ -1723,6 +1741,20 @@ mod tests {
     }
 
     #[test]
+    fn only_volume_and_mute_reach_a_running_wallpaper() {
+        let before = AppSettings::default();
+        let mut after = AppSettings {
+            master_volume: 10,
+            muted: true,
+            ..before.clone()
+        };
+        assert!(after.same_but_for_sound(&before));
+        // Workers read the other sound settings when they start.
+        after.mute_on_other_audio = !before.mute_on_other_audio;
+        assert!(!after.same_but_for_sound(&before));
+    }
+
+    #[test]
     fn per_wallpaper_audio_override_merges_with_global_settings() {
         let mut cfg = AppSettings {
             master_volume: 80,
@@ -1866,6 +1898,16 @@ mod tests {
         let roundtrip: AppSettings = serde_json::from_str(&cfg.to_pretty_json().unwrap()).unwrap();
         assert_eq!(roundtrip.language, "zh-CN");
 
+        let mut tw_cfg = AppSettings {
+            language: "zh-tw".to_string(),
+            ..AppSettings::default()
+        };
+        tw_cfg.sanitize();
+        assert_eq!(tw_cfg.language, "zh-TW");
+        let tw_roundtrip: AppSettings =
+            serde_json::from_str(&tw_cfg.to_pretty_json().unwrap()).unwrap();
+        assert_eq!(tw_roundtrip.language, "zh-TW");
+
         let mut tr_cfg = AppSettings {
             language: "tr-TR".to_string(),
             ..AppSettings::default()
@@ -1907,6 +1949,18 @@ mod tests {
             let roundtrip: AppSettings =
                 serde_json::from_str(&spanish.to_pretty_json().unwrap()).unwrap();
             assert_eq!(roundtrip.language, "es");
+        }
+
+        for language in ["pt", "pt-BR", "pt_BR", "pt-PT"] {
+            let mut portuguese = AppSettings {
+                language: language.to_string(),
+                ..AppSettings::default()
+            };
+            portuguese.sanitize();
+            assert_eq!(portuguese.language, "pt-BR");
+            let roundtrip: AppSettings =
+                serde_json::from_str(&portuguese.to_pretty_json().unwrap()).unwrap();
+            assert_eq!(roundtrip.language, "pt-BR");
         }
 
         for language in ["fa", "fa-IR", "fa_IR"] {

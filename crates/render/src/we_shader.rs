@@ -15,7 +15,7 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 use serde::{Deserialize, Serialize};
 
 /// Bump whenever `we_shader.rs` translation/reflection semantics change so stale disk entries invalidate.
-const SHADER_CACHE_VERSION: &str = "v4";
+const SHADER_CACHE_VERSION: &str = "v5";
 
 /// wgpu passes the module label to DXC as a source filename. Non-ASCII names
 /// can fail to compile, so escape them here and keep the original scene names.
@@ -379,6 +379,8 @@ where
         && std::fs::create_dir_all(parent).is_ok()
         && let Ok(json) = serde_json::to_vec(&translated)
     {
+        static OLD_ONES_GONE: std::sync::Once = std::sync::Once::new();
+        OLD_ONES_GONE.call_once(|| remove_older_cache_versions(parent));
         let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
         if std::fs::write(&tmp, &json).is_ok() {
             let _ = std::fs::rename(&tmp, path);
@@ -429,6 +431,28 @@ fn shader_cache_dir() -> Option<&'static PathBuf> {
         Some(base.join("frame-rust").join("shader-cache"))
     })
     .as_ref()
+}
+
+/// Deletes the translations of earlier versions, which nothing reads any more. Files of other
+/// names stay.
+fn remove_older_cache_versions(dir: &std::path::Path) {
+    let version = |name: &str| -> Option<u32> {
+        let (version, rest) = name.strip_prefix('v')?.split_once('_')?;
+        (rest.starts_with("vs_") || rest.starts_with("fs_"))
+            .then(|| version.parse().ok())
+            .flatten()
+    };
+    let current = SHADER_CACHE_VERSION[1..].parse().unwrap_or(0);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry
+            .file_name()
+            .to_str()
+            .and_then(version)
+            .is_some_and(|version| version < current)
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 fn shader_cache_file_path(
@@ -1184,6 +1208,29 @@ vec4 _we_smoothstep(vec4 e0, vec4 e1, vec4 x) {
 vec4 _we_smoothstep(float e0, float e1, vec4 x) {
     return vec4(_we_smoothstep(e0, e1, x.x), _we_smoothstep(e0, e1, x.y), _we_smoothstep(e0, e1, x.z), _we_smoothstep(e0, e1, x.w));
 }
+
+// `smoothstep` from an edge down to itself less a width, see `rewrite_falling_smoothsteps`.
+float _we_smoothfall(float e0, float e1, float x) {
+    return abs(e1 - e0) < 1e-6 ? (x < e0 ? 1.0 : 0.0) : _we_smoothstep(e0, e1, x);
+}
+vec2 _we_smoothfall(vec2 e0, vec2 e1, vec2 x) {
+    return vec2(_we_smoothfall(e0.x, e1.x, x.x), _we_smoothfall(e0.y, e1.y, x.y));
+}
+vec2 _we_smoothfall(float e0, float e1, vec2 x) {
+    return _we_smoothfall(vec2(e0), vec2(e1), x);
+}
+vec3 _we_smoothfall(vec3 e0, vec3 e1, vec3 x) {
+    return vec3(_we_smoothfall(e0.xy, e1.xy, x.xy), _we_smoothfall(e0.z, e1.z, x.z));
+}
+vec3 _we_smoothfall(float e0, float e1, vec3 x) {
+    return _we_smoothfall(vec3(e0), vec3(e1), x);
+}
+vec4 _we_smoothfall(vec4 e0, vec4 e1, vec4 x) {
+    return vec4(_we_smoothfall(e0.xy, e1.xy, x.xy), _we_smoothfall(e0.zw, e1.zw, x.zw));
+}
+vec4 _we_smoothfall(float e0, float e1, vec4 x) {
+    return _we_smoothfall(vec4(e0), vec4(e1), x);
+}
 #define smoothstep _we_smoothstep
 "#;
 
@@ -1647,6 +1694,7 @@ fn rewrite_to_glsl_450(
     if stage == WeShaderStage::Fragment {
         rewritten_body = rewrite_mutated_frag_varyings(&rewritten_body, &local_varying_types);
     }
+    rewritten_body = rewrite_falling_smoothsteps(&rewritten_body);
     if !unpacked_scalar_arrays.is_empty() {
         rewritten_body =
             inject_scalar_array_unpack_in_main(&rewritten_body, &unpacked_scalar_arrays);
@@ -1984,6 +2032,73 @@ fn rewrite_runtime_global_consts(src: &str, uniform_names: &HashSet<&str>) -> St
         }
     }
     out
+}
+
+/// Renames `smoothstep(a, a - width, x)` and `smoothstep(a, 0, x)` to `_we_smoothfall`.
+///
+/// Direct3D's compiler folds `(a - width) - a` to `-width` and `0 - a` to `-a`. With a width of 0
+/// that is minus zero, and dividing by it makes everything below the edge 1 and the rest 0: a
+/// fade without a width leaves the picture whole (#354). Computed as written it would be plus
+/// zero, and the picture would be gone.
+fn rewrite_falling_smoothsteps(src: &str) -> String {
+    const CALL: &str = "smoothstep";
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut copied = 0;
+    for (at, _) in src.match_indices(CALL) {
+        let rest = &src[at + CALL.len()..];
+        let starts_word = at == 0 || !is_ident_byte(bytes[at - 1]);
+        if starts_word
+            && let Some(args) = rest.trim_start().strip_prefix('(')
+            && let Some((edge, end)) = first_two_args(args)
+            && falls_from(edge, end)
+        {
+            out.push_str(&src[copied..at]);
+            out.push_str("_we_smoothfall");
+            copied = at + CALL.len();
+        }
+    }
+    out.push_str(&src[copied..]);
+    out
+}
+
+/// The first two arguments of a call, given what follows its opening parenthesis.
+fn first_two_args(args: &str) -> Option<(&str, &str)> {
+    let mut depth = 0i32;
+    let mut commas = args.char_indices().filter_map(|(at, c)| {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+        (c == ',' && depth == 0).then_some(at)
+    });
+    let first = commas.next()?;
+    let second = commas.next()?;
+    Some((args[..first].trim(), args[first + 1..second].trim()))
+}
+
+/// Whether `end` is written as `edge` less something, or as 0 where `edge` is not a number.
+fn falls_from(edge: &str, end: &str) -> bool {
+    let number = |text: &str| text.trim_end_matches(['f', 'F']).parse::<f32>().ok();
+    if number(end) == Some(0.0) {
+        return number(edge).is_none();
+    }
+    let mut depth = 0i32;
+    // The first operator outside of parentheses.
+    let operator = end.char_indices().skip(1).find(|&(_, c)| {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && matches!(c, '+' | '-' | '*' | '/' | '%' | '?')
+    });
+    let Some((at, '-')) = operator else {
+        return false;
+    };
+    let start = end[..at].trim();
+    start == edge || number(start).is_some_and(|value| number(edge) == Some(value))
 }
 
 /// Rewrites HLSL scalar ternary conditions (`float outside = ...; vec4 x = outside ? a : b;`)
@@ -3700,6 +3815,50 @@ void main() {
             "Mode 2 should wrap original main with mix(1.0, rgb, a):\n{}",
             fs_darken.wgsl
         );
+    }
+
+    #[test]
+    fn only_translations_of_earlier_versions_are_deleted() {
+        let dir = std::env::temp_dir().join(format!("frame-shader-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let current = format!("{SHADER_CACHE_VERSION}_vs_1.json");
+        let names = [
+            current.as_str(),
+            "notes.txt",
+            "v1_other.json",
+            "v1_vs_1.json",
+            "v2_fs_1.json",
+            "v999_fs_1.json",
+        ];
+        for name in names {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        remove_older_cache_versions(&dir);
+        let left = names.map(|name| dir.join(name).is_file());
+        assert_eq!(left, [true, true, true, false, false, true]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_a_smoothstep_down_from_its_own_edge_is_a_fall() {
+        let falls = |call: &str| rewrite_falling_smoothsteps(call).contains("_we_smoothfall(");
+        assert!(falls("smoothstep(1, 1 - u_Width, v.x)"));
+        assert!(falls("smoothstep(1.0, 1 - u_Width, v.x)"));
+        assert!(falls("smoothstep(size.x, size.x - max(a, b), length(d))"));
+        assert!(falls("smoothstep(feather, 0.0, d)"));
+        assert!(falls("smoothstep(0, w, smoothstep(1, 1 - w, x))"));
+        for call in [
+            "smoothstep(0, u_Width, x)",
+            "smoothstep(1.0, 0.0, x)",
+            "smoothstep(1, 0.5 - w, x)",
+            "smoothstep(a, a + w, x)",
+            "smoothstep(a, a * 2.0 - w, x)",
+            "smoothstep(a, ab - w, x)",
+            "smoothstep(b + w, b - w, x)",
+            "my_smoothstep(1, 1 - w, x)",
+        ] {
+            assert_eq!(rewrite_falling_smoothsteps(call), call);
+        }
     }
 
     #[test]

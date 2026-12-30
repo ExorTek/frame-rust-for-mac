@@ -404,6 +404,8 @@ impl SmtcMediaMonitor {
                 MediaTransportCommand::SeekToStart => {
                     pending.commands.push_back(Command::SeekToStart);
                 }
+                // The snapshot's `shuffle` stays `None` on macOS, so no button sends it.
+                MediaTransportCommand::ToggleShuffle => {}
             }
             self.wake.1.notify_all();
         }

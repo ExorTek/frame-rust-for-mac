@@ -741,8 +741,17 @@ impl MusicRenderer {
             self.last_thumbnail_rev = snap.thumbnail_rev;
             self.apply_thumbnail(gpu, snap.thumbnail_bytes.as_deref(), &snap.source_app_id);
         }
+        let was_playing = self.is_playing();
+        let entering_idle = self.media.has_track_info() && !snap.has_track_info();
         self.media = snap;
         self.media_synced_at = now;
+        if entering_idle {
+            self.play_ease = 0.0;
+            self.physics = VizPhysics::default();
+            self.spectrum = AudioSpectrumSnapshot::SILENT;
+        } else if was_playing && !self.is_playing() {
+            self.spectrum = AudioSpectrumSnapshot::SILENT;
+        }
         if meta_changed || pos_jumped || thumb_changed {
             self.needs_redraw = true;
         }
@@ -750,7 +759,7 @@ impl MusicRenderer {
 
     /// Updates the current stereo FFT audio spectrum snapshot.
     pub fn update_spectrum(&mut self, snap: AudioSpectrumSnapshot) {
-        if !self.config.visualizer_enabled {
+        if !self.config.visualizer_enabled || !self.is_playing() {
             return;
         }
         // Only a change between silence and sound asks for a frame at once. While sound goes
@@ -771,8 +780,12 @@ impl MusicRenderer {
         px: f32,
         py: f32,
     ) -> Option<MusicControlButton> {
-        let layout = compute_stage_layout(width.max(1), height.max(1), &self.config);
-        layout.hit_test_control(px, py, self.config.show_controls)
+        let layout = compute_stage_layout(width.max(1), height.max(1), &self.config)
+            .with_shuffle(self.media.shuffle.is_some());
+        let enabled = self.config.show_controls && !self.media.is_vlc_fallback();
+        layout
+            .hit_test_control(px, py, enabled)
+            .filter(|b| *b != MusicControlButton::Shuffle || self.media.shuffle.is_some())
     }
 
     /// Updates which desktop transport button is hovered (triggers redraw only on change).
@@ -796,20 +809,19 @@ impl MusicRenderer {
     #[must_use]
     pub fn needs_continuous_redraw(&self) -> bool {
         let trans_active = self.transition_started.elapsed().as_secs_f32() < BG_CROSSFADE_SEC + 0.1;
-        let play_target = if self.media.state == MediaPlaybackState::Playing {
-            1.0
-        } else {
-            0.0
-        };
-        let ease_moving = (self.play_ease - play_target).abs() > 0.008;
-        // The bars follow the sound only while the track plays; other programs' sound must not
-        // keep a paused or idle wallpaper drawing.
+        let has_track = self.media.has_track_info();
+        let is_playing = has_track && self.media.state == MediaPlaybackState::Playing;
+        let play_target = if is_playing { 1.0 } else { 0.0 };
+        let ease_moving = has_track && (self.play_ease - play_target).abs() > 0.008;
+        // The bars follow the sound only while an active track plays; other programs' sound must
+        // not keep a paused or idle wallpaper drawing.
         let viz_active = self.config.visualizer_enabled
-            && ((self.is_playing() && !self.spectrum.is_silent()) || self.physics.peak_max > 0.005);
+            && ((is_playing && !self.spectrum.is_silent())
+                || (has_track && self.physics.peak_max > 0.005));
         // Only breathe continuously when the visualizer is enabled; with visualizer OFF, drop to
         // 1 Hz (for progress bar) or 0 FPS (paused/no progress) for minimal background GPU load.
         let mesh_breathing = self.config.visualizer_enabled
-            && self.media.state == MediaPlaybackState::Playing
+            && is_playing
             && matches!(
                 self.config.backdrop,
                 MusicBackdropStyle::Blur | MusicBackdropStyle::Gradient
@@ -817,10 +829,16 @@ impl MusicRenderer {
         trans_active || ease_moving || viz_active || mesh_breathing
     }
 
-    /// Returns `true` when playback is actively running.
+    /// Returns `true` when an active media track is present (not `IDLE`).
+    #[must_use]
+    pub fn has_track_info(&self) -> bool {
+        self.media.has_track_info()
+    }
+
+    /// Returns `true` when an active track is present and playback is running.
     #[must_use]
     pub fn is_playing(&self) -> bool {
-        self.media.state == MediaPlaybackState::Playing
+        self.media.has_track_info() && self.media.state == MediaPlaybackState::Playing
     }
 
     /// Returns `true` when a metadata, artwork, hover, or spectrum change requires an immediate redraw.
@@ -838,6 +856,14 @@ impl MusicRenderer {
             .clamp(0.001, 0.1);
         self.last_step_at = now;
 
+        let has_track = self.media.has_track_info();
+        if !has_track {
+            // Keep the IDLE vinyl disc, halo, and visualizer completely static.
+            self.play_ease = 0.0;
+            self.physics = VizPhysics::default();
+            self.spectrum = AudioSpectrumSnapshot::SILENT;
+            return;
+        }
         let is_playing = self.media.state == MediaPlaybackState::Playing;
         let play_target = if is_playing { 1.0 } else { 0.0 };
         let ease_rate = 1.0 - (1.0 - 0.11_f32).powf((dt * 60.0).clamp(0.25, 2.5));
@@ -845,9 +871,11 @@ impl MusicRenderer {
         if (self.play_ease - play_target).abs() <= 0.004 {
             self.play_ease = play_target;
         }
-        // Integrate phase monotonically from dt so changing play_ease never reverses the disc.
-        self.disc_angle =
-            (self.disc_angle + 0.48 * self.play_ease * dt).rem_euclid(std::f32::consts::TAU);
+        // Only integrate vinyl angle while the placeholder disc can actually be visible.
+        if !self.has_art_curr || !self.has_art_prev {
+            self.disc_angle =
+                (self.disc_angle + 0.48 * self.play_ease * dt).rem_euclid(std::f32::consts::TAU);
+        }
 
         if self.config.visualizer_enabled {
             self.physics.step(&self.spectrum, is_playing, dt);
@@ -924,10 +952,11 @@ impl MusicRenderer {
         time_sec: f32,
         overlay: bool,
     ) {
-        let is_playing = self.media.state == MediaPlaybackState::Playing;
+        let is_playing = self.is_playing();
         let w = width.max(1);
         let h = height.max(1);
-        let layout = compute_stage_layout(w, h, &self.config);
+        let layout =
+            compute_stage_layout(w, h, &self.config).with_shuffle(self.media.shuffle.is_some());
         let pos_sec = self.extrapolated_position();
         let dur_sec = self.media.duration_sec.max(0.0);
         let progress_01 = if dur_sec > 0.01 {
@@ -982,14 +1011,19 @@ impl MusicRenderer {
             Some(MusicControlButton::PlayPause) => 1.0,
             Some(MusicControlButton::Next) => 2.0,
             Some(MusicControlButton::Repeat) => 3.0,
+            Some(MusicControlButton::Shuffle) => 4.0,
             None => -1.0,
         };
-        let controls_flag = if !self.config.show_controls {
-            0.0
-        } else if self.repeat_enabled {
-            2.0
+        // Bit 0 shows controls, bit 1 enables repeat, bits 2/3 mark shuffle support/state.
+        let controls_flag = if self.config.show_controls && !self.media.is_vlc_fallback() {
+            let shuffle = match self.media.shuffle {
+                None => 0,
+                Some(false) => 4,
+                Some(true) => 12,
+            };
+            (1 | (u8::from(self.repeat_enabled) << 1) | shuffle) as f32
         } else {
-            1.0
+            0.0
         };
 
         let mut custom = self.custom_params;
@@ -1130,7 +1164,7 @@ impl MusicRenderer {
 
     fn extrapolated_position(&self) -> f64 {
         let mut pos = self.media.position_sec.max(0.0);
-        if self.media.state == MediaPlaybackState::Playing {
+        if self.is_playing() {
             pos += self.media_synced_at.elapsed().as_secs_f64();
         }
         if self.media.duration_sec > 0.0 {
@@ -1394,7 +1428,7 @@ fn format_track_lines(snap: &MediaMetadataSnapshot) -> (String, String, String) 
     if !snap.has_track_info() {
         return (
             "Waiting for music…".to_string(),
-            "Play a track on Spotify or Apple Music".to_string(),
+            "Play music in any supported app".to_string(),
             "IDLE".to_string(),
         );
     }

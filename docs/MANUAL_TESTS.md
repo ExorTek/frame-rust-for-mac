@@ -1345,3 +1345,44 @@ unless a line says otherwise; with two displays where a line asks for them.
   and does not light up.
 - [ ] **Repeat after stop**: with Repeat on for Music, stop the wallpaper (choose another one):
   Music's repeat is "Off".
+
+## macOS upstream v3.8.0
+
+Sync of upstream v3.8.0 (`0ec4b24`, 37 commits) on branch `sync/upstream-v3.8.0`. Taken: volume
+and mute without a new worker, the library's "With Sound" filter, hiding Wallpaper Engine's own
+wallpapers, the update window staying hidden while it downloads (#338), Vietnamese, Brazilian
+Portuguese and Traditional Chinese (Taiwan), Music idle and spectrum fixes, scene fixes (#354 fade
+without a width, #358 fluid simulation and perspective particles), and the sound output closing
+while paused (ported to macOS). Left out: Flatpak, the SignPath workflow, Windows SMTC, VLC and
+the Shuffle button.
+
+### Checklist
+
+- [ ] **Volume without restart**: a video with sound plays; Settings > Pause & Audio: move the
+  volume and switch "Mute all" on and off. The video keeps its place (no black frame, no restart)
+  and the sound follows. The same from the menu bar Mute and from the Mute shortcut.
+- [ ] **Scene sound**: the same with a scene that has sound layers; the scene does not start over.
+- [ ] **Added music**: an image with added music (#118): its volume follows the wallpaper's volume
+  slider without a restart.
+- [ ] **Web**: a web wallpaper with sound mutes and unmutes without a restart. Its volume does not
+  change (WKWebView has no page volume).
+- [ ] **Started muted**: start with "Mute all" on, then switch it off: the wallpaper starts again
+  once and is heard.
+- [ ] **Sleep**: a scene with sound, paused by a full-screen app: after about 5 s
+  `pmset -g assertions` lists no `coreaudiod` `preventuseridlesleep` for Frame Rust; back on the
+  desktop the sound goes on where it stopped.
+- [ ] **With Sound filter**: Library > Filter Results > "With Sound" leaves the wallpapers with
+  sound and those with added music; the library opens as fast as before.
+- [ ] **Hide presets**: Settings > Library > "Hide the wallpapers that come with Wallpaper Engine"
+  takes them out of the library and the playlists; off brings them back; the wallpaper that plays
+  goes on.
+- [ ] **Update window**: on an older build, Download & open: the update window stays closed while
+  the disk image downloads; a failure opens it once.
+- [ ] **Languages**: Language > Tiếng Việt, Português (Brasil), 繁體中文（台灣）: the macOS screens
+  (settings sections, Steam, Music, updates, menu bar menu) and the widget right-click menu and
+  day names are in that language. With macOS set to Traditional Chinese (Taiwan or Hong Kong),
+  "Automatic" picks 繁體中文.
+- [ ] **Scenes**: a scene with a fade effect of width 0 shows its layer (#354); a fluid simulation
+  scene moves; snow or rain with perspective fills the screen (#358).
+- [ ] **Music**: with nothing playing, the Music wallpaper's disc and bars stand still; no Shuffle
+  button shows.

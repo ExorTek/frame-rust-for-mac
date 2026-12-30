@@ -91,9 +91,21 @@ pub(super) fn detect_system_language() -> &'static str {
 
 /// The UI language for a preferred language such as `ru-RU`, as upstream picks it on Linux.
 fn language_for(preferred: &str) -> &'static str {
+    let lower = preferred.to_ascii_lowercase();
+    // Traditional Chinese: `zh-Hant-TW`, `zh-TW`, `zh-HK`, `zh-MO`.
+    if ["zh-hant", "zh-tw", "zh-hk", "zh-mo"]
+        .iter()
+        .any(|tag| lower.starts_with(tag))
+    {
+        return "zh-TW";
+    }
     match preferred.split('-').next() {
         Some("zh") => "zh-CN",
         Some("tr") => "tr",
+        Some("es") => "es",
+        Some("ar") => "ar",
+        Some("pt") => "pt-BR",
+        Some("vi") => "vi",
         Some("fa") => "fa",
         Some("fr") => "fr",
         Some("ru") => "ru",
@@ -358,6 +370,13 @@ mod tests {
         assert_eq!(language_for("tr-TR"), "tr");
         assert_eq!(language_for("fa-IR"), "fa");
         assert_eq!(language_for("fr-CA"), "fr");
+        assert_eq!(language_for("es-MX"), "es");
+        assert_eq!(language_for("ar-SA"), "ar");
+        assert_eq!(language_for("pt-PT"), "pt-BR");
+        assert_eq!(language_for("vi-VN"), "vi");
+        assert_eq!(language_for("zh-Hant-TW"), "zh-TW");
+        assert_eq!(language_for("zh-HK"), "zh-TW");
+        assert_eq!(language_for("zh-Hans-HK"), "zh-CN");
         assert_eq!(language_for("de-DE"), "en");
         assert_eq!(language_for(""), "en");
     }

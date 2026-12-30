@@ -52,9 +52,15 @@ impl OwnMusic {
         if muted {
             return None;
         }
-        // Volume of the layer is the wallpaper's volume; master stays at full.
-        let layer = music_layer(flags)?;
-        Some(Self(SceneSoundPlayer::start(vec![layer], 1.0, true)))
+        let mut layer = music_layer(flags)?;
+        // The player holds the volume, so that it can change while the music plays.
+        let volume = std::mem::replace(&mut layer.volume, 1.0);
+        Some(Self(SceneSoundPlayer::start(vec![layer], volume, true)))
+    }
+
+    /// Plays on at another volume (`0.0..=1.0`).
+    pub(crate) fn set_volume(&mut self, volume: f32) {
+        self.0.set_master_volume(volume);
     }
 
     /// Call from the worker loop: silent while every display is paused or audio is muted.

@@ -2,6 +2,8 @@
 //! benchmarks, Phase 1 animated color runner, Phase 2 video runner, and future format tools).
 
 mod live2d;
+#[cfg(any(windows, target_os = "linux"))]
+mod live_sound;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -72,6 +74,21 @@ fn attach_video(
     };
     let bounds = win.monitor().bounds;
     VideoPlayer::attach_to_window(lib, win, bounds.width(), bounds.height(), config)
+}
+
+/// Lets the `players`, and those that `config` is for, play at another volume.
+#[cfg(any(windows, target_os = "linux"))]
+fn set_volume(
+    players: &mut HashMap<String, VideoPlayer>,
+    config: &mut VideoPlayerConfig,
+    sound: frame_scene::WallpaperSound,
+) {
+    config.volume = f64::from(sound.volume);
+    for (name, player) in players {
+        if let Err(err) = player.set_volume(config.volume) {
+            eprintln!("Volume update warning on {name}: {err}");
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -1069,7 +1086,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let speed = parse_str_flag(flag_args, "--speed")
         .and_then(|v| v.parse::<f64>().ok())
         .unwrap_or(1.0);
-    let muted = !has_flag(flag_args, "--unmute");
+    let mut muted = !has_flag(flag_args, "--unmute");
     let mpv_dll = parse_str_flag(flag_args, "--mpv-dll").map(Path::new);
     let d3d11_adapter = parse_str_flag(flag_args, "--adapter").map(str::to_string);
     let max_seconds = parse_opt_u64_flag(flag_args, "--seconds");
@@ -1157,6 +1174,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             ready_event.as_deref(),
             max_seconds,
             own_music::OwnMusic::start(flag_args, muted || synthetic),
+            live_sound::LiveSound::start(flag_args),
         );
     };
     let stop = install_ctrlc_flag()?;
@@ -1188,7 +1206,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     };
 
     // Every player starts muted; the loop unmutes the one that carries the sound.
-    let player_cfg = VideoPlayerConfig {
+    let mut player_cfg = VideoPlayerConfig {
         backend,
         scale_mode,
         scaling_quality,
@@ -1232,6 +1250,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             ),
             music,
             muted,
+            live_sound: live_sound::LiveSound::start(flag_args),
         };
         return pictures.run(&mut host, session);
     }
@@ -1367,6 +1386,7 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let mut trimmed_after_load = false;
     let mut audio_owner = audio_owner::AudioOwner::default();
     let mut own_music = own_music::OwnMusic::start(flag_args, muted || synthetic);
+    let live_sound = live_sound::LiveSound::start(flag_args);
     #[cfg(windows)]
     let mut stall_watches: HashMap<String, stall_watch::StallWatch> = HashMap::new();
     #[cfg(windows)]
@@ -1444,6 +1464,13 @@ fn cmd_run_video(args: &[String]) -> Result<(), String> {
             }
         }
 
+        if let Some(sound) = live_sound.take() {
+            muted = sound.muted;
+            set_volume(&mut players, &mut player_cfg, sound);
+            if let Some(music) = own_music.as_mut() {
+                music.set_volume(sound.factor());
+            }
+        }
         let eff_muted = muted || events.app_rule_mute || sound_rules.silenced(events.window_mute);
         #[cfg(target_os = "linux")]
         first_frame.poll(&players)?;
@@ -1669,7 +1696,7 @@ fn run_media_with_builtin_webview(
     media_path: &Path,
     project_title: Option<&str>,
     scale_mode: VideoScaleMode,
-    muted: bool,
+    mut muted: bool,
     volume: f64,
     speed: f64,
     css_filter: Option<String>,
@@ -1685,6 +1712,7 @@ fn run_media_with_builtin_webview(
     ready_event: Option<&str>,
     max_seconds: Option<u64>,
     mut own_music: Option<own_music::OwnMusic>,
+    live_sound: live_sound::LiveSound,
 ) -> Result<(), String> {
     let _ = enable_per_monitor_dpi_awareness();
     let stop = install_ctrlc_flag()?;
@@ -1705,7 +1733,7 @@ fn run_media_with_builtin_webview(
         VideoScaleMode::Stretch => "fill",
         VideoScaleMode::Center => "none",
     };
-    let vol_norm = (volume / 100.0).clamp(0.0, 1.0);
+    let mut vol_norm = (volume / 100.0).clamp(0.0, 1.0);
     let mut views: HashMap<String, frame_web::MediaWallpaperView> = HashMap::new();
     let mut audio_owner = audio_owner::AudioOwner::default();
     let audible = audio_owner
@@ -1776,6 +1804,16 @@ fn run_media_with_builtin_webview(
         let events = host.poll_events(check_pause).map_err(|e| e.to_string())?;
         if events.quit_requested {
             break;
+        }
+        if let Some(sound) = live_sound.take() {
+            muted = sound.muted;
+            vol_norm = f64::from(sound.factor());
+            for view in views.values() {
+                view.set_volume(vol_norm);
+            }
+            if let Some(music) = own_music.as_mut() {
+                music.set_volume(sound.factor());
+            }
         }
         if !events.topology_diff.is_empty() {
             for removed in &events.topology_diff.removed {

@@ -114,3 +114,7 @@ docs/assets/screenshot-ui.png
 docs/research/scene-roadmap.md
 docs/research/shader-translation-audit.md
 docs/research/we-content-types.md
+
+# Upstream v3.8.0: Flatpak build action and the SignPath (Windows signing) test workflow
+.github/actions/build-flatpak/**
+.github/workflows/signpath-test.yml

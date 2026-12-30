@@ -14,6 +14,8 @@ use frame_web::{
     WebWallpaperView,
 };
 
+use super::play::LiveSound;
+
 /// Line telling the manager that the audio recording permission looks missing.
 pub(crate) const SILENT_LINE: &str = "frame-audio-silent";
 
@@ -369,6 +371,7 @@ pub(crate) const fn plays_scene_sound(audible: bool, has_music: bool) -> bool {
 pub(crate) struct SceneSound {
     player: SceneSoundPlayer,
     other: OtherAudioMute,
+    live: LiveSound,
 }
 
 impl SceneSound {
@@ -401,6 +404,7 @@ impl SceneSound {
         Some(Self {
             player: SceneSoundPlayer::start(specs, master, true),
             other: OtherAudioMute::new(other, true),
+            live: LiveSound::default(),
         })
     }
 
@@ -412,7 +416,7 @@ impl SceneSound {
 
     /// Call once per loop: plays what the scripts asked for and tells them which layers play.
     /// Silent while `paused` (every display), the sound rules ask for it (`window_mute` from the
-    /// host) or `rule_mute` applies.
+    /// host), `rule_mute` applies or the manager muted it. Takes the manager's volume changes.
     pub(crate) fn update(
         &mut self,
         renderer: &SceneRenderer,
@@ -424,9 +428,13 @@ impl SceneSound {
         for (name, playing) in self.player.playing_changes() {
             renderer.set_sound_playing(&name, playing);
         }
+        if let Some(volume) = self.live.poll() {
+            self.player.set_master_volume(volume);
+        }
         self.other.set_paused(paused);
         let silenced = self.other.silenced(window_mute);
-        self.player.set_paused(paused || rule_mute || silenced);
+        self.player
+            .set_paused(paused || rule_mute || silenced || self.live.muted());
         self.player.tick();
     }
 

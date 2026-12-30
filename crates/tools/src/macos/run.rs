@@ -13,6 +13,7 @@ use crate::own_music::OwnMusic;
 use crate::{parse_opt_u64_flag, parse_str_flag};
 
 use super::audio::{OtherAudioMute, OtherAudioSettings};
+use super::play::LiveSound;
 
 /// Line printed on stdout once the first frame is up (the supervisor waits for it).
 const READY_LINE: &str = "frame-ready";
@@ -130,6 +131,7 @@ impl RunOptions {
 pub(super) struct AddedMusic {
     music: OwnMusic,
     other: OtherAudioMute,
+    live: LiveSound,
 }
 
 impl AddedMusic {
@@ -138,15 +140,21 @@ impl AddedMusic {
         Some(Self {
             music,
             other: OtherAudioMute::new(&options.other_audio, true),
+            live: LiveSound::default(),
         })
     }
 
-    /// Silent while every display is paused, the sound rules ask for it or a Mute rule applies.
+    /// Silent while every display is paused, the sound rules ask for it, a Mute rule applies or
+    /// the manager muted it. Takes the manager's volume changes.
     pub(super) fn update(&mut self, events: &HostFrameEvents) {
+        if let Some(volume) = self.live.poll() {
+            self.music.set_volume(volume);
+        }
         let paused = events.all_monitors_paused();
         self.other.set_paused(paused);
         let silenced = self.other.silenced(events.window_mute);
-        self.music.update(paused, silenced || events.app_rule_mute);
+        let muted = silenced || events.app_rule_mute || self.live.muted();
+        self.music.update(paused, muted);
     }
 }
 

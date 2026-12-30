@@ -8,7 +8,7 @@ struct MusicUniforms {
     flags_a: vec4<f32>,         // backdrop_mode, viz_enabled, viz_style, show_art
     flags_b: vec4<f32>,         // show_progress, progress_01, has_art_curr, has_art_prev
     flags_c: vec4<f32>,         // art_fade, motion_active, art_aspect_curr, art_aspect_prev
-    flags_d: vec4<f32>,         // play_ease, sub_bass, controls_mode (0=off, 1=on, 2=on+repeat), hovered_btn (-1,0,1,2,3)
+    flags_d: vec4<f32>,         // play_ease, sub_bass, control bits, hovered_btn (-1,0,1,2,3,4)
     color_base: vec4<f32>,      // rgb, avg_luminance
     color_mid: vec4<f32>,       // rgb, has_track
     color_accent: vec4<f32>,    // rgb, is_playing_raw
@@ -191,6 +191,16 @@ fn sd_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
     return length(pa - ba * h);
 }
 
+fn sd_shuffle_arrow(p: vec2<f32>) -> f32 {
+    let a = vec2<f32>(-0.86, 0.52);
+    let b = vec2<f32>(-0.45, 0.52);
+    let c = vec2<f32>(0.36, -0.52);
+    let d = vec2<f32>(0.85, -0.52);
+    let line = min(sd_segment(p, a, b), min(sd_segment(p, b, c), sd_segment(p, c, d)));
+    let head = sd_segment(vec2<f32>(p.x, abs(p.y - d.y)), vec2<f32>(d.x, 0.0), vec2<f32>(0.58, 0.27));
+    return min(line, head) - 0.095;
+}
+
 fn sd_repeat_half_arrow(p: vec2<f32>, s: f32) -> f32 {
     let w = s * 0.72;
     let h = s * 0.56;
@@ -252,7 +262,7 @@ fn draw_control_button(
     var out_col = vec3<f32>(0.0);
     var out_a = 0.0;
 
-    // Soft ambient glow ONLY on hover — identical across all 4 transport buttons.
+    // Soft ambient glow ONLY on hover — identical across all transport buttons.
     if (is_hovered > 0.5) {
         let glow = exp(-max(d - radius, 0.0) * 0.18) * 0.34;
         out_col = acc;
@@ -293,19 +303,25 @@ fn draw_control_button(
         let tri = sd_triangle(p, vec2<f32>(s * 0.42, 0.0), vec2<f32>(-s * 0.64, -s * 0.66), vec2<f32>(-s * 0.64, s * 0.66));
         let bar = sd_round_box(p - vec2<f32>(s * 0.62, 0.0), vec2<f32>(s * 0.14, s * 0.68), s * 0.06);
         g_dist = min(bar, tri);
+    } else if (kind == 4) {
+        let q = p / s;
+        g_dist = min(sd_shuffle_arrow(q), sd_shuffle_arrow(q * vec2<f32>(1.0, -1.0))) * s;
+        if (is_active > 0.5) {
+            g_dist = min(g_dist, length(p - vec2<f32>(0.0, s * 1.25)) - s * 0.14);
+        }
     } else {
         // Repeat: larger rounded opposing arrows; shows crisp "1" inside loop when active.
         g_dist = sd_repeat_glyph(p, s * 1.42, is_active > 0.5);
     }
 
     // Subtle crisp glyph-only halo when Repeat is active (no persistent circle fill/ring).
-    if (kind == 3 && is_active > 0.5 && d < radius - 1.0) {
+    if (kind >= 3 && is_active > 0.5 && d < radius - 1.0) {
         let g_glow = exp(-max(g_dist, 0.0) * 0.68) * 0.26;
         out_col = mix(out_col, vec3<f32>(1.0), g_glow);
         out_a = max(out_a, g_glow);
     }
 
-    let glyph_alpha = select(0.86, 1.0, kind == 3 && is_active > 0.5) + is_hovered * 0.14;
+    let glyph_alpha = select(0.86, 1.0, kind >= 3 && is_active > 0.5) + is_hovered * 0.14;
     let glyph_mask = smoothstep(0.95, -0.55, g_dist) * clamp(glyph_alpha, 0.0, 1.0);
     out_col = mix(out_col, vec3<f32>(1.0), glyph_mask);
     out_a = max(out_a, glyph_mask);
@@ -336,13 +352,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let play_ease = u.flags_d.x;
     let sub_bass = u.flags_d.y;
     let show_controls = u.flags_d.z > 0.5;
-    let repeat_on = u.flags_d.z > 1.5;
+    let control_bits = u32(u.flags_d.z);
+    let repeat_on = (control_bits & 2u) != 0u;
+    let show_shuffle = (control_bits & 4u) != 0u;
+    let shuffle_on = (control_bits & 8u) != 0u;
     let hovered_btn = u.flags_d.w;
 
     let overlay_mode = u.custom.y > 0.5;
     let base_c = u.color_base.rgb;
     let avg_lum = u.color_base.w;
     let mid_c = u.color_mid.rgb;
+    let has_track = u.color_mid.w > 0.5;
     let acc_c = u.color_accent.rgb;
     let hi_c = u.color_highlight.rgb;
     let is_playing_raw = u.color_accent.w;
@@ -479,6 +499,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let cy = u.ctrl_rect.y;
         let rad = u.ctrl_rect.z;
         let gap = u.ctrl_rect.w;
+        if (show_shuffle) {
+            let b_shuffle = draw_control_button(px, vec2<f32>(cx - gap * 2.0, cy), rad * 0.90, 4,
+                select(0.0, 1.0, abs(hovered_btn - 4.0) < 0.25), is_playing_raw,
+                select(0.0, 1.0, shuffle_on), acc_c);
+            stage = mix(stage, vec4<f32>(b_shuffle.rgb, 1.0), b_shuffle.a);
+        }
         let b_prev = draw_control_button(px, vec2<f32>(cx - gap, cy), rad * 0.90, 0, select(0.0, 1.0, abs(hovered_btn - 0.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_play = draw_control_button(px, vec2<f32>(cx, cy), rad * 1.12, 1, select(0.0, 1.0, abs(hovered_btn - 1.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_next = draw_control_button(px, vec2<f32>(cx + gap, cy), rad * 0.90, 2, select(0.0, 1.0, abs(hovered_btn - 2.0) < 0.25), is_playing_raw, 0.0, acc_c);
@@ -514,9 +540,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 let e_l = sample_arr(u.spectrum_l, mapped_t, 54.0);
                 let e_r = sample_arr(u.spectrum_r, mapped_t, 54.0);
                 let raw_e = select(e_l, e_r, t >= 0.5);
-                let breath = 0.025 + 0.015 * sin(time_sec * 1.4 + t * 5.0);
-                let amp = clamp(mix(breath, max(raw_e, 0.02), play_ease), 0.0, 1.0);
-                let peak_v = clamp(sample_arr(u.peaks, mapped_t, 54.0) * play_ease, 0.0, 1.08);
+                let breath = select(0.025, 0.025 + 0.015 * sin(time_sec * 1.4 + t * 5.0), has_track);
+                let amp = select(0.025, clamp(mix(breath, max(raw_e, 0.02), play_ease), 0.0, 1.0), has_track);
+                let peak_v = select(0.0, clamp(sample_arr(u.peaks, mapped_t, 54.0) * play_ease, 0.0, 1.08), has_track);
                 let bar_w = max(2.2, cell_w * 0.46);
                 let half_r = bar_w * 0.5;
 
@@ -576,14 +602,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 let s_r = clamp(sample_arr(u.spectrum_r, mapped_x, 54.0), 0.0, 1.25);
                 let s_m = 0.5 * (s_l + s_r);
 
-                let breath = 0.055 + 0.02 * sin(time_sec * 1.1 + rel.x * 6.0);
-                let a1 = mix(breath, max(s_l, 0.10), play_ease) * env;
-                let a2 = mix(breath * 0.85, max(s_r, 0.08), play_ease) * env;
-                let a3 = mix(breath * 0.65, max(s_m, 0.06), play_ease) * env;
+                let ribbon_t = select(0.0, time_sec, has_track);
+                let breath = select(0.045, 0.055 + 0.02 * sin(ribbon_t * 1.1 + rel.x * 6.0), has_track);
+                let a1 = select(breath, mix(breath, max(s_l, 0.10), play_ease), has_track) * env;
+                let a2 = select(breath * 0.85, mix(breath * 0.85, max(s_r, 0.08), play_ease), has_track) * env;
+                let a3 = select(breath * 0.65, mix(breath * 0.65, max(s_m, 0.06), play_ease), has_track) * env;
 
-                let phase1 = rel.x * 11.5 - time_sec * 2.2;
-                let phase2 = rel.x * 9.0 + time_sec * 1.75 + 1.2;
-                let phase3 = rel.x * 14.5 - time_sec * 2.75 + 2.4;
+                let phase1 = rel.x * 11.5 - ribbon_t * 2.2;
+                let phase2 = rel.x * 9.0 + ribbon_t * 1.75 + 1.2;
+                let phase3 = rel.x * 14.5 - ribbon_t * 2.75 + 2.4;
 
                 let h1 = a1 * vh * 0.58 * (0.58 + 0.42 * sin(phase1));
                 let h2 = a2 * vh * 0.52 * (0.58 + 0.42 * cos(phase2));

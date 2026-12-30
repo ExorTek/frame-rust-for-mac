@@ -475,6 +475,8 @@ pub(crate) fn cmd_run_live2d(args: &[String]) -> Result<(), String> {
     let mut stalls = PresentStalls::default();
     let mut rendered_frames: u64 = 0;
     let mut prev_lbutton_down = false;
+    // There is no volume to change here, but unread changes would fill the manager's pipe.
+    let _live_sound = crate::live_sound::LiveSound::start(args);
 
     while !stop_flag.load(Ordering::Acquire) {
         transition.tick();

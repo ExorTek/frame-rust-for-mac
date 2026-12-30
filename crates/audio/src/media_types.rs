@@ -13,6 +13,8 @@ pub enum MediaTransportCommand {
     Next,
     /// Toggle native auto-repeat track mode (`Track` when `true`, `None` when `false`).
     SetRepeat(bool),
+    /// Toggle shuffle on the selected player when supported.
+    ToggleShuffle,
     /// Seek the active track back to `0:00` (used for reliable looping in browsers).
     SeekToStart,
 }
@@ -140,6 +142,8 @@ pub struct MediaMetadataSnapshot {
     pub source_app_id: String,
     /// Current playback state (`0=Stopped`, `1=Playing`, `2=Paused`).
     pub state: MediaPlaybackState,
+    /// Native shuffle state, absent when the player cannot change it.
+    pub shuffle: Option<bool>,
     /// Current playback position in seconds (`wallpaperRegisterMediaTimelineListener`).
     pub position_sec: f64,
     /// Total track duration in seconds (`wallpaperRegisterMediaTimelineListener`).
@@ -161,6 +165,7 @@ impl PartialEq for MediaMetadataSnapshot {
             && self.album_artist == other.album_artist
             && self.source_app_id == other.source_app_id
             && self.state == other.state
+            && self.shuffle == other.shuffle
             && self.position_sec == other.position_sec
             && self.duration_sec == other.duration_sec
             && self.thumbnail_rev == other.thumbnail_rev
@@ -180,6 +185,7 @@ impl MediaMetadataSnapshot {
             || self.album_artist != other.album_artist
             || self.source_app_id != other.source_app_id
             || self.state != other.state
+            || self.shuffle != other.shuffle
             || self.thumbnail_rev != other.thumbnail_rev
     }
 
@@ -207,6 +213,12 @@ impl MediaMetadataSnapshot {
     #[must_use]
     pub fn has_track_info(&self) -> bool {
         !self.title.trim().is_empty() || !self.artist.trim().is_empty()
+    }
+
+    /// Caption-only VLC playback has no native transport target.
+    #[must_use]
+    pub fn is_vlc_fallback(&self) -> bool {
+        self.source_app_id == "vlc.exe:caption"
     }
 
     /// Returns a friendly display label inferred from `source_app_id` (e.g. `"Spotify"`).
@@ -303,6 +315,10 @@ mod tests {
             ..Default::default()
         };
         let mut after = before.clone();
+        after.shuffle = Some(false);
+        assert!(after.metadata_or_state_differs(&before));
+        assert!(after.has_same_track_key(&before));
+        after.shuffle = None;
         after.position_sec = 42.0;
         after.duration_sec = 121.0;
         assert!(!after.metadata_or_state_differs(&before));
