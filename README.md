@@ -72,6 +72,8 @@ Move them around on a picture of your desktop, change their colours and typeface
 
 A wallpaper should not cost you a game or an hour of battery. It pauses when a window covers it, when the screen is locked, on battery or in Low Power Mode, while other audio plays, or for the apps you pick, as you set it. Closing the window frees the whole interface; only the wallpaper and the menu bar item stay.
 
+Videos keep to the frame-rate setting, and a video with no Retina detail is not drawn at Retina size. A 1080p60 video capped at 30 fps uses about 40% less CPU and a quarter of the drawing memory. The menu bar item shows the real cost as a share of the whole Mac, as Activity Monitor does.
+
 Per wallpaper you set alignment, speed, flips, volume, its properties and your own music. Hide the desktop icons when idle, start at login, and use global hotkeys (`Control-Option-P` pause, `Control-Option-M` mute, `Control-Option-N` next).
 
 There is no account, no telemetry and nothing to pay for. The interface speaks English, Turkish, Spanish, Arabic, Persian, Russian and Simplified Chinese.
