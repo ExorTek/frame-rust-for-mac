@@ -37,10 +37,11 @@ unsafe impl Send for GlContext {}
 
 impl GlContext {
     /// Creates a context and binds it to `view`, which must outlive the returned value: the
-    /// context does not retain it. With `share`, textures are shared with that context.
+    /// context does not retain it. Without a view the context is offscreen (it renders into
+    /// framebuffer objects, `present.rs`). With `share`, textures are shared with that context.
     pub(super) fn new(
         mtm: MainThreadMarker,
-        view: &NSView,
+        view: Option<&NSView>,
         share: Option<&GlContext>,
     ) -> Result<Self> {
         let mut attributes = [
@@ -71,16 +72,31 @@ impl GlContext {
         // SAFETY: path of a system framework whose initializers are safe to run.
         let library = unsafe { Library::new(OPENGL_FRAMEWORK) }
             .map_err(|err| VideoError::Render(format!("cannot open OpenGL: {err}")))?;
+        let this = Self { context, library };
+        if let Some(view) = view {
+            this.attach_view(mtm, view);
+        }
+        Ok(this)
+    }
+
+    /// Binds the context to `view`, which must outlive the context.
+    pub(super) fn attach_view(&self, mtm: MainThreadMarker, view: &NSView) {
         // SAFETY: both selectors exist with these signatures on every supported macOS; `mtm`
         // proves this is the main thread. `setView:` is sent directly because its binding needs
         // the `objc2-open-gl` crate.
         unsafe {
             // Full resolution on Retina displays.
             let _: () = msg_send![view, setWantsBestResolutionOpenGLSurface: true];
-            let _: () = msg_send![&*context, setView: view];
+            let _: () = msg_send![&*self.context, setView: view];
         }
-        context.update(mtm);
-        Ok(Self { context, library })
+        self.context.update(mtm);
+    }
+
+    /// The context's `CGLContextObj`.
+    pub(super) fn cgl_context(&self) -> *mut c_void {
+        // SAFETY: `-[NSOpenGLContext CGLContextObj]` takes no arguments and returns the context's
+        // CGL object, valid for as long as the context.
+        unsafe { msg_send![&*self.context, CGLContextObj] }
     }
 
     pub(super) fn make_current(&self) {

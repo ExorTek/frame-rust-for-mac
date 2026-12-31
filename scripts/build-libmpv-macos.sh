@@ -81,6 +81,46 @@ fetch mpv https://github.com/mpv-player/mpv b0841e8c4d156b8403dc1876c4cbd9011eb5
 # MetalLayer subclasses CAMetalLayer and the check only reads isOpaque, so use the superclass.
 sed -i '' 's/layer as? MetalLayer/layer as? CAMetalLayer/' "$src/mpv/video/out/mac/view.swift"
 
+# FFmpeg copies every attachment of a decoded VideoToolbox picture (an IPC round trip into its
+# IOSurface) only to build a colour space from the matrix, primaries and transfer function it has
+# just set itself. Build that dictionary from those values instead (ADR 0017). The colour space
+# came out equal for BT.601, BT.709, gamma 2.2, PQ, HLG and untagged H.264 and HEVC clips.
+git -C "$src/ffmpeg" checkout -q -- .
+git -C "$src/ffmpeg" apply <<'PATCH'
+diff --git a/libavutil/hwcontext_videotoolbox.c b/libavutil/hwcontext_videotoolbox.c
+index 5add409..eaad489 100644
+--- a/libavutil/hwcontext_videotoolbox.c
++++ b/libavutil/hwcontext_videotoolbox.c
+@@ -634,8 +634,25 @@ static int vt_pixbuf_set_colorspace(void *log_ctx,
+ #if (TARGET_OS_OSX && __MAC_OS_X_VERSION_MAX_ALLOWED >= 100800) || \
+     (TARGET_OS_IOS && __IPHONE_OS_VERSION_MAX_ALLOWED >= 100000)
+     if (__builtin_available(macOS 10.8, iOS 10, *)) {
+-        CFDictionaryRef attachments =
+-            vt_cv_buffer_copy_attachments(pixbuf, kCVAttachmentMode_ShouldPropagate);
++        // frame-rust: build the dictionary from the values set above instead of copying every
++        // attachment of the buffer, an IPC round trip into its IOSurface per decoded picture.
++        CFMutableDictionaryRef attachments =
++            CFDictionaryCreateMutable(NULL, 4, &kCFTypeDictionaryKeyCallBacks,
++                                      &kCFTypeDictionaryValueCallBacks);
++
++        if (attachments) {
++            if (colormatrix)
++                CFDictionarySetValue(attachments, kCVImageBufferYCbCrMatrixKey, colormatrix);
++            if (colorpri)
++                CFDictionarySetValue(attachments, kCVImageBufferColorPrimariesKey, colorpri);
++            if (colortrc)
++                CFDictionarySetValue(attachments, kCVImageBufferTransferFunctionKey, colortrc);
++            if (gamma != 0) {
++                CFNumberRef gamma_level = CFNumberCreate(NULL, kCFNumberFloat32Type, &gamma);
++                CFDictionarySetValue(attachments, kCVImageBufferGammaLevelKey, gamma_level);
++                CFRelease(gamma_level);
++            }
++        }
+ 
+         if (attachments) {
+             colorspace =
+PATCH
+
 meson_static freetype -Dharfbuzz=disabled -Dpng=disabled -Dbzip2=disabled -Dbrotli=disabled \
     -Dzlib=system
 meson_static fribidi -Ddocs=false -Dtests=false -Dbin=false
