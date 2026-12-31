@@ -1420,3 +1420,41 @@ covers the release itself.
 - [ ] **Languages**: Tiếng Việt, Português (Brasil) and 繁體中文（台灣） show in the language list.
 - [ ] **Latest link**: `https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg`
   downloads the `v3.8.0` DMG.
+
+## macOS v3.9.0
+
+Fork release `3.9.0` on branch `chore/release-3.9.0`, based on upstream v3.9.0 (`3f93bfb`). New
+since 3.8.0: video drawn through IOSurfaces and `CALayer` contents (ADR 0017), the video
+switch delay fix, the upstream v3.9.0 sync (Lively wallpapers, scene script models and layers,
+pasting pictures from the clipboard, Steam favorites from a public profile, alignment for every
+picked wallpaper) and the missing translations. The detailed checks are in the sections above;
+this list covers the release itself.
+
+### Checklist
+
+- [ ] **Release assets**: the `v3.9.0` release holds `frame-rust-macos-universal.dmg`,
+  `frame-rust-v3.9.0-macos-arm64.dmg` (same SHA-256), `frame-rust-v3.9.0-macos-x86_64.dmg` and
+  `SHA256SUMS-macos.txt`; `shasum -a 256 --ignore-missing -c SHA256SUMS-macos.txt` passes and
+  `gh attestation verify frame-rust-macos-universal.dmg --repo ExorTek/frame-rust-for-mac` passes.
+  Its notes start with "What's Changed".
+- [ ] **Universal**: in the mounted DMG,
+  `lipo -archs "Frame Rust.app/Contents/MacOS/frame-rust"` prints `x86_64 arm64`, and the same for
+  `Contents/Helpers/frame-tools`, `Contents/Frameworks/libmpv.2.dylib` and
+  `Contents/Frameworks/libframe_mediaremote.dylib`; `codesign --verify --deep --strict` passes.
+- [ ] **Updater from v3.8.0**: the installed `v3.8.0` offers `v3.9.0`, its notes show the
+  "What's Changed" list, **Download & Open** opens the DMG and quits; after copying, Settings >
+  Updates & About shows `3.9.0`.
+- [ ] **Settings kept**: settings and recent wallpapers saved by `v3.8.0` load unchanged.
+- [ ] **Each type plays**: an image, a video, a scene, a web wallpaper, a Live2D model and the
+  Music wallpaper each start; a video switches to another without a delay.
+- [ ] **Lively**: a folder with `LivelyInfo.json` and `LivelyProperties.json` shows its settings in
+  the inspector, plays, and follows a changed setting.
+- [ ] **Paste**: with a picture in the clipboard, ⌘V in the library and Import > Paste Image
+  (⌘V) each add it.
+- [ ] **Steam favorites**: Settings > Library > Favorites from Steam with a public profile that has
+  Wallpaper Engine favorites marks the installed ones as favorites; an invalid link shows "There is
+  no Steam profile at this link".
+- [ ] **Menu bar**: Recent Wallpapers lists the earlier wallpapers without the one on screen and
+  opens one.
+- [ ] **Latest link**: `https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg`
+  downloads the `v3.9.0` DMG.

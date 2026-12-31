@@ -721,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "frame-audio"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "frame-mediaremote",
  "image",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "frame-desktop-host"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "block2",
  "objc2",
@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "frame-mediaremote"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "block2",
  "objc2",
@@ -761,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "frame-pkg"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "image",
  "lz4_flex",
@@ -769,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "frame-render"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "fontdue",
  "frame-audio",
@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "frame-scene"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -798,7 +798,7 @@ dependencies = [
 
 [[package]]
 name = "frame-script"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "frame-audio",
  "rquickjs",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "frame-tools"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "ctrlc",
  "frame-audio",
@@ -825,7 +825,7 @@ dependencies = [
 
 [[package]]
 name = "frame-ui"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "base64",
  "frame-desktop-host",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "frame-video"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "libloading 0.9.1",
  "objc2",
@@ -858,7 +858,7 @@ dependencies = [
 
 [[package]]
 name = "frame-web"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "frame-scene",
  "objc2-app-kit",
@@ -870,7 +870,7 @@ dependencies = [
 
 [[package]]
 name = "frame-widgets"
-version = "3.8.0"
+version = "3.9.0"
 dependencies = [
  "frame-audio",
  "frame-desktop-host",
@@ -3832,7 +3832,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "3.8.0"
+version = "3.9.0"
 
 [[package]]
 name = "yoke"
