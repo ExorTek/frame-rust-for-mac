@@ -341,8 +341,6 @@
   "music.previewTrackTitle": "Название трека",
   "music.reapply": "Перезагрузить обои",
   "music.showArtLabel": "Обложка альбома",
-  "music.fetchHdCoversLabel": "Загружать обложки в HD",
-  "music.fetchHdCoversHint": "Ищет обложки более высокого разрешения в Apple iTunes (название трека и исполнитель отправляются в Apple).",
   "music.showControlsHint": "«Назад», «Пауза» и «Далее» на рабочем столе.",
   "music.showControlsLabel": "Кнопки воспроизведения",
   "music.showInfoLabel": "Песня и исполнитель",

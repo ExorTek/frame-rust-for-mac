@@ -28,7 +28,6 @@ impl WallpaperSound {
 #[serde(rename_all = "camelCase")]
 pub enum WorkerChange {
     Sound(WallpaperSound),
-    Pause(bool),
 }
 
 impl WorkerChange {

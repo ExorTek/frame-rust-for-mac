@@ -1,4 +1,4 @@
-//! Live worker changes. One stdin reader handles both sound and manual pause.
+//! Volume and mute that the manager changes while the wallpaper runs.
 
 use std::io::BufRead;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -27,16 +27,13 @@ impl LiveSound {
     }
 }
 
-/// Forward sound to the player and pause to the host, even for workers without sound.
+/// Sends on the sound changes in `lines` until the manager is gone or the worker loop has ended.
 fn pass_on(lines: impl BufRead, sender: &Sender<WallpaperSound>) {
     for line in lines.split(b'\n').map_while(Result::ok) {
-        match WorkerChange::parse_line(&line) {
-            Some(WorkerChange::Sound(sound)) if sender.send(sound).is_err() => return,
-            #[cfg(target_os = "linux")]
-            Some(WorkerChange::Pause(paused)) => {
-                frame_desktop_host::DesktopHost::set_manual_pause(paused);
-            }
-            _ => {}
+        if let Some(WorkerChange::Sound(sound)) = WorkerChange::parse_line(&line)
+            && sender.send(sound).is_err()
+        {
+            return;
         }
     }
 }

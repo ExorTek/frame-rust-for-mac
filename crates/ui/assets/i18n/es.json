@@ -308,8 +308,6 @@
   "music.previewTrackTitle": "Título de la canción",
   "music.reapply": "Recargar fondo",
   "music.showArtLabel": "Carátula",
-  "music.fetchHdCoversLabel": "Buscar carátulas en HD",
-  "music.fetchHdCoversHint": "Busca carátulas de mayor resolución en Apple iTunes (envía el título y el artista de la canción a Apple).",
   "music.showControlsHint": "Anterior, pausa y siguiente en el escritorio.",
   "music.showControlsLabel": "Botones de reproducción",
   "music.showInfoLabel": "Canción y artista",

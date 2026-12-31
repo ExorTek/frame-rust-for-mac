@@ -13,8 +13,6 @@ pub enum MediaTransportCommand {
     Next,
     /// Toggle native auto-repeat track mode (`Track` when `true`, `None` when `false`).
     SetRepeat(bool),
-    /// Advance VLC's native playlist mode (off, all, one). Never sent for auto-reset.
-    CycleVlcRepeat,
     /// Toggle shuffle on the selected player when supported.
     ToggleShuffle,
     /// Seek the active track back to `0:00` (used for reliable looping in browsers).
@@ -217,7 +215,7 @@ impl MediaMetadataSnapshot {
         !self.title.trim().is_empty() || !self.artist.trim().is_empty()
     }
 
-    /// VLC playback identified through the Qt window instead of a native media session.
+    /// Caption-only VLC playback has no native transport target.
     #[must_use]
     pub fn is_vlc_fallback(&self) -> bool {
         self.source_app_id == "vlc.exe:caption"

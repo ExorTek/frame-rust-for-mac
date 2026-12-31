@@ -339,8 +339,6 @@
   "music.previewTrackTitle": "عنوان قطعه",
   "music.reapply": "بارگذاری مجدد تصویر زمینه",
   "music.showArtLabel": "کاور آلبوم",
-  "music.fetchHdCoversLabel": "دریافت کاور آلبوم باکیفیت",
-  "music.fetchHdCoversHint": "کاورهای با وضوح بالاتر را از Apple iTunes جست‌وجو می‌کند (عنوان و نام هنرمند آهنگ به Apple ارسال می‌شود).",
   "music.showControlsHint": "دکمه‌های قبلی، توقف موقت و بعدی روی دسکتاپ.",
   "music.showControlsLabel": "دکمه‌های پخش",
   "music.showInfoLabel": "نام آهنگ و هنرمند",

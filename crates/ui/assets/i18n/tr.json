@@ -865,8 +865,6 @@
   "music.backdropGradient": "Renk geçişi",
   "music.backdropMinimal": "Sade",
   "music.showArtLabel": "Albüm kapağı",
-  "music.fetchHdCoversLabel": "HD albüm kapaklarını getir",
-  "music.fetchHdCoversHint": "Apple iTunes'tan daha yüksek çözünürlüklü kapaklar arar (şarkının adı ve sanatçısı Apple'a gönderilir).",
   "music.showInfoLabel": "Şarkı ve sanatçı",
   "music.showProgressLabel": "İlerleme çubuğu",
   "music.showControlsLabel": "Oynatma düğmeleri",

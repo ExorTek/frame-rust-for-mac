@@ -529,10 +529,6 @@ pub struct MusicWallpaperConfig {
     /// Ignore web browser sessions (e.g. Brave / Chrome YouTube) when `source_filter == "all"`.
     #[serde(default)]
     pub exclude_browsers: bool,
-    /// Opt-in lookup for higher-resolution album covers via Apple iTunes Search API.
-    /// Sends the song's title and artist to Apple when enabled (default: `false`).
-    #[serde(default)]
-    pub fetch_hd_covers: bool,
     /// Render clickable Prev / Play-Pause / Next transport buttons on the desktop.
     #[serde(default = "default_true")]
     pub show_controls: bool,
@@ -554,7 +550,6 @@ impl Default for MusicWallpaperConfig {
             show_track_info: true,
             show_progress: true,
             exclude_browsers: false,
-            fetch_hd_covers: false,
             show_controls: true,
         }
     }
@@ -2047,7 +2042,6 @@ mod tests {
                 show_track_info: false,
                 show_progress: true,
                 exclude_browsers: true,
-                fetch_hd_covers: true,
                 show_controls: false,
             },
             ..AppSettings::default()
