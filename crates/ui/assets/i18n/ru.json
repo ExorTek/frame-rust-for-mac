@@ -678,6 +678,7 @@
   "settings.includePrereleasesDesc": "Также предлагать тестовые сборки, отмеченные как предварительные на GitHub",
   "toast.hotkeysFailed": "Не удалось зарегистрировать глобальные сочетания клавиш",
   "toast.audioSilent": "Системный звук не поступает на обои. Разрешите Frame Rust в разделе «Системные настройки > Конфиденциальность и безопасность > Запись экрана и системного аудио».",
+  "mac.header.pasteImage": "Вставить изображение (⌘V)",
   "mac.inspector.showInFinder": "Показать в Finder",
   "mac.inspector.playHint": "Ctrl+Option+R запускает воспроизведение снова (Ctrl+Option+Shift+R, если это сочетание занято другой программой).",
   "mac.music.subtitle": "Нативные энергоэффективные обои с реакцией на Music, Spotify или YouTube Music и локальной обложкой: без сети и WebView.",

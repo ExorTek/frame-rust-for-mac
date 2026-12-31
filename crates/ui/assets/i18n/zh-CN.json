@@ -930,6 +930,7 @@
   "settings.includePrereleasesDesc": "同时提供 GitHub 上标记为预发布的测试版本",
   "toast.hotkeysFailed": "无法注册全局快捷键",
   "toast.audioSilent": "壁纸收不到系统声音。请在“系统设置 > 隐私与安全性 > 录屏与系统录音”中允许 frame-rust。",
+  "mac.header.pasteImage": "粘贴图片 (⌘V)",
   "mac.inspector.showInFinder": "在访达中显示",
   "mac.inspector.playHint": "按 Ctrl+Option+R 重新播放（如果被其他程序占用，请按 Ctrl+Option+Shift+R）。",
   "mac.music.subtitle": "原生低功耗壁纸，跟随 Music、Spotify 或 YouTube Music，使用本地专辑封面：无网络请求，无 WebView 开销。",

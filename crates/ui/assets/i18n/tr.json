@@ -930,6 +930,7 @@
   "settings.includePrereleasesDesc": "GitHub'da ön sürüm olarak işaretlenen test sürümlerini de öner",
   "toast.hotkeysFailed": "Genel kısayol tuşları kaydedilemedi",
   "toast.audioSilent": "Sistem sesi duvar kağıdına ulaşmıyor. Sistem Ayarları > Gizlilik ve Güvenlik > Ekran ve Sistem Sesi Kaydı bölümünden frame-rust için izin verin.",
+  "mac.header.pasteImage": "Görsel Yapıştır (⌘V)",
   "mac.inspector.showInFinder": "Finder'da Göster",
   "mac.inspector.playHint": "Ctrl+Option+R baştan oynatır (başka bir program kullanıyorsa Ctrl+Option+Shift+R).",
   "mac.music.subtitle": "Music, Spotify veya YouTube Music'e tepki veren, yerel albüm kapağı kullanan düşük güç tüketimli yerel duvar kağıdı: ağ ve WebView yükü yok.",

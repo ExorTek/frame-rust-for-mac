@@ -1468,6 +1468,7 @@
   "settings.includePrereleasesDesc": "也提供 GitHub 上標示為預先發行的測試版本",
   "toast.hotkeysFailed": "無法註冊全域快速鍵",
   "toast.audioSilent": "系統聲音沒有傳到桌布。請在「系統設定 > 隱私權與安全性 > 螢幕與系統錄音」中允許 frame-rust。",
+  "mac.header.pasteImage": "貼上圖片 (⌘V)",
   "mac.inspector.showInFinder": "在 Finder 中顯示",
   "mac.inspector.playHint": "Ctrl+Option+R 重新播放（若其他 App 使用此快速鍵，則用 Ctrl+Option+Shift+R）。",
   "mac.music.subtitle": "輕量的原生桌布，以本機封面回應「音樂」、Spotify 或 YouTube Music：不需網路，也不用 WebView。",

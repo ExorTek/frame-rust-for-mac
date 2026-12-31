@@ -1473,6 +1473,7 @@
   "mac.desktophut.hint": "Vous avez téléchargé un MP4 ou un .zip sur desktophut.com ? Ajoutez-le avec Importer ou faites-le glisser dans cette fenêtre.",
   "mac.desktophut.open": "Ouvrir desktophut.com",
   "mac.desktophut.openTitle": "Ouvre desktophut.com dans votre navigateur. Les fonds d’écran ne sont ni listés ni téléchargés dans l’app.",
+  "mac.header.pasteImage": "Coller une image (⌘V)",
   "mac.inspector.showInFinder": "Afficher dans le Finder",
   "mac.inspector.playHint": "Ctrl+Option+R le relance (Ctrl+Option+Maj+R si une autre app utilise ce raccourci).",
   "mac.music.disclaimer": "Fonctionne entièrement en local avec AppleScript et, en option, la capture du son du système. Pas de connexion, pas de clé d’API, pas de recherche en ligne de pochettes ou de paroles.",

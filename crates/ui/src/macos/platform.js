@@ -12,6 +12,13 @@
   } = window.__frameApp;
   state.runningApps = [];
 
+  // The paste shortcut as a Mac shows it.
+  const pasteLabel = document.querySelector('#btn-paste-image [data-i18n="header.pasteImage"]');
+  if (pasteLabel) {
+    pasteLabel.dataset.i18n = "mac.header.pasteImage";
+    pasteLabel.textContent = t("mac.header.pasteImage", "Paste Image (\u2318V)");
+  }
+
   // macOS: an instant switch could not be applied or saved. Only that switch goes back, so other
   // settings not yet saved with "Save & Apply" are kept.
   window.__frameToggleFailed = function (setting, value, message) {
@@ -228,7 +235,7 @@
       [null, "", ["#set-global-hotkeys", ".hotkey-legend-card", "#shortcut-list"]],
     ]],
     ["library", "mac.settings.section.library", "Library", [
-      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#btn-we-import", "#set-hide-we-presets", "#hidden-wallpapers-card"]],
+      [null, "", ["#steam-card", "#set-we-assets", "#dir-list", "#btn-we-import", "#set-steam-profile", "#set-hide-we-presets", "#hidden-wallpapers-card"]],
     ]],
     ["updates", "mac.settings.section.updates", "Updates & About", [
       ["settings.group.updates", "Updates & Diagnostics", ["#set-check-updates", "#set-include-prereleases", "#btn-open-logs", "@config"]],

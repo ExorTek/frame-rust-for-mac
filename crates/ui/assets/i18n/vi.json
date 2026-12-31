@@ -1475,6 +1475,7 @@
   "settings.includePrereleasesDesc": "Cũng đề xuất các bản dùng thử được đánh dấu là bản phát hành trước trên GitHub",
   "toast.hotkeysFailed": "Không thể đăng ký phím tắt toàn cục",
   "toast.audioSilent": "Âm thanh hệ thống không đến được hình nền. Hãy cho phép frame-rust trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Ghi màn hình & âm thanh hệ thống.",
+  "mac.header.pasteImage": "Dán hình ảnh (⌘V)",
   "mac.inspector.showInFinder": "Hiện trong Finder",
   "mac.inspector.playHint": "Ctrl+Option+R phát lại (Ctrl+Option+Shift+R nếu ứng dụng khác dùng phím tắt đó).",
   "mac.music.subtitle": "Hình nền gốc tiết kiệm, phản ứng với Nhạc, Spotify hoặc YouTube Music bằng ảnh bìa cục bộ: không mạng, không WebView.",

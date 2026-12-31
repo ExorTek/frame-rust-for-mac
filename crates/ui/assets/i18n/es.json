@@ -932,6 +932,7 @@
   "settings.includePrereleasesDesc": "Ofrecer también las versiones de prueba marcadas como preliminares en GitHub",
   "toast.hotkeysFailed": "No se pudieron registrar los atajos globales",
   "toast.audioSilent": "El audio del sistema no llega al fondo. Permite frame-rust en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema.",
+  "mac.header.pasteImage": "Pegar imagen (⌘V)",
   "mac.inspector.showInFinder": "Mostrar en Finder",
   "mac.inspector.playHint": "Ctrl+Option+R lo reproduce otra vez (Ctrl+Option+Shift+R si otro programa usa ese atajo).",
   "mac.music.subtitle": "Fondo nativo de bajo consumo que reacciona a Music, Spotify o YouTube Music con la portada local: sin red ni WebView.",

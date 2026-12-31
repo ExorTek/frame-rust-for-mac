@@ -1474,6 +1474,7 @@
   "settings.includePrereleasesDesc": "Oferecer também as versões de teste marcadas como pré-lançamento no GitHub",
   "toast.hotkeysFailed": "Não foi possível registrar os atalhos globais",
   "toast.audioSilent": "O som do sistema não chega ao papel de parede. Permita o frame-rust em Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e Áudio do Sistema.",
+  "mac.header.pasteImage": "Colar imagem (⌘V)",
   "mac.inspector.showInFinder": "Mostrar no Finder",
   "mac.inspector.playHint": "Ctrl+Option+R reproduz de novo (Ctrl+Option+Shift+R se outro app usar esse atalho).",
   "mac.music.subtitle": "Papel de parede nativo e leve que reage ao Música, Spotify ou YouTube Music com a capa local: sem rede e sem WebView.",

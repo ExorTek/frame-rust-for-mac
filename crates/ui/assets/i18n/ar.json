@@ -932,6 +932,7 @@
   "settings.includePrereleasesDesc": "اقتراح الإصدارات التجريبية المعلَّمة كإصدار تمهيدي على GitHub أيضاً",
   "toast.hotkeysFailed": "تعذّر تسجيل اختصارات لوحة المفاتيح العامة",
   "toast.audioSilent": "صوت النظام لا يصل إلى الخلفية. اسمح لـ frame-rust من إعدادات النظام > الخصوصية والأمان > تسجيل الشاشة وصوت النظام.",
+  "mac.header.pasteImage": "لصق صورة (⌘V)",
   "mac.inspector.showInFinder": "إظهار في Finder",
   "mac.inspector.playHint": "يعيد Ctrl+Option+R التشغيل من البداية (أو Ctrl+Option+Shift+R إذا كان برنامج آخر يستخدمه).",
   "mac.music.subtitle": "خلفية أصلية منخفضة الاستهلاك تتفاعل مع Music أو Spotify أو YouTube Music باستخدام غلاف الألبوم المحلي: بلا شبكة ولا WebView.",
