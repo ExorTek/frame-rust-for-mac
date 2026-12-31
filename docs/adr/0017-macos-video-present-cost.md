@@ -2,6 +2,13 @@
 
 Status: accepted, 2026-12-31. Follow-up to ADR 0016.
 
+Implemented 2026-12-31 (`crates/video/src/macos/present.rs`, FFmpeg patch in
+`scripts/build-libmpv-macos.sh`), for single windows and for Clone and Span. When the layers or
+surfaces cannot be set up, the player draws with OpenGL into the views as before (`blit.rs` for
+several displays). A check on the implementation (20 s windows, 3 interleaved pairs, synthetic
+1080p60 at `--fps 30`): GPU time 520/577/871 -> 470/532/619 ms, drawable memory 53-84 -> 32 MB;
+worker CPU moved within its noise (940/870/2060 -> 700/970/1790 ms).
+
 ## Context
 ADR 0016 left two costs to look at: the render thread's `flushBuffer`
 (`GLDContextRec::flushContext` -> `IOGPUCommandQueueSubmitCommandBuffers`) and mpv's core thread
