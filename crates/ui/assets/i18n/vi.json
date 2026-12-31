@@ -1558,5 +1558,6 @@
   "tray.playlists": "Danh sách phát",
   "tray.allWallpapers": "Tất cả hình nền",
   "tray.settings": "Cài đặt…",
-  "tray.quit": "Thoát Frame Rust"
+  "tray.quit": "Thoát Frame Rust",
+  "tag.videoTexture": "Kết cấu video"
 }
