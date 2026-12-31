@@ -1,9 +1,11 @@
 //! The libmpv render-API thread of a macOS video player.
 //!
-//! One thread per player renders into the context's default framebuffer. The `NSOpenGLContext`
-//! sits behind a mutex that the thread holds while it draws and the main thread holds while it
-//! resizes or detaches the view. A player shown on several displays (#85) has one context per
-//! window: mpv renders once into a shared texture, which each window then copies (`blit.rs`).
+//! One thread per player renders, normally with an offscreen context into a ring of IOSurfaces
+//! that the windows' layers show (`present.rs`, ADR 0017), on one display or several (#85). When
+//! that cannot be set up it renders into the context's default framebuffer, and a player shown on
+//! several displays has one context per window: mpv renders once into a shared texture, which
+//! each window then copies (`blit.rs`). The `NSOpenGLContext`s sit behind a mutex that the thread
+//! holds while it draws and the main thread holds while it resizes or detaches the view.
 
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -13,6 +15,7 @@ use objc2::MainThreadMarker;
 
 use super::blit::SharedFrame;
 use super::gl::{GlContext, get_proc_address};
+use super::present::Presenter;
 use crate::error::{Result, VideoError};
 use crate::mpv_ffi::{MPV_RENDER_UPDATE_FRAME, MpvLibrary, RawMpvHandle};
 use crate::render_api::{RenderContext, RenderShared, RenderSignal, START_TIMEOUT, stop_and_join};
@@ -25,8 +28,14 @@ fn lock(gl: &Mutex<Contexts>) -> MutexGuard<'_, Contexts> {
 }
 
 /// Where the render thread draws.
-#[derive(Clone)]
 pub(super) enum Target {
+    /// Into the IOSurface ring of `presenter`, at `size`; with `follows_window` the size follows
+    /// the posted window size, else it is the fixed shared picture.
+    Layers {
+        size: (u32, u32),
+        follows_window: bool,
+        presenter: Presenter,
+    },
     /// Into the default framebuffer of the only context, at the posted window size.
     Window { size: (u32, u32) },
     /// Once into a texture of `size`, then into every context's window of `sizes[i]`.
@@ -169,12 +178,26 @@ fn render_main(
     let mut context = match created {
         Ok(context) => context,
         Err(err) => {
+            if let Target::Layers { presenter, .. } = target {
+                presenter.release();
+            }
             GlContext::clear_current();
             let _ = ready.send(Err(err));
             return;
         }
     };
+    let mut presenter = None;
+    let mut follows_window = true;
     let (mut size, frame) = match target {
+        Target::Layers {
+            size,
+            follows_window: follows,
+            presenter: layers,
+        } => {
+            presenter = Some(layers);
+            follows_window = follows;
+            (size, None)
+        }
         Target::Window { size } => ((size.0.max(1), size.1.max(1)), None),
         Target::Shared {
             size,
@@ -206,6 +229,7 @@ fn render_main(
         let resized = wake.resize.is_some();
         if let Some(new_size) = wake.resize
             && frame.is_none()
+            && follows_window
         {
             size = (new_size.0.max(1), new_size.1.max(1));
         }
@@ -215,9 +239,13 @@ fn render_main(
         if !(resized || flags & MPV_RENDER_UPDATE_FRAME != 0) {
             continue;
         }
-        let rendered = match &frame {
-            None => context.render(size.0, size.1).map(|()| guard[0].flush()),
-            Some(frame) => {
+        let rendered = match (&frame, presenter.as_mut()) {
+            (_, Some(layers)) => layers
+                .target(size)
+                .and_then(|fbo| context.render_to(fbo, size.0, size.1))
+                .map(|()| layers.present()),
+            (None, None) => context.render(size.0, size.1).map(|()| guard[0].flush()),
+            (Some(frame), None) => {
                 let (fbo, (width, height)) = frame.target();
                 context.render_to(fbo, width, height).map(|()| {
                     frame.finish_render();
@@ -240,6 +268,9 @@ fn render_main(
         frame.destroy(&guard);
     }
     guard[0].make_current();
+    if let Some(layers) = presenter {
+        layers.release();
+    }
     drop(context);
     GlContext::clear_current();
 }
