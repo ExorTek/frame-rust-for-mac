@@ -27,6 +27,9 @@ Pick a wallpaper, apply it, and it takes over the desktop. The scenes are drawn 
 
 > **On Windows or Linux?** Use the original project, [frame-rust](https://github.com/aliumutidiz/frame-rust): Windows installers are on its [Releases](https://github.com/aliumutidiz/frame-rust/releases/latest), Linux (experimental) starts with its [Linux guide](https://github.com/aliumutidiz/frame-rust/blob/main/docs/linux/USER_GUIDE.md), and Windows or Linux issues go to [its issue tracker](https://github.com/aliumutidiz/frame-rust/issues).
 
+> [!IMPORTANT]
+> **Intel Macs:** supported for now, but likely only until 2027. Apple dropped Intel in macOS 27 and GitHub removes its Intel Mac build machines in 2027; see [Requirements](#requirements).
+
 ## Your wallpapers
 
 If you own Wallpaper Engine, sign in with Steam once and your Workshop items come to the Mac: Wallpaper Engine is not on Steam for Mac, so Frame Rust downloads them itself. Scenes keep their particles, puppets, 3D models, scripts and sound. Without Steam, videos, pictures, web pages, Live2D models and the Music wallpaper work on their own.
