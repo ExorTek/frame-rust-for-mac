@@ -110,7 +110,7 @@ impl UiApp {
         );
         self.settings.favorites.extend(new);
         self.save_settings();
-        self.tr_ui_fmt(
+        let done = self.tr_ui_fmt(
             "toast.steamFavoritesDone",
             "Favorites on Steam: {count}. Added here: {added}, not in your library: {missing}",
             &[
@@ -118,7 +118,12 @@ impl UiApp {
                 ("added", added.as_str()),
                 ("missing", missing.as_str()),
             ],
-        )
+        );
+        // macOS downloads the missing ones from the Workshop.
+        match self.download_steam_favorites(ids) {
+            Some(more) => format!("{done} {more}"),
+            None => done,
+        }
     }
 
     fn steam_import_error(&self, error: &FavoritesError) -> String {

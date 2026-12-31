@@ -1535,6 +1535,8 @@
   "steam.toast.notOwned": "此 Steam 帳號未擁有 Wallpaper Engine",
   "steam.toast.login": "Steam 工作階段已過期；請重新登入",
   "steam.toast.cancelled": "已取消",
+  "steam.toast.favoritesQueued": "正在從工作坊下載 {count} 個收藏…",
+  "steam.toast.favoritesSignIn": "登入 Steam 以下載 {count} 個收藏",
   "steam.qrInstalling": "正在下載 Steam 下載工具（32 MB，僅第一次）…",
   "steam.show": "顯示",
   "steam.bar.item": "正在下載 {title}…",

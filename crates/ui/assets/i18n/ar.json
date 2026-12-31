@@ -998,6 +998,8 @@
   "steam.toast.notOwned": "حساب Steam هذا لا يمتلك Wallpaper Engine",
   "steam.toast.login": "انتهت صلاحية تسجيل الدخول إلى Steam؛ سجّل الدخول مرة أخرى",
   "steam.toast.cancelled": "تم الإلغاء",
+  "steam.toast.favoritesQueued": "جارٍ تنزيل {count} من المفضلة من Workshop…",
+  "steam.toast.favoritesSignIn": "سجّل الدخول إلى Steam لتنزيل {count} من المفضلة",
   "steam.qrInstalling": "جارٍ تنزيل أداة تنزيل Steam (32 ميغابايت، في أول استخدام فقط)…",
   "steam.show": "إظهار",
   "steam.bar.item": "جارٍ تنزيل {title}…",

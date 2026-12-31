@@ -1535,6 +1535,8 @@
   "steam.toast.notOwned": "Esta conta Steam não tem o Wallpaper Engine",
   "steam.toast.login": "A sessão da Steam expirou; entre de novo",
   "steam.toast.cancelled": "Cancelado",
+  "steam.toast.favoritesQueued": "Baixando {count} favoritos do Workshop…",
+  "steam.toast.favoritesSignIn": "Entre no Steam para baixar {count} favoritos",
   "steam.qrInstalling": "Baixando o baixador da Steam (32 MB, só na primeira vez)…",
   "steam.show": "Mostrar",
   "steam.bar.item": "Baixando {title}…",

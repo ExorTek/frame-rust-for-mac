@@ -1002,6 +1002,8 @@
   "steam.toast.notOwned": "این حساب Steam دارای Wallpaper Engine نیست",
   "steam.toast.signedIn": "با نام کاربری {user} وارد Steam شدید",
   "steam.toast.weDone": "فایل‌های صحنه دانلود شدند",
+  "steam.toast.favoritesQueued": "در حال دانلود {count} مورد علاقه از Workshop…",
+  "steam.toast.favoritesSignIn": "برای دانلود {count} مورد علاقه وارد Steam شوید",
   "steam.viaSteam": "از Steam",
   "steam.weDesc": "تصاویر زمینه صحنه‌ای به فایل‌های صحنه Wallpaper Engine نیاز دارند. تصاویر زمینه ویدیویی و وب بدون آن‌ها کار می‌کنند.",
   "steam.weDownload": "دانلود فایل‌های صحنه",

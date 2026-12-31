@@ -997,6 +997,8 @@
   "steam.toast.notOwned": "Bu Steam hesabında Wallpaper Engine yok",
   "steam.toast.login": "Steam oturumunun süresi doldu; yeniden giriş yapın",
   "steam.toast.cancelled": "İptal edildi",
+  "steam.toast.favoritesQueued": "{count} favori Workshop'tan indiriliyor…",
+  "steam.toast.favoritesSignIn": "{count} favoriyi indirmek için Steam'e giriş yap",
   "steam.qrInstalling": "Steam indiricisi indiriliyor (32 MB, yalnızca ilk kullanımda)…",
   "steam.show": "Göster",
   "steam.bar.item": "{title} indiriliyor…",

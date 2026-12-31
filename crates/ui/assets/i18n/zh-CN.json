@@ -997,6 +997,8 @@
   "steam.toast.notOwned": "此 Steam 账户未拥有 Wallpaper Engine",
   "steam.toast.login": "Steam 登录已过期，请重新登录",
   "steam.toast.cancelled": "已取消",
+  "steam.toast.favoritesQueued": "正在从创意工坊下载 {count} 个收藏…",
+  "steam.toast.favoritesSignIn": "登录 Steam 以下载 {count} 个收藏",
   "steam.qrInstalling": "正在下载 Steam 下载器（32 MB，仅首次使用）…",
   "steam.show": "查看",
   "steam.bar.item": "正在下载 {title}…",

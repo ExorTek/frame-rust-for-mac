@@ -1544,6 +1544,8 @@
   "steam.toast.notOwned": "Ce compte Steam ne possède pas Wallpaper Engine",
   "steam.toast.signedIn": "Connecté à Steam en tant que {user}",
   "steam.toast.weDone": "Fichiers de scène téléchargés",
+  "steam.toast.favoritesQueued": "Téléchargement de {count} favoris depuis le Workshop…",
+  "steam.toast.favoritesSignIn": "Connectez-vous à Steam pour télécharger {count} favoris",
   "steam.viaSteam": "Depuis Steam",
   "steam.weDesc": "Les fonds de scène demandent les fichiers de scène de Wallpaper Engine. Les fonds vidéo et web fonctionnent sans eux.",
   "steam.weDownload": "Télécharger les fichiers de scène",

@@ -492,6 +492,10 @@ pub struct UiApp {
     sound_tx: Sender<Vec<(String, bool)>>,
     sound_rx: Receiver<Vec<(String, bool)>>,
     steam_import: Option<favorites::SteamImport>,
+    /// Steam favorites still to download from the Workshop, in turn (macOS).
+    steam_queue: std::collections::VecDeque<String>,
+    /// Workshop IDs to mark as favorites once they are downloaded.
+    steam_favorite_ids: BTreeSet<String>,
     external_tx: Sender<ExternalSourcePageResult>,
     external_rx: Receiver<ExternalSourcePageResult>,
     external_dl_prog_tx: Sender<ExternalDownloadProgress>,
@@ -656,6 +660,8 @@ impl UiApp {
             sound_tx,
             sound_rx,
             steam_import: None,
+            steam_queue: std::collections::VecDeque::new(),
+            steam_favorite_ids: BTreeSet::new(),
             external_tx,
             external_rx,
             external_dl_prog_tx,
