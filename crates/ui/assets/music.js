@@ -16,6 +16,7 @@
       showTrackInfo: true,
       showProgress: true,
       excludeBrowsers: false,
+      fetchHdCovers: false,
       showControls: true,
     },
   };
@@ -191,13 +192,24 @@
     const infoChk = el("music-show-info");
     const progChk = el("music-show-progress");
     const exclChk = el("music-exclude-browsers");
+    const hdCoversChk = el("music-fetch-hd-covers");
     const ctrlChk = el("music-show-controls");
     if (vizChk) vizChk.checked = Boolean(c.visualizerEnabled);
     if (artChk) artChk.checked = Boolean(c.showAlbumArt);
     if (infoChk) infoChk.checked = Boolean(c.showTrackInfo);
     if (progChk) progChk.checked = Boolean(c.showProgress);
     if (exclChk) exclChk.checked = Boolean(c.excludeBrowsers);
+    if (hdCoversChk) hdCoversChk.checked = Boolean(c.fetchHdCovers);
     if (ctrlChk) ctrlChk.checked = Boolean(c.showControls);
+
+    const hdCoversRow = el("music-fetch-hd-covers-row");
+    if (hdCoversRow) {
+      const usesArt =
+        Boolean(c.showAlbumArt) ||
+        (!c.backgroundWallpaperPath &&
+          (c.backdropStyle === "blur" || c.backdropStyle === "gradient"));
+      hdCoversRow.classList.toggle("is-disabled", !usesArt);
+    }
 
     const exclRow = el("music-exclude-browsers-row");
     if (exclRow) exclRow.classList.toggle("is-disabled", c.sourceFilter !== "all");
@@ -312,6 +324,7 @@
       ["music-show-info", "showTrackInfo"],
       ["music-show-progress", "showProgress"],
       ["music-exclude-browsers", "excludeBrowsers"],
+      ["music-fetch-hd-covers", "fetchHdCovers"],
       ["music-show-controls", "showControls"],
     ];
     for (const [id, field] of toggles) {

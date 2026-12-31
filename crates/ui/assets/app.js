@@ -6232,7 +6232,7 @@
     streamSessionOffset: 0,
     lastRawSessionBytes: 0,
     dlSessionBytes: 0,
-    // Downloads under way, by key: { bytes, at, bps }.
+    // Downloads under way, by key: { bytes, at, bps, pendingBytes }.
     transfers: new Map(),
     timer: null,
   };
@@ -6326,16 +6326,18 @@
     // A smaller total is a new file, as when yt-dlp moves from video to audio.
     const added = prev && bytes >= prev.bytes ? bytes - prev.bytes : bytes;
     netMon.dlSessionBytes += added;
+    // Count every update, even if the transfer ends before the next speed sample.
+    const sampleBytes = (prev ? prev.pendingBytes : 0) + added;
+    const keep = !speedText && prev && now - prev.at < 200;
     let bps = prev ? prev.bps : 0;
     if (speedText) {
       bps = parseSpeedToBps(speedText);
-    } else if (prev && now - prev.at >= 200) {
-      bps = (added * 1000) / (now - prev.at);
+    } else if (prev && !keep) {
+      bps = (sampleBytes * 1000) / (now - prev.at);
     }
-    // Keep the older time until enough has passed to measure a speed from.
-    const keep = !speedText && prev && now - prev.at < 200;
-    netMon.transfers.set(key, { bytes: keep ? prev.bytes : bytes, at: keep ? prev.at : now, bps });
-    if (keep) netMon.dlSessionBytes -= added;
+    netMon.transfers.set(key, {
+      bytes, at: keep ? prev.at : now, bps, pendingBytes: keep ? sampleBytes : 0,
+    });
     startNetworkSampling();
     renderNetworkMonitor(state.status);
   }

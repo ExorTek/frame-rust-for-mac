@@ -339,6 +339,8 @@
   "music.previewTrackTitle": "Titre du morceau",
   "music.reapply": "Recharger le fond d’écran",
   "music.showArtLabel": "Pochette d’album",
+  "music.fetchHdCoversLabel": "Récupérer des pochettes HD",
+  "music.fetchHdCoversHint": "Recherche des pochettes en haute résolution sur Apple iTunes (envoie le titre et l’artiste de la chanson à Apple).",
   "music.showControlsHint": "Précédent, pause et suivant sur le bureau.",
   "music.showControlsLabel": "Boutons de lecture",
   "music.showInfoLabel": "Titre et artiste",

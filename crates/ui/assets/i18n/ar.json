@@ -774,6 +774,8 @@
   "music.inactive": "غير مفعّلة",
   "music.reapply": "إعادة تحميل الخلفية",
   "music.showArtLabel": "غلاف الألبوم",
+  "music.fetchHdCoversLabel": "جلب أغلفة ألبومات عالية الدقة",
+  "music.fetchHdCoversHint": "يبحث عن أغلفة بدقة أعلى عبر Apple iTunes (يرسل عنوان الأغنية واسم الفنان إلى Apple).",
   "music.showControlsHint": "السابق والإيقاف المؤقت والتالي على سطح المكتب.",
   "music.showControlsLabel": "أزرار التشغيل",
   "music.showInfoLabel": "الأغنية والفنان",

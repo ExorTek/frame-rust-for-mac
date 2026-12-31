@@ -304,6 +304,8 @@
   "music.previewTrackTitle": "Tên bài hát",
   "music.reapply": "Tải lại hình nền",
   "music.showArtLabel": "Ảnh bìa album",
+  "music.fetchHdCoversLabel": "Tìm ảnh bìa album HD",
+  "music.fetchHdCoversHint": "Tìm ảnh bìa độ phân giải cao hơn từ Apple iTunes (gửi tên bài hát và nghệ sĩ tới Apple).",
   "music.showControlsHint": "Trước, tạm dừng và tiếp theo trên màn hình nền.",
   "music.showControlsLabel": "Nút phát",
   "music.showInfoLabel": "Bài hát và nghệ sĩ",

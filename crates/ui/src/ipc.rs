@@ -992,6 +992,8 @@ pub struct UiMusicSettingsDto {
     pub show_progress: bool,
     /// Ignore web browser sessions (e.g. Brave / Chrome YouTube) when `source_filter == "all"`.
     pub exclude_browsers: bool,
+    /// Opt-in HD album cover lookup via Apple iTunes Search API (sends title & artist to Apple).
+    pub fetch_hd_covers: bool,
     /// Render clickable Prev / Play-Pause / Next desktop controls.
     pub show_controls: bool,
 }
@@ -1018,6 +1020,7 @@ impl From<&MusicWallpaperConfig> for UiMusicSettingsDto {
             show_track_info: m.show_track_info,
             show_progress: m.show_progress,
             exclude_browsers: m.exclude_browsers,
+            fetch_hd_covers: m.fetch_hd_covers,
             show_controls: m.show_controls,
         }
     }
@@ -1041,6 +1044,7 @@ impl UiMusicSettingsDto {
             show_track_info: self.show_track_info,
             show_progress: self.show_progress,
             exclude_browsers: self.exclude_browsers,
+            fetch_hd_covers: self.fetch_hd_covers,
             show_controls: self.show_controls,
         };
         cfg.sanitize();

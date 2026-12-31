@@ -631,7 +631,7 @@
    "y": 2,
    "w": 140,
    "h": 76,
-   "text": "{time:MMMM}",
+   "text": "{time:MMMMM}",
    "size": 46,
    "font": "Barlow Condensed",
    "weight": "bold",

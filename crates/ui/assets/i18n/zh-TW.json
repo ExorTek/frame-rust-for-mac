@@ -806,6 +806,8 @@
   "music.backdropGradient": "漸層色",
   "music.backdropMinimal": "簡約",
   "music.showArtLabel": "專輯封面",
+  "music.fetchHdCoversLabel": "取得高畫質專輯封面",
+  "music.fetchHdCoversHint": "從 Apple iTunes 搜尋更高解析度的封面（會將歌曲名稱與演出者傳送給 Apple）。",
   "music.showInfoLabel": "歌曲與歌手",
   "music.showProgressLabel": "進度條",
   "music.showControlsLabel": "播放按鈕",

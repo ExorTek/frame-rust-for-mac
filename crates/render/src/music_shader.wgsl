@@ -493,7 +493,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         stage = mix(stage, vec4<f32>(1.0), smoothstep(ph * 1.1, ph * 0.62, d_knob) * (0.72 + 0.28 * play_ease));
     }
 
-    // 4. Minimalist Desktop Transport Controls (Prev / Play-Pause / Next / Repeat)
+    // 4. Minimalist Desktop Transport Controls (Shuffle / Prev / Play-Pause / Next / Repeat)
     if (show_controls && u.ctrl_rect.z > 4.0) {
         let cx = u.ctrl_rect.x;
         let cy = u.ctrl_rect.y;
@@ -508,10 +508,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let b_prev = draw_control_button(px, vec2<f32>(cx - gap, cy), rad * 0.90, 0, select(0.0, 1.0, abs(hovered_btn - 0.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_play = draw_control_button(px, vec2<f32>(cx, cy), rad * 1.12, 1, select(0.0, 1.0, abs(hovered_btn - 1.0) < 0.25), is_playing_raw, 0.0, acc_c);
         let b_next = draw_control_button(px, vec2<f32>(cx + gap, cy), rad * 0.90, 2, select(0.0, 1.0, abs(hovered_btn - 2.0) < 0.25), is_playing_raw, 0.0, acc_c);
-        let b_rep  = draw_control_button(px, vec2<f32>(cx + gap * 2.0, cy), rad * 0.90, 3, select(0.0, 1.0, abs(hovered_btn - 3.0) < 0.25), is_playing_raw, select(0.0, 1.0, repeat_on), acc_c);
         stage = mix(stage, vec4<f32>(b_prev.rgb, 1.0), b_prev.a);
         stage = mix(stage, vec4<f32>(b_play.rgb, 1.0), b_play.a);
         stage = mix(stage, vec4<f32>(b_next.rgb, 1.0), b_next.a);
+        let b_rep  = draw_control_button(px, vec2<f32>(cx + gap * 2.0, cy), rad * 0.90, 3, select(0.0, 1.0, abs(hovered_btn - 3.0) < 0.25), is_playing_raw, select(0.0, 1.0, repeat_on), acc_c);
         stage = mix(stage, vec4<f32>(b_rep.rgb, 1.0), b_rep.a);
     }
 

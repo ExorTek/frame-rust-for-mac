@@ -304,6 +304,8 @@
   "music.previewTrackTitle": "Título da música",
   "music.reapply": "Recarregar plano de fundo",
   "music.showArtLabel": "Capa",
+  "music.fetchHdCoversLabel": "Buscar capas de álbum em HD",
+  "music.fetchHdCoversHint": "Procura capas de maior resolução no Apple iTunes (envia o título e o artista da música para a Apple).",
   "music.showControlsHint": "Anterior, pausa e próximo na área de trabalho.",
   "music.showControlsLabel": "Botões de reprodução",
   "music.showInfoLabel": "Música e artista",

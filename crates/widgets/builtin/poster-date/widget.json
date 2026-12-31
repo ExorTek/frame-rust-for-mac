@@ -87,7 +87,7 @@
       "y": 14,
       "w": 132,
       "h": 56,
-      "text": "{time:MMMM}",
+      "text": "{time:MMMMM}",
       "size": 52,
       "font": "{settings.font}",
       "color": "{settings.text}",

@@ -21,9 +21,13 @@ pub fn build_entry_url(relative_entry: &str) -> String {
 }
 
 /// Resolves an incoming HTTP request path safely under `root_dir` and returns an HTTP response.
+///
+/// A Workshop preset brings pictures of its own in `preset_dir`, which the page of the wallpaper it
+/// belongs to asks for as `"file:///" + value`: see [`point_file_urls_here`].
 #[must_use]
 pub fn serve_local_asset(
     root_dir: &Path,
+    preset_dir: Option<&Path>,
     request: &Request<Vec<u8>>,
 ) -> Response<Cow<'static, [u8]>> {
     let raw_path = request.uri().path();
@@ -35,7 +39,7 @@ pub fn serve_local_asset(
         trimmed
     };
 
-    let Some(safe_path) = resolve_safe_path(root_dir, rel) else {
+    let Some(safe_path) = resolve_asset_path(root_dir, preset_dir, rel) else {
         return text_response(StatusCode::FORBIDDEN, "Forbidden path");
     };
 
@@ -51,6 +55,9 @@ pub fn serve_local_asset(
                 .header(header::CACHE_CONTROL, "public, max-age=3600")
                 .header(header::ACCEPT_RANGES, "bytes");
             let body = match asset {
+                Asset::Whole(bytes) if preset_dir.is_some() && is_page_code(&safe_path) => {
+                    point_file_urls_here(&bytes)
+                }
                 Asset::Whole(bytes) => bytes,
                 Asset::Part { bytes, start, size } => {
                     let last = start + bytes.len() as u64 - 1;
@@ -73,6 +80,45 @@ pub fn serve_local_asset(
         }
         Err(_) => text_response(StatusCode::NOT_FOUND, "Not found"),
     }
+}
+
+/// The file for `relative` in the wallpaper, else in the preset shown with it.
+#[cfg(any(windows, test))]
+fn resolve_asset_path(
+    root_dir: &Path,
+    preset_dir: Option<&Path>,
+    relative: &str,
+) -> Option<PathBuf> {
+    let path = resolve_safe_path(root_dir, relative)?;
+    if path.is_file() {
+        return Some(path);
+    }
+    preset_dir
+        .and_then(|dir| resolve_safe_path(dir, relative))
+        .filter(|path| path.is_file())
+        .or(Some(path))
+}
+
+#[cfg(any(windows, test))]
+fn is_page_code(path: &Path) -> bool {
+    let mime = guess_mime_type(path);
+    mime.starts_with("text/html") || mime.starts_with("application/javascript")
+}
+
+/// Makes `"file:///" + value` in the code of a page a path on this server. Wallpaper Engine's pages
+/// are files themselves and may show others, ours are not, and the browser refuses.
+#[cfg(any(windows, test))]
+fn point_file_urls_here(code: &[u8]) -> Vec<u8> {
+    const FILE_URL: &[u8] = b"file:///";
+    let mut out = Vec::with_capacity(code.len());
+    let mut rest = code;
+    while let Some(at) = rest.windows(FILE_URL.len()).position(|w| w == FILE_URL) {
+        out.extend_from_slice(&rest[..at]);
+        out.push(b'/');
+        rest = &rest[at + FILE_URL.len()..];
+    }
+    out.extend_from_slice(rest);
+    out
 }
 
 /// How much of a file a request without an end gets at once. A player asks for the rest as it goes,
@@ -235,6 +281,34 @@ mod tests {
         );
         assert_eq!(resolve_safe_path(root, "../../Windows/win.ini"), None);
         assert_eq!(percent_decode("/my%20file%20name.js"), "/my file name.js");
+    }
+
+    #[test]
+    fn a_preset_brings_its_own_pictures() {
+        let base = std::env::temp_dir().join(format!("frame-preset-{}", std::process::id()));
+        let (root, preset) = (base.join("web"), base.join("preset"));
+        for (path, bytes) in [
+            (root.join("main.js"), "page"),
+            (preset.join("main.js"), "not the page"),
+            (preset.join("files/my picture.png"), "picture"),
+            (base.join("secret.txt"), "secret"),
+        ] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        let find = |dir, relative| resolve_asset_path(&root, dir, relative);
+        let picture = "files/my picture.png";
+        assert_eq!(find(Some(&preset), picture), Some(preset.join(picture)));
+        assert_eq!(find(None, picture), Some(root.join(picture)));
+        assert_eq!(find(Some(&preset), "main.js"), Some(root.join("main.js")));
+        assert_eq!(find(Some(&preset), "../secret.txt"), None);
+        std::fs::remove_dir_all(&base).unwrap();
+
+        assert!(is_page_code(Path::new("main.js")) && !is_page_code(Path::new("a.png")));
+        assert_eq!(
+            point_file_urls_here(b"url('file:///' + a) + \"file:///\" + \xff"),
+            b"url('/' + a) + \"/\" + \xff"
+        );
     }
 
     #[test]

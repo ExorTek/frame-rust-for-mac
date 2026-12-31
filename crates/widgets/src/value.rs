@@ -40,6 +40,8 @@ pub struct Clock {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Names {
     pub months: [String; 12],
+    /// As they are written after the number of a day: "31 декабря", where the month is "декабрь".
+    pub months_in_dates: [String; 12],
     pub short_months: [String; 12],
     /// Monday first.
     pub days: [String; 7],
@@ -55,10 +57,12 @@ impl Default for Names {
         let words = |list: &str| -> Vec<String> { list.split(' ').map(str::to_string).collect() };
         let twelve = |list| -> [String; 12] { words(list).try_into().unwrap_or_default() };
         let seven = |list| -> [String; 7] { words(list).try_into().unwrap_or_default() };
+        let months = twelve(
+            "January February March April May June July August September October November December",
+        );
         Self {
-            months: twelve(
-                "January February March April May June July August September October November December",
-            ),
+            months_in_dates: months.clone(),
+            months,
             short_months: twelve("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"),
             days: seven("Monday Tuesday Wednesday Thursday Friday Saturday Sunday"),
             short_days: seven("Mon Tue Wed Thu Fri Sat Sun"),
@@ -67,6 +71,23 @@ impl Default for Names {
             pm: "PM".into(),
         }
     }
+}
+
+/// Whether a date pattern shows the number of the day, `d` or `dd`, outside of quotes.
+fn has_day_number(pattern: &str) -> bool {
+    let plain: String = pattern.split('\'').step_by(2).collect::<Vec<_>>().join(" ");
+    let mut run = 0;
+    for c in plain.chars().chain(Some(' ')) {
+        if c == 'd' {
+            run += 1;
+            continue;
+        }
+        if matches!(run, 1 | 2) {
+            return true;
+        }
+        run = 0;
+    }
+    false
 }
 
 /// Days of the month `month` (1 to 12) of `year`.
@@ -178,6 +199,7 @@ impl Clock {
     pub fn format(&self, pattern: &str, names: &Names) -> String {
         let mut out = String::new();
         let mut rest = pattern;
+        let in_date = has_day_number(pattern);
         let hour12 = (self.hour + 11) % 12 + 1;
         let month = usize::from(self.month.clamp(1, 12) - 1);
         let weekday = usize::from(self.weekday.min(6));
@@ -204,7 +226,10 @@ impl Clock {
                 ('d', 3) => (3, names.short_days[weekday].clone()),
                 ('d', 2) => (2, format!("{:02}", self.day)),
                 ('d', _) => (1, self.day.to_string()),
-                ('M', 4..) => (4, names.months[month].clone()),
+                // Five for a month beside a day number that is a text of its own.
+                ('M', 5..) => (5, names.months_in_dates[month].clone()),
+                ('M', 4) if in_date => (4, names.months_in_dates[month].clone()),
+                ('M', 4) => (4, names.months[month].clone()),
                 ('M', 3) => (3, names.short_months[month].clone()),
                 ('M', 2) => (2, format!("{:02}", self.month)),
                 ('M', _) => (1, self.month.to_string()),

@@ -1439,7 +1439,7 @@ fn rewrite_to_glsl_450(
             continue;
         } else if top_level
             && let Some(rest) = code_only.strip_prefix("varying ")
-            && let Some((ty, mut name, arr)) = parse_simple_decl(rest)
+            && let Some((mut ty, mut name, arr)) = parse_simple_decl(rest)
         {
             // WE tolerates a stray swizzle in the declaration (`varying vec4 v_Size.xy;`).
             if let Some(dot) = name.find('.') {
@@ -1468,6 +1468,17 @@ fn rewrite_to_glsl_450(
                 WeShaderStage::Fragment => "in",
             };
             let suffix = arr.unwrap_or_default();
+            // `varying vec2 v_TexCoord;` and yet `v_TexCoord.zw`: Wallpaper Engine draws such an
+            // effect with what the vertex shader gives (`water_caustics`, Workshop 2545066564).
+            if stage == WeShaderStage::Fragment
+                && suffix.is_empty()
+                && let Some(vs_ty) = vs_varying_types.and_then(|m| m.get(&name))
+                && let (Some(own), Some(given)) = (vec_width(&ty), vec_width(vs_ty))
+                && given > own
+                && reads_component_beyond(src, &name, own)
+            {
+                ty.clone_from(vs_ty);
+            }
             local_varying_types.insert(name.clone(), ty.clone());
             if loc >= PACKED_VARYING_BASE {
                 let vs_ty = vs_varying_types.and_then(|m| m.get(&name)).unwrap_or(&ty);
@@ -2025,6 +2036,32 @@ fn rewrite_runtime_global_consts(src: &str, uniform_names: &HashSet<&str>) -> St
         }
     }
     out
+}
+
+fn vec_width(ty: &str) -> Option<usize> {
+    match ty {
+        "vec2" => Some(2),
+        "vec3" => Some(3),
+        "vec4" => Some(4),
+        _ => None,
+    }
+}
+
+/// Whether the shader reads a component of `name` that a vector of `width` does not have.
+fn reads_component_beyond(src: &str, name: &str, width: usize) -> bool {
+    let bytes = src.as_bytes();
+    src.match_indices(name).any(|(at, _)| {
+        if at > 0 && (is_ident_byte(bytes[at - 1]) || bytes[at - 1] == b'.') {
+            return false;
+        }
+        let Some(rest) = src[at + name.len()..].strip_prefix('.') else {
+            return false;
+        };
+        rest.bytes()
+            .take_while(|&b| is_ident_byte(b))
+            .filter_map(|b| "xyzw".bytes().chain("rgba".bytes()).position(|c| c == b))
+            .any(|component| component % 4 >= width)
+    })
 }
 
 /// Renames `smoothstep(a, a - width, x)` and `smoothstep(a, 0, x)` to `_we_smoothfall`.
@@ -3830,6 +3867,38 @@ void main() {
         let left = names.map(|name| dir.join(name).is_file());
         assert_eq!(left, [true, true, true, false, false, true]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_fragment_may_read_more_of_a_varying_than_it_declares() {
+        assert!(reads_component_beyond("a = v_Uv.zw;", "v_Uv", 2));
+        assert!(!reads_component_beyond("a = v_Uv.xy + v_Uv.yx;", "v_Uv", 2));
+        assert!(!reads_component_beyond(
+            "a = v_Uv2.zw + b.v_Uv.zw;",
+            "v_Uv",
+            2
+        ));
+        let vertex = r#"
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+varying vec4 v_TexCoord;
+void main() {
+    gl_Position = vec4(a_Position, 1.0);
+    v_TexCoord.xy = a_TexCoord;
+}
+"#;
+        let fragment = r#"
+uniform sampler2D g_Texture0;
+uniform sampler2D g_Texture1;
+varying vec2 v_TexCoord;
+void main() {
+    float mask = texSample2D(g_Texture1, v_TexCoord.zw).r;
+    vec2 uv = v_TexCoord.xy * 2.0;
+    gl_FragColor = texSample2D(g_Texture0, v_TexCoord) * mask * uv.x;
+}
+"#;
+        translate_we_shader_pair(vertex, fragment, &BTreeMap::new(), |_| None)
+            .expect("both stages translate");
     }
 
     #[test]
