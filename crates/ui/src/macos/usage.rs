@@ -340,6 +340,18 @@ fn busy_percent(
     Some(busy as f64 * 100.0 / wall_ns as f64)
 }
 
+/// A busy share of one core as a share of the whole machine with `cores` logical cores, as
+/// Activity Monitor's CPU load reads: 45.5% of one core on 14 cores is 3.25%.
+fn machine_percent(one_core: f64, cores: usize) -> f64 {
+    (one_core / cores.max(1) as f64).min(100.0)
+}
+
+/// Logical cores of this Mac, read once.
+fn logical_cores() -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
+    *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
+}
+
 /// `412 MB` or `1.2 GB`.
 fn format_bytes(bytes: u64) -> String {
     const MIB: f64 = 1024.0 * 1024.0;
@@ -353,9 +365,14 @@ fn format_bytes(bytes: u64) -> String {
 
 /// The resource values in the order of [`UsageSampler::labels`]: `3.2%`, `412 MB`, `1.1%`. A
 /// rate not known yet shows a dash; `gpu` is `None` without an Apple GPU, which leaves it out.
+/// A rate above zero shows at least `0.1%`, so a busy process never reads as idle.
 fn usage_values(cpu: Option<f64>, ram_bytes: u64, gpu: Option<Option<f64>>) -> Vec<String> {
-    let percent =
-        |value: Option<f64>| value.map_or_else(|| "–".to_string(), |v| format!("{v:.1}%"));
+    let percent = |value: Option<f64>| {
+        value.map_or_else(
+            || "–".to_string(),
+            |v| format!("{:.1}%", if v > 0.0 { v.max(0.1) } else { v }),
+        )
+    };
     let mut values = vec![percent(cpu), format_bytes(ram_bytes)];
     if let Some(gpu) = gpu {
         values.push(percent(gpu.map(|v| v.min(100.0))));
@@ -429,7 +446,8 @@ impl UsageSampler {
         });
         let cpu = before
             .as_ref()
-            .and_then(|last| busy_percent(&last.cpu, &now.cpu, wall_ns));
+            .and_then(|last| busy_percent(&last.cpu, &now.cpu, wall_ns))
+            .map(|one_core| machine_percent(one_core, logical_cores()));
         let gpu = now.gpu.as_ref().map(|after| {
             before
                 .as_ref()
@@ -455,6 +473,22 @@ mod tests {
         let after = map(&[(1, 600), (2, 1_500)]);
         assert_eq!(busy_percent(&before, &after, 1_000), Some(100.0));
         assert_eq!(busy_percent(&before, &after, 4_000), Some(25.0));
+    }
+
+    #[test]
+    fn cpu_reads_as_a_share_of_the_whole_machine() {
+        assert_eq!(machine_percent(45.5, 14), 45.5 / 14.0);
+        assert_eq!(machine_percent(45.5, 1), 45.5);
+        assert_eq!(machine_percent(2_000.0, 14), 100.0);
+        assert_eq!(machine_percent(0.0, 14), 0.0);
+        assert_eq!(machine_percent(10.0, 0), 10.0);
+    }
+
+    #[test]
+    fn a_busy_machine_never_reads_as_zero() {
+        assert_eq!(usage_values(Some(0.01), 0, None)[0], "0.1%");
+        assert_eq!(usage_values(Some(0.0), 0, None)[0], "0.0%");
+        assert_eq!(usage_values(Some(46.2 / 14.0), 0, None)[0], "3.3%");
     }
 
     #[test]

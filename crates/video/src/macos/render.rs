@@ -104,6 +104,19 @@ impl RenderThread {
         }
     }
 
+    /// Draws at the views' Retina pixels or at their points, at `size` in that unit. Call on the
+    /// main thread.
+    pub(crate) fn set_best_resolution(&self, best: bool, size: (u32, u32)) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            tracing::warn!("ignoring a video resolution change off the main thread");
+            return;
+        };
+        for context in lock(&self.gl).iter() {
+            context.set_best_resolution(mtm, best);
+        }
+        self.shared.post(|signal| signal.resize = Some(size));
+    }
+
     /// Picks up the view's new size. Call on the main thread.
     pub(crate) fn resize(&self, width: u32, height: u32) {
         let Some(mtm) = MainThreadMarker::new() else {

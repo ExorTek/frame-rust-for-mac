@@ -8,6 +8,7 @@ use std::ptr::NonNull;
 
 use libloading::Library;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2::{AnyThread, MainThreadMarker, msg_send};
 use objc2_app_kit::{
     NSOpenGLContext, NSOpenGLPFAAccelerated, NSOpenGLPFAAllowOfflineRenderers,
@@ -93,6 +94,20 @@ impl GlContext {
 
     pub(super) fn flush(&self) {
         self.context.flushBuffer();
+    }
+
+    /// Draws at the view's Retina pixels (`true`) or at its points, and picks up the new size.
+    pub(super) fn set_best_resolution(&self, mtm: MainThreadMarker, best: bool) {
+        // SAFETY: `view` and `setWantsBestResolutionOpenGLSurface:` exist with these signatures on
+        // every supported macOS; `mtm` proves this is the main thread. The view outlives the
+        // context (`GlContext::new`'s caller keeps it alive).
+        unsafe {
+            let view: *mut AnyObject = msg_send![&*self.context, view];
+            if let Some(view) = view.as_ref() {
+                let _: () = msg_send![view, setWantsBestResolutionOpenGLSurface: best];
+            }
+        }
+        self.context.update(mtm);
     }
 
     /// Picks up a new view size.
