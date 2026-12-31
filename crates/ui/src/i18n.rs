@@ -399,7 +399,8 @@ mod tests {
         }
         let source = es_catalog();
         let translated = pt_br_catalog();
-        assert_eq!(source.len() + 4, translated.len());
+        // Every catalog has the same keys.
+        assert_eq!(source.len(), translated.len());
         for (key, text) in source {
             let value = translated
                 .get(key)
