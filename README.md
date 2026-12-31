@@ -83,6 +83,7 @@ There is no account, no telemetry and nothing to pay for. The interface speaks E
 ### Requirements
 
 - macOS 14.2 or later, on Apple Silicon or Intel.
+- Intel Macs: supported for now. Apple dropped Intel in macOS 27, Homebrew no longer builds Intel bottles, and GitHub Actions removes its Intel macOS runners in 2027, so Intel builds may end then. The Intel build will then be cross-compiled on Apple Silicon or dropped; the release notes will say which.
 - Steam Workshop scenes need a Steam account that owns Wallpaper Engine. Everything else works without Steam.
 
 ### Install
