@@ -1,10 +1,12 @@
-//! Recently shown wallpapers for the menu bar menu, newest first, kept in `recents.json` beside
+//! Recently shown wallpapers for the tray menu, newest first, kept in `recents.json` beside
 //! the settings file.
 
 use std::path::{Path, PathBuf};
 
-use frame_desktop_host::MAX_RECENTS;
 use frame_scene::normalize_wallpaper_key;
+
+/// Most wallpapers the panel lists.
+pub(crate) const MAX_RECENTS: usize = 10;
 
 /// The list and the file it is saved to.
 pub(crate) struct Recents {
@@ -119,11 +121,13 @@ mod tests {
 
     #[test]
     fn the_list_survives_a_restart_without_missing_wallpapers() {
-        let dir = std::env::temp_dir().join(format!(
-            "frame-recents-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-        ));
+        // `SystemTime`'s Debug text has `:`, which Windows refuses in a file name.
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("frame-recents-{}-{stamp}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (kept, gone) = (dir.join("kept"), dir.join("gone"));
         std::fs::create_dir_all(&kept).unwrap();

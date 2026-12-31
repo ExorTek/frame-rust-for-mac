@@ -827,6 +827,7 @@ dependencies = [
 name = "frame-ui"
 version = "3.8.0"
 dependencies = [
+ "base64",
  "frame-desktop-host",
  "frame-scene",
  "frame-widgets",

@@ -65,6 +65,8 @@ use crate::youtube::{
 
 use mac::{detect_system_language, open_display_settings, show_folder};
 
+#[path = "app_favorites.rs"]
+mod favorites;
 #[path = "app_browse.rs"]
 mod picker;
 #[path = "app_trial.rs"]
@@ -489,6 +491,7 @@ pub struct UiApp {
     workshop_rx: Receiver<WorkshopPageResult>,
     sound_tx: Sender<Vec<(String, bool)>>,
     sound_rx: Receiver<Vec<(String, bool)>>,
+    steam_import: Option<favorites::SteamImport>,
     external_tx: Sender<ExternalSourcePageResult>,
     external_rx: Receiver<ExternalSourcePageResult>,
     external_dl_prog_tx: Sender<ExternalDownloadProgress>,
@@ -652,6 +655,7 @@ impl UiApp {
             workshop_rx,
             sound_tx,
             sound_rx,
+            steam_import: None,
             external_tx,
             external_rx,
             external_dl_prog_tx,
@@ -717,7 +721,7 @@ impl UiApp {
             && !app.settings.wallpapers_stopped
             && !app.settings.monitors.is_empty()
         {
-            app.choose_next_wallpapers(&app.current_rotation_targets(), false);
+            app.choose_next_wallpapers(&app.current_rotation_targets(), false, false);
         }
 
         if app.config.auto_resume {
@@ -849,6 +853,7 @@ impl UiApp {
                     session.push_sound(&found);
                 }
             }
+            self.tick_steam_import();
             while let Ok(ext_res) = self.external_rx.try_recv() {
                 if let Some(ref err) = ext_res.error {
                     tracing::warn!("external source `{}` failed: {err}", ext_res.source);
@@ -1570,6 +1575,7 @@ impl UiApp {
             we_installed: self.we_installed,
             is_portable_install: is_portable_install(),
             widgets_hint: self.points_out_widgets(),
+            importing_favorites: self.steam_import.is_some(),
             catalog: list_free_catalog(&installed_ids),
             update_info: self.latest_update.clone(),
             toast,
@@ -1906,6 +1912,7 @@ impl UiApp {
             UiRequest::SaveWallpaperDisplay {
                 path,
                 alignment,
+                also_align,
                 playback_speed,
                 saturation,
                 hue,
@@ -1958,16 +1965,26 @@ impl UiApp {
                     // A negative number stands for looping.
                     disp.stop_after = u32::try_from(v).ok();
                 }
+                let alignment = disp.alignment.clone();
                 self.settings
                     .set_full_display_override_for_path(&wp_path, disp);
+                for other in also_align.iter().map(std::path::Path::new) {
+                    let mut disp = self.settings.display_override_for_path(other);
+                    disp.alignment.clone_from(&alignment);
+                    self.settings
+                        .set_full_display_override_for_path(other, disp);
+                }
                 self.sync_global_hotkeys();
                 let save_res = self.settings.save(&self.config_path);
                 self.sync_library_overrides();
 
                 let mut reload_err = None;
-                let was_active = self
-                    .supervisor
-                    .has_active_path(&normalize_wallpaper_key(&wp_path));
+                let was_active = std::iter::once(wp_path.as_path())
+                    .chain(also_align.iter().map(std::path::Path::new))
+                    .any(|path| {
+                        self.supervisor
+                            .has_active_path(&normalize_wallpaper_key(path))
+                    });
                 if apply_now.unwrap_or(true) && was_active {
                     if let Err(e) = self.supervisor.reload(&self.settings) {
                         reload_err = Some(e);
@@ -1987,8 +2004,16 @@ impl UiApp {
                     }),
                     (Ok(()), None) => Some(UiToast {
                         kind: "ok".into(),
-                        message: self
-                            .tr_ui("toast.displaySaved", "Display alignment & speed saved"),
+                        message: if also_align.is_empty() {
+                            self.tr_ui("toast.displaySaved", "Display alignment & speed saved")
+                        } else {
+                            let count = (also_align.len() + 1).to_string();
+                            self.tr_ui_fmt(
+                                "toast.alignedCount",
+                                "Alignment set for {count} wallpapers",
+                                &[("count", count.as_str())],
+                            )
+                        },
                     }),
                 };
                 self.push_state_to_ui(toast);
@@ -2343,6 +2368,7 @@ impl UiApp {
                 let toast = self.import_wallpaper_engine();
                 self.push_state_to_ui(Some(toast));
             }
+            UiRequest::ImportSteamFavorites { profile } => self.import_steam_favorites(&profile),
             UiRequest::RestoreHiddenWallpapers => {
                 let restored = self.settings.clear_hidden_wallpapers();
                 self.save_settings();
@@ -2489,7 +2515,11 @@ impl UiApp {
                             .and_then(|n| n.to_str())
                             .unwrap_or("")
                             .to_ascii_lowercase();
-                        if fname == "project.json" || fname == "scene.json" || ext == "pkg" {
+                        if matches!(
+                            fname.as_str(),
+                            "project.json" | "livelyinfo.json" | "scene.json"
+                        ) || ext == "pkg"
+                        {
                             chosen
                                 .parent()
                                 .map(std::path::Path::to_path_buf)
@@ -2560,6 +2590,31 @@ impl UiApp {
                     None => toast,
                 }));
             }
+            UiRequest::ImportPastedImage { data, title } => {
+                let root = crate::sources::external_downloads_dir();
+                let toast = match crate::paste::save_pasted_picture(&root, &data, &title) {
+                    Ok(_) => {
+                        self.rescan_library();
+                        UiToast {
+                            kind: "ok".into(),
+                            message: self.tr_ui_fmt(
+                                "toast.imported",
+                                "Imported {name}",
+                                &[("name", title.as_str())],
+                            ),
+                        }
+                    }
+                    Err(err) => UiToast {
+                        kind: "error".into(),
+                        message: self.tr_ui_fmt(
+                            "toast.pasteFailed",
+                            "Could not paste the image: {error}",
+                            &[("error", err.as_str())],
+                        ),
+                    },
+                };
+                self.push_state_to_ui(Some(toast));
+            }
             UiRequest::SaveSettings {
                 quality_preset,
                 target_fps,
@@ -2608,6 +2663,7 @@ impl UiApp {
                 language,
                 we_assets_override,
                 youtube_proxy,
+                steam_profile,
                 extra_library_dirs,
                 auto,
             } => {
@@ -2789,6 +2845,9 @@ impl UiApp {
                         });
                     }
                     crate::youtube::set_proxy(&self.settings.youtube_proxy);
+                }
+                if let Some(Err(err)) = steam_profile.map(|link| self.set_steam_profile(&link)) {
+                    autostart_err = autostart_err.or(Some(err));
                 }
                 self.settings.we_assets_override = we_assets_override
                     .map(|s| s.trim().to_string())
@@ -3368,6 +3427,7 @@ impl UiApp {
                             .is_some_and(|n| {
                                 n.eq_ignore_ascii_case("project.json")
                                     || n.eq_ignore_ascii_case("scene.json")
+                                    || n.eq_ignore_ascii_case(frame_scene::lively::INFO_FILE)
                                     || chosen
                                         .extension()
                                         .is_some_and(|e| e.eq_ignore_ascii_case("pkg"))
@@ -4002,7 +4062,8 @@ impl UiApp {
         for t in &targets {
             self.playlist_last_cycles.insert(t.clone(), now);
         }
-        self.advance_playlist_for_targets(&targets, false);
+        let picks = self.next_by_hand(&targets, false);
+        self.show_wallpapers(&picks);
     }
 
     /// Switches the rotation to the playlist after the current one, then back to all wallpapers,
@@ -4070,8 +4131,23 @@ impl UiApp {
         }
         // "Next wallpaper" moves on from what was there before the trial.
         self.end_trial();
-        let picks = self.choose_next_wallpapers(targets, manual_single);
+        let picks = self.choose_next_wallpapers(targets, manual_single, manual_single);
         self.show_wallpapers(&picks);
+    }
+
+    /// The next wallpapers for somebody who pressed "next": from the whole library when the chosen
+    /// playlist has none to show, as a button that does nothing looks broken.
+    fn next_by_hand(
+        &mut self,
+        targets: &[String],
+        manual_single: bool,
+    ) -> Vec<(String, PathBuf, String)> {
+        if targets.is_empty() || self.library.is_empty() {
+            return Vec::new();
+        }
+        // It moves on from what was there before the trial.
+        self.end_trial();
+        self.choose_next_wallpapers(targets, manual_single, true)
     }
 
     /// Assigns each display in `targets` the next wallpaper from its own effective playlist (#78),
@@ -4082,6 +4158,7 @@ impl UiApp {
         &mut self,
         targets: &[String],
         manual_single: bool,
+        or_any: bool,
     ) -> Vec<(String, PathBuf, String)> {
         // Track currently displayed wallpaper keys across monitors so independent displays sharing
         // the same playlist prefer distinct wallpapers whenever possible.
@@ -4107,7 +4184,10 @@ impl UiApp {
                 }
                 continue;
             }
-            let pool_indices = pool_indices_for_source(&self.library, &self.settings, source);
+            let mut pool_indices = pool_indices_for_source(&self.library, &self.settings, source);
+            if pool_indices.is_empty() && or_any {
+                pool_indices = (0..self.library.len()).collect();
+            }
             if pool_indices.is_empty() {
                 continue;
             }
@@ -4202,8 +4282,10 @@ fn is_importable_file(path: &std::path::Path) -> bool {
     };
     let name = lower(path.file_name());
     let ext = lower(path.extension());
-    matches!(name.as_str(), "project.json" | "scene.json")
-        || name.ends_with(".model3.json")
+    matches!(
+        name.as_str(),
+        "project.json" | "livelyinfo.json" | "scene.json"
+    ) || name.ends_with(".model3.json")
         || frame_scene::VIDEO_EXTENSIONS.contains(&ext.as_str())
         || matches!(
             ext.as_str(),

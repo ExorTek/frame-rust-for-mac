@@ -134,7 +134,7 @@ fn find<'a>(item: &str, library: &'a [Known<'a>]) -> Option<&'a str> {
 }
 
 /// The ID of the Workshop item that `path` is in, if it is in one of Wallpaper Engine's.
-fn workshop_id(path: &str) -> Option<&str> {
+pub(crate) fn workshop_id(path: &str) -> Option<&str> {
     let mut parts = path.split(['/', '\\']);
     parts.find(|part| *part == "431960")?;
     parts

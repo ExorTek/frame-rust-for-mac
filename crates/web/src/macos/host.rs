@@ -22,7 +22,7 @@ use crate::protocol::{
 };
 use crate::shim::{
     MediaPlaybackState, MediaPropertiesEvent, MediaThumbnailEvent, MediaTimelineEvent,
-    build_audio_dispatch_js, build_media_properties_js, build_media_thumbnail_js,
+    build_audio_dispatch_js, build_lively_js, build_media_properties_js, build_media_thumbnail_js,
     build_preload_shim_js_with_options, build_resolve_random_file_js, build_set_paused_js,
     project_properties_to_js_map,
 };
@@ -249,12 +249,16 @@ impl WebWallpaperView {
             "language": "en-us",
             "__frameMuted": config.muted,
         });
-        let preload = build_preload_shim_js_with_options(
+        let mut preload = build_preload_shim_js_with_options(
             &Value::Object(user).to_string(),
             &general.to_string(),
             f32::from(config.render_scale_percent.clamp(50, 100)) / 100.0,
             !config.high_perf_gpu,
         );
+        // A page made for Lively gets its settings, sound and pauses the way it expects them.
+        if let Some(page) = config.project.as_ref().and_then(|p| p.lively.as_ref()) {
+            preload.push_str(&build_lively_js(page));
+        }
 
         let ipc_inbox: Arc<Mutex<Vec<String>>> = Arc::default();
         let ipc_sink = Arc::clone(&ipc_inbox);

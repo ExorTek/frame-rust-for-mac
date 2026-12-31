@@ -16,9 +16,9 @@ use std::sync::{Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const STEAM_HOST: &str = "steamcommunity.com";
+pub(crate) const STEAM_HOST: &str = "steamcommunity.com";
 const STEAM_API_HOST: &str = "api.steampowered.com";
-const WE_APP_ID: u32 = 431_960;
+pub(crate) const WE_APP_ID: u32 = 431_960;
 
 /// Extracts a numeric Steam Workshop ID when `search` is either a raw Workshop ID
 /// (e.g. `"3493548690"`) or a Steam Workshop URL (`sharedfiles/filedetails/?id=3493548690`,
@@ -1011,7 +1011,7 @@ fn open_with_system(uri: &str) -> Result<(), String> {
 }
 
 /// macOS counterpart of the `WinHttp` GET: same host, path and 4 MiB body cap.
-fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
+pub(crate) fn winhttp_https_get(host: &str, path: &str) -> Result<String, String> {
     const MAX_BODY_BYTES: u64 = 4 * 1024 * 1024;
     let url = format!("https://{host}{path}");
     crate::curl::get(&url, MAX_BODY_BYTES, std::time::Duration::from_secs(30))

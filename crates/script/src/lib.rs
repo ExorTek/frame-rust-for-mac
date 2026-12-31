@@ -2,8 +2,8 @@
 //!
 //! Each scripted property compiles into an isolated closure factory so `scriptProperties` and
 //! module-level state never collide across properties, while sharing one lightweight QuickJS
-//! `Runtime` + `Context` per scene with strict memory (`32 MiB`), stack (`512 KiB`), and
-//! per-call execution deadline (`50 ms`) guards.
+//! `Runtime` + `Context` per scene with strict memory (`256 MiB`), stack (`512 KiB`), and
+//! per-call execution deadline (`250 ms`, more while a script loads) guards.
 
 mod module;
 mod preamble;
@@ -14,17 +14,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use frame_audio::{AudioSpectrumSnapshot, MediaMetadataSnapshot};
-use rquickjs::{Context, Function, Object, Runtime, Value as JsValue};
+use rquickjs::{Array, Context, Function, Object, Runtime, TypedArray, Value as JsValue};
 use serde_json::Value as JsonValue;
 
 use crate::preamble::{PREAMBLE_JS, wrap_scenescript_factory};
 
-/// Maximum QuickJS heap per scene (`32 MiB`).
-const SCRIPT_MEMORY_LIMIT_BYTES: usize = 32 * 1024 * 1024;
+/// Maximum QuickJS heap per scene (`256 MiB`). Scripts that animate a character themselves bring
+/// megabytes of meshes and key frames with them.
+const SCRIPT_MEMORY_LIMIT_BYTES: usize = 256 * 1024 * 1024;
 /// Maximum QuickJS call stack (`512 KiB`).
 const SCRIPT_STACK_LIMIT_BYTES: usize = 512 * 1024;
-/// Maximum wall-clock execution time for any single script compilation or `update()` call.
-const SCRIPT_CALL_TIMEOUT_MS: u64 = 50;
+/// Maximum wall-clock execution time for any single `update()` call. Only a script that hangs should
+/// ever reach it: one that is merely slow makes the scene slow, and its first call may prepare a lot.
+const SCRIPT_CALL_TIMEOUT_MS: u64 = 250;
+/// Maximum wall-clock time to compile a script or to run its `init()`. The largest scripts hold
+/// over a megabyte of data, which takes a slow computer the better part of a second to read.
+const SCRIPT_LOAD_TIMEOUT_MS: u64 = 3000;
 
 /// Errors returned while initializing the SceneScript runtime or compiling a script.
 #[derive(Debug)]
@@ -115,6 +120,8 @@ pub struct ScriptedEffect(usize);
 /// Layer metadata exposed to SceneScript via `thisLayer`.
 #[derive(Debug, Clone)]
 pub struct ScriptLayerInfo {
+    /// Its ID in the scene, for `thisScene.getLayerByID()`.
+    pub id: Option<u64>,
     /// Unique layer name. Scripts see the part before [`LAYER_KEY_SEPARATOR`] (`thisLayer.name`).
     pub name: String,
     /// Layer origin (`thisLayer.origin`).
@@ -276,6 +283,8 @@ pub struct ScriptLayerChanges {
     pub color: Option<[f32; 3]>,
     /// New text.
     pub text: Option<String>,
+    /// New font of a text.
+    pub font: Option<String>,
     /// Frame of the texture animation to show.
     pub tex_frame: Option<usize>,
     /// New alignment.
@@ -298,6 +307,7 @@ impl ScriptLayerChanges {
         self.visible = newer.visible.or(self.visible);
         self.color = newer.color.or(self.color);
         self.text = newer.text.or(self.text.take());
+        self.font = newer.font.or(self.font.take());
         self.tex_frame = newer.tex_frame.or(self.tex_frame);
         self.alignment = newer.alignment.or(self.alignment.take());
         self.solid = newer.solid.or(self.solid);
@@ -309,6 +319,7 @@ impl ScriptLayerChanges {
 impl Default for ScriptLayerInfo {
     fn default() -> Self {
         Self {
+            id: None,
             name: String::new(),
             origin: [0.0; 3],
             scale: [1.0; 3],
@@ -341,13 +352,176 @@ pub enum ScriptLayerOp {
         /// Synthetic layer name to remove.
         name: String,
     },
-    /// Reposition a dynamic layer at a specific scene z-order index.
+    /// Moves a layer to a place in the draw order. It is taken out of the order first.
     Sort {
-        /// Synthetic layer name to sort.
+        /// Name of the layer.
         name: String,
-        /// Target scene layer index (from `thisScene.getLayerIndex`).
+        /// Its new place, counted from the layer at the back.
         index: usize,
     },
+    /// Puts a layer into another one.
+    Parent {
+        /// Name of the layer.
+        name: String,
+        /// Name of the layer it follows from now on, or `None` for the scene itself.
+        parent: Option<String>,
+        /// Attachment point of the parent's puppet.
+        attachment: Option<String>,
+    },
+    /// Describes a model, or all of its shapes again. Their vertices follow separately, see
+    /// [`SceneScriptEngine::take_model_data`].
+    Model {
+        /// Number of the model.
+        model: u32,
+        /// Its shapes.
+        shapes: Vec<ScriptModelShape>,
+    },
+    /// Forgets a model. Layers that still show it keep it.
+    DestroyModel {
+        /// Number of the model.
+        model: u32,
+    },
+    /// Creates a layer that shows a model.
+    CreateModelLayer {
+        /// Unique name of the layer.
+        name: String,
+        /// Number of the model.
+        model: u32,
+    },
+    /// Creates a text layer.
+    CreateTextLayer {
+        /// Unique name of the layer.
+        name: String,
+        /// What the script passed, with the names that a text object has in a scene.
+        settings: JsonValue,
+    },
+}
+
+/// A part of a vertex of [`ScriptModelShape`]. Every number is an `f32`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptVertexPart {
+    /// `x y z`.
+    Position,
+    /// `x y z`.
+    Normal,
+    /// The tangent, and the sign of the bitangent.
+    Tangent,
+    /// `u v`.
+    Uv,
+    /// Four numbers in the place of `u v`, for shaders that read `a_TexCoordVec4`.
+    UvVec4,
+    /// `r g b a`.
+    Color,
+}
+
+impl ScriptVertexPart {
+    fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "position" => Self::Position,
+            "normal" => Self::Normal,
+            "tangent" => Self::Tangent,
+            "uv" => Self::Uv,
+            "uv4" => Self::UvVec4,
+            "color" => Self::Color,
+            _ => return None,
+        })
+    }
+
+    /// How many numbers it has.
+    #[must_use]
+    pub const fn len(self) -> usize {
+        match self {
+            Self::Uv => 2,
+            Self::Position | Self::Normal => 3,
+            Self::Tangent | Self::UvVec4 | Self::Color => 4,
+        }
+    }
+
+    /// Always `false`.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        false
+    }
+}
+
+/// Triangles with one material, from `thisScene.createModelData()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptModelShape {
+    /// Material file, as the script registered it.
+    pub material: String,
+    /// What a vertex consists of, in this order.
+    pub format: Vec<ScriptVertexPart>,
+    /// The most vertices that it can have.
+    pub vertices: usize,
+    /// The most indices that it can have, or 0 if every three vertices make a triangle.
+    pub indices: usize,
+    /// Whether its indices have 32 bits instead of 16.
+    pub wide_indices: bool,
+}
+
+impl ScriptModelShape {
+    fn from_json(value: &JsonValue) -> Option<Self> {
+        let number = |key: &str| Some(value.get(key)?.as_u64()? as usize);
+        let parts = value.get("format")?.as_array()?.iter();
+        Some(Self {
+            material: value.get("material")?.as_str()?.to_string(),
+            format: parts
+                .map(|part| ScriptVertexPart::from_name(part.as_str()?))
+                .collect::<Option<_>>()?,
+            vertices: number("vertices")?,
+            indices: number("indices")?,
+            wide_indices: value.get("wide")?.as_bool()?,
+        })
+    }
+}
+
+/// The current vertices of a shape, straight from the memory of the scripts.
+#[derive(Debug, Clone, Copy)]
+pub struct ScriptModelData<'a> {
+    /// Number of the model.
+    pub model: u32,
+    /// Index of the shape in the model.
+    pub shape: usize,
+    /// Its vertices, as native `f32`.
+    pub vertices: &'a [u8],
+    /// Its indices, as native `u16` or `u32`, if it has any.
+    pub indices: Option<&'a [u8]>,
+}
+
+/// A shader constant that a script set on an effect.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScriptEffectValue {
+    /// Name of the layer.
+    pub layer: String,
+    /// Index of the effect in the layer.
+    pub effect: usize,
+    /// Name of the constant in the material.
+    pub property: String,
+    /// Its value. A single number counts for all four.
+    pub value: [f32; 4],
+}
+
+impl ScriptEffectValue {
+    fn from_json(value: &JsonValue) -> Option<Self> {
+        let numbers: Vec<f32> = value
+            .get("value")?
+            .as_array()?
+            .iter()
+            .filter_map(|v| Some(v.as_f64()? as f32))
+            .collect();
+        Some(Self {
+            layer: value.get("layer")?.as_str()?.to_string(),
+            effect: value.get("effect")?.as_u64()? as usize,
+            property: value.get("property")?.as_str()?.to_string(),
+            value: match numbers[..] {
+                [] => return None,
+                [x] => [x; 4],
+                [x, y] => [x, y, 0.0, 0.0],
+                [x, y, z] => [x, y, z, 1.0],
+                [x, y, z, w, ..] => [x, y, z, w],
+            },
+        })
+    }
 }
 
 /// What a script asked a sound layer to do.
@@ -377,6 +551,8 @@ pub struct SceneScriptOps {
     /// Every layer whose bones scripts have read, if there are new ones. [`ScriptPose`] says where
     /// the bones are.
     pub read_puppets: Option<Vec<String>>,
+    /// Shader constants that scripts set on effects.
+    pub effect_values: Vec<ScriptEffectValue>,
 }
 
 /// What the cursor does to a layer.
@@ -845,6 +1021,7 @@ impl SceneScriptEngine {
                     visible: item.get("visible").and_then(JsonValue::as_bool),
                     color: vec3("color"),
                     text: string("text"),
+                    font: string("font"),
                     tex_frame: number("texFrame").map(|n| n as usize),
                     alignment: string("alignment"),
                     solid: item.get("solid").and_then(JsonValue::as_bool),
@@ -886,11 +1063,29 @@ impl SceneScriptEngine {
         if let Some(arr) = val.get("layerOps").and_then(JsonValue::as_array) {
             for item in arr {
                 let kind = item.get("op").and_then(JsonValue::as_str).unwrap_or("");
-                let name = item
-                    .get("name")
-                    .and_then(JsonValue::as_str)
-                    .unwrap_or("")
-                    .to_string();
+                let text = |key: &str| {
+                    let text = item.get(key).and_then(JsonValue::as_str)?;
+                    (!text.is_empty()).then(|| text.to_string())
+                };
+                let model = item.get("model").and_then(JsonValue::as_u64);
+                let model = model.and_then(|model| u32::try_from(model).ok());
+                match (kind, model) {
+                    ("model", Some(model)) => {
+                        let shapes = item.get("shapes").and_then(JsonValue::as_array);
+                        let shapes = shapes.into_iter().flatten();
+                        ops.layer_ops.push(ScriptLayerOp::Model {
+                            model,
+                            shapes: shapes.filter_map(ScriptModelShape::from_json).collect(),
+                        });
+                        continue;
+                    }
+                    ("destroymodel", Some(model)) => {
+                        ops.layer_ops.push(ScriptLayerOp::DestroyModel { model });
+                        continue;
+                    }
+                    _ => {}
+                }
+                let name = text("name").unwrap_or_default();
                 if name.is_empty() {
                     continue;
                 }
@@ -909,6 +1104,21 @@ impl SceneScriptEngine {
                             item.get("index").and_then(JsonValue::as_u64).unwrap_or(0) as usize;
                         ops.layer_ops.push(ScriptLayerOp::Sort { name, index });
                     }
+                    "parent" => ops.layer_ops.push(ScriptLayerOp::Parent {
+                        name,
+                        parent: text("parent"),
+                        attachment: text("attachment"),
+                    }),
+                    "createmodel" => {
+                        if let Some(model) = model {
+                            ops.layer_ops
+                                .push(ScriptLayerOp::CreateModelLayer { name, model });
+                        }
+                    }
+                    "createtext" => ops.layer_ops.push(ScriptLayerOp::CreateTextLayer {
+                        name,
+                        settings: item.get("settings").cloned().unwrap_or_default(),
+                    }),
                     _ => {}
                 }
             }
@@ -944,7 +1154,101 @@ impl SceneScriptEngine {
             let names = names.iter().filter_map(JsonValue::as_str);
             names.map(str::to_string).collect()
         });
+        let effect_values = val.get("effectValues").and_then(JsonValue::as_array);
+        ops.effect_values = effect_values
+            .into_iter()
+            .flatten()
+            .filter_map(ScriptEffectValue::from_json)
+            .collect();
         ops
+    }
+
+    /// Shows `visit` the shapes whose vertices changed since the last call. The models themselves
+    /// come with [`Self::take_scene_ops`], which has to be called first.
+    pub fn take_model_data(&mut self, mut visit: impl FnMut(ScriptModelData<'_>)) {
+        let result = self.with_timeout(|ctx| {
+            let js = |e: rquickjs::Error| ScriptError::RuntimeInit(e.to_string());
+            let take: Function = ctx.globals().get("__weTakeChangedShapes").map_err(js)?;
+            // Each one is `[model, index of the shape, vertices, indices]`.
+            let changed: Option<Vec<Array<'_>>> = take.call(()).map_err(js)?;
+            for changed in changed.into_iter().flatten() {
+                let model = changed.get(0).map_err(js)?;
+                let shape = changed.get(1).map_err(js)?;
+                let vertices: TypedArray<'_, f32> = changed.get(2).map_err(js)?;
+                let indices: Option<TypedArray<'_, u8>> = changed.get(3).map_err(js)?;
+                // SAFETY: the slices live until `visit` returns, and no script runs before that:
+                // `visit` has no access to the engine, which is borrowed here.
+                let (vertices, indices) = unsafe {
+                    let indices = indices.as_ref().map(|indices| indices.as_bytes());
+                    (vertices.as_bytes(), indices)
+                };
+                let Some(vertices) = vertices else {
+                    continue;
+                };
+                let indices = indices.flatten();
+                visit(ScriptModelData {
+                    model,
+                    shape,
+                    vertices,
+                    indices,
+                });
+            }
+            Ok(())
+        });
+        if let Err(err) = result {
+            tracing::warn!("cannot read the models of a script: {err}");
+        }
+    }
+
+    /// Tells the scripts that wait to start which language the app speaks, such as `ru` or `zh-CN`.
+    pub fn set_language(&mut self, language: &str) {
+        let language = match language.to_ascii_lowercase().as_str() {
+            "zh-cn" => "zh-chs".to_string(),
+            "zh-tw" => "zh-cht".to_string(),
+            "ar" => "ar-sa".to_string(),
+            "cs" => "cs-cz".to_string(),
+            "en" => "en-us".to_string(),
+            "fa" => "fa-ir".to_string(),
+            "ja" => "ja-jp".to_string(),
+            "ko" => "ko-kr".to_string(),
+            "uk" => "uk-ua".to_string(),
+            "vi" => "vi-vn".to_string(),
+            code if code.contains('-') => code.to_string(),
+            code => format!("{code}-{code}"),
+        };
+        let _ = self.with_timeout(|ctx| {
+            let set = ctx.globals().set("__weLanguage", language);
+            set.map_err(|e| ScriptError::RuntimeInit(e.to_string()))
+        });
+    }
+
+    /// Gives the scripts what [`Self::take_storage`] returned in an earlier run.
+    pub fn set_storage(&mut self, json: &str) {
+        let result = self.with_timeout(|ctx| {
+            let set: Function = ctx
+                .globals()
+                .get("__weSetStorage")
+                .map_err(|e| ScriptError::RuntimeInit(e.to_string()))?;
+            set.call::<_, ()>((json,))
+                .map_err(|e| ScriptError::RuntimeInit(format_js_error(&ctx, e)))
+        });
+        if let Err(err) = result {
+            tracing::warn!("cannot read what the scripts stored: {err}");
+        }
+    }
+
+    /// All that the scripts keep in `localStorage`, as JSON, if it changed since the last call.
+    pub fn take_storage(&mut self) -> Option<String> {
+        self.with_timeout(|ctx| {
+            let take: Function = ctx
+                .globals()
+                .get("__weTakeStorage")
+                .map_err(|e| ScriptError::RuntimeInit(e.to_string()))?;
+            take.call::<_, Option<String>>(())
+                .map_err(|e| ScriptError::RuntimeInit(e.to_string()))
+        })
+        .ok()
+        .flatten()
     }
 
     /// Tells the scripts what changed in the media that is playing: the track, its cover, the
@@ -1103,7 +1407,7 @@ impl SceneScriptEngine {
                     || source.contains("getAnimation")
                     || is_obfuscated(source)));
 
-        let has_update = self.with_timeout(|ctx| {
+        let has_update = self.with_time_limit(SCRIPT_LOAD_TIMEOUT_MS, |ctx| {
             let factory: Function = ctx.eval(factory_js).map_err(|e| ScriptError::Compile {
                 label: label.to_string(),
                 message: format_js_error(&ctx, e),
@@ -1256,7 +1560,7 @@ impl SceneScriptEngine {
         // Wallpapers lean on that: one that picks its day or night picture there gets it right
         // only because the first `update()` then sees the time change.
         let loading = self.loading;
-        let started = self.with_timeout(|ctx| {
+        let started = self.with_time_limit(SCRIPT_LOAD_TIMEOUT_MS, |ctx| {
             ctx.globals()
                 .set("__weLoading", loading)
                 .map_err(|e| ScriptError::RuntimeInit(format_js_error(&ctx, e)))?;
@@ -1494,9 +1798,15 @@ impl SceneScriptEngine {
     where
         F: FnOnce(rquickjs::Ctx<'_>) -> Result<T, ScriptError>,
     {
+        self.with_time_limit(SCRIPT_CALL_TIMEOUT_MS, f)
+    }
+
+    fn with_time_limit<T, F>(&self, limit_ms: u64, f: F) -> Result<T, ScriptError>
+    where
+        F: FnOnce(rquickjs::Ctx<'_>) -> Result<T, ScriptError>,
+    {
         let now_ns = self.epoch.elapsed().as_nanos() as u64;
-        let limit =
-            now_ns.saturating_add(Duration::from_millis(SCRIPT_CALL_TIMEOUT_MS).as_nanos() as u64);
+        let limit = now_ns.saturating_add(Duration::from_millis(limit_ms).as_nanos() as u64);
         self.deadline_ns.store(limit, Ordering::Relaxed);
         let res = self.context.with(f);
         self.deadline_ns.store(0, Ordering::Relaxed);
@@ -1675,6 +1985,7 @@ fn layer_info_to_json(info: &ScriptLayerInfo, parent: Option<&str>) -> String {
             .collect::<Vec<_>>()
     });
     serde_json::json!({
+        "id": info.id,
         "name": info.name,
         "origin": info.origin,
         "scale": info.scale,
@@ -2160,6 +2471,236 @@ export function update() {
             ..Default::default()
         });
         assert_eq!(engine.update_string(h, ""), "42/210");
+    }
+
+    /// An engine with the layers `Back`, `Hero` (ID 7) and `Front`, after `update()` of `source` on
+    /// `Hero` ran once.
+    fn run_on_hero(source: &str) -> SceneScriptEngine {
+        let props = BTreeMap::new();
+        let mut engine = SceneScriptEngine::new((100, 100), &props).expect("engine");
+        let layers = [("Back", 3), ("Hero", 7), ("Front", 9)].map(|(name, id)| ScriptLayerInfo {
+            id: Some(id),
+            name: name.to_string(),
+            effects: Some(vec![("Ice".to_string(), true)]),
+            ..Default::default()
+        });
+        for layer in &layers {
+            engine.register_layer_snapshot(layer, None);
+        }
+        engine.set_layer_order(layers.iter().map(|layer| layer.name.as_str()));
+        let (script, _) = engine
+            .compile_property(
+                "Hero.visible",
+                source,
+                None,
+                &props,
+                &ScriptValue::Bool(false),
+                &layers[1],
+            )
+            .expect("script compiles");
+        assert!(engine.update_bool(script, false), "the script failed");
+        engine
+    }
+
+    #[test]
+    fn a_script_hands_over_its_own_model_and_moves_it() {
+        let mut engine = run_on_hero(
+            "
+            const ice = engine.registerAsset('materials/ice.json', true);
+            const buffer = new Float32Array(3 * 9);
+            let model;
+            export function update() {
+                buffer.fill(1);
+                model = thisScene.createModelData({ shapes: [{
+                    vertexBuffer: buffer,
+                    indexBuffer: new Uint16Array([0, 1, 2]),
+                    vertexFormat: [IModelData.POSITION, IModelData.UV, IModelData.COLOR],
+                    material: ice,
+                    isVertexBufferDynamic: true,
+                }] });
+                const layer = thisScene.createLayer({ name: 'Shard', model, origin: new Vec3(5, 6, 0) });
+                thisScene.sortLayer(layer, thisScene.getLayerIndex('Hero') + 1);
+                buffer.fill(2);
+                model.applyData({ vertexBuffer: buffer.subarray(0, 2 * 9) });
+                // The scene has its own copy.
+                buffer.fill(3);
+                return thisScene.getLayer('Shard') === layer && thisScene.getLayerIndex(layer) === 2
+                    && thisScene.getLayerIndex('Front') === 3;
+            }",
+        );
+        let ops = engine.take_scene_ops().layer_ops;
+        let name = "__dyn_1".to_string();
+        assert_eq!(
+            ops,
+            [
+                ScriptLayerOp::Model {
+                    model: 1,
+                    shapes: vec![ScriptModelShape {
+                        material: "materials/ice.json".to_string(),
+                        format: vec![
+                            ScriptVertexPart::Position,
+                            ScriptVertexPart::Uv,
+                            ScriptVertexPart::Color
+                        ],
+                        vertices: 3,
+                        indices: 3,
+                        wide_indices: false,
+                    }],
+                },
+                ScriptLayerOp::CreateModelLayer {
+                    name: name.clone(),
+                    model: 1
+                },
+                ScriptLayerOp::Sort {
+                    name: name.clone(),
+                    index: 2
+                },
+            ]
+        );
+        assert_eq!(
+            engine.take_layer_mutations()[&name].origin,
+            Some([5.0, 6.0, 0.0])
+        );
+        let mut seen = 0;
+        engine.take_model_data(|data| {
+            seen += 1;
+            assert_eq!((data.model, data.shape), (1, 0));
+            assert_eq!(data.vertices, 2.0_f32.to_ne_bytes().repeat(18));
+            assert_eq!(data.indices, Some(&[0, 0, 1, 0, 2, 0][..]));
+        });
+        assert_eq!(seen, 1);
+        engine.take_model_data(|_| panic!("nothing changed since"));
+    }
+
+    #[test]
+    fn a_broken_model_is_an_error_in_the_script() {
+        run_on_hero(
+            "
+            const throws = (call) => { try { call(); return false; } catch (e) { return true; } };
+            const shape = (vertexBuffer, vertexFormat) =>
+                () => thisScene.createModelData({ shapes: [{ vertexBuffer, vertexFormat }] });
+            export function update() {
+                return throws(shape(new Float32Array(4), [IModelData.POSITION]))
+                    && throws(shape([1, 2, 3], [IModelData.POSITION]))
+                    && throws(shape(new Float32Array(3), ['weight']))
+                    && !throws(shape(new Float32Array(3), [IModelData.POSITION]));
+            }",
+        );
+    }
+
+    #[test]
+    fn a_layer_can_move_into_another_one() {
+        let mut engine = run_on_hero(
+            "
+            export function update() {
+                const back = thisScene.getLayerByID('3');
+                back.origin = new Vec3(10, 20, 0);
+                back.scale = new Vec3(2, 2, 1);
+                thisLayer.setParent(back, true);
+                const { x, y } = thisLayer.origin;
+                let loops = false;
+                try { back.setParent(thisLayer); } catch (e) { loops = true; }
+                return back.name === 'Back' && x === -5 && y === -10 && thisLayer.scale.x === 0.5
+                    && thisLayer.getParent() === back && loops
+                    && thisScene.getLayerIndex('Nobody') === -1;
+            }",
+        );
+        assert_eq!(
+            engine.take_scene_ops().layer_ops,
+            [ScriptLayerOp::Parent {
+                name: "Hero".to_string(),
+                parent: Some("Back".to_string()),
+                attachment: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn the_last_value_that_a_script_sets_on_an_effect_counts() {
+        let mut engine = run_on_hero(
+            "
+            export function update() {
+                const ice = thisLayer.getEffect('Ice');
+                ice.setMaterialProperty('melt', 0.25);
+                ice.setMaterialProperty('melt', 0.5);
+                ice.setMaterialProperty('melt', NaN);
+                ice.setMaterialProperty('tint', new Vec3(1, 2, 3));
+                return true;
+            }",
+        );
+        let value = |property: &str, value| ScriptEffectValue {
+            layer: "Hero".to_string(),
+            effect: 0,
+            property: property.to_string(),
+            value,
+        };
+        assert_eq!(
+            engine.take_scene_ops().effect_values,
+            [value("melt", [0.5; 4]), value("tint", [1.0, 2.0, 3.0, 1.0])]
+        );
+        assert!(engine.take_scene_ops().effect_values.is_empty());
+    }
+
+    #[test]
+    fn scripts_learn_the_language_of_the_app_as_they_start() {
+        let props = BTreeMap::new();
+        let languages = [
+            ("ru", "ru-ru"),
+            ("vi", "vi-vn"),
+            ("zh-TW", "zh-cht"),
+            ("pt-BR", "pt-br"),
+        ];
+        for (language, expected) in languages {
+            let mut engine = SceneScriptEngine::new((100, 100), &props).expect("engine");
+            engine.set_language(language);
+            let source = "
+                let language = '';
+                export function applyGeneralSettings(changed) { language = changed.language; }
+                export function update() { return language; }";
+            let (initial, info) = (
+                ScriptValue::String(String::new()),
+                ScriptLayerInfo::default(),
+            );
+            let (script, _) = engine
+                .compile_property("a", source, None, &props, &initial, &info)
+                .expect("script compiles");
+            assert_eq!(engine.update_string(script, ""), expected);
+        }
+    }
+
+    #[test]
+    fn scripts_find_what_they_stored_in_an_earlier_run() {
+        let mut first = run_on_hero(
+            "
+            export function update() {
+                localStorage.set('mode', { full: true, at: [1, 2] }, 'global');
+                localStorage.set('mode', 'other');
+                localStorage.set('place', new Vec3(1, 2, 3));
+                let full = false;
+                try { localStorage.set('big', 'x'.repeat(100001)); } catch (e) { full = true; }
+                return full && localStorage.get('big') === undefined && localStorage.delete('none') === false;
+            }",
+        );
+        let saved = first.take_storage().expect("something was stored");
+        assert_eq!(first.take_storage(), None);
+
+        let props = BTreeMap::new();
+        let mut second = SceneScriptEngine::new((100, 100), &props).expect("engine");
+        second.set_storage("broken");
+        second.set_storage(&saved);
+        let source = "
+            export function init() {
+                const mode = localStorage.get('mode', localStorage.LOCATION_GLOBAL);
+                thisLayer.origin = localStorage.get('place');
+                return mode.full && mode.at[1] === 2 && localStorage.get('mode') === 'other'
+                    && thisLayer.origin.equals(new Vec3(1, 2, 3));
+            }";
+        let info = ScriptLayerInfo::default();
+        let (_, found) = second
+            .compile_property("a", source, None, &props, &ScriptValue::Bool(false), &info)
+            .expect("script compiles");
+        assert_eq!(found, ScriptValue::Bool(true));
+        assert_eq!(second.take_storage(), None);
     }
 
     #[test]

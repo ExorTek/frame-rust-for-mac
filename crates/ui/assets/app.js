@@ -466,6 +466,7 @@
     appVersion: "1.0.0",
     weInstalled: false,
     isPortableInstall: false,
+    importingFavorites: false,
     catalog: [],
     catalogSelectedId: null,
     discoverSource: "workshop",
@@ -656,6 +657,7 @@
     state.appVersion = snapshot.appVersion || state.appVersion;
     state.weInstalled = Boolean(snapshot.weInstalled);
     state.isPortableInstall = Boolean(snapshot.isPortableInstall);
+    state.importingFavorites = Boolean(snapshot.importingFavorites);
     state.catalog = snapshot.catalog || [];
     if (!state.catalog.some((c) => c.id === state.catalogSelectedId)) {
       state.catalogSelectedId = state.catalog[0] ? state.catalog[0].id : null;
@@ -3385,6 +3387,55 @@
     state.ctxTargetKey = null;
   }
 
+  // ── Pictures from the clipboard ──────────────────────────────────────────
+  const PASTE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"];
+  const PASTE_MAX_BYTES = 100 * 1024 * 1024;
+
+  function noPictureToPaste() {
+    showToast("info", t("toast.pasteNone", "There is no image in the clipboard"));
+  }
+
+  function importPicture(blob) {
+    if (blob.size > PASTE_MAX_BYTES) {
+      showToast("error", t("toast.pasteTooLarge", "This image is too large to paste"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const when = new Date().toLocaleString(document.documentElement.lang || undefined, { dateStyle: "medium", timeStyle: "medium" });
+      post({
+        cmd: "importPastedImage",
+        data: String(reader.result).split(",")[1] || "",
+        title: t("paste.title", "Pasted image {when}", { when }),
+      });
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  function onPaste(e) {
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const files = e.clipboardData ? [...e.clipboardData.files] : [];
+    const picture = files.find((f) => PASTE_TYPES.includes(f.type));
+    e.preventDefault();
+    if (picture) importPicture(picture);
+    else noPictureToPaste();
+  }
+
+  async function pasteFromMenu() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((x) => PASTE_TYPES.includes(x));
+        if (type) {
+          importPicture(await item.getType(type));
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("clipboard:", err);
+    }
+    noPictureToPaste();
+  }
+
   function closeImportMenu() {
     document.getElementById("import-menu").hidden = true;
     const btn = document.getElementById("btn-import");
@@ -3491,15 +3542,19 @@
     renderPropertiesEditor(wp);
   }
 
+  /** A loose picture in a library folder plays as a video does. */
+  function isPicture(wp) {
+    return wp.wallpaperType === "Image" || wp.wallpaperType === "GIF";
+  }
+
+  function canAlign(wp) {
+    return isPicture(wp) || ["Scene", "Video", "Web", "Live2D", "Preset"].includes(wp.wallpaperType);
+  }
+
   function renderWallpaperDisplayControl(wp) {
     const card = document.getElementById("wp-display-card");
     if (card) {
-      const supportsDisplay =
-        wp.wallpaperType === "Scene" ||
-        wp.wallpaperType === "Video" ||
-        wp.wallpaperType === "Web" ||
-        wp.wallpaperType === "Live2D" ||
-        wp.wallpaperType === "Preset";
+      const supportsDisplay = canAlign(wp);
       card.hidden = !supportsDisplay;
       if (supportsDisplay) {
         const alignSel = document.getElementById("wp-alignment");
@@ -3517,7 +3572,7 @@
         updateSliderFill(speedInp);
         if (flipRow) flipRow.hidden = wp.wallpaperType === "Live2D";
         // Videos, pictures and scenes can be shown closer; web pages lay themselves out.
-        const canZoom = wp.wallpaperType === "Video" || wp.wallpaperType === "Scene";
+        const canZoom = wp.wallpaperType === "Video" || wp.wallpaperType === "Scene" || isPicture(wp);
         const zoom = canZoom && Number.isFinite(Number(wp.zoom)) ? Number(wp.zoom) : 1;
         const zoomRow = document.getElementById("wp-zoom-row");
         const zoomInp = document.getElementById("wp-zoom");
@@ -4276,6 +4331,8 @@
     }
     document.getElementById("set-we-assets").value = state.settings.weAssetsOverride || "";
     document.getElementById("set-youtube-proxy").value = state.settings.youtubeProxy || "";
+    document.getElementById("set-steam-profile").value = state.settings.steamProfile || "";
+    document.getElementById("btn-steam-favorites").disabled = state.importingFavorites;
     const updDesc = document.getElementById("update-status-desc");
     if (state.updateInfo && !state.updateInfo.error) {
       if (state.updateInfo.updateAvailable) {
@@ -5342,6 +5399,7 @@
       playlist_shuffle: document.getElementById("set-playlist-shuffle").checked,
       language: (document.getElementById("set-language") && document.getElementById("set-language").value) || (state.settings && state.settings.language) || "en",
       we_assets_override: weAssets.length > 0 ? weAssets : null,
+      steam_profile: document.getElementById("set-steam-profile").value.trim(),
       extra_library_dirs: state.extraDirsDraft,
     };
   }
@@ -5504,6 +5562,11 @@
       closeImportMenu();
       post({ cmd: "importWallpaperFolder" });
     });
+    document.getElementById("btn-paste-image").addEventListener("click", () => {
+      closeImportMenu();
+      pasteFromMenu();
+    });
+    document.addEventListener("paste", onPaste);
     document.getElementById("btn-import-library-dir").addEventListener("click", () => {
       closeImportMenu();
       post({ cmd: "browseFolder", target: "extraDir" });
@@ -5791,7 +5854,7 @@
     const wpGamInp = document.getElementById("wp-gamma");
     const wpFlipXInp = document.getElementById("wp-flip-x");
     const wpFlipYInp = document.getElementById("wp-flip-y");
-    function pushWallpaperDisplay() {
+    function pushWallpaperDisplay(alsoAlign = []) {
       const wp = selectedWallpaper();
       if (!wp) return;
       const sat = wpSatInp ? Number(wpSatInp.value) : 1.0;
@@ -5803,6 +5866,7 @@
         cmd: "saveWallpaperDisplay",
         path: wp.path,
         alignment: wpAlignSel.value || "cover",
+        also_align: Array.isArray(alsoAlign) ? alsoAlign : [],
         playback_speed: Number(wpSpeedInp.value) || 1.0,
         saturation: Number.isFinite(sat) ? sat : 1.0,
         hue: Number.isFinite(hue) ? hue : 0.0,
@@ -5818,7 +5882,13 @@
         apply_now: true,
       });
     }
-    wpAlignSel.addEventListener("change", pushWallpaperDisplay);
+    // For every wallpaper that is picked: a playlist of pictures should not have to be set one by one.
+    wpAlignSel.addEventListener("change", () => {
+      const wp = selectedWallpaper();
+      if (!wp) return;
+      const others = chosenWallpapers(wp).filter((w) => w.key !== wp.key && canAlign(w));
+      pushWallpaperDisplay(others.map((w) => w.path));
+    });
     if (wpFlipXInp) wpFlipXInp.addEventListener("change", pushWallpaperDisplay);
     if (wpFlipYInp) wpFlipYInp.addEventListener("change", pushWallpaperDisplay);
     wpSpeedInp.addEventListener("input", () => {
@@ -6123,6 +6193,13 @@
     }
     document.getElementById("btn-browse-dir").addEventListener("click", () => post({ cmd: "browseFolder", target: "extraDir" }));
     document.getElementById("btn-we-import").addEventListener("click", () => post({ cmd: "importWallpaperEngine" }));
+    const steamProfile = document.getElementById("set-steam-profile");
+    const importFavorites = () => {
+      if (steamProfile.value.trim()) post({ cmd: "importSteamFavorites", profile: steamProfile.value });
+      else steamProfile.focus();
+    };
+    document.getElementById("btn-steam-favorites").addEventListener("click", importFavorites);
+    steamProfile.addEventListener("keydown", (e) => { if (e.key === "Enter") importFavorites(); });
     document.getElementById("set-hide-we-presets").addEventListener("change", (e) => {
       post({ cmd: "hideWePresets", hide: e.target.checked });
     });

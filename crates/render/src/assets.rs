@@ -21,6 +21,8 @@ pub struct SceneAssetSource {
     scene_dir: Option<PathBuf>,
     we_assets_dir: Option<PathBuf>,
     property_overrides: std::collections::BTreeMap<String, serde_json::Value>,
+    script_storage: Option<PathBuf>,
+    language: Option<String>,
 }
 
 fn open_package(path: &Path) -> std::result::Result<PkgArchive, String> {
@@ -62,6 +64,8 @@ impl SceneAssetSource {
             scene_dir,
             we_assets_dir,
             property_overrides: std::collections::BTreeMap::new(),
+            script_storage: None,
+            language: None,
         })
     }
 
@@ -77,7 +81,37 @@ impl SceneAssetSource {
             scene_dir,
             we_assets_dir,
             property_overrides: std::collections::BTreeMap::new(),
+            script_storage: None,
+            language: None,
         }
+    }
+
+    /// Sets the language of the app, which the scripts of the scene can follow. `auto` leaves it to
+    /// them.
+    #[must_use]
+    pub fn with_language(mut self, language: &str) -> Self {
+        self.language = (language != "auto").then(|| language.to_string());
+        self
+    }
+
+    /// The language of the app, if it is known.
+    #[must_use]
+    pub fn language(&self) -> Option<&str> {
+        self.language.as_deref()
+    }
+
+    /// Sets the file where the scripts of the scene keep their `localStorage`. Without one it only
+    /// lasts as long as the scene.
+    #[must_use]
+    pub fn with_script_storage(mut self, path: PathBuf) -> Self {
+        self.script_storage = Some(path);
+        self
+    }
+
+    /// The file where the scripts of the scene keep their `localStorage`.
+    #[must_use]
+    pub fn script_storage(&self) -> Option<&Path> {
+        self.script_storage.as_deref()
     }
 
     /// Applies persistent or UI-edited `project.json` user property overrides on top of defaults.

@@ -781,6 +781,9 @@ pub struct AppSettings {
     /// `http://host:port` of the proxy YouTube is reached through, empty for none.
     #[serde(default)]
     pub youtube_proxy: String,
+    /// Link of the Steam profile whose favorites can be imported, empty for none.
+    #[serde(default)]
+    pub steam_profile: String,
     /// Move every rotating display on to its next wallpaper when the app starts.
     #[serde(default)]
     pub playlist_change_on_start: bool,
@@ -876,6 +879,7 @@ impl Default for AppSettings {
             library_folders: Vec::new(),
             shortcuts: Vec::new(),
             youtube_proxy: String::new(),
+            steam_profile: String::new(),
             playlist_change_on_start: false,
             hide_foldered_in_all: false,
             hide_we_presets: false,

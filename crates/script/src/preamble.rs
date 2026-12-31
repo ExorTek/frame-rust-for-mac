@@ -478,6 +478,30 @@ class Mat4 {
         this.m.splice(12, 3, position.x, position.y, position.z || 0);
         return this;
     }
+    __scale() {
+        const m = this.m;
+        const [x, y, z] = [0, 4, 8].map(i => Math.hypot(m[i], m[i + 1], m[i + 2]));
+        return new Vec3(x, y, z);
+    }
+    // The inverse of a matrix that moves, turns and scales, or no change if it has none.
+    __inverse() {
+        const m = this.m;
+        const [a, b, c, d, e, f, g, h, i] = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
+        const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+        if (!det) return new Mat4();
+        const rows = [
+            [e * i - f * h, c * h - b * i, b * f - c * e],
+            [f * g - d * i, a * i - c * g, c * d - a * f],
+            [d * h - e * g, b * g - a * h, a * e - b * d],
+        ].map(row => row.map(v => v / det));
+        const back = rows.map(([x, y, z]) => -(x * m[12] + y * m[13] + z * m[14]));
+        return new Mat4([
+            rows[0][0], rows[1][0], rows[2][0], 0,
+            rows[0][1], rows[1][1], rows[2][1], 0,
+            rows[0][2], rows[1][2], rows[2][2], 0,
+            back[0], back[1], back[2], 1,
+        ]);
+    }
     // The angles in radians that `compose()` would need.
     __angles() {
         const m = this.m;
@@ -616,6 +640,7 @@ globalThis.createScriptProperties = function() {
 
 globalThis.__weTimers = [];
 globalThis.__weNextTimerId = 1;
+globalThis.__weLanguage = '';
 globalThis.__weAudioBuffers = [];
 globalThis.__weScripts = [];
 globalThis.__weLayers = {};
@@ -648,15 +673,64 @@ globalThis.__weNextDynId = 1;
 globalThis.__weTimelines = [];
 globalThis.__weEffects = [];
 
+// What scripts keep between runs, as JSON by key. `screen` belongs to one display.
+globalThis.__weStorage = { global: Object.create(null), screen: Object.create(null) };
+globalThis.__weStorageChanged = false;
+globalThis.__weStorageLimit = 100000;
+
+globalThis.__weSetStorage = function(json) {
+    const saved = JSON.parse(json);
+    for (const location of ['global', 'screen']) {
+        const values = saved && saved[location];
+        if (values && typeof values === 'object') Object.assign(globalThis.__weStorage[location], values);
+    }
+};
+
+globalThis.__weTakeStorage = function() {
+    if (!globalThis.__weStorageChanged) return null;
+    globalThis.__weStorageChanged = false;
+    return JSON.stringify(globalThis.__weStorage);
+};
+
 globalThis.localStorage = (function() {
-    const store = Object.create(null);
+    const at = (location) => globalThis.__weStorage[location === 'global' ? 'global' : 'screen'];
+    const changed = () => { globalThis.__weStorageChanged = true; };
     return {
-        LOCATION_GLOBAL: 0,
-        LOCATION_SCREEN: 1,
-        get(key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : undefined; },
-        set(key, val) { store[key] = val; },
-        delete(key) { delete store[key]; },
-        clear() { for (const k in store) delete store[k]; },
+        LOCATION_GLOBAL: 'global',
+        LOCATION_SCREEN: 'screen',
+        get(key, location) {
+            const json = at(location)[key];
+            return json === undefined ? undefined : JSON.parse(json);
+        },
+        set(key, value, location) {
+            const store = at(location);
+            const json = JSON.stringify(value);
+            if (json === undefined) {
+                this.delete(key, location);
+                return;
+            }
+            if (store[key] === json) return;
+            let size = String(key).length + json.length;
+            for (const other in store) {
+                if (other !== String(key)) size += other.length + store[other].length;
+            }
+            if (size > globalThis.__weStorageLimit) throw new Error('localStorage is full');
+            store[key] = json;
+            changed();
+        },
+        delete(key, location) {
+            const store = at(location);
+            if (!(key in store)) return false;
+            delete store[key];
+            changed();
+            return true;
+        },
+        clear(location) {
+            const store = at(location);
+            for (const key in store) delete store[key];
+            changed();
+            return true;
+        },
     };
 })();
 
@@ -664,6 +738,125 @@ globalThis.MediaPlaybackEvent = {
     PLAYBACK_STOPPED: 0,
     PLAYBACK_PLAYING: 1,
     PLAYBACK_PAUSED: 2,
+};
+
+globalThis.IScene = Object.freeze({ BEFORE: 'before', AFTER: 'after' });
+
+// Parts of a vertex, in the order in which they follow each other.
+globalThis.IModelData = Object.freeze({
+    POSITION: 'position',
+    NORMAL: 'normal',
+    TANGENT_SIGNED: 'tangent',
+    UV: 'uv',
+    UV_VEC4: 'uv4',
+    COLOR: 'color',
+});
+globalThis.__weVertexParts = { position: 3, normal: 3, tangent: 4, uv: 2, uv4: 4, color: 4 };
+globalThis.__weNextModelId = 1;
+// Shapes whose vertices changed since the scene last took them, by model and index.
+globalThis.__weChangedShapes = new Map();
+
+// Checks a shape of `createModelData()` and copies its buffers: a script may fill them again.
+globalThis.__weModelShape = function(given, known) {
+    const sizes = globalThis.__weVertexParts;
+    const format = given.vertexFormat ? Array.from(given.vertexFormat, String) : known && known.format;
+    if (!(given.vertexBuffer instanceof Float32Array)) {
+        throw new TypeError('vertexBuffer must be a Float32Array');
+    }
+    if (!format || format.some((part) => !sizes[part])) throw new TypeError('invalid vertexFormat');
+    const stride = format.reduce((sum, part) => sum + sizes[part], 0);
+    if (given.vertexBuffer.length % stride !== 0) {
+        throw new RangeError('vertexBuffer holds a part of a vertex');
+    }
+    const indices = given.indexBuffer || null;
+    if (indices && !(indices instanceof Uint16Array) && !(indices instanceof Uint32Array)) {
+        throw new TypeError('indexBuffer must be a Uint16Array or a Uint32Array');
+    }
+    return {
+        format,
+        stride,
+        material: given.material == null ? (known ? known.material : '') : String(given.material),
+        vertices: given.vertexBuffer.slice(),
+        vertexLength: given.vertexBuffer.length,
+        indices: indices && indices.slice(),
+        indexLength: indices ? indices.length : 0,
+    };
+};
+
+globalThis.__weModelData = class {
+    constructor(shapes) {
+        this.__model = globalThis.__weNextModelId++;
+        this.__define(shapes.map((shape) => globalThis.__weModelShape(shape)));
+    }
+    __define(shapes) {
+        this.__shapes = shapes;
+        for (const [key, [model]] of globalThis.__weChangedShapes) {
+            if (model === this.__model) globalThis.__weChangedShapes.delete(key);
+        }
+        globalThis.__weLayerOps.push({
+            op: 'model',
+            model: this.__model,
+            shapes: shapes.map((shape) => ({
+                format: shape.format,
+                material: shape.material,
+                vertices: shape.vertices.length / shape.stride,
+                indices: shape.indices ? shape.indices.length : 0,
+                wide: shape.indices instanceof Uint32Array,
+            })),
+        });
+        shapes.forEach((_, index) => this.__markChanged(index));
+    }
+    __markChanged(index) {
+        const key = this.__model + ':' + index;
+        globalThis.__weChangedShapes.set(key, [this.__model, index, this.__shapes[index]]);
+    }
+    applyData(shapes) {
+        const list = Array.isArray(shapes) ? shapes : [shapes];
+        list.forEach((given, index) => {
+            const shape = this.__shapes[index];
+            if (!given || !shape) return;
+            const { vertexBuffer, indexBuffer } = given;
+            if (vertexBuffer) {
+                if (vertexBuffer.length % shape.stride !== 0) {
+                    throw new RangeError('vertexBuffer holds a part of a vertex');
+                }
+                shape.vertices.set(vertexBuffer);
+                shape.vertexLength = vertexBuffer.length;
+            }
+            if (indexBuffer && shape.indices) {
+                shape.indices.set(indexBuffer);
+                shape.indexLength = indexBuffer.length;
+            }
+            this.__markChanged(index);
+        });
+    }
+    replaceData(shapes) {
+        const list = Array.isArray(shapes) ? shapes : [shapes];
+        const next = [];
+        list.forEach((given, index) => {
+            if (given) next.push(globalThis.__weModelShape(given, this.__shapes[index]));
+        });
+        this.__define(next.concat(this.__shapes.slice(list.length)));
+    }
+};
+
+globalThis.__weTakeChangedShapes = function() {
+    if (globalThis.__weChangedShapes.size === 0) return null;
+    const out = [];
+    for (const [model, index, shape] of globalThis.__weChangedShapes.values()) {
+        const indices = shape.indices && shape.indices.subarray(0, shape.indexLength);
+        const bytes = indices && new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength);
+        out.push([model, index, shape.vertices.subarray(0, shape.vertexLength), bytes]);
+    }
+    globalThis.__weChangedShapes.clear();
+    return out;
+};
+
+// Finds a layer by itself, its place, its name or its ID.
+globalThis.__weFindLayer = function(layer) {
+    if (layer == null) return null;
+    if (typeof layer === 'object') return globalThis.__weLayers[layer.__key] || null;
+    return globalThis.__weScene.getLayer(layer);
 };
 
 globalThis.__weScene = {
@@ -679,7 +872,14 @@ globalThis.__weScene = {
             return globalThis.__weLayerList[name] || null;
         }
         if (typeof name !== 'string') return null;
-        return globalThis.__weLayers[name] || null;
+        return globalThis.__weLayers[name]
+            || globalThis.__weLayerList.find((layer) => layer.name === name)
+            || this.getLayerByID(name);
+    },
+    getLayerByID(id) {
+        const wanted = String(id);
+        if (wanted === '' || wanted === '0') return null;
+        return globalThis.__weLayerList.find((layer) => String(layer.id) === wanted) || null;
     },
     getInitialLayer(name) {
         return this.getLayer(name);
@@ -697,8 +897,14 @@ globalThis.__weScene = {
     duplicateLayer() { return null; },
     getActiveCamera() { return null; },
     setActiveCamera() { return false; },
-    createModelData() { return { applyData() {}, replaceData() {} }; },
-    destroyModelData() {},
+    createModelData(configuration) {
+        const shapes = (configuration && configuration.shapes) || [];
+        return new globalThis.__weModelData(Array.from(shapes));
+    },
+    destroyModelData(model) {
+        if (!(model instanceof globalThis.__weModelData)) return;
+        globalThis.__weLayerOps.push({ op: 'destroymodel', model: model.__model });
+    },
     getLayerCount() {
         return globalThis.__weLayerList.length;
     },
@@ -707,10 +913,10 @@ globalThis.__weScene = {
         const name = typeof layer === 'string' ? layer : (layer && (layer.__key || layer.name));
         const index = globalThis.__weLayerOrder.indexOf(name);
         if (index >= 0) return index;
-        for (let i = 0; i < globalThis.__weLayerList.length; i++) {
-            if (globalThis.__weLayerList[i].name === name) return i;
-        }
-        return 0;
+        const found = globalThis.__weFindLayer(layer);
+        if (!found) return -1;
+        const place = globalThis.__weLayerOrder.indexOf(found.__key);
+        return place >= 0 ? place : globalThis.__weLayerList.indexOf(found);
     },
     enumerateLayers() {
         return globalThis.__weLayerList.slice();
@@ -735,34 +941,79 @@ globalThis.__weScene = {
         globalThis.__weCameraChanged = true;
         return true;
     },
-    createLayer(asset) {
-        const name = '__dyn_' + (globalThis.__weNextDynId++);
+    createLayer(configuration, index) {
+        const isObject = configuration !== null && typeof configuration === 'object';
+        const isModel = configuration instanceof globalThis.__weModelData;
+        const config = isModel ? { model: configuration } : (isObject ? configuration : {});
+        const key = '__dyn_' + (globalThis.__weNextDynId++);
+        const vector = (value, preset) => {
+            const { x, y, z } = value === undefined ? preset : new Vec3(value);
+            return [x, y, z];
+        };
+        const model = config.model instanceof globalThis.__weModelData ? config.model : null;
+        const isText = !model && typeof config.text === 'string';
         const layer = globalThis.__weRegisterLayer({
-            name: name,
-            origin: [0, 0, 0],
-            scale: [1, 1, 1],
-            angles: [0, 0, 0],
-            alpha: 1,
-            visible: true,
-            color: [1, 1, 1],
-            text: '',
+            name: key,
+            origin: vector(config.origin, new Vec3(0, 0, 0)),
+            scale: vector(config.scale, new Vec3(1, 1, 1)),
+            angles: vector(config.angles, new Vec3(0, 0, 0)),
+            alpha: config.alpha === undefined ? 1 : Number(config.alpha),
+            visible: config.visible !== false,
+            color: vector(config.color, new Vec3(1, 1, 1)),
+            text: isText ? config.text : '',
         });
-        globalThis.__weLayerOps.push({ op: 'create', name: name, asset: String(asset || '') });
+        if (config.name !== undefined) layer.name = String(config.name);
+        globalThis.__weLayerOrder.push(key);
+        if (model) {
+            globalThis.__weLayerOps.push({ op: 'createmodel', name: key, model: model.__model });
+        } else if (isText) {
+            const settings = {};
+            for (const name in config) {
+                const value = config[name];
+                const axes = value instanceof Vec3 ? ['x', 'y', 'z'] : value instanceof Vec2 ? ['x', 'y'] : null;
+                settings[name] = axes ? axes.map((axis) => value[axis]).join(' ') : value;
+            }
+            layer.__font = String(config.font || '');
+            globalThis.__weLayerOps.push({ op: 'createtext', name: key, settings });
+        } else {
+            const asset = isObject
+                ? ['model', 'particle', 'image'].map((kind) => config[kind]).find((a) => typeof a === 'string')
+                : configuration;
+            globalThis.__weLayerOps.push({ op: 'create', name: key, asset: String(asset || '') });
+        }
+        // The scene creates it with its defaults, and then learns what the script set.
+        for (const property of ['origin', 'scale', 'angles', 'alpha', 'visible', 'color']) {
+            if (config[property] !== undefined) layer.__markDirty(property);
+        }
+        if (config.parent !== undefined) layer.setParent(config.parent);
+        if (Number.isFinite(index) && index >= 0) this.sortLayer(layer, index);
         return layer;
     },
-    destroyLayer(layer) {
-        if (!layer || typeof layer.__key !== 'string') return;
+    destroyLayer(given) {
+        const layer = globalThis.__weFindLayer(given);
+        if (!layer) return false;
         const name = layer.__key;
         globalThis.__weLayerOps.push({ op: 'destroy', name: name });
         delete globalThis.__weLayers[name];
         delete globalThis.__weMutatedLayers[name];
-        const idx = globalThis.__weLayerList.indexOf(layer);
-        if (idx >= 0) globalThis.__weLayerList.splice(idx, 1);
+        const remove = (list, item) => {
+            const place = list.indexOf(item);
+            if (place >= 0) list.splice(place, 1);
+        };
+        remove(globalThis.__weLayerList, layer);
+        remove(globalThis.__weLayerOrder, name);
+        return true;
     },
-    sortLayer(layer, index) {
-        if (!layer || typeof layer.__key !== 'string') return;
-        const idx = Math.max(0, Math.floor(Number(index) || 0));
-        globalThis.__weLayerOps.push({ op: 'sort', name: layer.__key, index: idx });
+    sortLayer(given, index) {
+        const layer = globalThis.__weFindLayer(given);
+        if (!layer) return false;
+        const order = globalThis.__weLayerOrder;
+        const from = order.indexOf(layer.__key);
+        if (from >= 0) order.splice(from, 1);
+        const to = Math.min(order.length, Math.max(0, Math.floor(Number(index) || 0)));
+        order.splice(to, 0, layer.__key);
+        globalThis.__weLayerOps.push({ op: 'sort', name: layer.__key, index: to });
+        return true;
     },
 };
 
@@ -816,9 +1067,32 @@ globalThis.__weLayerDefaults = {
         return globalThis.__wePick(this.__bones, nameOrIdx);
     },
     rotateObjectSpace(angles) { this.angles = this.__angles.add(new Vec3(angles)); },
-    setParent(parent) {
-        const layer = globalThis.__weScene.getLayer(parent);
+    setParent(parent, attachment, adjustTransforms) {
+        if (typeof attachment === 'boolean') [attachment, adjustTransforms] = [undefined, attachment];
+        const layer = globalThis.__weFindLayer(parent);
+        for (let above = layer; above; above = above.getParent()) {
+            if (above.__key === this.__key) throw new Error('a layer cannot be inside itself');
+        }
+        const isAttached = layer !== null && attachment != null;
+        if (adjustTransforms && isAttached) {
+            this.origin = new Vec3(0, 0, 0);
+            this.angles = new Vec3(0, 0, 0);
+        } else if (adjustTransforms) {
+            // Stays where it is on the screen.
+            const world = this.getTransformMatrix();
+            const local = layer ? layer.getTransformMatrix().__inverse().multiply(world) : world;
+            const { x, y, z } = local.__angles();
+            this.origin = local.translation();
+            this.angles = new Vec3(x * 180 / Math.PI, y * 180 / Math.PI, z * 180 / Math.PI);
+            this.scale = local.__scale();
+        }
         this.__parent = layer ? layer.__key : '';
+        globalThis.__weLayerOps.push({
+            op: 'parent',
+            name: this.__key,
+            parent: this.__parent,
+            attachment: isAttached ? String(attachment) : '',
+        });
     },
     getAttachmentIndex() { return -1; },
     getAttachmentMatrix() { return this.getTransformMatrix(); },
@@ -860,8 +1134,11 @@ globalThis.__wePick = function(list, nameOrIdx) {
     return found || null;
 };
 
-// An effect of a layer. Scripts can turn it on and off, but not change its materials yet.
-globalThis.__weEffect = function({ name, visible }, changed) {
+// Shader constants that scripts set on effects since the scene last took them.
+globalThis.__weEffectValues = new Map();
+
+// An effect of a layer.
+globalThis.__weEffect = function({ name, visible }, changed, layer, index) {
     return {
         name,
         get visible() { return visible; },
@@ -872,7 +1149,16 @@ globalThis.__weEffect = function({ name, visible }, changed) {
         },
         getMaterial() { return {}; },
         getMaterialCount() { return 1; },
-        setMaterialProperty() {},
+        setMaterialProperty(property, value) {
+            if (layer === undefined) return;
+            const parts = typeof value === 'object' && value !== null
+                ? ['x', 'y', 'z', 'w'].filter((axis) => axis in value).map((axis) => Number(value[axis]))
+                : [Number(value)];
+            if (parts.length === 0 || !parts.every(Number.isFinite)) return;
+            const change = { layer, effect: index, property: String(property), value: parts };
+            const key = [layer, index, change.property].join(String.fromCharCode(0));
+            globalThis.__weEffectValues.set(key, change);
+        },
         executeMaterialFunction() {},
     };
 };
@@ -905,7 +1191,8 @@ globalThis.__weRegisterLayer = function(d) {
         __solid: d.solid !== false,
         // `null` if what the layer has is not known.
         __effectList: d.effects
-            ? d.effects.map((effect) => globalThis.__weEffect(effect, () => markDirty('effects')))
+            ? d.effects.map((effect, index) =>
+                globalThis.__weEffect(effect, () => markDirty('effects'), name, index))
             : null,
         __clips: [],
         __animationList: null,
@@ -931,6 +1218,9 @@ globalThis.__weRegisterLayer = function(d) {
         set color(v) { this.__color = new Vec3(v); markDirty('color'); },
         get text() { return this.__text; },
         set text(v) { this.__text = String(v == null ? '' : v); markDirty('text'); },
+        __font: '',
+        get font() { return this.__font; },
+        set font(v) { this.__font = String(v == null ? '' : v); markDirty('font'); },
         get alignment() { return this.__alignment; },
         set alignment(v) { this.__alignment = String(v || 'center'); markDirty('alignment'); },
         __soundPlaying: false,
@@ -1041,7 +1331,7 @@ globalThis.__weRegisterLayer = function(d) {
         parallaxDepth: new Vec2(0, 0),
         get solid() { return this.__solid; },
         set solid(v) { this.__solid = Boolean(v); markDirty('solid'); },
-        id: 0,
+        id: d.id || 0,
         getTextureAnimation() {
             const self = this;
             return {
@@ -1416,7 +1706,7 @@ globalThis.__weSetLayerValues = function(name, json) {
 globalThis.__weTakeSceneOps = function() {
     if (globalThis.__weLayerOps.length === 0 && globalThis.__weSoundOps.length === 0
         && !globalThis.__weCameraChanged && !globalThis.__weSettingsChanged
-        && !globalThis.__weReadPuppetsChanged) {
+        && !globalThis.__weReadPuppetsChanged && globalThis.__weEffectValues.size === 0) {
         return null;
     }
     const payload = {
@@ -1425,7 +1715,9 @@ globalThis.__weTakeSceneOps = function() {
         camera: globalThis.__weCameraChanged ? globalThis.__weCamera : null,
         settings: globalThis.__weSettingsChanged ? globalThis.__weSettings : null,
         readPuppets: globalThis.__weReadPuppetsChanged ? globalThis.__weReadPuppets : null,
+        effectValues: Array.from(globalThis.__weEffectValues.values()),
     };
+    globalThis.__weEffectValues.clear();
     globalThis.__weCameraChanged = false;
     globalThis.__weSettingsChanged = false;
     globalThis.__weReadPuppetsChanged = false;
@@ -1451,7 +1743,7 @@ globalThis.engine = {
     isRunningInEditor() { return false; },
     isLandscape() { return this.canvasSize.x >= this.canvasSize.y; },
     isPortrait() { return this.canvasSize.y > this.canvasSize.x; },
-    openUserShortcut() {},
+    openUserShortcut() { return false; },
     vram: 4096,
     get timeOfDay() {
         if (globalThis.__weLoading) return 0;
@@ -1707,6 +1999,9 @@ globalThis.__weEvalInit = function(id, initialVal) {
     if (rec.applyUserProperties) {
         try { rec.applyUserProperties(globalThis.engine.userProperties || {}); } catch (_) {}
     }
+    if (rec.applyGeneralSettings && globalThis.__weLanguage) {
+        try { rec.applyGeneralSettings({ language: globalThis.__weLanguage }); } catch (_) {}
+    }
     return res;
 };
 
@@ -1755,6 +2050,7 @@ pub(crate) fn wrap_scenescript_factory(source: &str) -> String {
              mediaStatusChanged: typeof mediaStatusChanged === 'function' ? mediaStatusChanged : null,\n\
              mediaThumbnailChanged: typeof mediaThumbnailChanged === 'function' ? mediaThumbnailChanged : null,\n\
              applyUserProperties: typeof applyUserProperties === 'function' ? applyUserProperties : null,\n\
+             applyGeneralSettings: typeof applyGeneralSettings === 'function' ? applyGeneralSettings : null,\n\
              animationEvent: typeof animationEvent === 'function' ? animationEvent : null,\n\
          }};\n\
          }})"

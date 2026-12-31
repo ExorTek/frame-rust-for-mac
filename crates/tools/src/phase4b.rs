@@ -139,6 +139,7 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
     let demo_pointer_move = has_flag(args, "--demo-pointer-move");
     let skip_text = has_flag(args, "--skip-text");
     let use_saved_props = has_flag(args, "--use-saved-props");
+    let script_storage = parse_str_flag(args, "--script-storage").map(PathBuf::from);
 
     let cfg = GpuContextConfig {
         power_profile: if high_perf {
@@ -161,10 +162,16 @@ pub(crate) fn cmd_render_scene(args: &[String]) -> Result<(), String> {
             assets = assets.with_user_property_overrides(preset_ov);
         }
     }
+    if let Some(file) = script_storage {
+        assets = assets.with_script_storage(file);
+    }
     let mut quality = SceneQualityConfig {
         skip_text,
         ..SceneQualityConfig::default()
     };
+    if let Some(language) = parse_str_flag(args, "--language") {
+        assets = assets.with_language(language);
+    }
     if use_saved_props {
         let saved_settings =
             frame_scene::AppSettings::load_or_default(&frame_scene::AppSettings::default_path())

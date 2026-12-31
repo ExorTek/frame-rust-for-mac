@@ -834,6 +834,9 @@ pub struct SceneEffect {
     /// Whether scripts of the scene may show and hide it through its layer.
     #[serde(skip)]
     pub switched: bool,
+    /// Whether scripts may set its constants.
+    #[serde(skip)]
+    pub settable: bool,
     /// Any unmodeled effect fields.
     #[serde(flatten)]
     pub unknown_fields: BTreeMap<String, Value>,
