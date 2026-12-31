@@ -235,6 +235,17 @@
     ]],
   ];
 
+  // Line icons for the settings sections, drawn as the main tabs' icons (16-unit box, 1.45 stroke).
+  const MAC_SETTINGS_ICONS = {
+    general: '<path d="M2.5 4.5H3.9M7.1 4.5H13.5M2.5 8H8.9M12.1 8H13.5M2.5 11.5H4.9M8.1 11.5H13.5" stroke-linecap="round"/><circle cx="5.5" cy="4.5" r="1.6"/><circle cx="10.5" cy="8" r="1.6"/><circle cx="6.5" cy="11.5" r="1.6"/>',
+    display: '<rect x="1.8" y="2.4" width="12.4" height="8.6" rx="1.4"/><path d="M6 13.6H10M8 11V13.6" stroke-linecap="round"/>',
+    pause: '<path d="M2.4 6.2H4.8L8 3.4V12.6L4.8 9.8H2.4Z" stroke-linejoin="round"/><path d="M11 5.4V10.6M13.4 5.4V10.6" stroke-linecap="round"/>',
+    rules: '<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M4.8 6L6 7.2L8 5.2M4.8 10.2L6 11.4L8 9.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.8 6.2H11.4M9.8 10.4H11.4" stroke-linecap="round"/>',
+    shortcuts: '<rect x="1.6" y="3.8" width="12.8" height="8.4" rx="1.6"/><path d="M4.2 6.6H4.3M6.7 6.6H6.8M9.2 6.6H9.3M11.7 6.6H11.8M5.4 9.6H10.6" stroke-linecap="round"/>',
+    library: '<path d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6L7.4 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8Z" stroke-linejoin="round"/>',
+    updates: '<path d="M13.2 8A5.2 5.2 0 1 1 11.6 4.2" stroke-linecap="round"/><path d="M12 1.8V4.6H9.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  };
+
   function macTextEl(tag, className, key, fallback) {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -311,7 +322,18 @@
     const panes = document.createElement("div");
     panes.className = "mac-settings-panes";
     for (const [id, key, fallback, groups] of MAC_SETTINGS_SECTIONS) {
-      const tab = macTextEl("button", "mac-settings-tab", key, fallback);
+      // The label is its own element: the translation pass replaces the text of `data-i18n` nodes.
+      const tab = document.createElement("button");
+      tab.className = "mac-settings-tab";
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("class", "mac-settings-tab-ico");
+      icon.setAttribute("viewBox", "0 0 16 16");
+      icon.setAttribute("fill", "none");
+      icon.setAttribute("stroke", "currentColor");
+      icon.setAttribute("stroke-width", "1.45");
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = MAC_SETTINGS_ICONS[id] || "";
+      tab.append(icon, macTextEl("span", "mac-settings-tab-label", key, fallback));
       tab.type = "button";
       tab.id = `mac-settings-tab-${id}`;
       tab.dataset.macSection = id;
