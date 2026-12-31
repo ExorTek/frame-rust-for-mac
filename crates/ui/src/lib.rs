@@ -63,9 +63,6 @@ mod macos_worker;
 #[path = "macos/usage.rs"]
 mod macos_usage;
 
-/// Recently shown wallpapers for the menu bar menu.
-#[path = "macos/recents.rs"]
-mod macos_recents;
 
 /// Running apps for the per-app rule picker.
 #[path = "macos/running_apps.rs"]

@@ -13,7 +13,10 @@ use frame_scene::normalize_wallpaper_key;
 use super::{UiApp, UiSession, UiToast, filled_playlists};
 use crate::i18n::tr_or;
 use crate::ipc::{ToggleSetting, UiRequest};
-use crate::macos_recents::{Recents, menu_recents};
+use crate::recents::{Recents, menu_recents};
+
+// The menu has a slot for each recent wallpaper the list keeps.
+const _: () = assert!(crate::recents::MAX_RECENTS == frame_desktop_host::MAX_RECENTS);
 
 /// Shows the settings page; a fixed script, no outside data.
 const SHOW_SETTINGS: &str = "window.__frameApp && window.__frameApp.switchView(\"settings\");";
