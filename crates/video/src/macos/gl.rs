@@ -116,6 +116,10 @@ impl GlContext {
     }
 
     pub(super) fn proc_address(&self, name: &CStr) -> *mut c_void {
+        // mpv's pass timers would end a Metal command buffer at every draw (`timer_query`).
+        if let Some(stub) = super::timer_query::stub(name) {
+            return stub;
+        }
         // SAFETY: the symbol is only used as an opaque address and handed to mpv.
         unsafe {
             self.library
