@@ -144,6 +144,12 @@
                   </svg>
                   <span data-i18n="header.importFolder">Import Folder…</span>
                 </button>
+                <button class="import-item" id="btn-paste-image" role="menuitem">
+                  <svg class="import-item-svg" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                    <path d="M5.5 3.2H3.2V13.8H12.8V3.2H10.5" stroke-linejoin="round"/><rect x="5.5" y="2" width="5" height="2.6" rx="0.8"/>
+                  </svg>
+                  <span data-i18n="header.pasteImage">Paste Image (Ctrl+V)</span>
+                </button>
                 <div class="import-menu-sep"></div>
                 <button class="import-item" id="btn-import-library-dir" role="menuitem">
                   <svg class="import-item-svg" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -1641,6 +1647,17 @@
                 <div class="setting-desc" data-i18n="settings.weImportDesc">Adds its folders and the playlists your screens use. Nothing there or here is removed.</div>
               </div>
               <button class="win-btn" id="btn-we-import" data-i18n="settings.weImportButton">Import</button>
+            </div>
+
+            <div class="win-setting-card is-column">
+              <div class="setting-row-top">
+                <div>
+                  <div class="setting-title" data-i18n="settings.steamFavorites">Favorites from Steam</div>
+                  <div class="setting-desc" data-i18n="settings.steamFavoritesDesc">Adds the wallpapers in your library that you marked as favorites on Steam. Paste the link to your Steam profile, which has to be public. Nothing there or here is removed.</div>
+                </div>
+                <button class="win-btn" id="btn-steam-favorites" data-i18n="settings.weImportButton">Import</button>
+              </div>
+              <input type="text" id="set-steam-profile" class="win-input" placeholder="https://steamcommunity.com/id/…" spellcheck="false" />
             </div>
 
             <div class="win-setting-card">

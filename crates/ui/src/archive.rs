@@ -94,7 +94,9 @@ pub fn extract_wallpaper_archive_into(
     }
 
     // Locate the primary wallpaper entry inside the extracted tree.
-    let found = detect_extracted_entry(&dest_dir).ok_or_else(|| {
+    let made_for_lively = lively_entry(&dest_dir);
+    let is_lively = made_for_lively.is_some();
+    let found = made_for_lively.or_else(|| detect_extracted_entry(&dest_dir)).ok_or_else(|| {
         let _ = fs::remove_dir_all(&dest_dir);
         format!(
             "No supported wallpaper (.model3.json, project.json, .pkg, index.html, video/image) found inside `{}`",
@@ -105,7 +107,7 @@ pub fn extract_wallpaper_archive_into(
     // Keep the archive's own `project.json`; otherwise write one so `scan_wallpaper_library`
     // discovers the folder under `downloads/`.
     let title = project_title(&dest_dir).unwrap_or_else(|| derive_title(stem, &found.rel_entry));
-    if !dest_dir.join("project.json").is_file() {
+    if !is_lively && !dest_dir.join("project.json").is_file() {
         let mut preview_rel = find_preview_image(&dest_dir);
         if preview_rel.is_none()
             && found.we_type == "live2d"
@@ -270,7 +272,7 @@ fn extract_7z(archive_path: &Path, dest_dir: &Path) -> Result<(), String> {
 /// litter) sit above a `project.json`, its folder becomes `dest_dir`.
 fn hoist_project_folder(dest_dir: &Path) -> io::Result<()> {
     let mut dir = dest_dir.to_path_buf();
-    while !dir.join("project.json").is_file() {
+    while !frame_scene::WallpaperProject::is_in(&dir) {
         let mut only = None;
         for entry in fs::read_dir(&dir)? {
             let entry = entry?;
@@ -303,10 +305,37 @@ fn hoist_project_folder(dest_dir: &Path) -> io::Result<()> {
 
 /// The non-empty `title` of `dir/project.json`, if there is one.
 fn project_title(dir: &Path) -> Option<String> {
-    let bytes = fs::read(dir.join("project.json")).ok()?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    let title = value.get("title")?.as_str()?.trim();
-    (!title.is_empty()).then(|| title.to_string())
+    if dir.join("project.json").is_file() {
+        let bytes = fs::read(dir.join("project.json")).ok()?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let title = value.get("title")?.as_str()?.trim();
+        return (!title.is_empty()).then(|| title.to_string());
+    }
+    let title = lively_project(dir)?.title.trim().to_string();
+    (!title.is_empty()).then_some(title)
+}
+
+/// The project of a wallpaper made for Lively, which needs no `project.json` of ours.
+fn lively_project(dir: &Path) -> Option<frame_scene::WallpaperProject> {
+    if dir.join("project.json").is_file() || !frame_scene::WallpaperProject::is_in(dir) {
+        return None;
+    }
+    frame_scene::WallpaperProject::load_from_dir(dir).ok()
+}
+
+fn lively_entry(dir: &Path) -> Option<DetectedEntry> {
+    use frame_scene::WallpaperType;
+    let project = lively_project(dir)?;
+    let (we_type, kind_label) = match project.wallpaper_type() {
+        WallpaperType::Web => ("web", "Web"),
+        WallpaperType::Application => ("application", "Application"),
+        _ => ("video", "Video"),
+    };
+    Some(DetectedEntry {
+        we_type,
+        kind_label,
+        rel_entry: project.file,
+    })
 }
 
 struct DetectedEntry {

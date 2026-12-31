@@ -27,6 +27,16 @@ pub fn dir_for(wallpaper: &Path) -> Option<PathBuf> {
     Some(root()?.join(folder_name(wallpaper)))
 }
 
+/// File for what the scripts of a wallpaper keep between runs. Unlike a cache it stays when another
+/// wallpaper is chosen, so it is next to the settings.
+#[must_use]
+pub fn script_storage_file(wallpaper: &Path) -> Option<PathBuf> {
+    let settings = crate::AppSettings::default_path();
+    let folder = settings.parent().filter(|folder| folder.is_absolute())?;
+    let file = format!("{}.json", folder_name(wallpaper));
+    Some(folder.join("script-storage").join(file))
+}
+
 fn folder_name(wallpaper: &Path) -> String {
     let key = crate::normalize_wallpaper_key(wallpaper);
     let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {

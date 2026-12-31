@@ -171,6 +171,9 @@ pub enum UiRequest {
         path: String,
         /// Framing mode (`"cover"`, `"contain"`, `"stretch"`, `"center"`).
         alignment: String,
+        /// Other wallpapers that were picked together with it and take the same alignment.
+        #[serde(default)]
+        also_align: Vec<String>,
         /// Playback / animation speed multiplier (`0.25..=2.0`).
         playback_speed: f32,
         /// Color saturation multiplier (`0.0..=2.0`, default `1.0`).
@@ -328,10 +331,22 @@ pub enum UiRequest {
     },
     /// Add the folders and screen playlists of Wallpaper Engine to the library (#224).
     ImportWallpaperEngine,
+    /// Add the favorites of a Steam profile to the ones here.
+    ImportSteamFavorites {
+        /// Link of the profile.
+        profile: String,
+    },
     /// Import one or more files or folders dropped onto the `frame-ui` window via Drag & Drop.
     ImportDroppedPaths {
         /// Absolute Windows paths dropped by the user.
         paths: Vec<String>,
+    },
+    /// Add a picture pasted from the clipboard to the library.
+    ImportPastedImage {
+        /// The picture file, base64.
+        data: String,
+        /// Title to show in the library.
+        title: String,
     },
     /// Update global `AppSettings` and reload active wallpaper if needed.
     SaveSettings {
@@ -459,6 +474,9 @@ pub enum UiRequest {
         /// Proxy YouTube is reached through, empty for none.
         #[serde(default)]
         youtube_proxy: Option<String>,
+        /// Link of the Steam profile to import favorites from, empty for none.
+        #[serde(default)]
+        steam_profile: Option<String>,
         /// Extra custom library directories.
         extra_library_dirs: Vec<String>,
         /// Sent by the macOS settings screen on each change: workers restart only when a worker
@@ -789,6 +807,8 @@ pub struct UiStateSnapshot {
     pub is_portable_install: bool,
     /// Point out the Widgets tab, which is new to this user.
     pub widgets_hint: bool,
+    /// The favorites are being read from Steam.
+    pub importing_favorites: bool,
     /// Built-in 100% free MIT live wallpaper catalog entries.
     pub catalog: Vec<CatalogItem>,
     /// Latest auto-update check snapshot, if completed.
@@ -1169,6 +1189,8 @@ pub struct UiSettingsDto {
     pub we_assets_override: Option<String>,
     /// Proxy YouTube is reached through, empty for none.
     pub youtube_proxy: String,
+    /// Link of the Steam profile to import favorites from, empty for none.
+    pub steam_profile: String,
     /// Custom library folder paths.
     pub extra_library_dirs: Vec<String>,
     /// Built-in Now Playing / Music wallpaper toggles.
@@ -1239,6 +1261,7 @@ impl From<&AppSettings> for UiSettingsDto {
             playlist_shuffle: s.playlist_shuffle,
             playlist_change_on_start: s.playlist_change_on_start,
             youtube_proxy: s.youtube_proxy.clone(),
+            steam_profile: s.steam_profile.clone(),
             we_assets_override: s
                 .we_assets_override
                 .as_ref()
@@ -1626,7 +1649,9 @@ fn file_times(path: &Path) -> (u64, u64) {
     let Ok(meta) = std::fs::metadata(path) else {
         return (0, 0);
     };
-    let project = std::fs::metadata(path.join("project.json")).ok();
+    let project = std::fs::metadata(path.join("project.json"))
+        .or_else(|_| std::fs::metadata(path.join(frame_scene::lively::INFO_FILE)))
+        .ok();
     let changed = seconds(project.as_ref().unwrap_or(&meta).modified());
     // Not every file system records a creation time.
     let added = seconds(meta.created());
@@ -1835,7 +1860,9 @@ fn property_to_ui(key: &str, prop: &ProjectProperty) -> Option<UiPropertyItem> {
         readable_label(stripped)
     };
 
-    let step = if raw_type == "slider" {
+    let step = if raw_type == "slider" && prop.step.is_some() {
+        prop.step
+    } else if raw_type == "slider" {
         let range = prop.max.unwrap_or(100.0) - prop.min.unwrap_or(0.0);
         if range <= 2.0 {
             Some(0.01)
@@ -2179,6 +2206,9 @@ mod tests {
         let hide: UiRequest =
             serde_json::from_str(r#"{"cmd":"hideWePresets","hide":true}"#).unwrap();
         assert!(matches!(hide, UiRequest::HideWePresets { hide: true }));
+        let steam: UiRequest =
+            serde_json::from_str(r#"{"cmd":"importSteamFavorites","profile":"x"}"#).unwrap();
+        assert!(matches!(steam, UiRequest::ImportSteamFavorites { profile } if profile == "x"));
         let sound: UiRequest =
             serde_json::from_str(r#"{"cmd":"findSound","paths":["C:\\wp\\123"]}"#).unwrap();
         assert!(matches!(sound, UiRequest::FindSound { paths } if paths == ["C:\\wp\\123"]));

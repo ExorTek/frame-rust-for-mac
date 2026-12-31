@@ -264,8 +264,51 @@ impl TextQuadRenderer {
         user_props: &std::collections::BTreeMap<String, Value>,
         fixed_size: bool,
     ) -> Result<Self, String> {
-        let font = shared_font(load_font_bytes(assets, obj.font.as_deref())?)?;
+        Self::from_font(
+            gpu,
+            target_format,
+            depth_stencil,
+            load_font(assets, obj.font.as_deref())?,
+            obj,
+            initial_text,
+            user_props,
+            fixed_size,
+        )
+    }
 
+    /// Like [`Self::new`], with a font that is already there.
+    pub(crate) fn with_font(
+        gpu: &GpuContext,
+        target_format: wgpu::TextureFormat,
+        depth_stencil: Option<wgpu::DepthStencilState>,
+        font: Arc<LazyFont>,
+        obj: &SceneObject,
+        initial_text: String,
+        user_props: &std::collections::BTreeMap<String, Value>,
+    ) -> Result<Self, String> {
+        Self::from_font(
+            gpu,
+            target_format,
+            depth_stencil,
+            font,
+            obj,
+            initial_text,
+            user_props,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn from_font(
+        gpu: &GpuContext,
+        target_format: wgpu::TextureFormat,
+        depth_stencil: Option<wgpu::DepthStencilState>,
+        font: Arc<LazyFont>,
+        obj: &SceneObject,
+        initial_text: String,
+        user_props: &std::collections::BTreeMap<String, Value>,
+        fixed_size: bool,
+    ) -> Result<Self, String> {
         let box_size = obj
             .size
             .as_deref()
@@ -881,6 +924,14 @@ fn build_text_gpu_resources(
         vertex_buffer,
         bind_group,
     }
+}
+
+/// Loads the font of a text, or the one that Wallpaper Engine uses without it.
+pub(crate) fn load_font(
+    assets: &SceneAssetSource,
+    font: Option<&str>,
+) -> Result<Arc<LazyFont>, String> {
+    shared_font(load_font_bytes(assets, font)?)
 }
 
 /// Loads a font once however many text layers use it.

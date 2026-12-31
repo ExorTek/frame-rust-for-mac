@@ -118,3 +118,10 @@ docs/research/we-content-types.md
 # Upstream v3.8.0: Flatpak build action and the SignPath (Windows signing) test workflow
 .github/actions/build-flatpak/**
 .github/workflows/signpath-test.yml
+
+# Upstream v3.9.0: the Windows tray panel (macOS keeps its menu bar menu) and the Windows
+# paused-video rest
+crates/ui/src/tray_panel.rs
+crates/ui/src/app_tray.rs
+crates/tools/src/video_rest.rs
+docs/assets/tray-panel.webp

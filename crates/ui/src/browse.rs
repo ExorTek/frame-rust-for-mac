@@ -148,7 +148,10 @@ fn is_image(path: &Path) -> bool {
 /// Returns `true` for `project.json`, `scene.json` and `.pkg`, which stand for their folder.
 fn means_its_folder(path: &Path) -> bool {
     let name = file_name(path).to_ascii_lowercase();
-    name == "project.json" || name == "scene.json" || extension(path) == "pkg"
+    name == "project.json"
+        || name == "livelyinfo.json"
+        || name == "scene.json"
+        || extension(path) == "pkg"
 }
 
 /// The item for a loose file, or `None` when it is not a wallpaper.
@@ -256,7 +259,7 @@ fn project_item(dir: &Path, root: &Path, folder: &str) -> Option<FoundItem> {
 /// Whether the chosen folder itself is one wallpaper. A stray `index.html` or `scene.json`
 /// beside videos does not turn a collection into one.
 fn chosen_is_project(dir: &Path) -> bool {
-    dir.join("project.json").is_file()
+    frame_scene::WallpaperProject::is_in(dir)
         || (is_single_wallpaper_project_dir(dir)
             && !fs::read_dir(dir).is_ok_and(|rd| rd.flatten().any(|e| is_video(&e.path()))))
 }

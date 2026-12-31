@@ -186,7 +186,7 @@ pub fn is_single_wallpaper_project_dir(dir: &Path) -> bool {
     if !dir.is_dir() {
         return false;
     }
-    if dir.join("project.json").is_file()
+    if WallpaperProject::is_in(dir)
         || dir.join("scene.pkg").is_file()
         || dir.join("scene.json").is_file()
         || dir.join(crate::STREAM_MANIFEST_FILE).is_file()
@@ -372,7 +372,7 @@ fn scan_dir_inner(
 ) {
     // Support both a direct wallpaper directory (`root/project.json`) and a parent container
     // holding multiple wallpaper subdirectories (`root/<id>/project.json`) or standalone media files.
-    if root.join("project.json").is_file() {
+    if WallpaperProject::is_in(root) {
         try_add_wallpaper_dir(root, source, seen_dirs, out);
         return;
     }
@@ -399,7 +399,7 @@ fn scan_dir_inner(
     // Reading the folders is most of the time a large library takes to open, so it is shared
     // between threads. The results are taken in the order of the folders.
     let read = parallel_map(&subdirs, |dir| {
-        dir.join("project.json").is_file().then(|| {
+        WallpaperProject::is_in(dir).then(|| {
             (
                 folder_key(dir),
                 WallpaperLibraryEntry::from_dir(dir, source),

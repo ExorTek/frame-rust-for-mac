@@ -7,6 +7,7 @@ pub mod flex;
 pub mod jsonc;
 pub mod library;
 pub mod live;
+pub mod lively;
 pub mod macos;
 pub mod material;
 pub mod music;

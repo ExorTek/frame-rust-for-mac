@@ -15,11 +15,16 @@ pub mod i18n;
 #[path = "macos/instance.rs"]
 pub mod instance;
 pub mod ipc;
+mod paste;
 pub mod protocol;
+/// Recent wallpapers of the menu bar menu.
+mod recents;
 mod settings_diff;
 pub mod sources;
 #[path = "macos/static_wallpaper.rs"]
 pub mod static_wallpaper;
+/// Which wallpapers are favorites on Steam.
+pub mod steam_favorites;
 pub mod supervisor;
 pub mod trial;
 pub mod updater;
