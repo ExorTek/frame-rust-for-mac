@@ -997,6 +997,8 @@
   "steam.toast.notOwned": "Esta cuenta de Steam no tiene Wallpaper Engine",
   "steam.toast.login": "La sesión de Steam caducó; vuelve a iniciar sesión",
   "steam.toast.cancelled": "Cancelado",
+  "steam.toast.favoritesQueued": "Descargando {count} favoritos del Workshop…",
+  "steam.toast.favoritesSignIn": "Inicia sesión en Steam para descargar {count} favoritos",
   "steam.qrInstalling": "Descargando el descargador de Steam (32 MB, solo la primera vez)…",
   "steam.show": "Mostrar",
   "steam.bar.item": "Descargando {title}…",

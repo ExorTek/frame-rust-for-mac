@@ -1452,8 +1452,9 @@ this list covers the release itself.
 - [ ] **Paste**: with a picture in the clipboard, ⌘V in the library and Import > Paste Image
   (⌘V) each add it.
 - [ ] **Steam favorites**: Settings > Library > Favorites from Steam with a public profile that has
-  Wallpaper Engine favorites marks the installed ones as favorites; an invalid link shows "There is
-  no Steam profile at this link".
+  Wallpaper Engine favorites marks the installed ones as favorites, downloads the missing ones from
+  the Workshop one at a time (signed in to Steam) and marks each as a favorite when it lands; an
+  invalid link shows "There is no Steam profile at this link".
 - [ ] **Menu bar**: Recent Wallpapers lists the earlier wallpapers without the one on screen and
   opens one.
 - [ ] **Latest link**: `https://github.com/ExorTek/frame-rust-for-mac/releases/latest/download/frame-rust-macos-universal.dmg`

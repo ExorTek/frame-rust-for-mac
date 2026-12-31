@@ -742,6 +742,8 @@
   "steam.toast.notOwned": "На этом аккаунте Steam нет Wallpaper Engine",
   "steam.toast.login": "Сессия Steam истекла — войдите снова",
   "steam.toast.cancelled": "Отменено",
+  "steam.toast.favoritesQueued": "Загрузка избранного из Workshop: {count}…",
+  "steam.toast.favoritesSignIn": "Войдите в Steam, чтобы загрузить избранное: {count}",
   "steam.qrInstalling": "Скачивание загрузчика Steam (32 МБ, только в первый раз)…",
   "steam.show": "Показать",
   "steam.bar.item": "Загрузка {title}…",

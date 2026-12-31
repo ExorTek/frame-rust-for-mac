@@ -1535,6 +1535,8 @@
   "steam.toast.notOwned": "Tài khoản Steam này không sở hữu Wallpaper Engine",
   "steam.toast.login": "Phiên Steam đã hết hạn; hãy đăng nhập lại",
   "steam.toast.cancelled": "Đã hủy",
+  "steam.toast.favoritesQueued": "Đang tải {count} mục yêu thích từ Workshop…",
+  "steam.toast.favoritesSignIn": "Đăng nhập Steam để tải {count} mục yêu thích",
   "steam.qrInstalling": "Đang tải trình tải Steam (32 MB, chỉ lần đầu)…",
   "steam.show": "Hiện",
   "steam.bar.item": "Đang tải {title}…",
