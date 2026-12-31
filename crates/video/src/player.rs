@@ -102,6 +102,9 @@ pub struct VideoPlayerConfig {
     pub zoom: f32,
     /// Loop file seamlessly forever (`true` by default for wallpapers).
     pub loop_file: bool,
+    /// The most pictures a second to show (the app's frame-rate setting); a faster video drops
+    /// the rest before they are drawn. `None` shows every picture.
+    pub max_fps: Option<u32>,
     /// Enables bounded HTTPS streaming cache, strict `protocol_whitelist`, and silent
     /// `terminal=no`/`msg-level=all=no` logging so signed stream URLs never leak to stderr.
     pub stream_mode: bool,
@@ -174,6 +177,7 @@ impl Default for VideoPlayerConfig {
             position: (0.5, 0.5),
             zoom: 1.0,
             loop_file: true,
+            max_fps: None,
             stream_mode: false,
             stream_include_audio: false,
         }
@@ -310,7 +314,7 @@ impl VideoPlayer {
             volume: config.volume.clamp(0.0, 100.0),
             scale_mode: config.scale_mode,
             backend: config.backend,
-            fit: crate::macos::Fit::new(config.scale_mode),
+            fit: crate::macos::Fit::new(config.scale_mode, config.max_fps, config.speed),
         })
     }
 
@@ -338,7 +342,7 @@ impl VideoPlayer {
             volume: config.volume.clamp(0.0, 100.0),
             scale_mode: config.scale_mode,
             backend: config.backend,
-            fit: crate::macos::Fit::new(config.scale_mode),
+            fit: crate::macos::Fit::new(config.scale_mode, config.max_fps, config.speed),
         })
     }
 

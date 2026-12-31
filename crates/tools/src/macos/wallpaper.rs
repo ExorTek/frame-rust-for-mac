@@ -112,7 +112,7 @@ pub(crate) fn cmd_run_music(args: &[String]) -> Result<(), String> {
 }
 
 /// Player settings of a video wallpaper from its display override.
-fn video_config(display: &WallpaperDisplayOverride, volume: u8) -> VideoPlayerConfig {
+fn video_config(display: &WallpaperDisplayOverride, volume: u8, fps: u32) -> VideoPlayerConfig {
     VideoPlayerConfig {
         scale_mode: VideoScaleMode::parse(&display.alignment).unwrap_or(VideoScaleMode::Fill),
         volume: f64::from(volume),
@@ -128,6 +128,8 @@ fn video_config(display: &WallpaperDisplayOverride, volume: u8) -> VideoPlayerCo
         position: (display.position_x, display.position_y),
         // A video that is to play once must be able to reach its end.
         loop_file: display.stop_after != Some(0),
+        // The frame-rate setting caps a faster video too.
+        max_fps: Some(fps),
         ..VideoPlayerConfig::default()
     }
 }
@@ -228,7 +230,7 @@ pub(crate) fn cmd_run_wallpaper(args: &[String]) -> Result<(), String> {
             run_image(&file, placement, &options)
         }
         Media::Video(file) => {
-            let config = video_config(&display, volume);
+            let config = video_config(&display, volume, target_fps(args, &settings));
             options.stop_after = display.stop_after;
             let other_audio = OtherAudioSettings::from_settings(&settings);
             run_video(&file, &config, unmute, &other_audio, &options)
@@ -287,7 +289,7 @@ mod tests {
                 flip_y: y,
                 ..Default::default()
             };
-            let config = video_config(&display, 40);
+            let config = video_config(&display, 40, 30);
             assert_eq!((config.flip_x, config.flip_y), (x, y));
             assert_eq!(
                 frame_video::player::render_flip(config.flip_x, config.flip_y),
@@ -299,12 +301,13 @@ mod tests {
             assert_eq!(config.scale_mode, VideoScaleMode::parse("contain").unwrap());
             assert!((config.speed - 1.5).abs() < f64::EPSILON);
             assert!((config.volume - 40.0).abs() < f64::EPSILON);
+            assert_eq!(config.max_fps, Some(30));
         }
     }
 
     #[test]
     fn video_config_carries_the_colour_controls() {
-        let neutral = video_config(&frame_scene::WallpaperDisplayOverride::default(), 40);
+        let neutral = video_config(&frame_scene::WallpaperDisplayOverride::default(), 40, 30);
         for v in [
             neutral.brightness,
             neutral.contrast,
@@ -322,7 +325,7 @@ mod tests {
             gamma: 1.25,
             ..Default::default()
         };
-        let config = video_config(&display, 40);
+        let config = video_config(&display, 40, 30);
         assert!((config.brightness - 50.0).abs() < 1e-3);
         assert!((config.contrast + 50.0).abs() < 1e-3);
         assert!((config.saturation - 100.0).abs() < 1e-3);
