@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use frame_desktop_host::{DesktopHost, HostFrameEvents, WallpaperWindow};
+use frame_desktop_host::{DEFAULT_DPI, DesktopHost, HostFrameEvents, WallpaperWindow};
 use frame_video::{
     MPV_END_FILE_REASON_ERROR, MpvEventKind, MpvLibrary, VideoPlayer, VideoPlayerConfig,
     VideoScaleMode,
@@ -362,7 +362,10 @@ fn fit_players(host: &DesktopHost, players: &HashMap<String, VideoPlayer>) {
     for window in host.windows() {
         let monitor = window.monitor();
         if let Some(player) = players.get(&monitor.device_name) {
-            player.fit_to_display(monitor.bounds.width(), monitor.bounds.height());
+            let (width, height) = (monitor.bounds.width(), monitor.bounds.height());
+            player.fit_to_display(width, height);
+            let scale = f64::from(monitor.dpi_x) / f64::from(DEFAULT_DPI);
+            player.fit_resolution(width, height, scale);
         }
     }
 }

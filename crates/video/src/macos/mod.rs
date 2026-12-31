@@ -11,7 +11,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-pub(crate) use fit::Fit;
+pub(crate) use fit::{Fit, point_size};
 pub(crate) use render::RenderThread;
 
 use crate::error::{Result, VideoError};

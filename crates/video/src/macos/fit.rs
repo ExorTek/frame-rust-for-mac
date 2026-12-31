@@ -2,12 +2,19 @@
 //! (`scale_vt`) before the renderer sees it. The filter goes in from an mpv `on_preloaded` hook,
 //! when the file is open and no decoder exists yet, and comes out again if the decoded picture
 //! turns out not to suit it (software decoded, not 8 bit, or HDR).
+//!
+//! A video with no more detail than the display has points is drawn at points rather than at
+//! Retina pixels, and the compositor enlarges it: about a quarter of the GPU work and of the
+//! drawable memory, for a picture that had no detail to fill the extra pixels.
 
 use std::cell::Cell;
 
 use crate::mpv_ffi::MpvHandle;
 use crate::player::shrink_factor;
 use crate::scaling::VideoScaleMode;
+
+/// A video at most this much larger than the display's points on each side is drawn at points.
+const POINTS_UP_TO: f64 = 1.25;
 
 /// Codecs `VideoToolbox` may decode. Others are decoded in software, where `scale_vt` would only
 /// add an upload.
@@ -20,6 +27,9 @@ pub(crate) struct Fit {
     display: Cell<Option<(u32, u32)>>,
     /// The factor of the scaler now in the filter chain.
     shrunk_by: Cell<Option<f64>>,
+    /// Whether the drawing resolution has been chosen for the playing video, and the backing
+    /// scale it is drawn at points with (`None`: at pixels).
+    resolution: Cell<Option<Option<f64>>>,
 }
 
 impl Fit {
@@ -28,6 +38,7 @@ impl Fit {
             scale_mode,
             display: Cell::new(None),
             shrunk_by: Cell::new(None),
+            resolution: Cell::new(None),
         }
     }
 
@@ -69,6 +80,34 @@ impl Fit {
         }
     }
 
+    /// The backing scale to draw at points with, once the decoded picture's size is known and if
+    /// it suits [`points_scale`]; `None` while undecided or when the choice is made already.
+    /// `display` is in pixels.
+    pub(crate) fn choose_resolution(
+        &self,
+        handle: &MpvHandle,
+        display: (u32, u32),
+        scale: f64,
+    ) -> Option<Option<f64>> {
+        if self.resolution.get().is_some() {
+            return None;
+        }
+        let video = decoded_size(handle)?;
+        let chosen = points_scale(video, display, scale);
+        self.resolution.set(Some(chosen));
+        Some(chosen)
+    }
+
+    /// The backing scale the video is drawn at points with, if it is.
+    pub(crate) fn points(&self) -> Option<f64> {
+        self.resolution.get().flatten()
+    }
+
+    /// Forgets the choice, so that the next [`Self::choose_resolution`] makes it again.
+    pub(crate) fn forget_resolution(&self) {
+        self.resolution.set(None);
+    }
+
     fn set_shrink(&self, handle: &MpvHandle, wanted: Option<(f64, (u32, u32))>) {
         let filter = wanted.map_or_else(String::new, |(f, video)| filter(scaled_size(video, f)));
         match handle.set_property_string("vf", &filter) {
@@ -79,6 +118,32 @@ impl Fit {
             Err(err) => eprintln!("could not scale the video with VideoToolbox: {err}"),
         }
     }
+}
+
+/// The backing `scale` to draw a `video` at points with on a `display` of that many pixels, or
+/// `None` to draw at pixels: on a Retina display, when the video has at most [`POINTS_UP_TO`]
+/// times the display's points on each side.
+fn points_scale(video: (u32, u32), display: (u32, u32), scale: f64) -> Option<f64> {
+    if scale.is_nan()
+        || scale <= 1.0
+        || video.0 == 0
+        || video.1 == 0
+        || display.0 == 0
+        || display.1 == 0
+    {
+        return None;
+    }
+    let fits =
+        |video: u32, display: u32| f64::from(video) <= f64::from(display) / scale * POINTS_UP_TO;
+    (fits(video.0, display.0) && fits(video.1, display.1)).then_some(scale)
+}
+
+/// The size in points of `pixels` at backing `scale`, at least one by one.
+pub(crate) fn point_size(pixels: (u32, u32), scale: f64) -> (u32, u32) {
+    // A display side over `scale` fits in `u32`.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let side = |p: u32| ((f64::from(p) / scale).round() as u32).max(1);
+    (side(pixels.0), side(pixels.1))
 }
 
 /// The decoded picture's size, from `video-params`.
@@ -166,6 +231,38 @@ mod tests {
         assert_eq!(filter((w, h)), format!("lavfi=[scale_vt=w={w}:h={h}]"));
         assert_eq!(scaled_size((3840, 2160), 0.5), (1920, 1080));
         assert_eq!(scaled_size((3841, 2161), 0.5), (1922, 1082));
+    }
+
+    #[test]
+    fn a_video_about_the_point_size_draws_at_points() {
+        // 1080p on the 14" built-in display (1728x1117 points at 2x).
+        assert_eq!(points_scale((1920, 1080), (3456, 2234), 2.0), Some(2.0));
+        assert_eq!(points_scale((1280, 720), (3456, 2234), 2.0), Some(2.0));
+        // Portrait video on a portrait display.
+        assert_eq!(points_scale((1080, 1920), (2234, 3456), 2.0), Some(2.0));
+    }
+
+    #[test]
+    fn a_video_with_detail_for_retina_keeps_the_pixels() {
+        assert_eq!(points_scale((3840, 2160), (3456, 2234), 2.0), None);
+        assert_eq!(points_scale((2560, 1440), (3456, 2234), 2.0), None);
+        // A tall 1080p video is larger than the points of a landscape display on one side.
+        assert_eq!(points_scale((1080, 1920), (3456, 2234), 2.0), None);
+    }
+
+    #[test]
+    fn a_non_retina_display_or_no_size_keeps_the_pixels() {
+        assert_eq!(points_scale((1920, 1080), (1920, 1080), 1.0), None);
+        assert_eq!(points_scale((0, 0), (3456, 2234), 2.0), None);
+        assert_eq!(points_scale((1920, 1080), (0, 0), 2.0), None);
+        assert_eq!(points_scale((1920, 1080), (3456, 2234), f64::NAN), None);
+    }
+
+    #[test]
+    fn point_size_rounds_to_whole_pixels() {
+        assert_eq!(point_size((3456, 2234), 2.0), (1728, 1117));
+        assert_eq!(point_size((3024, 1964), 2.0), (1512, 982));
+        assert_eq!(point_size((1, 1), 2.0), (1, 1));
     }
 
     #[test]

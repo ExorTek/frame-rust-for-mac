@@ -347,7 +347,31 @@ impl VideoPlayer {
     /// Updates the GL context (main thread only).
     pub fn resize(&self, width: u32, height: u32) {
         if let Some(render) = &self.render {
-            render.resize(width, height);
+            if self.fit.points().is_some() {
+                // Back to pixels; the next `fit_resolution` chooses again for the new display.
+                self.fit.forget_resolution();
+                render.set_best_resolution(true, (width, height));
+            } else {
+                render.resize(width, height);
+            }
+        }
+    }
+
+    /// macOS: draws a video with no more detail than the display's points at points, not at
+    /// Retina pixels, once its decoded size is known. `width` x `height` is the display in
+    /// pixels, `scale` its backing scale. Call it regularly on the main thread, for a player of
+    /// one window (`attach_to_window`).
+    pub fn fit_resolution(&self, width: u32, height: u32, scale: f64) {
+        let Some(render) = &self.render else {
+            return;
+        };
+        if let Some(Some(scale)) = self
+            .fit
+            .choose_resolution(&self.handle, (width, height), scale)
+        {
+            let size = crate::macos::point_size((width, height), scale);
+            eprintln!("video drawn at points: {}x{}", size.0, size.1);
+            render.set_best_resolution(false, size);
         }
     }
 
