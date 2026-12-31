@@ -63,7 +63,6 @@ mod macos_worker;
 #[path = "macos/usage.rs"]
 mod macos_usage;
 
-
 /// Running apps for the per-app rule picker.
 #[path = "macos/running_apps.rs"]
 pub mod running_apps;

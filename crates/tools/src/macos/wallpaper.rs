@@ -420,4 +420,26 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(media, Ok(Media::Live2D(expected)));
     }
+
+    #[test]
+    fn a_lively_web_folder_plays_as_a_web_page() {
+        let dir = std::env::temp_dir().join(format!("frame-lively-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("LivelyInfo.json"),
+            r#"{"Title":"Waves","Type":1,"FileName":"index.html","Arguments":"--audio"}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("index.html"), "<html></html>").unwrap();
+        let media = resolve_media(&dir);
+        let expected = dir.canonicalize().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            media,
+            Ok(Media::Web {
+                root: expected,
+                entry: "index.html".to_string(),
+            })
+        );
+    }
 }

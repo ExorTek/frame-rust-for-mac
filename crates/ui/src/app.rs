@@ -65,10 +65,10 @@ use crate::youtube::{
 
 use mac::{detect_system_language, open_display_settings, show_folder};
 
-#[path = "app_browse.rs"]
-mod picker;
 #[path = "app_favorites.rs"]
 mod favorites;
+#[path = "app_browse.rs"]
+mod picker;
 #[path = "app_trial.rs"]
 mod trying;
 #[path = "app_upkeep.rs"]
