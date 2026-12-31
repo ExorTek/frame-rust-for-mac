@@ -12,7 +12,7 @@ use frame_video::{
 };
 
 use crate::own_music::OwnMusic;
-use crate::parse_str_flag;
+use crate::{parse_opt_u64_flag, parse_str_flag};
 
 use super::audio::{OtherAudioMute, OtherAudioSettings};
 use super::clone;
@@ -21,7 +21,7 @@ use super::play::{LiveSound, PlayStops};
 use super::run::{POLL, Reveal, RunOptions, open_host, print_monitors, run_until_stopped};
 
 const VIDEO_USAGE: &str = "usage: frame-tools run-video <file> [--scale fill|fit|stretch|center] \
-     [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]";
+     [--fps N] [--seconds N] [--monitor ID] [--unmute] [--volume 0..100]";
 /// Plays a video or GIF in a loop behind the desktop icons on every display until Ctrl-C.
 pub(crate) fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let path = args
@@ -53,6 +53,7 @@ pub(crate) fn cmd_run_video(args: &[String]) -> Result<(), String> {
     let config = VideoPlayerConfig {
         scale_mode,
         volume,
+        max_fps: parse_opt_u64_flag(args, "--fps").map(|v| v.clamp(1, 240) as u32),
         ..VideoPlayerConfig::default()
     };
     let other_audio = OtherAudioSettings::default();

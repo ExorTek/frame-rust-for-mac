@@ -6,6 +6,9 @@
 //! A video with no more detail than the display has points is drawn at points rather than at
 //! Retina pixels, and the compositor enlarges it: about a quarter of the GPU work and of the
 //! drawable memory, for a picture that had no detail to fill the extra pixels.
+//!
+//! A video faster than the app's frame-rate setting drops the extra pictures in the same filter
+//! chain (`fps`), before they are drawn: half the render and flush work for a 60 fps video at 30.
 
 use std::cell::Cell;
 
@@ -20,9 +23,18 @@ const POINTS_UP_TO: f64 = 1.25;
 /// add an upload.
 const SHRINKABLE_CODECS: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
 
+/// A video at most this much faster than the frame-rate cap is left alone: 59.94 fps under a cap
+/// of 60 would otherwise repeat a picture now and then.
+const CAP_TOLERANCE: f64 = 1.01;
+
 /// What a player knows about fitting its video to the display.
 pub(crate) struct Fit {
     scale_mode: VideoScaleMode,
+    /// The most pictures a second to show, and the playback speed they are shown at.
+    max_fps: Option<u32>,
+    speed: f64,
+    /// The `fps` value of the frame-rate cap now in the filter chain.
+    capped_at: Cell<Option<f64>>,
     /// The size the video is shown at, once [`Self::fit_to_display`] has said it.
     display: Cell<Option<(u32, u32)>>,
     /// The factor of the scaler now in the filter chain.
@@ -33,9 +45,12 @@ pub(crate) struct Fit {
 }
 
 impl Fit {
-    pub(crate) const fn new(scale_mode: VideoScaleMode) -> Self {
+    pub(crate) const fn new(scale_mode: VideoScaleMode, max_fps: Option<u32>, speed: f64) -> Self {
         Self {
             scale_mode,
+            max_fps,
+            speed,
+            capped_at: Cell::new(None),
             display: Cell::new(None),
             shrunk_by: Cell::new(None),
             resolution: Cell::new(None),
@@ -69,13 +84,18 @@ impl Fit {
     }
 
     /// Called from the `on_preloaded` hook: what the file says about its video decides whether
-    /// the scaler goes in.
+    /// the scaler and the frame-rate cap go in.
     pub(crate) fn before_decoding(&self, handle: &MpvHandle) {
+        let track = video_track(handle);
         let wanted = self.display.get().and_then(|display| {
-            let video = video_of_the_file(handle)?;
+            let video = video_of_the_file(handle, track?)?;
             shrink_factor(video, display, self.scale_mode).map(|f| (f, video))
         });
-        if wanted.map(|(f, _)| f) != self.shrunk_by.get() {
+        let cap = track
+            .and_then(|n| handle.get_property_f64(&format!("track-list/{n}/demux-fps")))
+            .and_then(|fps| fps_cap(fps, self.speed, self.max_fps));
+        if wanted.map(|(f, _)| f) != self.shrunk_by.get() || cap != self.capped_at.get() {
+            self.capped_at.set(cap);
             self.set_shrink(handle, wanted);
         }
     }
@@ -109,13 +129,14 @@ impl Fit {
     }
 
     fn set_shrink(&self, handle: &MpvHandle, wanted: Option<(f64, (u32, u32))>) {
-        let filter = wanted.map_or_else(String::new, |(f, video)| filter(scaled_size(video, f)));
+        let scaled = wanted.map(|(f, video)| scaled_size(video, f));
+        let filter = filter_chain(self.capped_at.get(), scaled);
         match handle.set_property_string("vf", &filter) {
             Ok(()) => {
                 self.shrunk_by.set(wanted.map(|(f, _)| f));
-                eprintln!("VideoToolbox scaling: vf=`{filter}`");
+                eprintln!("video filters: vf=`{filter}`");
             }
-            Err(err) => eprintln!("could not scale the video with VideoToolbox: {err}"),
+            Err(err) => eprintln!("could not set the video filters `{filter}`: {err}"),
         }
     }
 }
@@ -156,26 +177,36 @@ fn decoded_size(handle: &MpvHandle) -> Option<(u32, u32)> {
     size("video-params/w").zip(size("video-params/h"))
 }
 
-/// The size of the file's video, if the scaler is worth putting in. The pixel format is not
-/// known yet; [`decoded_picture_suits`] looks at it later.
-fn video_of_the_file(handle: &MpvHandle) -> Option<(u32, u32)> {
+/// The index in `track-list` of the file's video track (not album art).
+fn video_track(handle: &MpvHandle) -> Option<i64> {
     let count = handle.get_property_i64("track-list/count")?;
-    for n in 0..count {
+    (0..count).find(|n| {
         let text = |field: &str| handle.get_property_string(&format!("track-list/{n}/{field}"));
-        if text("type").as_deref() != Some("video") || text("albumart").as_deref() == Some("yes") {
-            continue;
-        }
-        let suits = track_suits(
-            text("codec").as_deref(),
-            text("demux-rotation").as_deref(),
-            text("demux-par").as_deref(),
-        );
-        let size = |field| text(field).and_then(|v| v.parse::<u32>().ok());
-        return suits
-            .then(|| size("demux-w").zip(size("demux-h")))
-            .flatten();
-    }
-    None
+        text("type").as_deref() == Some("video") && text("albumart").as_deref() != Some("yes")
+    })
+}
+
+/// The size of the file's video track `n`, if the scaler is worth putting in. The pixel format
+/// is not known yet; [`decoded_picture_suits`] looks at it later.
+fn video_of_the_file(handle: &MpvHandle, n: i64) -> Option<(u32, u32)> {
+    let text = |field: &str| handle.get_property_string(&format!("track-list/{n}/{field}"));
+    let suits = track_suits(
+        text("codec").as_deref(),
+        text("demux-rotation").as_deref(),
+        text("demux-par").as_deref(),
+    );
+    let size = |field| text(field).and_then(|v| v.parse::<u32>().ok());
+    suits
+        .then(|| size("demux-w").zip(size("demux-h")))
+        .flatten()
+}
+
+/// The `fps` value that keeps a video of `fps` played at `speed` to at most `max_fps` pictures a
+/// second, or `None` when it is not faster than that.
+fn fps_cap(fps: f64, speed: f64, max_fps: Option<u32>) -> Option<f64> {
+    let max = f64::from(max_fps.filter(|&m| m > 0)?);
+    let valid = |v: f64| v.is_finite() && v > 0.0;
+    (valid(fps) && valid(speed) && fps * speed > max * CAP_TOLERANCE).then_some(max / speed)
 }
 
 /// A codec `VideoToolbox` decodes, upright, with square pixels.
@@ -214,8 +245,26 @@ fn scaled_size(video: (u32, u32), factor: f64) -> (u32, u32) {
     (side(video.0), side(video.1))
 }
 
-fn filter((width, height): (u32, u32)) -> String {
-    format!("lavfi=[scale_vt=w={width}:h={height}]")
+/// The `vf` value: the frame-rate cap first, so that dropped pictures are not scaled, then the
+/// `VideoToolbox` scaler; empty for neither. Both take hardware frames as they are.
+fn filter_chain(fps: Option<f64>, scaled: Option<(u32, u32)>) -> String {
+    let mut filters = Vec::with_capacity(2);
+    if let Some(fps) = fps {
+        // Three decimals are plenty; `30.000` reads `30`.
+        let value = format!("{fps:.3}");
+        filters.push(format!(
+            "fps={}",
+            value.trim_end_matches('0').trim_end_matches('.')
+        ));
+    }
+    if let Some((width, height)) = scaled {
+        filters.push(format!("scale_vt=w={width}:h={height}"));
+    }
+    if filters.is_empty() {
+        String::new()
+    } else {
+        format!("lavfi=[{}]", filters.join(","))
+    }
 }
 
 #[cfg(test)]
@@ -228,7 +277,10 @@ mod tests {
         let (w, h) = scaled_size((7680, 4320), factor);
         assert!(w >= 3456 && h >= 2234);
         assert_eq!((w % 2, h % 2), (0, 0));
-        assert_eq!(filter((w, h)), format!("lavfi=[scale_vt=w={w}:h={h}]"));
+        assert_eq!(
+            filter_chain(None, Some((w, h))),
+            format!("lavfi=[scale_vt=w={w}:h={h}]")
+        );
         assert_eq!(scaled_size((3840, 2160), 0.5), (1920, 1080));
         assert_eq!(scaled_size((3841, 2161), 0.5), (1922, 1082));
     }
@@ -256,6 +308,44 @@ mod tests {
         assert_eq!(points_scale((0, 0), (3456, 2234), 2.0), None);
         assert_eq!(points_scale((1920, 1080), (0, 0), 2.0), None);
         assert_eq!(points_scale((1920, 1080), (3456, 2234), f64::NAN), None);
+    }
+
+    #[test]
+    fn a_video_faster_than_the_cap_is_capped() {
+        assert_eq!(fps_cap(60.0, 1.0, Some(30)), Some(30.0));
+        assert_eq!(fps_cap(120.0, 1.0, Some(60)), Some(60.0));
+        // Played twice as fast, the filter halves the media rate to show 30 a second.
+        assert_eq!(fps_cap(30.0, 2.0, Some(30)), Some(15.0));
+    }
+
+    #[test]
+    fn a_video_not_faster_than_the_cap_is_left_alone() {
+        assert_eq!(fps_cap(30.0, 1.0, Some(60)), None);
+        assert_eq!(fps_cap(60.0, 1.0, Some(60)), None);
+        assert_eq!(fps_cap(59.94, 1.0, Some(60)), None);
+        assert_eq!(fps_cap(30.0, 1.0, Some(30)), None);
+        assert_eq!(fps_cap(60.0, 0.5, Some(30)), None);
+    }
+
+    #[test]
+    fn no_cap_without_a_setting_or_a_known_rate() {
+        assert_eq!(fps_cap(60.0, 1.0, None), None);
+        assert_eq!(fps_cap(60.0, 1.0, Some(0)), None);
+        assert_eq!(fps_cap(0.0, 1.0, Some(30)), None);
+        assert_eq!(fps_cap(f64::NAN, 1.0, Some(30)), None);
+        assert_eq!(fps_cap(60.0, 0.0, Some(30)), None);
+    }
+
+    #[test]
+    fn the_filter_chain_caps_before_it_scales() {
+        assert_eq!(filter_chain(None, None), "");
+        assert_eq!(filter_chain(Some(30.0), None), "lavfi=[fps=30]");
+        assert_eq!(filter_chain(Some(12.5), None), "lavfi=[fps=12.5]");
+        assert_eq!(filter_chain(Some(20.0 / 3.0), None), "lavfi=[fps=6.667]");
+        assert_eq!(
+            filter_chain(Some(30.0), Some((3840, 2160))),
+            "lavfi=[fps=30,scale_vt=w=3840:h=2160]"
+        );
     }
 
     #[test]

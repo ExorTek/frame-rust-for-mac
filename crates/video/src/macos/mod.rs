@@ -4,6 +4,7 @@ mod blit;
 mod fit;
 mod gl;
 mod render;
+mod timer_query;
 
 use std::sync::Arc;
 
