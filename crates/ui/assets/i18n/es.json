@@ -274,6 +274,8 @@
   "language.fr": "Français",
   "language.ru": "Русский",
   "language.zhCn": "简体中文",
+  "language.ptBr": "Português (Brasil)",
+  "language.vi": "Tiếng Việt",
   "library.emptySub": "Ajusta los filtros o haz clic en Importar para añadir fondos locales.",
   "library.emptyTitle": "No se encontraron fondos",
   "library.noFavoritesSub": "Pasa el cursor sobre un fondo y haz clic en la estrella para añadirlo a favoritos.",
@@ -329,6 +331,7 @@
   "music.vizToggleHint": "Al desactivarlo se usa menos CPU.",
   "music.vizToggleLabel": "Moverse con el sonido",
   "music.vizWave": "Onda",
+  "music.previewBadgeSample": "REPRODUCCIÓN ACTUAL · SPOTIFY",
   "nav.discover": "Descubrir",
   "nav.displays": "Pantallas",
   "nav.favorites": "Favoritos",
@@ -834,6 +837,7 @@
   "discover.wallsflow.open": "Abrir en Wallsflow",
   "displays.arrange": "Organizar pantallas…",
   "displays.tileTooltip": "Elegir el fondo de esta pantalla",
+  "displays.display": "Pantalla",
   "library.playing": "En reproducción",
   "net.idle": "Red: inactiva",
   "net.total": "Red: {bytes}",
@@ -930,6 +934,7 @@
   "settings.singleDecodeDesc": "En modo clonar, el vídeo se reproduce una vez y se muestra en todas las pantallas. Desactívalo si una pantalla se queda en negro.",
   "settings.includePrereleases": "Incluir versiones preliminares",
   "settings.includePrereleasesDesc": "Ofrecer también las versiones de prueba marcadas como preliminares en GitHub",
+  "settings.hiddenCountZero": "0 fondos ocultos",
   "toast.hotkeysFailed": "No se pudieron registrar los atajos globales",
   "toast.audioSilent": "El audio del sistema no llega al fondo. Permite frame-rust en Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema.",
   "mac.header.pasteImage": "Pegar imagen (⌘V)",
@@ -1553,5 +1558,6 @@
   "widgets.l.sky": "Cielo",
   "widgets.l.sun": "Sol",
   "widgets.l.windows": "Ventanas",
-  "widgets.l.start-on-sunday": "Empezar en domingo"
+  "widgets.l.start-on-sunday": "Empezar en domingo",
+  "tag.videoTexture": "Textura de video"
 }

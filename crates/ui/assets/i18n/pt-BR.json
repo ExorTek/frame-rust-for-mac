@@ -1431,6 +1431,7 @@
   "music.previewBadgeSample": "REPRODUZINDO AGORA · SPOTIFY",
   "settings.hiddenCountZero": "0 papéis de parede ocultos",
   "language.fr": "Français",
+  "language.vi": "Tiếng Việt",
   "music.libraryPictures": "Imagens da sua biblioteca",
   "music.liveWallpapers": "Cenas do Wallpaper Engine",
   "playlists.play": "Reproduzir",
@@ -1557,5 +1558,6 @@
   "tray.playlists": "Playlists",
   "tray.allWallpapers": "Todos os papéis de parede",
   "tray.settings": "Configurações…",
-  "tray.quit": "Sair do Frame Rust"
+  "tray.quit": "Sair do Frame Rust",
+  "tag.videoTexture": "Textura de vídeo"
 }
