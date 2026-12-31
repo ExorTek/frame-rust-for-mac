@@ -544,31 +544,44 @@ impl WorkshopFolderWatcher {
     /// Initializes the watcher from the detected Steam Workshop `431960` directory, if present.
     #[must_use]
     pub fn new(root: Option<PathBuf>) -> Self {
-        let workshop_base = root
-            .as_ref()
-            .and_then(|r| r.parent()) // content
-            .and_then(|p| p.parent()) // workshop
-            .map(Path::to_path_buf);
-        let downloads_root = workshop_base
-            .as_ref()
-            .map(|ws| ws.join("downloads").join("431960"));
-        let acf_path = workshop_base
-            .as_ref()
-            .map(|ws| ws.join("appworkshop_431960.acf"));
-        let mut w = Self {
-            root,
-            downloads_root,
-            acf_path,
-            last_acf_stamp: None,
-            known_ready_ids: BTreeSet::new(),
-            known_downloading_ids: BTreeSet::new(),
-            known_subscribed_ids: BTreeSet::new(),
-        };
+        let mut w = Self::default();
+        w.set_root(root);
         w.known_ready_ids = w.scan_ready_ids();
         w.known_downloading_ids = w.scan_downloading_ids();
         w.last_acf_stamp = w.acf_file_stamp();
         w.known_subscribed_ids = w.scan_subscribed_ids();
         w
+    }
+
+    fn set_root(&mut self, root: Option<PathBuf>) {
+        let workshop_base = root
+            .as_ref()
+            .and_then(|r| r.parent()) // content
+            .and_then(|p| p.parent()) // workshop
+            .map(Path::to_path_buf);
+        self.downloads_root = workshop_base
+            .as_ref()
+            .map(|ws| ws.join("downloads").join("431960"));
+        self.acf_path = workshop_base
+            .as_ref()
+            .map(|ws| ws.join("appworkshop_431960.acf"));
+        self.root = root;
+    }
+
+    /// Starts watching a Workshop folder that was not there when the app started: Steam creates it
+    /// with the first subscription. Does nothing once a folder is watched.
+    ///
+    /// What the folder already holds counts as new, so the next [`Self::poll_changes`] reports it.
+    pub fn attach_if_missing(&mut self, detect: impl FnOnce() -> Option<PathBuf>) {
+        if self.root.is_some() {
+            return;
+        }
+        let Some(root) = detect() else {
+            return;
+        };
+        self.set_root(Some(root));
+        // A wallpaper that is ready is announced as ready, not as a new subscription as well.
+        self.known_subscribed_ids = self.scan_ready_ids();
     }
 
     fn acf_file_stamp(&self) -> Option<(u64, std::time::SystemTime)> {
@@ -1152,6 +1165,44 @@ mod tests {
         .unwrap();
         assert_eq!(watcher.poll_newly_subscribed(), vec!["2002".to_string()]);
         assert!(watcher.poll_newly_subscribed().is_empty());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn watcher_finds_a_workshop_folder_created_after_startup() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let base = std::env::temp_dir().join(format!("frame_rust_ws_late_{unique}"));
+        let content_dir = base.join("content").join("431960");
+        let detect = || content_dir.is_dir().then(|| content_dir.clone());
+
+        // Wallpaper Engine is installed, but nothing was ever subscribed to.
+        let mut watcher = WorkshopFolderWatcher::new(detect());
+        watcher.attach_if_missing(detect);
+        assert_eq!(watcher.poll_changes(), None);
+
+        // Steam finishes the first subscription and has a second one still to download.
+        let first = content_dir.join("3003");
+        fs::create_dir_all(&first).unwrap();
+        fs::write(first.join("project.json"), "{}").unwrap();
+        fs::write(
+            base.join("appworkshop_431960.acf"),
+            "\"AppWorkshop\"\n{\n\t\"WorkshopItemDetails\"\n\t{\n\t\t\"3003\"\n\t\t{\n\t\t}\n\t\t\"4004\"\n\t\t{\n\t\t}\n\t}\n}\n",
+        )
+        .unwrap();
+        watcher.attach_if_missing(detect);
+        assert_eq!(watcher.poll_newly_subscribed(), vec!["4004".to_string()]);
+        assert_eq!(watcher.poll_changes(), Some(vec!["3003".to_string()]));
+        assert_eq!(watcher.poll_changes(), None);
+
+        // From here on it is watched like any other, and never looked for again.
+        let second = content_dir.join("4004");
+        fs::create_dir_all(&second).unwrap();
+        fs::write(second.join("project.json"), "{}").unwrap();
+        watcher.attach_if_missing(|| unreachable!("the folder is already watched"));
+        assert_eq!(watcher.poll_changes(), Some(vec!["4004".to_string()]));
 
         let _ = fs::remove_dir_all(&base);
     }

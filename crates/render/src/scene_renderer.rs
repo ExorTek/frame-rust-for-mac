@@ -16638,6 +16638,61 @@ void main() {
     }
 
     #[test]
+    fn a_system_follows_the_particles_of_its_parent() {
+        let gpu = headless_gpu();
+        let dot = build_synthetic_tex_v3(9, 0, 4, 4, 4, 4, -1, false, &[255u8; 16]);
+        let scene = br#"{
+            "general": {
+                "orthogonalprojection": { "width": 64, "height": 64 },
+                "clearcolor": "0 0 0"
+            },
+            "objects": [{ "id": 1, "particle": "particles/lead.json", "origin": "32 32 0" }]
+        }"#;
+        // Two that are not drawn, one 16 to each side, with a dot on each.
+        let lead = br#"{
+            "material": "materials/particle/dot.json",
+            "maxcount": 2,
+            "emitter": [
+                { "name": "boxrandom", "origin": "-16 0 0", "distancemax": "0 0 0", "instantaneous": 1 },
+                { "name": "boxrandom", "origin": "16 0 0", "distancemax": "0 0 0", "instantaneous": 1 }
+            ],
+            "initializer": [{ "name": "lifetimerandom", "min": 90, "max": 90 }],
+            "renderer": [],
+            "children": [{ "name": "particles/follow.json", "type": "eventfollow" }]
+        }"#;
+        let follow = br#"{
+            "material": "materials/particle/dot.json",
+            "maxcount": 1,
+            "emitter": [{ "name": "boxrandom", "distancemax": "0 0 0", "instantaneous": 1 }],
+            "initializer": [
+                { "name": "lifetimerandom", "min": 90, "max": 90 },
+                { "name": "sizerandom", "min": 16, "max": 16 }
+            ],
+            "renderer": [{ "name": "sprite" }]
+        }"#;
+        let package = build_synthetic_pkg(
+            "PKGV0002",
+            &[
+                ("scene.json", scene),
+                ("particles/lead.json", lead),
+                ("particles/follow.json", follow),
+                (
+                    "materials/particle/dot.json",
+                    br#"{"passes":[{"blending":"additive","textures":["particle/dot"]}]}"#,
+                ),
+                ("materials/particle/dot.tex", &dot),
+            ],
+        );
+        let package = PkgArchive::from_bytes(package).unwrap();
+        let assets = SceneAssetSource::from_parts(Some(package), None, None);
+        let renderer = SceneRenderer::load_offscreen(&gpu, &assets).expect("load");
+        let _ = renderer.render_to_rgba(&gpu, 64, 64, 0.0, None).unwrap();
+        let picture = renderer.render_to_rgba(&gpu, 64, 64, 0.1, None).unwrap();
+        let lit = [16, 32, 48].map(|x| picture[(32 * 64 + x) * 4] > 100);
+        assert_eq!(lit, [true, false, true]);
+    }
+
+    #[test]
     fn particle_system_emits_and_moves_over_time_with_r8_swizzle() {
         let cfg = GpuContextConfig::default();
         let instance = GpuContext::create_instance(cfg);

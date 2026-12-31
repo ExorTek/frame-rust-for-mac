@@ -1090,6 +1090,10 @@ impl UiApp {
             // the folder is looked at when the window opens, not on a timer (REPORT PERF-13).
             let watch_due = crate::window::take_window_opened();
             if watch_due {
+                // Steam may create the Workshop folder only after the manager started.
+                let we_assets = self.settings.we_assets_override.as_deref();
+                self.watcher
+                    .attach_if_missing(|| detect_workshop_dir(we_assets));
                 let newly_sub = self.watcher.poll_newly_subscribed();
                 if !newly_sub.is_empty() && self.session.is_some() {
                     let id = newly_sub[0].clone();

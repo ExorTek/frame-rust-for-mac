@@ -92,7 +92,7 @@ value shows as `–`.
 
 | Source | Fields |
 |---|---|
-| time | `{time:HH:mm}`; patterns `HH H hh h mm ss tt dddd ddd dd d MMMM MMM MM M yyyy yy`, `'quoted'`. Numbers: `time.h1 h2 m1 m2 s1 s2 d1 d2 o1 o2` (one digit each of hour, minute, second, day and month) `time.hour minute second day month year weekday` (0 is Monday) `hourAngle minuteAngle secondAngle dayProgress weekProgress monthProgress yearProgress moonPhase` (0 new, 0.5 full) `moonLight` (percent) |
+| time | `{time:HH:mm}`; patterns `HH H hh h mm ss tt dddd ddd dd d MMMM MMM MM M yyyy yy`, `'quoted'`; `MMMMM` for a month next to a day number that is a text of its own ("31" and "декабря"). Numbers: `time.h1 h2 m1 m2 s1 s2 d1 d2 o1 o2` (one digit each of hour, minute, second, day and month) `time.hour minute second day month year weekday` (0 is Monday) `hourAngle minuteAngle secondAngle dayProgress weekProgress monthProgress yearProgress moonPhase` (0 new, 0.5 full) `moonLight` (percent) |
 | other days | `{time+1d:dddd}` tomorrow, `{time+-1d:d}` yesterday, `{week+0:d}` Monday of this week to `{week+6:d}` Sunday |
 | a city's time | a setting `{ "key": "city1", "type": "city", "label": "City", "default": "Tokyo" }` gives `{city1:HH:mm}`, `{city1.hourAngle}`, `{city1.hour}`; its name is `{settings.city1}` |
 | calendar | `calendar.month year current`: the month the buttons turned to |

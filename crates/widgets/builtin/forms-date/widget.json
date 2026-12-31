@@ -180,7 +180,7 @@
    "y": 262,
    "w": 116,
    "h": 28,
-   "text": "{time:MMMM}",
+   "text": "{time:MMMMM}",
    "size": 21,
    "color": "{settings.text}",
    "font": "{settings.font}",

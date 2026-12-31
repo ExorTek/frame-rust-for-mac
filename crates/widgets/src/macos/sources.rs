@@ -137,6 +137,9 @@ pub fn names(language: &str) -> Names {
     } else {
         copy_months(&mut names.months, formatter.monthSymbols());
     }
+    // Format forms, for a month next to a day number: genitive in Russian ("31 декабря").
+    names.months_in_dates = names.months.clone();
+    copy_months(&mut names.months_in_dates, formatter.monthSymbols());
     let short_months = formatter.shortStandaloneMonthSymbols();
     if short_months.count() == 12 {
         copy_months(&mut names.short_months, short_months);
@@ -1135,16 +1138,20 @@ mod tests {
             Some(Value::Text(ref s)) if !s.is_empty()
         ));
         assert!(values.clock.year >= 2026);
-        for (language, monday, december) in [
-            ("en", "Monday", "December"),
-            ("tr", "Pazartesi", "Aralık"),
-            ("es", "lunes", "diciembre"),
-            ("ru", "понедельник", "декабрь"),
-            ("zh-CN", "星期一", "十二月"),
+        for (language, monday, december, in_date) in [
+            ("en", "Monday", "December", "December"),
+            ("tr", "Pazartesi", "Aralık", "Aralık"),
+            ("es", "lunes", "diciembre", "diciembre"),
+            ("ru", "понедельник", "декабрь", "декабря"),
+            ("zh-CN", "星期一", "十二月", "十二月"),
         ] {
             let names = names(language);
             assert_eq!(names.days[0].to_lowercase(), monday.to_lowercase());
             assert_eq!(names.months[11].to_lowercase(), december.to_lowercase());
+            assert_eq!(
+                names.months_in_dates[11].to_lowercase(),
+                in_date.to_lowercase()
+            );
         }
         for language in ["ar", "fa"] {
             assert!(!names(language).days[0].is_ascii(), "{language}");

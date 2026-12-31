@@ -2349,7 +2349,15 @@ html[dir="rtl"] .import-menu { transform-origin: top left; }
   .header-right-bar .live-meta { display: none; }
 }
 
-@media (max-width: 1280px) {
+/* The Update button takes the room of other names first (#378). */
+@media (max-width: 1500px) {
+  #header-update-label { display: none; }
+}
+@media (max-width: 1400px) {
+  .header-controls:has(#btn-header-update:not([hidden])) ~ nav span { display: none; }
+}
+
+@media (max-width: 1350px) {
   .folder-tab { padding: 0 13px; font-size: 13.5px; gap: 6px; }
   .util-tab { padding: 0 9px; font-size: 13.5px; gap: 5px; }
   .header-right-bar { gap: 8px; }
@@ -2365,6 +2373,10 @@ html[dir="rtl"] .import-menu { transform-origin: top left; }
   .header-sep { display: none; }
 }
 
+@media (max-width: 1150px) {
+  .header-controls:has(#btn-header-update:not([hidden])) .util-tab span { display: none; }
+}
+
 @media (max-width: 1080px) {
   .inspector { width: 312px; }
   .folder-tab { padding: 0 11px; font-size: 13px; }
@@ -2372,12 +2384,11 @@ html[dir="rtl"] .import-menu { transform-origin: top left; }
   .util-tab { padding: 0 8px; }
   .settings-subtab { flex: 1 1 calc(50% - 6px); }
   .page-head-row, .page-head-row .header-actions { flex-wrap: wrap; }
-  .header-update-pill #header-update-label { display: none; }
   .rule-add-row { flex-wrap: wrap; }
 }
 
-/* A small screen with high scaling: only the open tab keeps its name. */
-@media (max-width: 900px) {
+/* A small window or a high scaling: only the open tab keeps its name. */
+@media (max-width: 1080px) {
   .folder-tab:not(.is-active) span:not(.tab-count) { display: none; }
   .folder-tabs .folder-tab { padding: 0 9px; }
 }

@@ -594,7 +594,13 @@ mod tests {
             expanded.hit_test_control(left, cy, true),
             Some(MusicControlButton::Shuffle)
         );
+        let right = expanded.controls[0] + gap * 2.0;
+        assert_eq!(
+            expanded.hit_test_control(right, cy, true),
+            Some(MusicControlButton::Repeat)
+        );
         assert_eq!(expanded.hit_test_control(left, cy, false), None);
+        assert_eq!(expanded.hit_test_control(right, cy, false), None);
         assert_eq!(layout.hit_test_control(10.0, 10.0, true), None);
         assert_eq!(layout.hit_test_control(cx, cy, false), None);
     }

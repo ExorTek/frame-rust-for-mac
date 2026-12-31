@@ -1665,7 +1665,7 @@
       "y": 278.0,
       "w": 70,
       "h": 18,
-      "text": "{time:MMMM}",
+      "text": "{time:MMMMM}",
       "size": 14,
       "font": "Bodoni Moda",
       "color": "{settings.text}",
