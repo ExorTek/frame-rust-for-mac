@@ -191,6 +191,14 @@ Thanks to everyone who helped build the macOS port, and to [aliumutidiz](https:/
   <img src="https://contrib.rocks/image?repo=ExorTek/frame-rust-for-mac" alt="Contributors to frame-rust-for-mac" />
 </a>
 
+<a href="https://www.star-history.com/#ExorTek/frame-rust-for-mac&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ExorTek/frame-rust-for-mac&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=ExorTek/frame-rust-for-mac&type=Date" />
+    <img src="https://api.star-history.com/svg?repos=ExorTek/frame-rust-for-mac&type=Date" alt="Star history of frame-rust-for-mac" />
+  </picture>
+</a>
+
 ## Wallpapers shown
 
 The artwork in the pictures belongs to its authors on Steam Workshop and, on the Discover page, on Wallhaven. It is shown only to illustrate what the app plays. No wallpaper is part of this repository or of the releases.
